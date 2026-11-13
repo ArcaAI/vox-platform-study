@@ -3628,6 +3628,7 @@ async def persist_draft(payload: PersistDraftInput) -> DraftResponse:
         redaction_applied=payload.redaction_applied,
         redaction_manifest=payload.redaction_manifest,
         coverage=payload.coverage,
+        output_language_status=payload.output_language_status,
         # NOT ``_idempotency_key()`` — see ``_draft_idempotency_key``. This callback
         # is duplicated by a second workflow EXECUTION, not just by an activity retry.
         idempotency_key=_draft_idempotency_key(payload.consultation_id, content),

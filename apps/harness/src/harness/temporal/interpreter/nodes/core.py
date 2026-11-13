@@ -1320,6 +1320,37 @@ def _is_consultation_finalizer(payload: NodeActivityInput, config: dict[str, Any
     return bool(run_identity(payload.run_payload).consultation_id)
 
 
+#: The statuses apps/text's output-language guard reports (TASK-1181 §5.2); the gateway DTO
+#: accepts exactly these, so anything else is dropped here rather than forwarded.
+_OUTPUT_LANGUAGE_STATUSES = frozenset({"clean", "repaired", "unresolved", "skipped"})
+
+
+def _is_note_writing(payload: NodeActivityInput, config: dict[str, Any]) -> bool:
+    """Whether THIS generation writes a clinical NOTE (pure) - TASK-1181.
+
+    The structural signal is the graph author's own declaration, not a slug list: the node runs
+    on the ``durable`` lane at ``onEnd`` (the finalized case note, persisted as ``RAW_SUMMARY``) or
+    ``once`` (the durable summary), and the run is bound to a CONSULTATION. A realtime / per-turn
+    step, or a run with no consultation (an exposure-plane call, a classifier), is not a note.
+    Sandbox runs are included on purpose: a Workbench test of a note agent should exercise the
+    guard it will meet in production.
+    """
+    execution = _execution(config)
+    if execution.get("lane") != "durable":
+        return False
+    if execution.get("cadence") not in (_CADENCE_ON_END, "once"):
+        return False
+    return bool(run_identity(payload.run_payload).consultation_id)
+
+
+def _output_language_status(result: Any) -> str | None:
+    """``stats.output_language.status`` of a text answer, when it is one the gateway accepts."""
+    stats = getattr(result, "stats", None)
+    guard = stats.get("output_language") if isinstance(stats, dict) else None
+    status = guard.get("status") if isinstance(guard, dict) else None
+    return status if status in _OUTPUT_LANGUAGE_STATUSES else None
+
+
 def _finalized_note(output: dict[str, Any]) -> str | None:
     """The clinician-facing note out of a finalizer's answer (pure).
 
@@ -1545,6 +1576,7 @@ async def _persist_finalized_note(
     model: str | None = None,
     coverage: dict[str, Any] | None = None,
     persisted: dict[str, Any] | None = None,
+    output_language_status: str | None = None,
 ) -> str | None:
     """Write the finalized note onto the consultation. Returns a failure reason, or ``None``.
 
@@ -1650,6 +1682,7 @@ async def _persist_finalized_note(
                 gate_decision=gate_decision,
                 is_auto_generated=True,
                 coverage=coverage,
+                output_language_status=output_language_status,
             )
         )
     except ApiServiceError as exc:
@@ -2504,6 +2537,11 @@ async def _run_text_generation(
             call_kwargs["on_delta"] = trace.delta_sink(index)
         if retry_config:
             call_kwargs["retry_config"] = retry_config
+        # TASK-1181 - a NOTE-writing generation asks apps/text to enforce the output language,
+        # with the platform language stated whether or not a tenant policy fragment was selected.
+        # Every other generation sends nothing, so its body is what it always was.
+        if _is_note_writing(payload, config):
+            call_kwargs["output_language"] = {"tag": platform_default.tag, "enforce": True}
         # The primary states nothing, so a chain-free call sends what it always sent.
         if index > 0:
             call_kwargs["candidate_kind"] = candidate_kinds[index]
@@ -2667,6 +2705,7 @@ async def _run_text_generation(
                 output,
                 provider=provider,
                 model=model,
+                output_language_status=_output_language_status(result),
             )
             if failure is not None:
                 return NodeActivityResult(

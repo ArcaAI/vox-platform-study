@@ -97,13 +97,16 @@ LANGUAGE_NAMES: dict[str, str] = {
 }
 
 #: The live lane's proven text, with ``{language_name}`` where the TypeScript template literal
-#: has ``${languageName}``. Three clauses, each load-bearing (see ``defaultOutputLanguageInstruction``):
+#: has ``${languageName}``. TASK-1181 (§5.6) added the no-gloss / no-foreign-script sentence. Clauses, each load-bearing (see ``defaultOutputLanguageInstruction``):
 #: the language BY NAME; the override NAMED, because a generic label loses to the clinical
 #: corpus's specific "write in the conversation language" clause; and the headings clause,
 #: verbatim, because a translated heading makes ALaaS insert a twin section (finding S-4).
 DEFAULT_OUTPUT_LANGUAGE_STEP_TEMPLATE = (
     "Write every section value in {language_name}, whatever language was spoken, regardless of "
     "any instruction elsewhere in this prompt to write content in the conversation language. "
+    "Never put an original-language word in brackets beside its translation, and never copy "
+    "another script into the note: a drug, dose, test or unit the transcript spells in another "
+    "script is written in normal {language_name} spelling and numerals. "
     "Keep the section keys and headings exactly as given, in English."
 )
 

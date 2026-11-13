@@ -391,6 +391,7 @@ class TextClient:
         guardrail_override: str | None = None,
         agent_slug: str | None = None,
         response_items: Sequence[Mapping[str, Any]] | None = None,
+        output_language: Mapping[str, Any] | None = None,
     ) -> TextGenerationResult:
         """Generate a completion synchronously and parse the response.
 
@@ -440,6 +441,7 @@ class TextClient:
             guardrail_override=guardrail_override,
             agent_slug=agent_slug,
             response_items=response_items,
+            output_language=output_language,
             stream=False,
         )
 
@@ -513,6 +515,7 @@ class TextClient:
         guardrail_override: str | None = None,
         agent_slug: str | None = None,
         response_items: Sequence[Mapping[str, Any]] | None = None,
+        output_language: Mapping[str, Any] | None = None,
     ) -> TextGenerationResult:
         """TASK-1038 R8 — the same generation as :meth:`generate`, with ``stream: true``.
 
@@ -547,6 +550,7 @@ class TextClient:
             guardrail_override=guardrail_override,
             agent_slug=agent_slug,
             response_items=response_items,
+            output_language=output_language,
             stream=True,
         )
         headers["Accept"] = "text/event-stream"
@@ -609,6 +613,7 @@ class TextClient:
         guardrail_override: str | None = None,
         agent_slug: str | None = None,
         response_items: Sequence[Mapping[str, Any]] | None = None,
+        output_language: Mapping[str, Any] | None = None,
     ) -> tuple[str, dict[str, Any], dict[str, str]]:
         """``(url, body, headers)`` of one generate call — the ONE preparation both the blocking
         and the streaming calls use (tenant guard, credential fold, locality, PHI, headers)."""
@@ -656,6 +661,10 @@ class TextClient:
             body["agent_slug"] = agent_slug
         if response_items:
             body["response_items"] = [dict(item) for item in response_items][:_RESPONSE_ITEMS_MAX]
+        # TASK-1181 — `{tag, enforce}`, only for NOTE-WRITING generations: apps/text then guards
+        # the note's script. Absent, the body is byte-identical to what it always was.
+        if output_language:
+            body["output_language"] = dict(output_language)
         # TASK-1150 — stated by the gateway per lane; absent, apps/text keeps its own default.
         if retry_config:
             body["retry_config"] = dict(retry_config)

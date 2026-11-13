@@ -1045,6 +1045,9 @@ class PersistDraftInput(BaseModel):
     # The NotePlan coverage result (``CoverageResultV1`` wire shape) when the draft came from a
     # plan. ADDITIVE-OPTIONAL: None ⇒ pruned from the persist body ⇒ byte-identical POST.
     coverage: dict[str, Any] | None = None
+    # TASK-1181 - the output-language guard verdict apps/text reported for this note. ADDITIVE-
+    # OPTIONAL: None => pruned from the persist body => byte-identical POST (replay-safe).
+    output_language_status: str | None = None
     # The note-level run-record stats (``NOTE_GENERATE`` / ``NOTE_SECTION_REGEN``) of a plan
     # execution. The persist stamps them, with the persisted note id + version, as ONE extra
     # NODE step — the only point where the note's identity is known. None ⇒ no step.

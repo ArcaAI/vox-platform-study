@@ -42,9 +42,14 @@ _KEY = "consultation.summary.outputLanguage"
 ENGLISH_STEP = (
     "Write every section value in English, whatever language was spoken, regardless of any "
     "instruction elsewhere in this prompt to write content in the conversation language. "
+    "Never put an original-language word in brackets beside its translation, and never copy "
+    "another script into the note: a drug, dose, test or unit the transcript spells in another "
+    "script is written in normal English spelling and numerals. "
     "Keep the section keys and headings exactly as given, in English."
 )
-MALAYALAM_STEP = ENGLISH_STEP.replace("value in English,", "value in Malayalam,", 1)
+MALAYALAM_STEP = ENGLISH_STEP.replace("value in English,", "value in Malayalam,", 1).replace(
+    "normal English spelling", "normal Malayalam spelling", 1
+)
 
 ENGLISH = ol.OutputLanguage(tag="en", name="English")
 
