@@ -569,6 +569,34 @@ class _ThirdPartyRecordFilter(logging.Filter):
         return True
 
 
+_WARNINGS_REMEMBERED = 512
+
+
+class _WarningOnceFilter(logging.Filter):
+    """Report each distinct captured ``warnings.warn`` text once per process.
+
+    Python's own default is once per location, but libraries can force ``always`` — urllib3 does
+    for its SecurityWarning family, which made one InsecureRequestWarning line per request. The
+    contract's noise budget (§4.1) is one line per event, so a repeat is dropped here. Bounded:
+    past the cap the set is cleared, which can only cost one repeated line per warning.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._seen: set[str] = set()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.name != "py.warnings":
+            return True
+        text = record.getMessage()
+        if text in self._seen:
+            return False
+        if len(self._seen) >= _WARNINGS_REMEMBERED:
+            self._seen.clear()
+        self._seen.add(text)
+        return True
+
+
 # --------------------------------------------------------------------------- levels
 
 
@@ -762,6 +790,7 @@ def configure_logging(config: ObservabilityConfig) -> None:
     handler = logging.StreamHandler(stream)
     handler.setFormatter(formatter)
     handler.addFilter(_ThirdPartyRecordFilter())
+    handler.addFilter(_WarningOnceFilter())
     root.addHandler(handler)
 
     bootstrap = resolve_log_level(config.log_level)

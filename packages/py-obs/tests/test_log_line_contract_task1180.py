@@ -438,6 +438,24 @@ class TestThirdPartyCaps:
         assert line["logger"] == "py.warnings"
         assert line["level"] == "warn"
 
+    def test_a_repeated_warning_is_reported_once(self, capture_log_output: Capture) -> None:
+        # urllib3 forces `always` on its SecurityWarning family, so an unverified-TLS client
+        # wrote one InsecureRequestWarning per request on dev (~500/h from hope-stt). Python's
+        # own default is once per location; the contract's noise budget (§4.1) wants the same.
+        configure_logging(CONFIG)
+        stream = capture_log_output()
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("always")
+            for _ in range(3):
+                warnings.warn("Unverified HTTPS request to host 'store'", UserWarning, stacklevel=1)
+            warnings.warn("a different warning", UserWarning, stacklevel=1)
+
+        lines = _assert_all_conform(stream)
+        assert [line["logger"] for line in lines] == ["py.warnings", "py.warnings"]
+        assert "Unverified HTTPS request" in lines[0]["message"]
+        assert "a different warning" in lines[1]["message"]
+
 
 # --------------------------------------------------------------------------- PY-13 format
 

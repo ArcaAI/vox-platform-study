@@ -64,6 +64,13 @@ interface BuiltIndex {
   readonly patterns: PatternIndexEntry[];
 }
 
+/** A stable text form of an index: equal for equal contents, whatever the row order. */
+function indexSignature(index: BuiltIndex): string {
+  const entries = (pairs: Iterable<readonly [string, ReadonlySet<string>]>) =>
+    [...pairs].map(([key, tenants]) => `${key}=${[...tenants].sort().join(',')}`).sort();
+  return JSON.stringify([entries(index.exact), entries(index.patterns.map((entry) => [entry.pattern, entry.tenants]))]);
+}
+
 @Injectable()
 export class OriginRegistryService implements IOriginRegistry, OnModuleInit {
   private readonly logger = new Logger(OriginRegistryService.name);
@@ -101,6 +108,8 @@ export class OriginRegistryService implements IOriginRegistry, OnModuleInit {
    * failure log — see the `@Cron` backstop below for why this exists.
    */
   private lastSuccessfulRefreshAt: Date | null = null;
+  /** The index last announced by `refresh()`; an unchanged index is not re-announced (log-line contract §4.5). */
+  private lastLoggedIndex: string | null = null;
 
   constructor(
     private readonly repository: TenantAllowedOriginRepository,
@@ -384,12 +393,20 @@ export class OriginRegistryService implements IOriginRegistry, OnModuleInit {
       this.index = newIndex.exact;
       this.patterns = newIndex.patterns;
       this.lastSuccessfulRefreshAt = new Date();
-      this.logger.log({
-        message: 'Origin registry refreshed',
-        size: newIndex.exact.size + newIndex.patterns.length,
-        exactCount: newIndex.exact.size,
-        patternCount: newIndex.patterns.length,
-      });
+      // Announced when the index CHANGES (first load included). The 30s backstop and every
+      // settings refresh re-run this; an unchanged index would otherwise be one line per tick.
+      // Liveness is not lost: a failed refresh logs `error` with its staleness, and
+      // `getLastSuccessfulRefreshAt()` exposes the last success.
+      const signature = indexSignature(newIndex);
+      if (signature !== this.lastLoggedIndex) {
+        this.lastLoggedIndex = signature;
+        this.logger.log({
+          message: 'Origin registry refreshed',
+          size: newIndex.exact.size + newIndex.patterns.length,
+          exactCount: newIndex.exact.size,
+          patternCount: newIndex.patterns.length,
+        });
+      }
       this.warnIfAllowAllPresent(newIndex.patterns);
     } catch (error) {
       this.logger.error({
@@ -472,9 +489,9 @@ export class OriginRegistryService implements IOriginRegistry, OnModuleInit {
    * ones nothing more specific matched). That is a legitimate, deliberate
    * owner decision, but an operator must never have to read the database to
    * discover the platform is in that state — so this logs at `warn` on
-   * EVERY successful refresh, not just the first time the row appears, for
-   * exactly the same reason `refresh()`'s own success log runs
-   * unconditionally on every call rather than only on a change.
+   * EVERY successful refresh, not just the first time the row appears: it is
+   * a standing security condition, so it is re-stated on every refresh even
+   * though `refresh()`'s own success line is announced only on a change.
    *
    * A `*` row can now be granted to MULTIPLE tenants (same
    * many-to-many model as any other origin) — this reports ALL of them, not

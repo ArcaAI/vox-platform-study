@@ -162,6 +162,26 @@ describe('OriginRegistryService', () => {
       expect(service.has('https://two.org')).toBe(true);
       expect(service.has('https://one.org')).toBe(false);
     });
+
+    // TASK-1180 noise budget (log-line contract §4.4/§4.5): the 30s backstop and every settings
+    // refresh re-run this, so an unchanged index is not re-announced on every tick.
+    it('logs "refreshed" when the index changes, not on every refresh', async () => {
+      const info = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+      const refreshedLines = () =>
+        info.mock.calls.filter(([entry]) => (entry as { message?: string }).message === 'Origin registry refreshed').length;
+      const one = makeRow({ id: '00000000-0000-7000-8000-00000000aaa1', origin: 'https://one.org' });
+
+      mockRepository.findAll.mockResolvedValue([one]);
+      await service.refresh();
+      await service.refresh();
+      await service.refresh();
+      expect(refreshedLines()).toBe(1);
+
+      mockRepository.findAll.mockResolvedValue([one, makeRow({ origin: 'https://two.org' })]);
+      await service.refresh();
+      expect(refreshedLines()).toBe(2);
+      info.mockRestore();
+    });
   });
 
   // ═════════════════════════════════════════════════════════════════════
