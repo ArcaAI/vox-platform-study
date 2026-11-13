@@ -182,9 +182,9 @@ export interface SystemGovernance {
   readonly composedDigest: string;
 }
 
-/** The output-language step: one fixed sentence naming the language. */
+/** The output-language step: one fixed paragraph naming the language (TASK-1181 F1 adds the no-gloss / no-other-script sentence). */
 export function outputLanguageStep(languageName: string): string {
-  return `Write every section value in ${languageName}, whatever language was spoken, regardless of any instruction elsewhere in this prompt to write content in the conversation language. Keep the section keys and headings exactly as given, in English.`;
+  return `Write every section value in ${languageName}, whatever language was spoken, regardless of any instruction elsewhere in this prompt to write content in the conversation language. Never put an original-language word in brackets beside its translation, and never copy another script into the note: a drug, dose, test or unit the transcript spells in another script is written in normal ${languageName} spelling and numerals. Keep the section keys and headings exactly as given, in English.`;
 }
 
 function nonEmpty(value: string | null | undefined): value is string {
