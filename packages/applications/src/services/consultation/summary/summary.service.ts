@@ -1063,6 +1063,8 @@ export class SummaryService extends BaseService implements ISummaryService {
 
     if (content !== undefined) {
       contextItem.content = content;
+      // TASK-1181 AC-6 — the edit rewrites the body, so its counters are restamped with it.
+      stampContentCounters(contextItem, content);
     }
 
     contextItem.updatedBy = editedBy;

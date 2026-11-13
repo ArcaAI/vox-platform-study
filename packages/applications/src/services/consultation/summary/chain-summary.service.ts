@@ -48,6 +48,7 @@ import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService, type VisitTypeDefinition 
 import { readRecordedVisitType } from '../consultation/open-markers';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
 import { resolvePlatformOutputLanguage } from './platform-output-language';
+import { stampContentCounters } from '../shared/contentCounters';
 import { markGeneratedItemFromOutputLanguage, noteOutputLanguageField } from '../shared/output-language-guard';
 import type { GuardrailNotice } from '@arcaai/types';
 import { markGeneratedItemFromNotices } from '../../guardrail-notice/guardrail-generated-item';
@@ -237,6 +238,8 @@ export class ChainSummaryService extends BaseService {
 
     // Step 6: Store as ContextItem(RAW_SUMMARY) on the requesting consultation
     const contextItem = ContextItemFactory.CreateRawSummary(tenantId, consultationId, result.text, request.dnaStyleId, userId ?? 'system');
+    // TASK-1181 AC-6 — `CreateRawSummary` is positional and carries no counters; stamped before the encrypt.
+    stampContentCounters(contextItem, result.text);
     // The note belongs to the requesting consultation's current encounter.
     if (typeof consultation.currentEncounterSeq === 'number') contextItem.encounterSeq = consultation.currentEncounterSeq;
 

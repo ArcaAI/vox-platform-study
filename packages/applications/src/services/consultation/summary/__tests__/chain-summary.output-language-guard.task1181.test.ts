@@ -5,6 +5,8 @@ import '../../../../index';
  * invocation asks for the output-language guard (`options.outputLanguage = {tag, enforce: true}`, the
  * resolved platform output language), and a note TEXT answers `unresolved` for is stored as generated
  * and marked WARNED (OD-3).
+ *
+ * AC-6 — the RAW_SUMMARY it creates stamps `contentCharCount` / `contentWordCount`.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { ChainSummaryService } from '../chain-summary.service';
@@ -85,5 +87,16 @@ describe('ChainSummaryService — TASK-1181 output-language guard', () => {
     await service.generateComprehensiveSummary('c-1', { includeNER: false });
 
     expect(contextItemRepository.setGuardrailStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChainSummaryService — TASK-1181 AC-6 content counters', () => {
+  it('the RAW_SUMMARY it creates carries the counters of the generated note', async () => {
+    const { service, contextItemRepository } = build();
+    await service.generateComprehensiveSummary('c-1', { includeNER: false });
+
+    const [created] = contextItemRepository.create.mock.calls[0] as unknown as [{ contentCharCount?: number; contentWordCount?: number }];
+    expect(created.contentCharCount).toBe([...'Note.'].length);
+    expect(created.contentWordCount).toBe(1);
   });
 });
