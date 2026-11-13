@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review**: deployed to `hope-v2-dev` 2026-11-13 (app images `dev-dcfd5409`, deployment `main` `62f7324`); live ACs measured (§6, "Deployed to dev"). OD-14 decided (silence successful control-plane polls). Awaiting owner closure. |
+| Status | **Review**: deployed to `hope-v2-dev` 2026-11-13 (app images `dev-dcfd5409`, deployment `main` `62f7324`); live ACs measured (§6, "Deployed to dev"). OD-14 decided and deployed (`dev-04b49f91`). Awaiting owner closure. |
 | Type | refactor + bugfix (cross-stack) |
 | Tier | **Major**: PHI, config tier, infra/deploy, crosses TS + Python + SDK + deployment repo |
 | Branch | `dev-2.3` (lanes in worktrees off it); deployment changes in `hope-v2-deployment` |
@@ -323,7 +323,7 @@ Live AC evidence (quiet hour; baseline = old path, same hour, pre-release):
 
 ### Not run / pending
 - AC-5 live: change `logLevels` on dev and watch it apply within one TTL (needs a platform-setting write; owner call).
-- OD-14 (decided 2026-11-13, owner "Yes, silence them"): internal control-plane polls wrote one success access line each: `/internal/residency` ≈ 360/h on each of stt, nlp, tts; `/internal/models/resolvable` and `/providers/probe` ≈ 72/h each; `/guardrail/policy-version` ≈ 108/h. Decision: treat them like probes: no access line below 400, a failure is still logged. Implemented in py-obs (`CONTROL_PLANE_POLL_SUFFIXES`, contract §4.3).
+- OD-14 (decided 2026-11-13, owner "Yes, silence them"): internal control-plane polls wrote one success access line each: `/internal/residency` ≈ 360/h on each of stt, nlp, tts; `/internal/models/resolvable` and `/providers/probe` ≈ 72/h each; `/guardrail/policy-version` ≈ 108/h. Decision: treat them like probes: no access line below 400, a failure is still logged. Implemented in py-obs (`CONTROL_PLANE_POLL_SUFFIXES`, contract §4.3). Deployed `04b49f910` (pipeline 1685, promote `d3d5873`): 0 poll access lines on dev after the rollout, against ≈ 1,500/h before; services healthy.
 
 ### Remaining stray non-contract emitters (pre-existing, outside this change)
 - `packages/applications/src/common/build-info/build-info.service.ts:124` `console.warn`. It fires only when `/app/build-info.json` is missing, never in images.
@@ -361,3 +361,4 @@ Evidence: `scripts/test-collector-logs-pipeline.sh all` → collector run and Al
 | 2026-11-13 | OD-13 decided B; applied on lane D1 (`eb2624d`), pipeline test 205/205 on both runs. |
 | 2026-11-13 | Owner confirmed the target (`main`). The owner's uncommitted models-bucket runbook was committed first as-is (`4a1b5be`, owner approved), then D1 merged as `cfdb353`. After the merge: six overlays render; `check-config-refs`, `check-logging-env`, `check-envfrom-coverage`, `check-secret-keys` exit 0; kubeconform 0 invalid; the pipeline test 205/205 on both runs; gitleaks over `4d653f6..HEAD` no leaks. Worktree and branch removed. Not pushed, not deployed. |
 | 2026-11-13 | Deployed to dev on owner "Push and deploy to dev": staged collector → Alloy dual-write → end overlap → env/docs/deny-list → app releases. Four live findings fixed and redeployed (`b167451` deployment; `dbe6e8725`, `175112ce3`, `dcfd54097` app). Live ACs recorded in §6. OD-14 opened (poll access lines). |
+| 2026-11-13 | OD-14 implemented in py-obs (`04b49f910`, test-first: 6 RED) and deployed to dev; 0 successful poll access lines after the rollout. |
