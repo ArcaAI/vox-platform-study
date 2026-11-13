@@ -280,8 +280,10 @@ describe('no tenant policy selected — the frame states the PLATFORM DEFAULT, E
     const { frame } = await flushOnce(withArtifact(INLINE_BODY()), metadata);
 
     expect(frame).toContain('Write every section value in English, whatever language was spoken');
-    // The source tag never reaches the output instruction by any spelling.
-    expect(frame).not.toContain('Malayalam');
+    // The source tag never reaches the output instruction by any spelling. (TASK-1181 F1 wording:
+    // step 2 now NAMES Malayalam script as something to rewrite, so the pin is on the instruction
+    // to write IN Malayalam, which is what this case guards.)
+    expect(frame).not.toContain('in Malayalam');
     expect(frame).not.toContain('ml-en');
   });
 
@@ -306,7 +308,13 @@ describe('no tenant policy selected — the frame states the PLATFORM DEFAULT, E
     expect(steps.map((line) => line.slice(0, 2))).toEqual(['1.', '2.', '3.', '4.', '5.']);
     expect(steps[0]).toMatch(/PARTIAL and may be code-switched/);
     expect(steps[1]).toMatch(/This is an UPDATE, not a fresh note/);
+    // TASK-1181 F1 wording — the carry-forward keeps the running note's CONTENT, never its language.
+    expect(steps[1]).toBe(
+      '2. This is an UPDATE, not a fresh note. Keep everything the running note above already records, extend a section the new transcript adds to, and revise one only where the new transcript contradicts it. Keep its content, not its language: any word it carries that is not English (Malayalam script, romanised Malayalam, or a bracketed gloss) is rewritten as its English meaning.',
+    );
     expect(steps[2]).toMatch(/^3\. Write every section value in English/);
+    // TASK-1181 F1 wording — no bracketed gloss, no other script.
+    expect(steps[2]).toContain('Never put an original-language word in brackets beside its translation, and never copy another script into the note');
     expect(steps[3]).toMatch(/using these keys exactly:/);
     expect(steps[4]).toMatch(/still in progress/);
   });
@@ -355,7 +363,9 @@ describe('the tenant`s policy fragment SELECTED — the tenant owns the language
     const { systemPrompt, frame } = await flushOnce(withArtifact(compositeWithPolicy(ENGLISH_POLICY)), {}, 'ml');
 
     expect(systemPrompt).toContain('Write every section value in English');
-    expect(frame).not.toContain('Malayalam');
+    // TASK-1181 F1 wording — step 2 names Malayalam script as a thing to rewrite; what must never
+    // appear is the platform default's instruction to write IN Malayalam.
+    expect(frame).not.toContain('in Malayalam');
   });
 });
 

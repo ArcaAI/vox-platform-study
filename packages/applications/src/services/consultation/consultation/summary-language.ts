@@ -216,9 +216,14 @@ export function resolveOutputLanguage(tenantPolicySelected: boolean, platformDef
  *  - the OVERRIDE, named: the clinical corpus says "the section content MUST be in the conversation
  *    language" in ~40 places, and a generic label loses to that specific in-template instruction
  *    (the 2026-08-10 lesson, `summary-prompt.builder.ts` `languageDirective`);
+ *  - TASK-1181 F1 — no bracketed gloss ("English term (Malayalam)", the dominant mixed-language
+ *    failure on the 2B model) and no other script: the speech recogniser writes English drug and
+ *    unit words in Malayalam letters, which the model otherwise copies;
  *  - "Keep the section keys and headings exactly as given, in English." — verbatim, finding S-4:
  *    a translated heading makes a client insert a twin section nothing ever removes.
+ *
+ * Byte-identical to the harness's `DEFAULT_OUTPUT_LANGUAGE_STEP_TEMPLATE` (TASK-1181 §5.6).
  */
 export function defaultOutputLanguageInstruction(languageName: string): string {
-  return `Write every section value in ${languageName}, whatever language was spoken, regardless of any instruction elsewhere in this prompt to write content in the conversation language. Keep the section keys and headings exactly as given, in English.`;
+  return `Write every section value in ${languageName}, whatever language was spoken, regardless of any instruction elsewhere in this prompt to write content in the conversation language. Never put an original-language word in brackets beside its translation, and never copy another script into the note: a drug, dose, test or unit the transcript spells in another script is written in normal ${languageName} spelling and numerals. Keep the section keys and headings exactly as given, in English.`;
 }

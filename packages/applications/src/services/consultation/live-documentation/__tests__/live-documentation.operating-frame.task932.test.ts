@@ -139,7 +139,9 @@ describe('TASK-932 §3.7 — the partial-summary operating frame', () => {
     expect(frame).toContain('Write every section value in English, whatever language was spoken');
     expect(frame).toContain('regardless of any instruction elsewhere in this prompt to write content in the conversation language');
     expect(frame).toContain('Keep the section keys and headings exactly as given, in English.');
-    expect(prompt).not.toContain('Malayalam');
+    // TASK-1181 F1 wording — step 2 now names Malayalam script as a thing to rewrite into English, so
+    // the pin is on what this case guards: no instruction to write the note IN Malayalam.
+    expect(prompt).not.toContain('in Malayalam');
   });
 
   it('leaves the prefix-cacheable lead-in untouched — the frame is appended after it, never prepended', async () => {

@@ -18,9 +18,14 @@ import { CONSULTATION_OUTPUT_LANGUAGE_KEY } from '../../../settings-registry/des
 
 const TENANT = 'tenant-1001';
 
-/** The live lane's sentence, byte for byte (`live-documentation.operating-frame.task1001.test.ts`). */
+/**
+ * The live lane's sentence, byte for byte (`live-documentation.operating-frame.task1001.test.ts`).
+ * TASK-1181 F1 wording (README §5.6): the no-gloss / no-other-script sentence was added between the
+ * override and the headings clause; the harness mirror (`DEFAULT_OUTPUT_LANGUAGE_STEP_TEMPLATE`) is
+ * byte-identical.
+ */
 const ENGLISH_INSTRUCTION =
-  'Write every section value in English, whatever language was spoken, regardless of any instruction elsewhere in this prompt to write content in the conversation language. Keep the section keys and headings exactly as given, in English.';
+  'Write every section value in English, whatever language was spoken, regardless of any instruction elsewhere in this prompt to write content in the conversation language. Never put an original-language word in brackets beside its translation, and never copy another script into the note: a drug, dose, test or unit the transcript spells in another script is written in normal English spelling and numerals. Keep the section keys and headings exactly as given, in English.';
 
 function settingsAnswering(value: unknown) {
   return { resolveEffective: vi.fn(async (key: string) => ({ key, tier: 'global-kv', value, sourceScope: 'system' })) };
@@ -36,6 +41,12 @@ describe('defaultOutputLanguageInstruction — the ONE named-override sentence',
     expect(sentence).toMatch(/^Write every section value in Hindi, whatever language was spoken, /);
     expect(sentence).toContain('regardless of any instruction elsewhere in this prompt to write content in the conversation language');
     expect(sentence).toContain('Keep the section keys and headings exactly as given, in English.');
+  });
+
+  it('TASK-1181 F1 — forbids a bracketed gloss and another script, in the language it names', () => {
+    const sentence = defaultOutputLanguageInstruction('Hindi');
+    expect(sentence).toContain('Never put an original-language word in brackets beside its translation');
+    expect(sentence).toContain('is written in normal Hindi spelling and numerals.');
   });
 });
 
