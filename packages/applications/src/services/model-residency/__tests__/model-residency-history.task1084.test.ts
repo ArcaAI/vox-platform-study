@@ -279,6 +279,17 @@ describe('filters and paging', () => {
     expect((await h.service.history({ modelKey: 'b', service: 'stt' })).data).toHaveLength(1);
   });
 
+  it('TASK-1178 w3: service vllm + device narrow the trail to one pool', async () => {
+    const h = build([
+      row(1, UPDATE, { action: 'vllm.pool.upsert', service: 'vllm', pool: 'asr' }),
+      row(2, UPDATE, { action: 'vllm.pool.upsert', service: 'vllm', pool: 'llm' }),
+      row(3, UPDATE, { action: 'model-residency.pin', service: 'stt', modelRef: 'a', device: 'asr' }),
+      row(4, UPDATE, { action: 'vllm.pool.delete', service: 'vllm', pool: 'asr' }),
+    ]);
+    const page = await h.service.history({ service: 'vllm', device: 'asr' });
+    expect(page.data.map((d) => d.action)).toEqual(['model-residency.vllm.pool.upsert', 'model-residency.vllm.pool.delete']);
+  });
+
   it('pages by keyset: a full page yields a cursor that continues exactly where it stopped, then ends', async () => {
     const h = build(trail());
     const p1 = await h.service.history({ limit: 2 });

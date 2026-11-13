@@ -23,7 +23,7 @@ import {
   updateResidencyPolicy,
 } from './client';
 import { modelResidencyKeys } from './keys';
-import { pollEvery, useResidencyPollingPaused } from './polling';
+import { livePolling, useResidencyPollingPaused } from './polling';
 import type {
   LinkRuntimeKeyRequest,
   ModelResidencyCatalogueResponse,
@@ -49,7 +49,7 @@ export function useModelResidencyCatalogue() {
   return useQuery<ModelResidencyCatalogueResponse>({
     queryKey: modelResidencyKeys.catalogue(),
     queryFn: getModelResidencyCatalogue,
-    refetchInterval: pollEvery(paused, REFRESH_MS),
+    ...livePolling(paused, REFRESH_MS),
   });
 }
 
@@ -152,7 +152,7 @@ export function useModelResidencyReadiness() {
   return useQuery<ModelResidencyReadiness>({
     queryKey: modelResidencyKeys.readiness(),
     queryFn: getModelResidencyReadiness,
-    refetchInterval: pollEvery(paused, 30_000),
+    ...livePolling(paused, 30_000),
   });
 }
 
@@ -171,7 +171,7 @@ export function useVllmResidency(converging = false, enabled = true) {
   return useQuery<VllmResidencyView>({
     queryKey: modelResidencyKeys.vllm(),
     queryFn: getVllmResidency,
-    refetchInterval: pollEvery(paused, converging ? VLLM_CONVERGENCE_POLL_MS : REFRESH_MS),
+    ...livePolling(paused, converging ? VLLM_CONVERGENCE_POLL_MS : REFRESH_MS),
     enabled,
   });
 }
@@ -216,6 +216,8 @@ export function useVllmPlacement(enabled = true) {
       const status = query.state.data?.request?.status;
       return status && VLLM_PLACEMENT_IN_FLIGHT.has(status) ? VLLM_PLACEMENT_POLL_MS : false;
     },
+    refetchOnWindowFocus: !paused,
+    refetchOnReconnect: !paused,
   });
 }
 

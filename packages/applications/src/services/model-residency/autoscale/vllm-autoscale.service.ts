@@ -128,6 +128,29 @@ export class VllmAutoscaleService extends BaseService implements IVllmAutoscaleS
     return this.view(pool, next, pools, placement);
   }
 
+  async prune(pools: Readonly<Record<string, unknown>>): Promise<string[]> {
+    this.assertPlatformAdmin('remove a vLLM autoscale policy');
+    // Version first, as in `put`: a policy saved in between fails the CAS instead of being dropped.
+    const version = await this.settingsWrite.getBackingRowVersion(VLLM_AUTOSCALE_KEY, 'system');
+    const setting = await this.readSetting();
+    const gone = Object.keys(setting)
+      .filter((pool) => !(pool in pools))
+      .sort();
+    if (gone.length === 0) return [];
+    const value: VllmAutoscaleSetting = Object.fromEntries(Object.entries(setting).filter(([pool]) => pool in pools));
+    await this.settingsWrite.write(VLLM_AUTOSCALE_KEY, value, {
+      scope: 'system',
+      expectedVersion: version > 0 ? version : undefined,
+      managedBy: 'vllm-autoscale',
+    });
+    for (const pool of gone) {
+      this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+        data: { action: 'autoscale.update', service: 'vllm', pool, before: setting[pool], after: null, reason: 'Pool deleted' },
+      });
+    }
+    return gone;
+  }
+
   async listViews(): Promise<VllmAutoscaleView[]> {
     const [pools, placement, setting] = await Promise.all([this.fleet.readPools(), this.fleet.readPlacement(), this.readSetting()]);
     const names = Object.keys(setting)

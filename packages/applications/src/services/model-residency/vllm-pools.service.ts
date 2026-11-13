@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AiModelRepository, ResourceType, SYSTEM_TENANT_ID, SysEventType } from '@arcaai/domains';
 import { ClsService } from 'nestjs-cls';
@@ -9,6 +9,7 @@ import { buildResolvedServingSpec } from '../ai-model/serving-spec/build-resolve
 import type { VllmPlacementConfig } from '../settings-registry/descriptors/vllm-placement.descriptors';
 import { VLLM_POOLS_KEY } from '../settings-registry/descriptors/vllm.descriptors';
 import { SettingsRegistryWriteService } from '../settings-registry/settings-registry-write.service';
+import { IVllmAutoscaleService } from './autoscale/IVllmAutoscaleService';
 import type { VllmCapacityCheck, VllmPoolChangeResponse, VllmPoolConfigResponse, VllmPoolUpsertRequest } from './dto/vllm-pools.dto';
 import type { IVllmPoolsService, VllmServingFacts } from './IVllmPoolsService';
 import { refuseOverCapacity, VllmFleetReader } from './vllm-fleet.reader';
@@ -40,6 +41,7 @@ export class VllmPoolsService extends BaseService implements IVllmPoolsService {
     private readonly settingsWrite: SettingsRegistryWriteService,
     eventEmitter: EventEmitter2,
     clsService: ClsService<IActiveUserContext>,
+    @Optional() @Inject(IVllmAutoscaleService) private readonly autoscale?: IVllmAutoscaleService,
   ) {
     super(eventEmitter, clsService, ResourceType.ModelResidencyPolicy);
   }
@@ -110,6 +112,7 @@ export class VllmPoolsService extends BaseService implements IVllmPoolsService {
     const { [pool]: _removed, ...next } = pools;
     await this.writePools(next, version);
     this.audit('vllm.pool.delete', { pool, vramBudgetGiB: existing.vramBudgetGiB });
+    await this.pruneAutoscale(next);
     return { outcome: 'deleted', pool, config: null, capacity: 'not_required', checkedGpus: [], unavailableGpus: [] };
   }
 
@@ -200,6 +203,19 @@ export class VllmPoolsService extends BaseService implements IVllmPoolsService {
       expectedVersion: version > 0 ? version : undefined,
       managedBy: 'vllm-pools',
     });
+  }
+
+  /**
+   * TASK-1178 wave 3 — a deleted pool's autoscale policy goes with it (and any left by an earlier delete). The pool is
+   * already gone, so a failure here is logged, not raised: a stale policy names no pool and nothing reads it.
+   */
+  private async pruneAutoscale(pools: VllmPoolsConfig): Promise<void> {
+    if (!this.autoscale) return;
+    try {
+      await this.autoscale.prune(pools);
+    } catch (error) {
+      this.logger.warn({ message: 'vllm.pool.autoscale_prune_failed', error: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   private audit(action: string, data: Record<string, unknown>): void {

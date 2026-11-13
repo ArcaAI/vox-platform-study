@@ -1,6 +1,6 @@
 import { ForbiddenException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { ResourceType, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { AiInferenceAttemptRepository, type InferenceConnectionAggregateRow, ResourceType, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { ClsService } from 'nestjs-cls';
 import { BaseService } from '../../../common/base.service';
 import { warnAndFallback } from '../../../common/swallow-policy';
@@ -53,6 +53,11 @@ export const SERVICES_OVERVIEW_PROMQL = {
   /** F-2 — per-instance gauges (`service` = `hope-vllm-<pool>-gpu<n>`), summed per pool here. */
   vllmInflight: 'sum by (service) (hope_vllm_inflight{service=~"hope-vllm-.*"})',
   vllmInflightLimit: 'sum by (service) (hope_vllm_inflight_limit{service=~"hope-vllm-.*"})',
+  /**
+   * TASK-1178 w3 — a pool instance being scraped at all. `hope_vllm_resident_gib` is set at startup; the in-flight
+   * gauges exist only once an engine has loaded, so a scraped pool without them has nothing in flight and no limit.
+   */
+  vllmScraped: 'count by (service) (hope_vllm_resident_gib{service=~"hope-vllm-.*"})',
   /**
    * API requests per minute per service. `model_inference_latency_seconds` is exported by stt only, so the
    * HTTP services are measured on `http_requests_total` (dev Prometheus, 2026-11-12), leaving out health,
@@ -184,9 +189,8 @@ const ENGINE_SERVERS = [
     label: 'LM Studio',
     residency: 'lm-studio' as const,
     deployment: 'hope-lmstudio',
-    job: 'lmstudio-residency',
   },
-  { provider: 'ollama', prefix: 'ollama', label: 'Ollama', residency: null, deployment: null, job: null },
+  { provider: 'ollama', prefix: 'ollama', label: 'Ollama', residency: null, deployment: null },
 ] as const;
 
 const HOPE_HEALTH: Record<HopeServiceStatus, ServiceOverviewHealth> = {
@@ -263,7 +267,17 @@ interface Reads {
   /** The guardrail's SYSTEM task elections (failed reads dropped). */
   guardrailDefaults: ResolvedTaskDefault[];
   prom: Record<keyof typeof SERVICES_OVERVIEW_PROMQL, PrometheusSample[]>;
+  /** Attempts per connection over the last `ENGINE_LOAD_WINDOW_MS`; `null` when the ledger read failed or is not wired. */
+  ledger: InferenceConnectionAggregateRow[] | null;
 }
+
+/**
+ * TASK-1178 w3 — LM Studio and Ollama load comes from the inference-attempt ledger, which records every call the
+ * platform makes to them; neither server exports a request metric. Requests per minute over the last five minutes.
+ */
+const ENGINE_LOAD_WINDOW_MS = 5 * 60_000;
+/** Connections the ledger read returns at most (busiest first); the platform holds a handful. */
+const ENGINE_LOAD_MAX_CONNECTIONS = 200;
 
 /**
  * TASK-1178 C-2 — the Services tab: one row per built-in inference service, composed from reads that
@@ -289,6 +303,7 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
     @Optional() @Inject(IVllmAutoscaleService) private readonly autoscale?: IVllmAutoscaleService,
     @Optional() @Inject(IProviderConnectionService) private readonly connections?: IProviderConnectionService,
     @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: IAiRoutingPolicyService,
+    @Optional() private readonly attempts?: AiInferenceAttemptRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.ModelResidencyPolicy);
   }
@@ -309,36 +324,46 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
     const observedAt = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
     const soft = <T>(value: T, message: string) => warnAndFallback(value, { logger: this.logger, message });
     const promKeys = Object.keys(SERVICES_OVERVIEW_PROMQL) as Array<keyof typeof SERVICES_OVERVIEW_PROMQL>;
-    const [vllm, placement, placementStatus, residency, hope, snapshot, autoscale, connections, guardrailDefaults, ...samples] = await Promise.all([
-      this.vllm.getView().catch(soft(null, 'services overview: vLLM view failed')),
-      this.fleet.readPlacement().catch(soft({} as VllmPlacementConfig, 'services overview: vLLM placement read failed')),
-      this.effectiveSettings
-        .resolveEffective(VLLM_PLACEMENT_STATUS_KEY, { tenantId: SYSTEM_TENANT_ID })
-        .then((r) => (r?.value as VllmPlacementRequestRecord | undefined) ?? null)
-        .catch(soft(null, 'services overview: placement status read failed')),
-      this.residency.getView().catch(soft(null, 'services overview: residency view failed')),
-      this.hopeServices.get().catch(soft(null, 'services overview: hope-services read failed')),
-      this.readiness.getSnapshot().catch(soft(null, 'services overview: readiness snapshot read failed')),
-      // A failing autoscale read leaves every recommendation null; it never fails this read.
-      this.autoscale
-        ? this.autoscale.listViews().catch(soft([] as VllmAutoscaleView[], 'services overview: autoscale views failed'))
-        : Promise.resolve([]),
-      // F-3 — the PLATFORM's connections only (SYSTEM tier, explicit): a tenant's endpoints are never servers here.
-      this.connections
-        ? this.connections.list('llm', SYSTEM_TENANT_ID).catch(soft(null, 'services overview: SYSTEM connections read failed'))
-        : Promise.resolve(null),
-      // F-2 — guardrail.* keys are SUPER_ADMIN-only: tenant rows never win at runtime, so SYSTEM is the answer.
-      Promise.all(
-        GUARDRAIL_TASK_KEYS.map((key) =>
-          this.routing
-            ? this.routing.resolveDefault(SYSTEM_TENANT_ID, key, { systemOnly: true }).catch(soft(null, `services overview: ${key} election failed`))
-            : Promise.resolve(null),
+    const now = Date.now();
+    const [vllm, placement, placementStatus, residency, hope, snapshot, autoscale, connections, guardrailDefaults, ledger, ...samples] =
+      await Promise.all([
+        this.vllm.getView().catch(soft(null, 'services overview: vLLM view failed')),
+        this.fleet.readPlacement().catch(soft({} as VllmPlacementConfig, 'services overview: vLLM placement read failed')),
+        this.effectiveSettings
+          .resolveEffective(VLLM_PLACEMENT_STATUS_KEY, { tenantId: SYSTEM_TENANT_ID })
+          .then((r) => (r?.value as VllmPlacementRequestRecord | undefined) ?? null)
+          .catch(soft(null, 'services overview: placement status read failed')),
+        this.residency.getView().catch(soft(null, 'services overview: residency view failed')),
+        this.hopeServices.get().catch(soft(null, 'services overview: hope-services read failed')),
+        this.readiness.getSnapshot().catch(soft(null, 'services overview: readiness snapshot read failed')),
+        // A failing autoscale read leaves every recommendation null; it never fails this read.
+        this.autoscale
+          ? this.autoscale.listViews().catch(soft([] as VllmAutoscaleView[], 'services overview: autoscale views failed'))
+          : Promise.resolve([]),
+        // F-3 — the PLATFORM's connections only (SYSTEM tier, explicit): a tenant's endpoints are never servers here.
+        this.connections
+          ? this.connections.list('llm', SYSTEM_TENANT_ID).catch(soft(null, 'services overview: SYSTEM connections read failed'))
+          : Promise.resolve(null),
+        // F-2 — guardrail.* keys are SUPER_ADMIN-only: tenant rows never win at runtime, so SYSTEM is the answer.
+        Promise.all(
+          GUARDRAIL_TASK_KEYS.map((key) =>
+            this.routing
+              ? this.routing
+                  .resolveDefault(SYSTEM_TENANT_ID, key, { systemOnly: true })
+                  .catch(soft(null, `services overview: ${key} election failed`))
+              : Promise.resolve(null),
+          ),
         ),
-      ),
-      ...promKeys.map((k) =>
-        this.prometheus.instantVector(SERVICES_OVERVIEW_PROMQL[k]).catch(soft([] as PrometheusSample[], `services overview: ${k} failed`)),
-      ),
-    ]);
+        // Platform-wide (no tenant filter): the load on a server is every tenant's calls to it.
+        this.attempts
+          ? this.attempts
+              .aggregateByConnection({ from: new Date(now - ENGINE_LOAD_WINDOW_MS), to: new Date(now) }, ENGINE_LOAD_MAX_CONNECTIONS)
+              .catch(soft(null, 'services overview: inference ledger read failed'))
+          : Promise.resolve(null),
+        ...promKeys.map((k) =>
+          this.prometheus.instantVector(SERVICES_OVERVIEW_PROMQL[k]).catch(soft([] as PrometheusSample[], `services overview: ${k} failed`)),
+        ),
+      ]);
     const prom = Object.fromEntries(promKeys.map((k, i) => [k, samples[i]])) as Reads['prom'];
     return {
       observedAt,
@@ -352,6 +377,7 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
       connections,
       guardrailDefaults: guardrailDefaults.filter((d): d is ResolvedTaskDefault => d !== null),
       prom,
+      ledger,
     };
   }
 
@@ -363,6 +389,7 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
     const rps = sumByPool(r.prom.vllmRps);
     const inflight = sumByPool(r.prom.vllmInflight);
     const inflightLimit = sumByPool(r.prom.vllmInflightLimit);
+    const scraped = sumByPool(r.prom.vllmScraped);
     return [...new Set(pools)].sort().map((pool) => {
       const view = live?.pools.find((p) => p.pool === pool) ?? null;
       const budgetGiB = view?.vramBudgetGiB ?? r.vllm?.pools.find((p) => p.pool === pool)?.vramBudgetGiB ?? null;
@@ -375,8 +402,13 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
       const load = rps.get(pool);
       const inUse = inflight.get(pool);
       const limit = inflightLimit.get(pool);
+      // Scraped but no gauges: no engine has loaded on any instance, so nothing is in flight and nothing is admitted.
       const concurrency: ModelResidencyServiceConcurrency | null =
-        inUse === undefined || limit === undefined ? null : { inflight: Math.round(inUse), limit: Math.round(limit) };
+        inUse !== undefined && limit !== undefined
+          ? { inflight: Math.round(inUse), limit: Math.round(limit) }
+          : scraped.has(pool)
+            ? { inflight: Math.round(inUse ?? 0), limit: Math.round(limit ?? 0) }
+            : null;
       return {
         key: `vllm:${pool}`,
         kind: 'model-server',
@@ -480,7 +512,7 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
           let health: ServiceOverviewHealth = engine ? (ENGINE_HEALTH[engine.status] ?? 'unknown') : 'unknown';
           if (server.residency && stale.has(server.residency) && (health === 'healthy' || health === 'degraded')) health = 'stale';
           const replicas = server.deployment && primary ? this.replicas(r, server.deployment) : null;
-          const load = server.job && primary ? this.reqPerMin(r, server.job) : null;
+          const load = this.engineLoad(r, c);
           return {
             key: c.key,
             kind: 'model-server',
@@ -610,6 +642,22 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
   /** 'starting' while fewer replicas are ready than desired on an otherwise healthy service. */
   private starting(health: ServiceOverviewHealth, replicas: ModelResidencyServiceReplicas | null): ServiceOverviewHealth {
     return health === 'healthy' && replicas && replicas.ready < replicas.desired ? 'starting' : health;
+  }
+
+  /**
+   * TASK-1178 w3 — requests per minute to one LM Studio / Ollama connection, from the ledger: its own attempts, plus,
+   * for the legacy row, the engine calls that named no connection (grouped under the provider). `null` = ledger unread.
+   */
+  private engineLoad(r: Reads, c: EngineConnection): ModelResidencyServiceLoad | null {
+    if (r.ledger === null) return null;
+    const attempts = r.ledger
+      .filter(
+        (row) =>
+          (c.id !== null && row.connectionId === c.id) ||
+          (c.legacy && row.connectionId === null && (providerTypeOfLegacyProvider(row.provider) ?? row.provider) === c.type),
+      )
+      .reduce((sum, row) => sum + row.attempts, 0);
+    return { value: round(attempts / (ENGINE_LOAD_WINDOW_MS / 60_000), 1), unit: 'req/min', limit: null };
   }
 
   private reqPerMin(r: Reads, job: string): ModelResidencyServiceLoad | null {

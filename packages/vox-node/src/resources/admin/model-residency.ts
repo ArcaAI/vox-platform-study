@@ -119,7 +119,15 @@ export class AdminModelResidencyResource extends AdminResource {
    */
   history(
     options: AdminRequestOptions & {
-      query?: { cursor?: string; from?: string; limit?: number; modelKey?: string; service?: 'stt' | 'nlp' | 'lm-studio' | 'tts'; to?: string };
+      query?: {
+        cursor?: string;
+        device?: string;
+        from?: string;
+        limit?: number;
+        modelKey?: string;
+        service?: 'stt' | 'nlp' | 'lm-studio' | 'tts' | 'stt-worker' | 'vllm' | 'ollama';
+        to?: string;
+      };
     } = {},
   ): Promise<ModelResidencyHistoryResponse> {
     return this.request<ModelResidencyHistoryResponse>({

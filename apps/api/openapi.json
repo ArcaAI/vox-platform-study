@@ -64872,7 +64872,7 @@
             }
           },
           {
-            "description": "Only commands for this service.",
+            "description": "Only commands for this service (`vllm` for the vLLM pools).",
             "in": "query",
             "name": "service",
             "required": false,
@@ -64881,8 +64881,22 @@
                 "stt",
                 "nlp",
                 "lm-studio",
-                "tts"
+                "tts",
+                "stt-worker",
+                "vllm",
+                "ollama"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only commands on this device: a card (`gpu0`) or, for `service=vllm`, the pool (`asr`).",
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "example": "asr",
+              "maxLength": 64,
               "type": "string"
             }
           },

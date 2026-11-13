@@ -275,3 +275,24 @@ describe('VllmAutoscaleService — listViews', () => {
     expect(prometheus.range).not.toHaveBeenCalled();
   });
 });
+
+describe('VllmAutoscaleService — prune (TASK-1178 w3)', () => {
+  it('drops the policies of pools no longer declared, under the CAS version read first, and audits each', async () => {
+    const { service, write, emit, effective } = build({ autoscale: { asr: POLICY, gone: POLICY, old: POLICY } });
+    await expect(service.prune({ asr: {}, chat: {} })).resolves.toEqual(['gone', 'old']);
+    expect(write.write).toHaveBeenCalledWith(VLLM_AUTOSCALE_KEY, { asr: POLICY }, { scope: 'system', expectedVersion: 3, managedBy: 'vllm-autoscale' });
+    const versionAt = write.getBackingRowVersion.mock.invocationCallOrder[0]!;
+    const readAt = effective.resolveEffective.mock.invocationCallOrder[0]!;
+    expect(readAt).toBeGreaterThan(versionAt);
+    expect(emit.mock.calls.map((c) => (c[1] as { data: Record<string, unknown> }).data)).toEqual([
+      expect.objectContaining({ action: 'autoscale.update', pool: 'gone', after: null, reason: 'Pool deleted' }),
+      expect.objectContaining({ action: 'autoscale.update', pool: 'old', after: null }),
+    ]);
+  });
+
+  it('writes nothing when every policy names a declared pool', async () => {
+    const { service, write } = build();
+    await expect(service.prune({ asr: {}, chat: {} })).resolves.toEqual([]);
+    expect(write.write).not.toHaveBeenCalled();
+  });
+});

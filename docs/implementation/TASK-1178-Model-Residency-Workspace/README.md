@@ -13,7 +13,7 @@
 ## Summary
 Model residency today is one long page (GPU cards, models table, vLLM panel, suggestions). This ticket turns it into one workspace with five tabs — Overview, Services, Models, Workload, Operations — plus flows for a new vLLM instance, attach model, scale, and release.
 Backend adds four read/write surfaces the console cannot compose today: capacity time series, a services overview, a workload breakdown with GPU-time estimate, and an autoscale policy setting with a recommendation (no scaler runs; OD-3).
-**Status:** deployed to hope-v2-dev (pipeline 1664, `29b6c68f4`); the HTTP-service load fix rides the next push. e2e green on the cluster. **Next step:** owner review and closure; remaining open points under Wave 2 results.
+**Status:** waves 1–2 deployed to hope-v2-dev (pipelines 1664, 1666); wave 3 closes the five open points (see Wave 3). **Next step:** wave 3 deploy + cluster e2e, then owner closure.
 
 ## Owner decisions
 | # | Date | Decision |
@@ -28,6 +28,7 @@ Backend adds four read/write surfaces the console cannot compose today: capacity
 | OD-7 | 2026-11-12 | OQ-3: orchestrator starts OrbStack for e2e; API e2e on the test infra, console e2e on `api:dev` + `admin:dev` (never `stack:dev`); test DB reset afterwards |
 | OD-8 | 2026-11-12 | OQ-4: `ModelResidency-Responsive` marked superseded; runtime check at 390/820/1440 is the gate |
 | OD-10 | 2026-11-12 | Owner: work the follow-ups F-1..F-5 with agents; **push, deploy and e2e on the deployed dev cluster are allowed** for this ticket |
+| OD-11 | 2026-11-13 | Owner: "fix the remaining open points too" — wave 3 below, same push/deploy/e2e allowance as OD-10 |
 | OD-9 | 2026-11-12 | Board review (REVIEW.md TASK-1178): keep the GPU 1 over-headroom story; the headroom line follows the fleet's real rule (TASK-1165 OD-4), the boards' 90 % line is illustrative only; Text-to-speech stays under Model servers |
 
 ## Requirement Analysis
@@ -181,6 +182,23 @@ Lanes GA (`48cc0bd60`), GB (`dd491fab7`), CU (`c1a39125c`) merged into `dev-2.3`
 
 Open after wave 2: vLLM in-flight gauges appear only after the engine serves traffic (concurrency is null on a freshly restarted idle pool); Activity feed filters the first history page on the client; Pause does not stop refetch-on-focus; the e2e leaves the throwaway pool's entry in `vllm.autoscale` (ignored once the pool is gone); Ollama metrics exporter.
 
+### Wave 3 — the open points (OD-11, 2026-11-13)
+Done inline (one writer, no lanes: five small changes on disjoint files).
+- **vLLM concurrency on an idle pool.** The vLLM shell sets its in-flight gauges when an engine LOADS (a pin warm-up goes through a lease), not on traffic; dev's `asr` pool simply had nothing loaded (`hope_vllm_resident_gib` = 0, no in-flight series). The services read now also counts `hope_vllm_resident_gib` per pool: a scraped pool with no gauges reports `{ inflight: 0, limit: 0 }` and the console says "No engine loaded" (no bar); an unscraped pool stays `null`. No vLLM change.
+- **LM Studio / Ollama load** comes from the inference-attempt ledger (`AiInferenceAttemptRepository.aggregateByConnection`, last 5 min, platform-wide): attempts on the connection, plus — for the legacy engine row — engine calls that named no connection. No exporter needed; a ledger read failure leaves load `null`. The never-matching `lmstudio-residency` PromQL lookup is gone.
+- **Activity** reads its own entries: `GET admin/model-residency/history` takes `device` and accepts `vllm`, `ollama`, `stt-worker` as `service` (`RESIDENCY_HISTORY_SERVICES`); the sheet asks `service=vllm&device=<pool>` (or the service name), 10 per page with "Show older"; text / guardrail / harness read nothing. API contract change: openapi, portal and vox-node regenerated.
+- **Pause** also stops the re-read on window focus and reconnect (`livePolling()` in `api/polling.ts`; placement too).
+- **Pool delete** prunes `vllm.autoscale` of every pool no longer declared (`IVllmAutoscaleService.prune`, CAS version read first, one `autoscale.update` audit per removed policy, `after: null`). A prune failure is logged, never fails the delete. This also clears policies earlier deletes left behind (the dev leftover goes with the next e2e run's delete).
+
+| Gate | Result |
+|---|---|
+| RED → GREEN | focus test (RED on the old `services.ts`), history `device` filter (RED without the predicate), prune (new method), overview ledger/scraped tests, console "No engine loaded" + server-filter tests |
+| Stage ② applications | `vitest related` (6 changed files) **1024 files / 13622 tests green**; residency suites 52 / 640 |
+| API module tests | 6 files / 65 green (the TASK-1084 query test pinned `stt-worker` as refused — outdated by design, now refuses `harness` and bad `device` values, accepts `vllm` + `device`) |
+| Console feature | 46 files / 445 green; lint clean |
+| typecheck | applications, admin-console, api green |
+| Artifacts | openapi coverage OK; portal and vox-node no drift |
+
 ### Follow-ups (not done here)
 - **F-1 (defect, TASK-1165 code):** `VllmPoolsService.putPool/deletePool` read `vllm.pools`, then read the CAS version just before writing, so two concurrent pool saves both pass and the second silently drops the first pool (reproduced by parallel e2e workers). Same one-line reorder as the autoscale fix above.
 - **F-2:** C-2 `load.limit` is always null (no measured per-pool limit exists); Ollama rows carry no cards/VRAM/load (no Ollama agent or metrics); `guardrail.uses` is empty (no source names its engine).
@@ -197,3 +215,4 @@ Open after wave 2: vLLM in-flight gauges appear only after the engine serves tra
 | 2026-11-12 | G-1 approved by the owner (OD-5 to OD-9). Four contract fixtures frozen; C-1 gains `headroomLineMiB` and signed `headroomMiB` (OD-9), C-3 gains `measure` |
 | 2026-11-12 | Lanes G1–G3, C1–C3, T built and merged into `dev-2.3`; wiring, gate fixes and live-stack defects fixed; stage ③, API e2e (26) and console e2e (21) green; status Review |
 | 2026-11-12 | Wave 2 (F-1..F-5) merged, pushed and deployed (pipeline 1664); HTTP-service load fixed from live Prometheus; API e2e 19/19 and console e2e 21/21 on the dev cluster |
+| 2026-11-13 | Wave 3 (OD-11): idle-pool concurrency, LM Studio / Ollama load from the ledger, server-filtered Activity (`device` on the history route), Pause stops focus re-reads, pool delete prunes `vllm.autoscale`; stage ② green |

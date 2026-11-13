@@ -88,13 +88,18 @@ export function concurrencyPercent(row: ServiceRow): number | null {
   return share === null ? null : Math.min(100, Math.round(share * 100));
 }
 
-/** The latest history entries that belong to one C-2 row (the feed-wide history, filtered client-side). */
-export function historyMatcher(key: string): (entry: { service: string | null; device: string | null }) => boolean {
-  const pool = key.startsWith('vllm:') ? key.slice('vllm:'.length) : null;
-  if (pool !== null) return (entry) => entry.service === 'vllm' && entry.device === pool;
-  // Residency agents report under their own names; LM Studio's is `lm-studio` whatever the connection slug.
+/** The services the history route filters on (`RESIDENCY_HISTORY_SERVICES` on the API). */
+const HISTORY_SERVICES = new Set(['stt', 'nlp', 'lm-studio', 'tts', 'stt-worker', 'vllm', 'ollama']);
+
+/**
+ * The history filter for one C-2 row, applied by the server: a vLLM pool is `service: vllm` + `device: <pool>`, a
+ * residency service its own name (LM Studio's is `lm-studio` whatever the connection slug). `null` for a service
+ * that never writes a residency entry (text, guardrail, harness).
+ */
+export function historyFilter(key: string): { service: string; device?: string } | null {
+  if (key.startsWith('vllm:')) return { service: 'vllm', device: key.slice('vllm:'.length) };
   const service = key.startsWith('lmstudio:') ? 'lm-studio' : key.startsWith('ollama:') ? 'ollama' : key;
-  return (entry) => entry.service === service;
+  return HISTORY_SERVICES.has(service) ? { service } : null;
 }
 
 export function scalingText(row: ServiceRow): string {

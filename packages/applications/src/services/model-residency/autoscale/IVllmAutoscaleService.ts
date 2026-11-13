@@ -60,4 +60,9 @@ export interface IVllmAutoscaleService {
   put(pool: string, policy: VllmAutoscalePolicy, reason: string): Promise<VllmAutoscaleView>;
   /** One view per pool that has a saved policy (pools without one are absent) — used by the C-2 services read. */
   listViews(): Promise<VllmAutoscaleView[]>;
+  /**
+   * TASK-1178 wave 3 — drop the saved policies of pools `pools` no longer declares (called by the pool delete, platform
+   * admin already asserted there). Returns the pools whose policy was removed; writes nothing when there are none.
+   */
+  prune(pools: Readonly<Record<string, unknown>>): Promise<string[]>;
 }

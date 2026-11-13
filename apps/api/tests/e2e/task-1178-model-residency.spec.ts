@@ -5,7 +5,7 @@
  * test accepts BOTH branches (available / unavailable) and asserts structure, never numbers.
  *
  * Loads no model, calls no engine. The only write is the autoscale policy on a throwaway pool, which is removed in
- * afterAll. If the pool cannot be created on this stack the happy-path tests skip VISIBLY with the reason.
+ * afterAll (and the pool delete removes its policy, TASK-1178 w3). If the pool cannot be created on this stack the happy-path tests skip VISIBLY with the reason.
  *
  * AC-12: every new residency route answers a tenant admin and an API key exactly like the existing residency route
  * (`GET admin/model-residency/vllm`) answers them today — that status is read at run time and compared, and it must
@@ -244,6 +244,27 @@ test.describe('TASK-1178 — model residency workspace', () => {
 
       const after = await (await request.get(`${EXISTING_ROUTE}/pools/${POOL}/autoscale`, { headers: admin })).json();
       expect(after.policy).toEqual(validPolicy);
+    });
+
+    test('deleting the pool removes its policy: the same pool created again has none (TASK-1178 w3)', async ({ request }) => {
+      test.skip(!poolCreated, poolSkipReason);
+      const policy = await request.get(`${EXISTING_ROUTE}/pools/${POOL}/autoscale`, { headers: admin });
+      test.skip((await policy.json()).policy === null, 'the policy test above did not save one');
+      const removed = await withFreshEtag(request, (etag) =>
+        request.delete(`${EXISTING_ROUTE}/pools/${POOL}`, { headers: { ...admin, 'If-Match': etag } }),
+      );
+      expect(removed.status()).toBe(200);
+      poolCreated = false;
+      const again = await withFreshEtag(request, (etag) =>
+        request.put(`${EXISTING_ROUTE}/pools/${POOL}`, {
+          headers: { ...admin, 'If-Match': etag },
+          data: { acceptedKinds: ['asr'], vramBudgetGiB: 1, maxResidentEngines: 1 },
+        }),
+      );
+      expect(again.status()).toBe(200);
+      poolCreated = true;
+      const fresh = await (await request.get(`${EXISTING_ROUTE}/pools/${POOL}/autoscale`, { headers: admin })).json();
+      expect(fresh.policy).toBeNull();
     });
   });
 

@@ -103,6 +103,7 @@ export class ModelResidencyHistoryService extends BaseService implements IModelR
   private matches(row: ResidencyHistoryRow, query: ModelResidencyHistoryQuery): boolean {
     if (query.modelKey && row.modelKey !== query.modelKey) return false;
     if (query.service && row.service !== query.service) return false;
+    if (query.device && row.device !== query.device) return false;
     return true;
   }
 

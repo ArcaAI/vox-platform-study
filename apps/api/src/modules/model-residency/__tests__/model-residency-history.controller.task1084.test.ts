@@ -79,9 +79,17 @@ describe('ModelResidencyHistoryController (TASK-1084)', () => {
       expect(out.limit).toBe(25);
     });
 
+    it('accepts a vLLM pool filter (service vllm + device) — TASK-1178 w3', async () => {
+      const out = (await validate({ service: 'vllm', device: 'asr' })) as ModelResidencyHistoryQuery;
+      expect([out.service, out.device]).toEqual(['vllm', 'asr']);
+    });
+
     for (const [what, query] of [
       ['an undeclared key', { modelKey: 'k', foo: 1 }],
-      ['the read-only stt-worker service', { service: 'stt-worker' }],
+      // TASK-1178 w3: the filter takes every service a history entry can name (vllm, ollama, stt-worker too); harness names none.
+      ['a service with no residency trail', { service: 'harness' }],
+      ['an empty device', { service: 'vllm', device: '' }],
+      ['a device over 64 characters', { service: 'vllm', device: 'x'.repeat(65) }],
       ['a malformed from', { from: 'yesterday' }],
       ['a limit above 100', { limit: '500' }],
       ['an empty modelKey', { modelKey: '' }],

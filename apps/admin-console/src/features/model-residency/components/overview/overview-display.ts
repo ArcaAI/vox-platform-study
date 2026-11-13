@@ -35,9 +35,11 @@ export function concurrencyShare(row: ServiceRow): number | null {
   return row.concurrency.inflight / row.concurrency.limit;
 }
 
-/** "7 of 8 in flight"; `null` without a concurrency series. */
+/** "7 of 8 in flight"; "No engine loaded" for a running pool with nothing admitted (limit 0); `null` without a concurrency series. */
 export function inFlightText(row: ServiceRow): string | null {
-  return row.concurrency ? `${row.concurrency.inflight} of ${row.concurrency.limit} in flight` : null;
+  if (!row.concurrency) return null;
+  if (row.concurrency.limit <= 0 && row.concurrency.inflight === 0) return 'No engine loaded';
+  return `${row.concurrency.inflight} of ${row.concurrency.limit} in flight`;
 }
 
 /** A card with room under its headroom line can take a new instance. */

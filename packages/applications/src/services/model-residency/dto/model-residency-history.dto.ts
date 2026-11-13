@@ -2,7 +2,14 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsDateString, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { CursorPaginatedResponse } from '../../../common/dto/cursorPaginated.response';
-import { RESIDENCY_CONTROLLED_SERVICES, type ResidencyControlledService } from '../model-residency.types';
+import { RESIDENCY_CONTROLLED_SERVICES } from '../model-residency.types';
+
+/**
+ * The services a history entry can name: the residency agents, plus the vLLM pools (`vllm`, the pool in `device`) and the
+ * services the workspace lists without an agent (TASK-1178 wave 3, so a service sheet reads its own entries).
+ */
+export const RESIDENCY_HISTORY_SERVICES = [...RESIDENCY_CONTROLLED_SERVICES, 'stt-worker', 'vllm', 'ollama'] as const;
+export type ResidencyHistoryService = (typeof RESIDENCY_HISTORY_SERVICES)[number];
 
 /**
  * TASK-1084 — `GET /api/v1/admin/model-residency/history`: the append-only trail of what the operator (and the
@@ -17,10 +24,21 @@ export class ModelResidencyHistoryQuery {
   @MaxLength(512)
   modelKey?: string;
 
-  @ApiPropertyOptional({ enum: RESIDENCY_CONTROLLED_SERVICES, description: 'Only commands for this service.' })
+  @ApiPropertyOptional({ enum: RESIDENCY_HISTORY_SERVICES, description: 'Only commands for this service (`vllm` for the vLLM pools).' })
   @IsOptional()
-  @IsIn(RESIDENCY_CONTROLLED_SERVICES)
-  service?: ResidencyControlledService;
+  @IsIn(RESIDENCY_HISTORY_SERVICES)
+  service?: ResidencyHistoryService;
+
+  @ApiPropertyOptional({
+    description: 'Only commands on this device: a card (`gpu0`) or, for `service=vllm`, the pool (`asr`).',
+    maxLength: 64,
+    example: 'asr',
+  })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
+  device?: string;
 
   @ApiPropertyOptional({ description: 'Inclusive lower bound on the time of the action (ISO 8601).', example: '2026-10-01T00:00:00Z' })
   @IsOptional()

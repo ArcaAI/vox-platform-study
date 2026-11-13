@@ -99,7 +99,6 @@ const s = (metric: Record<string, string>, value: number): PrometheusSample => (
 const PROM: Record<string, PrometheusSample[]> = {
   [SERVICES_OVERVIEW_PROMQL.vllmRps]: [s({ service: 'hope-vllm-asr-gpu0' }, 5.3), s({ service: 'hope-vllm-asr-gpu1' }, 5.3)],
   [SERVICES_OVERVIEW_PROMQL.reqPerMin]: [
-    s({ job: 'lmstudio-residency' }, 38),
     s({ job: 'tts' }, 4),
     s({ job: 'nlp' }, 22),
     s({ job: 'guardrail' }, 61),
@@ -153,6 +152,10 @@ const CONNECTIONS = [
   conn({ id: 'c-off', slug: 'old-ollama', provider: 'openai-compatible', providerType: 'ollama', baseUrl: 'http://old/v1', enabled: false }),
 ];
 
+/** TASK-1178 w3 — attempts per connection over the last 5 minutes (the ledger): 190 on the LM Studio lab connection = 38 req/min. */
+const ledgerRow = (over: Record<string, unknown>) => ({ provider: 'openai-compatible', service: 'llm', attempts: 0, errors: 0, p95LatencyMs: null, ...over });
+const LEDGER = [ledgerRow({ connectionId: 'c-lab', attempts: 190 }), ledgerRow({ connectionId: 'c-openai', provider: 'openai', attempts: 900 })];
+
 /** The guardrail's SYSTEM task elections: the validate screen runs on the Ollama connection; PII in-process. */
 type Resolved = { policy: { providerConnectionId?: string | null } | null; model: { provider: string; sourceConnectionId?: string | null } | null };
 const GUARDRAIL_DEFAULTS: Record<string, Resolved> = {
@@ -179,6 +182,8 @@ function build(
     connections?: () => Promise<unknown>;
     guardrailDefaults?: Record<string, Resolved>;
     resolveDefault?: (tenantId: string, taskKey: string, options?: unknown) => Promise<unknown>;
+    ledger?: () => Promise<unknown>;
+    prom?: Record<string, ReturnType<typeof s>[]>;
   } = {},
 ) {
   const vllm = { getView: vi.fn(opts.vllmView ?? (async () => VLLM_VIEW)) };
@@ -186,7 +191,9 @@ function build(
   const residency = { getView: vi.fn(async () => RESIDENCY_VIEW) };
   const hopeServices = { get: vi.fn(async () => HOPE) };
   const readiness = { getSnapshot: vi.fn(async () => (opts.snapshot === undefined ? SNAPSHOT : opts.snapshot)) };
-  const prometheus = { instantVector: vi.fn(async (q: string) => PROM[q] ?? []) };
+  const prom = { ...PROM, ...opts.prom };
+  const prometheus = { instantVector: vi.fn(async (q: string) => prom[q] ?? []) };
+  const attempts = { aggregateByConnection: vi.fn(opts.ledger ?? (async () => LEDGER)) };
   const effective = { resolveEffective: vi.fn(async (key: string) => ({ key, value: {}, sourceScope: 'system' })) };
   const autoscale = opts.autoscale === undefined ? { listViews: vi.fn(async () => [ASR_VIEW]) } : opts.autoscale;
   const connections = { list: vi.fn(opts.connections ?? (async () => CONNECTIONS)) };
@@ -212,8 +219,9 @@ function build(
     (autoscale ?? undefined) as never,
     connections as never,
     routing as never,
+    attempts as never,
   );
-  return { service, vllm, autoscale, connections, routing };
+  return { service, vllm, autoscale, connections, routing, attempts };
 }
 
 beforeEach(() => {
@@ -291,6 +299,12 @@ describe('ModelResidencyServicesOverviewService — F-2 concurrency (C-2 amendme
     for (const r of out.data.filter((x) => !x.key.startsWith('vllm:'))) expect(r.concurrency).toBeNull();
   });
 
+  it('a scraped pool with no engine loaded yet (no in-flight gauges) → 0 in flight, limit 0', async () => {
+    const { service } = build({ prom: { [SERVICES_OVERVIEW_PROMQL.vllmScraped]: [s({ service: 'hope-vllm-chat-gpu0' }, 1)] } });
+    const out = await service.getOverview();
+    expect(out.data.find((r) => r.key === 'vllm:chat')!.concurrency).toEqual({ inflight: 0, limit: 0 });
+  });
+
   it('queries both gauges', async () => {
     expect(SERVICES_OVERVIEW_PROMQL.vllmInflight).toContain('hope_vllm_inflight{');
     expect(SERVICES_OVERVIEW_PROMQL.vllmInflightLimit).toContain('hope_vllm_inflight_limit{');
@@ -366,6 +380,36 @@ describe('ModelResidencyServicesOverviewService — F-3 LM Studio / Ollama rows 
     const { service } = build({ connections: async () => Promise.reject(new Error('db down')) });
     const out = await service.getOverview();
     expect(out.data.map((r) => r.key).filter((k) => k.startsWith('lmstudio:') || k.startsWith('ollama:'))).toEqual(['lmstudio:lm-studio', 'ollama:ollama']);
+  });
+});
+
+describe('ModelResidencyServicesOverviewService — LM Studio / Ollama load from the inference ledger (TASK-1178 w3)', () => {
+  it('reads the last five minutes, platform-wide (no tenant), and turns attempts into requests per minute', async () => {
+    const { service, attempts } = build();
+    const out = await service.getOverview();
+    const [window] = attempts.aggregateByConnection.mock.calls[0] as unknown as [{ from: Date; to: Date; tenantId?: string }];
+    expect(window.to.getTime() - window.from.getTime()).toBe(5 * 60_000);
+    expect(window.tenantId).toBeUndefined();
+    expect(out.data.find((r) => r.key === 'lmstudio:lab')!.load).toEqual({ value: 38, unit: 'req/min', limit: null });
+    // No attempt on the Ollama connection: a measured 0, not unknown.
+    expect(out.data.find((r) => r.key === 'ollama:gpu-2')!.load).toEqual({ value: 0, unit: 'req/min', limit: null });
+  });
+
+  it('the legacy engine row also counts engine calls that named no connection, by provider', async () => {
+    const legacy = conn({ id: 'c-ollama', slug: 'ollama', provider: 'ollama', providerType: null, baseUrl: 'http://ollama.internal:11434' });
+    const { service } = build({
+      connections: async () => [legacy],
+      ledger: async () => [ledgerRow({ connectionId: null, provider: 'ollama', attempts: 30 }), ledgerRow({ connectionId: 'c-ollama', provider: 'ollama', attempts: 20 })],
+    });
+    const out = await service.getOverview();
+    expect(out.data.find((r) => r.key === 'ollama:ollama')!.load).toEqual({ value: 10, unit: 'req/min', limit: null });
+  });
+
+  it('a failing ledger read leaves engine load unknown and never fails the route', async () => {
+    const { service } = build({ ledger: async () => Promise.reject(new Error('db down')) });
+    const out = await service.getOverview();
+    expect(out.data.find((r) => r.key === 'lmstudio:lab')!.load).toBeNull();
+    expect(out.data.find((r) => r.key === 'tts')!.load).toEqual(row('tts').load);
   });
 });
 

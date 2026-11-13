@@ -72,7 +72,12 @@ function stubShellFetch({ placement = Response.json({ message: 'not here' }, { s
       if (path.endsWith('/admin/model-residency/vllm/placement')) return placement instanceof Response ? placement.clone() : Response.json(placement);
       if (path.endsWith('/admin/model-residency/history')) {
         if (history === 'pending') return new Promise<Response>(() => undefined);
-        return Response.json({ data: history, nextCursor: null, hasMore: false, limit: 25 });
+        // The server applies `service` / `device` (TASK-1178 w3), so the stub does too.
+        const params = new URL(url, 'http://x').searchParams;
+        const service = params.get('service');
+        const device = params.get('device');
+        const data = history.filter((h) => (!service || h.service === service) && (!device || h.device === device));
+        return Response.json({ data, nextCursor: null, hasMore: false, limit: 25 });
       }
       if (path.endsWith('/admin/model-residency/vllm')) return Response.json({ message: 'not here' }, { status: 404 });
       if (path.endsWith('/admin/model-residency/readiness')) return Response.json({ message: 'not here' }, { status: 404 });
@@ -149,7 +154,7 @@ describe('Operations count on the tab strip (F-5)', () => {
 });
 
 async function openActivity(sheetKey: string, history: ShellOptions['history'] = HISTORY) {
-  stubShellFetch({ history });
+  const urls = stubShellFetch({ history });
   const onUrlUpdate = vi.fn();
   renderWithProviders(<ServicesTab />, { searchParams: `?sheet=${sheetKey}`, onUrlUpdate });
   const name = SERVICES.data.find((row) => row.key === sheetKey)!.name;
@@ -157,7 +162,7 @@ async function openActivity(sheetKey: string, history: ShellOptions['history'] =
   const tab = within(sheet).getByRole('tab', { name: 'Activity' });
   fireEvent.mouseDown(tab);
   fireEvent.click(tab);
-  return { sheet, onUrlUpdate };
+  return { sheet, onUrlUpdate, urls };
 }
 
 describe('Service sheet Activity (F-5)', () => {
@@ -168,6 +173,20 @@ describe('Service sheet Activity (F-5)', () => {
       expect.stringMatching(/Placement change.*Second replica for the morning peak/),
       expect.stringMatching(/Autoscale policy.*Tighter p95 target/),
     ]);
+  });
+
+  it('asks the server for the pool’s entries (service=vllm, device=asr) rather than filtering a feed page', async () => {
+    const { sheet, urls } = await openActivity('vllm:asr');
+    await within(sheet).findByRole('list', { name: 'Recent operations on vLLM · asr' });
+    const read = urls.find((url) => url.includes('/admin/model-residency/history'));
+    const params = new URL(read!, 'http://x').searchParams;
+    expect([params.get('service'), params.get('device'), params.get('limit')]).toEqual(['vllm', 'asr', '10']);
+  });
+
+  it('a service with no residency entries reads nothing and says so', async () => {
+    const { sheet, urls } = await openActivity('harness');
+    expect(await within(sheet).findByText('No recent operations on Harness.')).toBeDefined();
+    expect(urls.some((url) => url.includes('/admin/model-residency/history'))).toBe(false);
   });
 
   it('maps an LM Studio row to the residency service name', async () => {
@@ -272,6 +291,24 @@ describe('vLLM concurrency (C-2 amendment)', () => {
     // Rows with no concurrency series show no bar.
     const lab = within(table).getByRole('row', { name: /^LM Studio \(lab\)/ });
     expect(within(lab).queryByRole('progressbar')).toBeNull();
+  });
+
+  it('a running pool with no engine loaded says so instead of "0 of 0", with no bar (TASK-1178 w3)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        const data = SERVICES.data.map((row) => (row.key === 'vllm:asr' ? { ...row, load: null, concurrency: { inflight: 0, limit: 0 } } : row));
+        if (url.endsWith('/admin/model-residency/services')) return Response.json({ ...SERVICES, data });
+        throw new Error(`Unhandled fetch: ${url}`);
+      }),
+    );
+    renderWithProviders(<ServicesTab />);
+    const table = await screen.findByRole('table', { name: 'Services' });
+    const load = within(within(table).getByRole('row', { name: /^vLLM · asr/ })).getAllByRole('cell')[4]!;
+    expect(load.textContent).toMatch(/No engine loaded/);
+    expect(load.textContent).not.toMatch(/0 of 0/);
+    expect(within(load).queryByRole('progressbar')).toBeNull();
   });
 
   it('the sheet’s Load now names the in-flight figure', async () => {

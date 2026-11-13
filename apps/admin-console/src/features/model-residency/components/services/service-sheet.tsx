@@ -6,10 +6,11 @@ import { cn } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { ErrorState } from '@/shared/state/error-state';
-import { useOperationsFeed } from '../../api/operations';
+import { useServiceActivity } from '../../api/operations';
 import type { ReleaseTarget, ServiceRow } from '../../api/workspace-types';
 import { gib } from '../overview/overview-display';
 import { actionLabel, targetLabel } from '../operations/operations-display';
@@ -19,7 +20,7 @@ import {
   concurrencyText,
   coresText,
   HEALTH_LABEL,
-  historyMatcher,
+  historyFilter,
   HEALTH_TONE,
   healthDetail,
   loadLimitText,
@@ -162,20 +163,20 @@ function ModelsPanel({
   );
 }
 
-/** Entries the Activity tab shows at most; the full history is on Operations. */
+/** Entries per page of the Activity tab; older ones page in on demand, the full feed is on Operations. */
 const ACTIVITY_LIMIT = 10;
 
 /**
- * Activity (F-5): this service's latest operations, from the feed-wide history (the Operations tab's read)
- * filtered to the row — a vLLM pool by `service: vllm` + `device: <pool>`, a residency service by its name.
+ * Activity (F-5): this service's latest operations, filtered by the server — a vLLM pool by `service: vllm` +
+ * `device: <pool>`, a residency service by its name — so an older entry is never lost behind other services' pages.
  */
 function ActivityPanel({ service, onOpenOperations }: { service: ServiceRow; onOpenOperations: () => void }) {
-  const feed = useOperationsFeed();
-  const matches = historyMatcher(service.key);
-  const entries = (feed.data?.pages.flatMap((page) => page.data) ?? []).filter(matches).slice(0, ACTIVITY_LIMIT);
+  const filter = historyFilter(service.key);
+  const feed = useServiceActivity(filter, ACTIVITY_LIMIT);
+  const entries = feed.data?.pages.flatMap((page) => page.data) ?? [];
   return (
     <div className="flex flex-col gap-3">
-      {feed.isPending ? (
+      {filter !== null && feed.isPending ? (
         <div data-slot="service-activity-skeleton" aria-hidden className="flex flex-col gap-2">
           {Array.from({ length: 3 }, (_, index) => (
             <div key={index} className="flex flex-col gap-1 rounded-lg border px-3 py-2">
@@ -212,6 +213,12 @@ function ActivityPanel({ service, onOpenOperations }: { service: ServiceRow; onO
           })}
         </ul>
       )}
+      {feed.hasNextPage ? (
+        <Button variant="ghost" size="sm" className="self-start" disabled={feed.isFetchingNextPage} onClick={() => void feed.fetchNextPage()}>
+          {feed.isFetchingNextPage ? <Spinner /> : null}
+          Show older
+        </Button>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={onOpenOperations}>
           Open Operations

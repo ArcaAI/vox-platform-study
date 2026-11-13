@@ -52,6 +52,7 @@ interface Opts {
   dcgm?: boolean;
   rowVramGiB?: number;
   version?: number;
+  autoscale?: { prune: ReturnType<typeof vi.fn> };
 }
 
 function build(opts: Opts = {}) {
@@ -88,7 +89,7 @@ function build(opts: Opts = {}) {
     ),
   };
   const fleet = new VllmFleetReader(effective as never, redis as never, prometheus as never);
-  const service = new VllmPoolsService(aiModels as never, fleet, write as never, { emit } as never, cls as never);
+  const service = new VllmPoolsService(aiModels as never, fleet, write as never, { emit } as never, cls as never, opts.autoscale as never);
   return { service, write, emit, prometheus, redis, effective };
 }
 
@@ -200,6 +201,19 @@ describe('DELETE pools/:pool', () => {
     expect(write.write).toHaveBeenCalledWith(VLLM_POOLS_KEY, { asr: BASE.asr }, { scope: 'system', expectedVersion: 3, managedBy: 'vllm-pools' });
     expect(res).toMatchObject({ outcome: 'deleted', pool: 'default', config: null });
     expect(audit(emit)).toEqual([expect.objectContaining({ action: 'vllm.pool.delete', pool: 'default' })]);
+  });
+});
+
+describe('TASK-1178 w3 — a deleted pool takes its autoscale policy with it', () => {
+  it('prunes the autoscale setting against the pools left', async () => {
+    const autoscale = { prune: vi.fn(async () => ['default']) };
+    await build({ autoscale }).service.deletePool('default');
+    expect(autoscale.prune).toHaveBeenCalledWith({ asr: BASE.asr });
+  });
+
+  it('a failed prune does not fail the delete (the pool is already gone)', async () => {
+    const autoscale = { prune: vi.fn(async () => Promise.reject(new Error('412'))) };
+    await expect(build({ autoscale }).service.deletePool('default')).resolves.toMatchObject({ outcome: 'deleted' });
   });
 });
 
