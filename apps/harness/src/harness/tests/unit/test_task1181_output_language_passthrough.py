@@ -13,6 +13,7 @@ Pinned here (README 5.2 / 5.3 / 5.6):
 
 from __future__ import annotations
 
+import importlib
 import json
 from typing import Any
 
@@ -157,8 +158,9 @@ def run(monkeypatch: pytest.MonkeyPatch):
         drafts.append(payload)
         return type("R", (), {"context_item_id": "ci-1", "version_number": 1})()
 
-    import harness.temporal.activities as activities
-
+    # `import_module` reads sys.modules, which is what core's function-local import reads too
+    # (test_import_surface purges and re-imports harness.*; a dotted `import ... as` would not).
+    activities = importlib.import_module("harness.temporal.activities")
     monkeypatch.setattr(activities, "persist_draft", _persist)
     monkeypatch.setattr(core, "_output_language_snapshot", _snapshot)
 
