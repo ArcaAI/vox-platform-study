@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review**: deployed to `hope-v2-dev` 2026-11-13 (app images `dev-dcfd5409`, deployment `main` `62f7324`); live ACs measured (§6, "Deployed to dev"). OD-14 decided and deployed (`dev-04b49f91`). Awaiting owner closure. |
+| Status | **Completed** (closed by owner 2026-11-13). Live on `hope-v2-dev`: app `dev-d0c0975a`, deployment `main` `4e65e4d`. Acceptance evidence in §6 "Closure check"; open work moved to hub items `task-1180-fu-*`. |
 | Type | refactor + bugfix (cross-stack) |
 | Tier | **Major**: PHI, config tier, infra/deploy, crosses TS + Python + SDK + deployment repo |
 | Branch | `dev-2.3` (lanes in worktrees off it); deployment changes in `hope-v2-deployment` |
@@ -325,6 +325,32 @@ Live AC evidence (quiet hour; baseline = old path, same hour, pre-release):
 - AC-5 live: change `logLevels` on dev and watch it apply within one TTL (needs a platform-setting write; owner call).
 - OD-14 (decided 2026-11-13, owner "Yes, silence them"): internal control-plane polls wrote one success access line each: `/internal/residency` ≈ 360/h on each of stt, nlp, tts; `/internal/models/resolvable` and `/providers/probe` ≈ 72/h each; `/guardrail/policy-version` ≈ 108/h. Decision: treat them like probes: no access line below 400, a failure is still logged. Implemented in py-obs (`CONTROL_PLANE_POLL_SUFFIXES`, contract §4.3). Deployed `04b49f910` (pipeline 1685, promote `d3d5873`): 0 poll access lines on dev after the rollout, against ≈ 1,500/h before; services healthy.
 
+### Closure check (2026-11-13, owner "lets check and close", then "Fix, then close")
+The first closure check, under real traffic, found lines still off contract; they were fixed and deployed before closing:
+- `b5ff9aa72`: hope-text's client logs as `httpx2` (~770 INFO/h) → added to the third-party cap; gateway "Job added to queue" → debug; "Usage outbox drained" → debug unless a row failed; ConfigService no longer asks the env loader to `console.log`; hope-text keeps py-obs's `DEPLOYMENT_ENVIRONMENT` → `NODE_ENV` label.
+- `d0c0975ab`: the gateway half of OD-14 (`/internal/effective-config` ~570/h, harness `live-handoff` ~1,130/h); Nest's `InstanceLoader`/`RouterExplorer`/`RoutesResolver` info → debug (~1,500 lines per gateway boot).
+- deployment `822a856`: the admin console gets `DEPLOYMENT_ENVIRONMENT` (its Next.js image runs `NODE_ENV=production`, so its lines said `production` on dev).
+- CI trap: a push that changes no STT input does not rebuild STT, and another session's pushes cancelled two manual pipelines; pipeline 1698 (manual) built every image. Recorded in hub memory `ci-stt-build-skipped-after-failed-pipeline`.
+
+Acceptance, against §1 (live window 08:17–08:50 UTC, no rollout, all images `dev-d0c0975a`):
+
+| AC | Result | Evidence |
+|---|---|---|
+| AC-1 | pass | contract tests: TS 21/21, Python checker same verdicts on all 17 fixture cases |
+| AC-2 | pass | 0 `unknown`-level lines from every HOPE service in the window (≤ 1% required) |
+| AC-3 | pass | one line per event; the gateway OTLP bridge is gone, the old push path writes 0 |
+| AC-4 | pass | unit tests (lane A, `logging.task1180.test.ts`) |
+| AC-5 | tests only | unit and integration tests; a live `logLevels` write was not made (needs a super-admin session) → `task-1180-fu-live-log-level-check` |
+| AC-6 | pass | per-site tests PY-2, PY-3, FE-4, TS-5 |
+| AC-7 | pass | 0 probe, scrape or successful-poll access lines from HOPE services |
+| AC-8 | pass | `{k8s_namespace_name="hope-v2-dev"} \| hope_request_id="…"` resolves; `trace_id` opens the Tempo trace (gateway → guardrail) |
+| AC-9 | pass | Prometheus `otel_collector` group (4 rules) and Loki `hope_log_error_rate` (`ServiceLogErrorRateHigh`) loaded, health ok; the Loki rule is firing on real errors (Temporal UI, kube-state-metrics: third-party, → `task-1180-fu-error-rate-alert-noise`) |
+| AC-10 | pass | collector pipeline test 213/213 on both runs |
+| AC-11 | pass | `check-logging-env` on all overlays |
+| AC-12 | pass | 16 KB cap tests (TS + Python) |
+
+None of the lines removed by this ticket appeared in the window (httpx2, enqueue, outbox, `[loadEnv]`, origin registry, `InsecureRequestWarning`, Nest `Mapped {…}`: 0). The largest remaining source is `hope_runtime_models.resolvable_*` (slow s3fs model-mount warnings, ~600/h on stt/nlp/tts, values in the message) → `task-1180-fu-py-stdlib-fields`.
+
 ### Remaining stray non-contract emitters (pre-existing, outside this change)
 - `packages/applications/src/common/build-info/build-info.service.ts:124` `console.warn`. It fires only when `/app/build-info.json` is missing, never in images.
 - BullMQ's Redis eviction-policy console warning.
@@ -332,7 +358,7 @@ Live AC evidence (quiet hour; baseline = old path, same hour, pre-release):
 
 The collector passes plain-text lines through unparsed.
 
-### Follow-ups
+### Follow-ups (each is a hub item `task-1180-fu-*`)
 - The 715 gateway `error: err.message` sites: pass the `Error` (lint rule plus sweep).
 - FE-10: an OTel transport consent toggle in the browser SDK.
 - The local `.env.test` sets `LOG_FORMAT=pretty`, so the test gateway prints text. That is intended for humans; CI uses host env.
@@ -341,6 +367,8 @@ The collector passes plain-text lines through unparsed.
 - 29 consultation runs the harness no longer knows (404) are re-polled every 15 minutes (116 harness access lines/h); the reconcile should retire such runs.
 - The gateway's trace resource still says `deployment.environment.name=development` (logs say `dev`).
 - The CI `promote.sh` appends ~860 duplicated comment lines to `overlays/dev/kustomization.yaml` on every promotion (now 87k lines).
+- The Loki `ServiceLogErrorRateHigh` alert fires continuously on third-party errors (Temporal UI access lines detected as error, kube-state-metrics reflector errors): fix the sources or scope the rule.
+- AC-5 live: change `logLevels` on dev and watch it apply within one refresh.
 
 ## OD-13 (decided 2026-11-13: B): log attributes at the collector
 Lane D1 applies the same strict PHI allow-list to log attributes as to traces and metrics (OD-5). A log field that is not on the list is dropped at the collector. That covers today's `queueName`, `jobType`, `sessionRef` and any new diagnostic field; the logs list adds only `method`, `route`, `statusCode`, `durationMs`, `reason`, `exception.*`, `enduser.id` and `hope.truncated`.
@@ -362,3 +390,4 @@ Evidence: `scripts/test-collector-logs-pipeline.sh all` → collector run and Al
 | 2026-11-13 | Owner confirmed the target (`main`). The owner's uncommitted models-bucket runbook was committed first as-is (`4a1b5be`, owner approved), then D1 merged as `cfdb353`. After the merge: six overlays render; `check-config-refs`, `check-logging-env`, `check-envfrom-coverage`, `check-secret-keys` exit 0; kubeconform 0 invalid; the pipeline test 205/205 on both runs; gitleaks over `4d653f6..HEAD` no leaks. Worktree and branch removed. Not pushed, not deployed. |
 | 2026-11-13 | Deployed to dev on owner "Push and deploy to dev": staged collector → Alloy dual-write → end overlap → env/docs/deny-list → app releases. Four live findings fixed and redeployed (`b167451` deployment; `dbe6e8725`, `175112ce3`, `dcfd54097` app). Live ACs recorded in §6. OD-14 opened (poll access lines). |
 | 2026-11-13 | OD-14 implemented in py-obs (`04b49f910`, test-first: 6 RED) and deployed to dev; 0 successful poll access lines after the rollout. |
+| 2026-11-13 | Closure check found off-contract lines under real traffic; fixed and deployed (`b5ff9aa72`, `d0c0975ab`, deployment `822a856`). Clean-window acceptance recorded in §6. Follow-ups moved to hub items. **Closed by owner; status Completed.** |

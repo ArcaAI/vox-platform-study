@@ -71,15 +71,20 @@ because it buries the lines that matter.
    gateway's `/internal/residency`, `/internal/models/resolvable`, `/providers/probe` and
    `/guardrail/policy-version` calls write a line only when they fail (status ≥ 400). The
    list is `CONTROL_PLANE_POLL_SUFFIXES` in `hope_obs.middleware`; a new poll route is added there.
+   The gateway applies the same rule to the internal routes other services poll
+   (`/internal/effective-config`, the harness `live-handoff` wait):
+   `CONTROL_PLANE_POLL_ROUTES` in `apps/api/src/interceptors/context.interceptor.ts`.
 4. **No per-unit lines at `info`** for audio chunks, WebSocket frames, tokens, SSE events, poll
    ticks or loop items. Emit one summary line with counts at the end, or use a metric.
 5. **No success chatter** for things a metric already counts. That includes "job added to queue"
    on hot paths, "cache hit", and "connected" on every reconnect.
 6. **No payloads.** Request and response bodies, model inputs and outputs, SQL statements and
    validation error text that embeds input never appear in a line.
-7. **Third-party loggers default to `warn`.** That covers httpx, httpcore, urllib3, websockets,
-   botocore, temporalio, dramatiq, prisma and uvicorn.access. Raising one is a per-logger override,
-   never a global level.
+7. **Third-party loggers default to `warn`.** That covers httpx (and `httpx2`), httpcore, urllib3,
+   websockets, botocore, temporalio, dramatiq, prisma and uvicorn.access. Nest's boot wiring loggers
+   (`InstanceLoader`, `RouterExplorer`, `RoutesResolver`, ~1,500 lines per gateway start) are
+   `debug`. A captured Python warning is reported once per distinct text. Raising one is a
+   per-logger override, never a global level.
 8. **No `debug` cluster-wide.** Use the per-logger override (§5) for an incident, then remove it.
 9. **No raw identifiers in messages.** Ids go in fields, and URLs are logged as route templates
    without query strings.
