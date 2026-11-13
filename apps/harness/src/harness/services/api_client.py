@@ -1015,6 +1015,7 @@ class ApiClient:
         redaction_applied: bool | None = None,
         redaction_manifest: dict[str, Any] | None = None,
         coverage: dict[str, Any] | None = None,
+        output_language_status: str | None = None,
         idempotency_key: str | None = None,
     ) -> DraftResponse:
         body = _prune(
@@ -1046,6 +1047,10 @@ class ApiClient:
                 # The NotePlan coverage result (CoverageResultV1, camelCase). Pruned when None,
                 # so every persist that did not run a plan sends a byte-identical body.
                 "coverage": coverage,
+                # TASK-1181 - apps/text's output-language guard verdict for this note
+                # ('clean' | 'repaired' | 'unresolved' | 'skipped'); the gateway flags
+                # `unresolved` as WARNED. Pruned when None, so the body stays byte-identical.
+                "outputLanguageStatus": output_language_status,
             }
         )
         data = await self._post(

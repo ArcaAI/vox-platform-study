@@ -40,7 +40,7 @@ as a snapshot, so nothing here can reach workflow code or carry a replay obligat
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -56,9 +56,12 @@ __all__ = [
     "OUTPUT_LANGUAGE_PATTERN_SOURCE",
     "OUTPUT_LANGUAGE_POLICY_FRAGMENT_KEY",
     "OutputLanguage",
+    "OUTPUT_LANGUAGE_STATUSES",
+    "aggregate_output_language_status",
     "append_default_output_language_step",
     "default_output_language_step",
     "output_language_policy_selected",
+    "output_language_status_of",
     "parse_output_language_tag",
     "platform_output_language",
     "resolve_platform_output_language",
@@ -97,15 +100,40 @@ LANGUAGE_NAMES: dict[str, str] = {
 }
 
 #: The live lane's proven text, with ``{language_name}`` where the TypeScript template literal
-#: has ``${languageName}``. Three clauses, each load-bearing (see ``defaultOutputLanguageInstruction``):
+#: has ``${languageName}``. TASK-1181 (§5.6) added the no-gloss / no-foreign-script sentence. Clauses, each load-bearing (see ``defaultOutputLanguageInstruction``):
 #: the language BY NAME; the override NAMED, because a generic label loses to the clinical
 #: corpus's specific "write in the conversation language" clause; and the headings clause,
 #: verbatim, because a translated heading makes ALaaS insert a twin section (finding S-4).
 DEFAULT_OUTPUT_LANGUAGE_STEP_TEMPLATE = (
     "Write every section value in {language_name}, whatever language was spoken, regardless of "
     "any instruction elsewhere in this prompt to write content in the conversation language. "
+    "Never put an original-language word in brackets beside its translation, and never copy "
+    "another script into the note: a drug, dose, test or unit the transcript spells in another "
+    "script is written in normal {language_name} spelling and numerals. "
     "Keep the section keys and headings exactly as given, in English."
 )
+
+
+#: TASK-1181 - the verdicts apps/text's output-language guard reports in
+#: ``stats.output_language.status``; the gateway DTO accepts exactly these.
+OUTPUT_LANGUAGE_STATUSES = frozenset({"clean", "repaired", "unresolved", "skipped"})
+
+#: Worst first: one status for a note written in several calls.
+_STATUS_PRECEDENCE = ("unresolved", "repaired", "clean", "skipped")
+
+
+def output_language_status_of(stats: Any) -> str | None:
+    """``stats.output_language.status`` when it is a verdict the gateway accepts, else ``None``."""
+    guard = stats.get("output_language") if isinstance(stats, dict) else None
+    status = guard.get("status") if isinstance(guard, dict) else None
+    return status if status in OUTPUT_LANGUAGE_STATUSES else None
+
+
+def aggregate_output_language_status(statuses: Iterable[str | None]) -> str | None:
+    """One status for a note made of several calls: ``unresolved`` if any, else ``repaired``,
+    else ``clean``, else ``skipped``; ``None`` when no call reported one."""
+    seen = {status for status in statuses if status in OUTPUT_LANGUAGE_STATUSES}
+    return next((status for status in _STATUS_PRECEDENCE if status in seen), None)
 
 
 @dataclass(frozen=True)
