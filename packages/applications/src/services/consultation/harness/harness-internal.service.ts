@@ -2389,7 +2389,10 @@ export class HarnessInternalService extends BaseService {
    * (the harness hands the verdict over as `outputLanguageStatus`): mark it WARNED, never downgrading a
    * stronger marker. Best-effort: the note is persisted, and a marker failure must never cost it.
    */
-  private async markForOutputLanguage(item: { id: string; guardrailStatus?: string | null }, status: HarnessDraftRequest['outputLanguageStatus']): Promise<void> {
+  private async markForOutputLanguage(
+    item: { id: string; guardrailStatus?: string | null },
+    status: HarnessDraftRequest['outputLanguageStatus'],
+  ): Promise<void> {
     try {
       await markGeneratedItemFromOutputLanguage({ contextItems: this.contextItemRepository }, item, status);
     } catch (error) {

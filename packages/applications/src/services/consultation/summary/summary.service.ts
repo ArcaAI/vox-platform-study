@@ -2048,7 +2048,7 @@ export class SummaryService extends BaseService implements ISummaryService {
     // provider up by name, which answers with the tenant's DEFAULT connection.
     if (candidate) Object.assign(textPayload, providerOverridesBody(candidate));
     // TASK-1181 — only a NOTE-writing call carries the output-language guard's field.
-    if (payload.outputLanguageTag) (textPayload as Record<string, unknown>).output_language = noteOutputLanguageField(payload.outputLanguageTag);
+    if (payload.outputLanguageTag) textPayload.output_language = noteOutputLanguageField(payload.outputLanguageTag);
     // (OD-9 exemption: credential injection ONLY) — this path reached
     // TEXT with no `provider_overrides` entry at all, so every generation 503'd
     // with PROVIDER_CREDENTIALS_MISSING once lane B (`70eec34d5`)

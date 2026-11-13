@@ -558,7 +558,7 @@ export class PreSummaryProcessor extends WorkerHost {
         // provider up by name, which answers with the tenant's DEFAULT row.
         if (selection) Object.assign(textPayload, providerOverridesBody(selection));
         // TASK-1181 — a pre-summary is a NOTE: TEXT's output-language guard enforces its language.
-        if (outputLanguageTag) (textPayload as Record<string, unknown>).output_language = noteOutputLanguageField(outputLanguageTag);
+        if (outputLanguageTag) textPayload.output_language = noteOutputLanguageField(outputLanguageTag);
         // inject the tenant's resolved provider credential through the
         // ONE shared implementation (tenant → SYSTEM cascade, `funding` label
         // carried so metering is derived from the supplying row). `process()`

@@ -23,7 +23,10 @@ import { CONSULTATION_LIFECYCLE_SETTINGS } from './descriptors/consultation-life
 import { CONSULTATION_LIVE_SETTINGS } from './descriptors/consultation-live.descriptors';
 import { CONSULTATION_NOTE_REQUEST_SETTINGS } from './descriptors/consultation-note-request.descriptors';
 import { CONSULTATION_SUMMARY_TRIGGER_SETTINGS } from './descriptors/consultation-summary-trigger.descriptors';
-import { CONSULTATION_OUTPUT_LANGUAGE_GUARD_SETTINGS, CONSULTATION_OUTPUT_LANGUAGE_SETTINGS } from './descriptors/consultation-output-language.descriptors';
+import {
+  CONSULTATION_OUTPUT_LANGUAGE_GUARD_SETTINGS,
+  CONSULTATION_OUTPUT_LANGUAGE_SETTINGS,
+} from './descriptors/consultation-output-language.descriptors';
 import { CONSULTATION_PRE_SUMMARY_SETTINGS } from './descriptors/consultation-presummary.descriptors';
 import { CONSULTATION_REALTIME_SETTINGS } from './descriptors/consultation-realtime.descriptors';
 import { ENTITLEMENT_SETTINGS } from './descriptors/entitlements.descriptors';
