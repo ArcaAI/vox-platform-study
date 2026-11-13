@@ -1,0 +1,227 @@
+# TASK-1181 — Generated summaries must be English only (mixed-language audit + enforcement plan)
+
+| Field | Value |
+|---|---|
+| Status | **In Progress**: Phases 1–2 done; owner approved OD-1…OD-6 (2026-11-13, §4) and the Phase 3 plan (2026-11-13, §5). Phase 4 done: lanes A–D merged into `dev-2.3` (2026-11-13), gate ③ green. Not yet pushed or deployed; Grafana panel/alert, clone-migration dry-run, BCMCH agent fix and post-deploy rig/audit pending (§6). |
+| Type | bugfix (cross-stack) |
+| Tier | **Major**: PHI (note content), config tier (new setting), workflow/prompt content (seeded corpus + tenant clones), crosses `apps/text`, `apps/harness`, `packages/applications`, observability in `hope-v2-deployment` |
+| Branch | `dev-2.3` |
+| Related | TASK-1001 (output-language resolution, OD-12), TASK-1092 lane NL (removed the live-note translate retry, 2026-10-22), TASK-1069 R-1 (reasoning-off budget guard: the precedent for a post-generation check in `apps/text`), TASK-999 (content counters), TASK-1079 (realtime output checks) |
+
+## Summary
+
+On `hope-v2-dev`, **22 of 669 measurable summaries (3.3%) contain Malayalam**, in 4 of 5 tenants, including consultations declared `en`. Every summary, pre-summary and final note comes from one model, `gemma-4-e2b-it-qat` (Q4_0, LM Studio), at temperature 0 with reasoning off.
+The English instruction is present on every path and the context window is not the problem. In 142 synthetic test generations, the model broke the rule on 0–40% of turns, depending on the prompt and on whether the running note was already contaminated. The main trigger is the running note: once one turn writes Malayalam, the "carry forward VERBATIM" rule keeps it in every later turn, then in the final note and in the next visit's pre-summary.
+No path repairs it, and only the live lane even counts it (TASK-1092 NL removed the repair on 2026-10-22).
+Next step: the owner decides OD-1 (reinstate a repair for NOTES, against the 2026-10-22 directive) and OD-2…OD-6; then the plan in §5 runs.
+
+## 1. Requirement Analysis
+
+### Goal (owner, 2026-11-13)
+"There are mixed languages, it should generate in English only." Check the generated summaries of all tenants, find the model and hyperparameters used, review prompts and constraints, run tests, and prevent mixed-language output.
+
+### Acceptance criteria (each becomes a test)
+- **AC-1** Given a note-writing generation whose resolved output language is `en`, when the model output contains Indic script (U+0900–U+0DFF) above the configured threshold, then a translate-only repair runs once. The persisted note contains no Indic script, and every drug name, dose, number, unit and date in it is unchanged.
+- **AC-2** Given the repair still leaves Indic script, the note is persisted as generated and flagged (`degradedReasons` / guardrail status). It is never dropped and never blocks the clinician (fail posture per OD-3).
+- **AC-3** Applies to every writer of `RAW_SUMMARY` / `PRE_SUMMARY`: the live lane, the summary job processors, and the harness `core.agent` lane (`casenote-finalization`, `general-medicine-summarization`, `case-notes-pre-summary`, department agents).
+- **AC-4** Given a running note that already carries Malayalam, the next turn's output does not carry it forward. Covered by the prompt fix F1 and by AC-1.
+- **AC-5** Every check emits `text_output_language_guard_total{outcome=clean|repaired|unresolved|skipped, agent_slug, model, provider}` plus a non-Latin-ratio histogram. A Grafana panel and alert show the rate per tenant and agent.
+- **AC-6** Every `RAW_SUMMARY` write stamps `contentCharCount` / `contentWordCount`, so the ciphertext-size audit (§2.1) covers 100% of rows.
+- **AC-7** Transcripts are untouched: the 2026-10-22 directive ("Do NOT filter any words") still holds for TRANSCRIPTION and for the live entity chips.
+
+### Out of scope
+Changing the STT model or its code-switch output, rewriting already-stored notes (OD-5), and non-Indic languages.
+
+### Assumptions
+The check is a Unicode-block test, not a language-ID model: deterministic, microseconds, no PHI leaves the process. Romanised Malayalam ("Manglish") cannot be detected this way and relies on the prompt (F1). Tests found none in the output (§3).
+
+## 2. Current State Evaluation (evidence, 2026-11-13)
+
+### 2.1 Audit of stored summaries (all tenants, read-only)
+Method: Vault-Transit ciphertext size minus `contentCharCount` (UTF-8 Malayalam = 3 bytes/char), so nothing was decrypted. Recipe: hub memory `summary-language-audit-without-decrypt`.
+
+| Tenant | Pre-summaries mixed / measurable | Final summaries mixed / measurable |
+|---|---|---|
+| ArcaAI | 8 / 323 | 0 / 45 (+2 borderline) |
+| ArcaAI UAT | 1 / 93 (+1 borderline) | 0 / 2 |
+| BCMCH | 3 / 136 (+4 borderline) | 5 / 32 (+2 borderline) |
+| Checkpoint E2E | 1 / 4 | 0 / 0 |
+| Global | 0 / 4 | 0 / 0 |
+
+- Mixed notes are 1–12% Malayalam characters: English notes with Malayalam phrases, typically a bracketed gloss. Declared source language of the affected consultations: `ml-en`, `ml` and `en`.
+- **322 of 401 `RAW_SUMMARY` rows have no `contentCharCount`**, so this is a lower bound (AC-6).
+- Paths that wrote mixed final notes: the live lane (11-06), the summary job queue (11-08, `Job added to queue`, no `Live summary flush` lines), and harness `casenote-finalization` (11-11 09:48, whose own prompt says "THE FINALIZED NOTE IS ENTIRELY IN ENGLISH").
+- Loki `turnScriptWrites` (live-lane detection, TASK-1092) shows 0 flushes with script writes from 2026-11-08 to 2026-11-13, so live-lane-only detection misses most of the problem.
+
+### 2.2 Model and hyperparameters actually used (from `AiInferenceAttempt`, `Agent.parameters`, the `hope-lmstudio` Deployment)
+
+| Item | Value |
+|---|---|
+| Model | `gemma-4-e2b-it-qat` (GGUF Q4_0) on LM Studio `hope-lmstudio`, locality `local`. 100% of 401 final and 583 pre-summaries; no fallback ever served |
+| Serving | context 65,536, `parallel` 8, flash attention, **KV cache quantized `q4_0`/`q4_0`** (`LMS_PRELOAD_PLAN`) |
+| Agent params | `temperature: 0`, `reasoning.enabled: false`, `maxTokens` 4096 (`casenote-finalization`), 8192 (summarization, department), 12288 (pre-summary), 6144 (fact ledger) |
+| Reasoning-off | sent as `reasoning_effort: "none"`; per `apps/text/src/text/core/reasoning.py:216` it stops thinking on only 7 of 12 calls |
+| Exception | BCMCH `hematology-new-visit-summary` v8 sets **no temperature and no maxTokens** (LM Studio defaults apply) and names its policy fragment **`output_langauge_policy`** (misspelled), so `output_language_policy_selected` is false and both the tenant policy and the platform step are sent |
+
+Ruled out: context truncation. A marker at the start of a 34,089-token prompt was recalled correctly, so 8 parallel slots do not split the 64K window. The platform default output language is unset, so it resolves to `en` as designed.
+
+### 2.3 Prompt and constraint review
+- **Language rule present everywhere.** System `output_language_policy` v1 (seeded at `packages/database/src/prisma/db_main/seed/07b-arcaai-clinical-templates.ts:540`) is a fragment on every summarization agent. The live operating frame and the harness step (`apps/harness/src/harness/temporal/interpreter/output_language.py`) add the platform step when no policy is selected. The pre-summary template says "Write the entire pre-summary in English". `casenote-finalization` (`seed/25-agents.ts:870`) says the note is entirely English and to translate Malayalam.
+- **Conflict 1, carry-forward.** The General Medicine running-note body (`seed/07-prompt-template.ts:1771`) says "carry that note forward VERBATIM", and the live operating frame says "Keep everything the running note above already records". A small model resolves "verbatim" against "English" in favour of verbatim (tests T-2).
+- **Conflict 2, a gloss is not forbidden.** The System policy never forbids "English term (Malayalam)", which is the dominant failure shape in both production and tests. BCMCH's v5 policy forbids Malayalam script and romanised Malayalam, but not glosses either.
+- **Cross-visit propagation.** The pre-summary's input is previous notes, so a contaminated note seeds the next visit.
+- **No enforcement.** TASK-1001 wave 4 had a translate-only retry. TASK-1092 lane NL removed it on 2026-10-22 under the owner directive "For English transcription, we accept the Malayalam-mixed text as a model limitation. Do NOT filter any words." Only a count is left (`live-documentation/realtime/script-guard.ts`, live lane only). The harness and job paths have no detection at all.
+- Hygiene: 27 ArcaAI department `PromptVersion`s still say "write in the conversation language". They are ENABLED but used by no summary, so they are inert today and a trap later.
+
+## 3. Tests run (synthetic input, no PHI, against the live model on hope-v2-dev)
+
+Rig: `rig/langtest.py`, `rig/langtest2.py`, `rig/langtest3.py` (run inside `hope-postgres-0`, which reaches `hope-lmstudio:1234`; prompts read from the DB, so the tests use the real stored text). Each arm runs 8 transcript variants at temperature 0 unless noted. "Mixed" means any Malayalam character in the output.
+
+| Arm | Mixed | Max % ML chars |
+|---|---|---|
+| T-1 System GM running note + System policy, clean running note, reasoning off | 1/8 | 4.27 (copied a raw transcript line) |
+| T-2 same, running note already carries Malayalam | 3/8, then 3/8 on re-run | 2.49 |
+| T-3 same + "FINAL CHECK" tail rule in the user turn | 1/8 | 1.54 |
+| T-4 ArcaAI BREN template v3 + ArcaAI policy, clean / dirty, reasoning off | 0/8, 0/8 | 0 |
+| T-5 BREN, dirty, reasoning ON | 1/8 | 0.41 |
+| T-6 English words in Malayalam letters (ml-en ASR style), GM / BREN / GM+BCMCH policy | 0/24 | 0 |
+| **T-7 candidate fix F1** (carry-forward exception + no-gloss / no-Malayalam-letters policy), dirty, plain + transliterated | **0/24** | 0 |
+| T-8 translate-only repair pass on every failed output | 5/6 cleaned to 0%; 1 reduced 4.27% → 0.43% | — |
+| T-9 pre-summary template, previous notes contain Malayalam, temp 0 and default | 0/4 | 0 |
+| T-10 default temperature (BCMCH hematology case), short prompts | 1/8 | 2.0 |
+
+Reading: the prompt fix (T-7) removes the dominant failure, and the repair (T-8) catches most of what is left. Neither alone is a guarantee on a 2B Q4 model, so the plan uses both, plus detection on every path. Sample sizes are small (8 per arm). The rig's numbers are evidence of mechanism, not a rate estimate.
+
+Not tested: a larger model (`gemma-4-e4b-it-qat` is in the bucket but not loaded; loading it shares the GPU with live traffic and needs an owner yes, OD-4), KV cache `q8_0`, and cloud models.
+
+## 4. Open decisions (owner)
+
+| # | Question | Recommendation |
+|---|---|---|
+| OD-1 | Reinstate a translate-only repair for NOTE output (`RAW_SUMMARY`, `PRE_SUMMARY`, finalized case note), superseding the 2026-10-22 directive for notes only? Transcripts and entity chips stay unfiltered (AC-7). | **Yes.** Without it no prompt reaches 0% on this model (T-1, T-3, T-10). |
+| OD-2 | Where does enforcement live? (a) `apps/text`, for any generate request that carries `outputLanguage`, one implementation covering all paths, precedent TASK-1069 R-1; (b) in each of the 3 callers. | **(a)**, with the callers passing the language they already resolve (TASK-1001). |
+| OD-3 | When the repair fails, persist and flag, or fail the generation? | **Persist and flag** (a clinician must not lose a note), with the flag visible in the admin console. |
+| OD-4 | Evaluate `gemma-4-e4b-it-qat` and/or KV cache `q8_0` as the summary model (needs GPU headroom and a model load)? | Yes, as a measured follow-up using the rig (same arms, N=30), not part of this fix. |
+| OD-5 | Re-generate or repair the 22+ already-stored mixed notes? | No. Leave them, and list their ids for clinicians in the closure report. |
+| OD-6 | The seeded prompt fix F1 changes CONTENT, which tenants hold as clones. Re-sync the reference set to tenants (`POST /admin/tenants/:id/reference-set/sync`), or leave tenant copies? | Ship it in the SYSTEM set, offer a re-sync per tenant, and fix BCMCH's hematology agent (temperature, maxTokens, fragment key) with the tenant admin. |
+
+### Approval record
+2026-11-13, approved by the owner ("Approve all"): OD-1…OD-6 are decided exactly as the Recommendation column says.
+- OD-1: the note-output repair comes back. The 2026-10-22 directive (TASK-1092 NL) stands for transcripts and live entity chips, and is superseded for note OUTPUT only.
+- OD-2: enforcement lives in `apps/text`.
+- OD-3: when the repair fails, the note is persisted and flagged.
+- OD-4: the larger model / `q8_0` evaluation is a separate follow-up.
+- OD-5: stored notes are not rewritten.
+- OD-6: the fix ships in the SYSTEM reference set, with a per-tenant re-sync offered, and BCMCH's hematology agent is fixed with the tenant admin.
+
+## 5. Implementation Plan (Phase 3, approved 2026-11-13)
+
+Approval: 2026-11-13, by the owner ("Approve, start lanes"). The plan below is approved as written, including the OD-6 refinement in §5.1 (code wording on deploy, seeded wording for new tenants, guarded clone migration for unedited tenant copies). The clone migration still runs on dev only after a dry-run and a separate owner yes.
+
+### 5.1 Findings from code mapping that shape the plan
+- **Re-sync cannot carry F1 to existing tenants.** `tenant-reference-set.service.ts:352` says re-sync is missing-only: it adds absent rows and never updates a tenant's existing PromptVersions. OD-6 is therefore delivered as follows (refinement for approval at this gate):
+  - the CODE-side wording (live operating frame, platform step) reaches every tenant on deploy;
+  - the SEEDED wording reaches new tenants;
+  - existing tenant CLONES get a guarded content migration that adds a new PromptVersion only where the tenant's latest version is byte-identical to the old seeded text. Tenant-edited copies (BCMCH's policy v5, for example) are left alone and listed.
+- **No shared TS text client.** Each caller posts a raw body to `/api/v1/generate`: `live-documentation.service.ts:9597` (`postLiveText`), `summary/summary.service.ts:2071`, `jobs/processors/pre-summary.processor.ts:564`, `agent/agent-invocation.service.ts:857/881`. The new request field is added at each note-writing site, not in a client.
+- **apps/text hook point.** The generic place is `api/endpoints/generate.py` right after `content = egress.restore(content)` (`:962`): every provider, real text (PHI re-identified), before stats, cache and return. The reasoning guard is per adapter (`providers/lmstudio.py:226`); this guard is provider-agnostic, so it does not go there.
+- **Streams cannot be repaired.** The harness streams only when a trace watches the run (`nodes/core.py:2466`); production finalization used `generate` on 91 of 92 calls. For a stream, the guard runs at the terminal chunk and reports `unresolved` (flag + metric, no rewrite).
+- **The flag needs no schema change.** `ContextItem.guardrailStatus` already has `WARNED`, set for generated items by `guardrail-notice/guardrail-generated-item.ts:64`.
+- **Unstamped RAW_SUMMARY writers (F6):** `harness/harness-internal.service.ts` (placeholder ~2340, redraft update ~2539, create ~2600), `summary/chain-summary.service.ts:237`, the live final-note write (~`live-documentation.service.ts:11316`), and the `summary.service.ts:1018` edit path. These are to be confirmed RED in the lane.
+
+### 5.2 Frozen contract (all lanes build against this)
+- **Request** (`GenerateRequest`, `apps/text/src/text/models/requests.py:374`): new optional typed field `output_language: {"tag": str, "enforce": bool}`. Absent means today's behaviour, byte for byte. Callers set it ONLY on note-writing generations (RAW_SUMMARY, PRE_SUMMARY, case-note finalization, department summaries), with `tag` = the resolved platform output language (`consultation.summary.outputLanguage`, `en` today), sent whether or not a tenant policy fragment is selected. Every tenant policy on dev states English (§2.3); a tenant that wants another language is a follow-up, not silently broken (the tag would simply not be `en`).
+- **Response:** `stats.output_language = {"status": "clean"|"repaired"|"unresolved"|"skipped", "indic_chars_before": int, "indic_chars_after": int}`. Callers that persist a note set `guardrailStatus = WARNED` when the status is `unresolved` (OD-3).
+- **Guard semantics (Python, one module `text/core/output_language_guard.py`):**
+  1. Applies only when `enforce` is true and the tag's primary subtag is a Latin-script language (`en` today).
+  2. Count characters in U+0900–U+0DFF. At or below the threshold, the status is `clean`.
+  3. Otherwise make ONE translate-only call: same provider and model, temperature 0, reasoning off, fixed instruction (the rig's `REPAIR` text, as a code constant: it is a protocol, not tenant content), max tokens = original output tokens × 1.5.
+  4. Accept the repair only if (a) its Indic count is at or below the threshold and (b) every number token of the original (`\d+(?:[.,/]\d+)*`) appears in the repaired text with the same multiplicity. Otherwise keep the ORIGINAL text, with status `unresolved`.
+  5. The repair is outside the endpoint's retry loop and counts as its own attempt in `AiInferenceAttempt` (`operation=output_language.repair`).
+- **Setting** `consultation.summary.outputLanguageGuard` (`global-kv`, `globalOnly`, `consumedBy: ['text']`, `failMode: 'open-to-default'`): `{enabled: true, maxIndicChars: 0}`. Read by apps/text through `EffectiveConfigClient` (`core/effective_config.py:372`). It is platform-only like `consultation.summary.outputLanguage`, because a tenant states its language through its policy and has no business switching the guard off.
+- **Metrics** (`text/core/metrics.py`): `text_output_language_guard_total{provider, model, agent_slug, outcome}` and `text_output_language_indic_chars` (histogram, before repair). Tenant is not a label (cardinality); per-tenant drill-down is through the existing log line, keyed `text.output_language.guard`.
+
+### 5.3 Lanes (disjoint files; worktrees off `dev-2.3`)
+| Lane | Owns | Work | Gate ② |
+|---|---|---|---|
+| **A: text** (`hope-lane-deep`) | `apps/text/**` | request field, guard module, endpoint wiring (non-stream repair; stream terminal check), effective-config accessor, metrics | `pnpm text:test:unit`, `text:lint`, `text:typecheck` |
+| **B: gateway TS** (`hope-lane-deep`) | `packages/applications/**` (live-documentation, summary, pre-summary processor, chain-summary, harness-internal, agent-invocation, settings-registry) | descriptor; pass `output_language` at every note site; set `WARNED` on `unresolved`; F1 code wording (operating frame step 2 "verbatim except for language", platform step adds the no-gloss / no-Malayalam-letters sentence); F6 counters | `vitest related` on changed files, `typecheck`, `lint` of `@arcaai/applications` |
+| **C: harness** (`hope-lane`) | `apps/harness/**` | `text_client.generate` gains `output_language` (`services/text_client.py:369`, body ~`:650`); `_run_text_generation` passes it for note-writing nodes; Python mirror of the step wording + parity test; `WARNED` handoff via the existing internal persist DTO | `pnpm harness:test:unit`, lint, typecheck, replay-compat (no `workflows.py` change expected) |
+| **D: seed content** (`hope-lane`) | `packages/database/src/prisma/db_main/seed/**` + one migration script under `packages/database/scripts/` | F1 wording in the System output-language policy and the General Medicine running-note body; guarded clone migration (dry-run default, lists skipped tenant-edited copies) | seed tests in `packages/database` |
+| **Orchestrator** | merges, `hope-v2-deployment` | Grafana panel + alert on `text_output_language_guard_total{outcome="unresolved"}`; run the clone migration on dev (dry-run first, then owner yes); BCMCH hematology agent fix through the tenant admin; gate ③; re-run the rig and the §2.1 audit after deploy | gate ③ |
+
+Merge order: A → C → B → D. `GenerateRequest` uses pydantic's default config (unknown fields are ignored, `requests.py:374`), so a caller that deploys first is harmless. A still merges first so that B and C test against the real field.
+
+### 5.4 Test list (one per AC, lowest layer)
+| AC | Test (new) | Layer |
+|---|---|---|
+| AC-1 | `test_task1181_output_language_guard.py`: Indic output → one repair → clean text, numbers preserved; clean output → no repair call | text unit (fake provider, as in `test_task1069_reasoning_budget_guard.py`) |
+| AC-1 | repair that drops or changes a number → original kept, `unresolved` | text unit |
+| AC-2 | repair still Indic → original kept, `unresolved`; caller sets `WARNED` | text unit + `*.output-language-guard.task1181.test.ts` (live lane, summary) |
+| AC-3 | each note site sends `output_language`; non-note calls (fact ledger, DNA analyst, agent playground) do not | applications unit per site; harness `test_task1181_output_language_passthrough.py` |
+| AC-4 | operating-frame step 2 and the platform step carry the new sentences (TS) and the Python mirror matches (parity) | applications unit + harness parity |
+| AC-5 | metric increments per outcome; setting `enabled:false` skips the guard (`skipped`) | text unit |
+| AC-6 | each previously unstamped RAW_SUMMARY writer stamps the counters | applications unit per writer |
+| AC-7 | transcript and chip paths unchanged: existing TASK-1092 NL tests stay green unmodified | existing tests |
+| stream | stream terminal check reports `unresolved`, text untouched | text unit |
+
+### 5.5 Test-impact map (grep of changed wording and symbols, primary tree)
+| Existing test | Why it changes |
+|---|---|
+| `packages/database/.../seed/__tests__/output-language-policy.task1001.test.ts`, `system-output-language-policy.task1001.test.ts`, `english-output-instructions.task1001.test.ts` | pin the policy text verbatim; update to the new F1 text |
+| `seed/__tests__/task-930-general-medicine-template.test.ts` | pins the GM running-note body ("carry … VERBATIM") |
+| `live-documentation/__tests__/live-documentation.operating-frame.task1001.test.ts`, `.task932.test.ts` | pin the frame steps and the platform step wording |
+| `summary/__tests__/summary.output-language-override.task1001.test.ts`, `shared/__tests__/bounded-json-repair.test.ts` | contain the step wording |
+| `apps/harness/.../test_task1001_default_output_language.py` | TS↔Py parity of the step template |
+| `realtime/__tests__/script-guard.task1001.test.ts`, `__tests__/live-documentation.script-guard.task1001.test.ts` | **stay unmodified**: the live lane still makes no translate call of its own; the repair happens in apps/text |
+| `apps/stt/tests/unit/streaming/test_task891_language_declaration.py` | untouched (AC-7) |
+
+Stage-③ extras: no DB schema change; no route or authz change (`/generate` gains an optional field, so `apps/text` OpenAPI regenerates if it is checked in); replay-compat for the harness. Gate ③ runs `pnpm turbo run build lint typecheck test --filter=...[dev-2.3]` + `pnpm text:test` + `pnpm harness:test`. Post-deploy evidence: the rig (§3) re-run end-to-end through `/generate` with `output_language` set, and the §2.1 audit on new rows.
+
+### 5.6 Frozen wording and hand-off fields (added at lane start, 2026-11-13)
+- **Platform step** (`defaultOutputLanguageInstruction` in TS, `DEFAULT_OUTPUT_LANGUAGE_STEP_TEMPLATE` in Python; byte-identical, parity test): `Write every section value in ${languageName}, whatever language was spoken, regardless of any instruction elsewhere in this prompt to write content in the conversation language. Never put an original-language word in brackets beside its translation, and never copy another script into the note: a drug, dose, test or unit the transcript spells in another script is written in normal ${languageName} spelling and numerals. Keep the section keys and headings exactly as given, in English.`
+- **Live operating frame, step 2:** `This is an UPDATE, not a fresh note. Keep everything the running note above already records, extend a section the new transcript adds to, and revise one only where the new transcript contradicts it. Keep its content, not its language: any word it carries that is not English (Malayalam script, romanised Malayalam, or a bracketed gloss) is rewritten as its English meaning.`
+- **Seeded GM running-note body:** `carry that note forward VERBATIM` becomes `carry that note forward VERBATIM except for language: any word in it that is not English (Malayalam script, romanised Malayalam, or a bracketed gloss) is replaced by its English meaning` (rig arm `gm_fix`, T-7: 0/24).
+- **Seeded System output-language policy:** append `The speech recogniser sometimes writes English words it heard in Malayalam letters (a drug, a dose, a test, a unit). Write those in normal English spelling and numerals, never in Malayalam letters. Never put the original-language word in brackets beside its translation. The finished note contains no Malayalam script at all.`
+- **Harness → gateway:** optional `outputLanguageStatus: 'clean' | 'repaired' | 'unresolved' | 'skipped'` on `HarnessDraftRequest` and on any other harness persist DTO that writes RAW_SUMMARY / PRE_SUMMARY; `unresolved` → `guardrailStatus = WARNED`. The gateway DTOs reject unknown fields, so **deploy order is api before harness**.
+
+## 6. Implementation Summary
+Merged into `dev-2.3` on 2026-11-13 (target confirmed by the owner). Merge commits: lane A `ef266349c`, lane B `691394baf`, lane D `8409d3387`, orchestrator wording/fixture `0e6bd39cf`, lane C `ba2c030d9`. Lanes ran in parallel (disjoint files), so the merge order became A → B → D → C; nothing depended on the order.
+
+| Lane | What shipped |
+|---|---|
+| A `apps/text` | `GenerateRequest.output_language`; `core/output_language_guard.py`; one translate-only repair on the provider-side (pseudonymized) text, accepted only if Indic chars ≤ threshold, ASCII number tokens preserved, JSON still parses, and the repair passes the same post-receive guardrail gate; else original + `unresolved`. Repair is its own attempt row (`output_language.repair`), its tokens/bytes/time are billed and timed. Streams: terminal `done` stats only, no rewrite. Setting read via effective config, default `{enabled:true,maxIndicChars:0}`. Metrics `text_output_language_guard_total`, `text_output_language_indic_chars`. |
+| B `packages/applications` | descriptor `consultation.summary.outputLanguageGuard`; `output_language` on live note turns (+ JSON repair), pre-summary, pre-summary processor, chain/comprehensive summary; WARNED on `unresolved` (never downgrades); `HarnessDraftRequest.outputLanguageStatus`; F1 wording (platform step, operating-frame step 2); F6 counters on harness create / re-draft / placeholder, chain-summary, `updateSummary`. |
+| C `apps/harness` | `text_client` `output_language`; note-writing = graph declares `lane: durable`, cadence `onEnd`/`once`, consultation-bound; NotePlan section + repair calls, one aggregated status to the draft; legacy `generate` activity guarded too; stream keeps `done` stats; Python step mirror. `workflows.py` unchanged. |
+| D seed | F1 wording in the GM running-note body and the System/ArcaAI/Global policy (one shared module); `scripts/task-1181-english-only-prompt-migration.ts` (dry-run default, `--apply`, idempotent, skips tenant-edited clones). Not run against any DB. |
+| Orchestrator | `@arcaai/workflow-contract` `outputLanguageStep` + `tests/contracts/compose-messages.fixture.json` (text + 8 recomputed sha256 digests). |
+
+Accepted deviations: number tokens match ASCII digits only; a repaired JSON note must still parse; the note-writing signal can include a non-note `once` text node (the guard then finds nothing and does nothing); the legacy `HarnessDocWorkflow` draft is guarded but not WARNED-flagged (needs `workflows.py` + `workflow.patched`); `live-documentation.service.ts:11316` was not a RAW_SUMMARY writer; operating-frame step 2 names "English" literally.
+
+### Gate ③ evidence (merged `dev-2.3`, 2026-11-13)
+```
+pnpm turbo run build lint typecheck test --filter='...[ef6332dca]' --filter='!@arcaai/ui'
+  Tasks: 36 successful, 36 total
+  applications 1955 files passed | 1 skipped · api 546 passed | 2 skipped · admin-console 814 passed
+  domains 226 passed | 2 skipped · database 154 passed · workflow-contract 82 passed
+pnpm text:test     3061 passed, 4 skipped, 16 deselected
+pnpm harness:test  5742 passed
+pnpm text:lint / harness:lint   All checks passed!
+pnpm text:typecheck     1 error  providers/pool.py:651 (pre-existing on ef6332dca, file untouched)
+pnpm harness:typecheck  17 errors in 5 files (same count on ef6332dca; none on a changed line)
+```
+Replay-compat (`-k replay`): 87 passed. AC-7: the TASK-1092 script-guard tests pass unmodified.
+
+### Still to do
+- Push and deploy to dev — **api before harness** (gateway DTOs reject unknown fields).
+- Grafana panel + alert on `text_output_language_guard_total{outcome="unresolved"}` (`hope-v2-deployment`).
+- Clone migration: dry-run on dev, show the plan, owner yes, `--apply`; reseed so SYSTEM rows carry the new wording; republish published agents that froze the old text.
+- BCMCH `hematology-new-visit-summary` v8 (temperature, maxTokens, `output_langauge_policy` key) with the tenant admin.
+- Re-run the rig through `/generate` with `output_language` set, and the §2.1 audit on new rows.
+- Follow-up OD-4: `gemma-4-e4b` / KV `q8_0` evaluation.
+
+## 7. Change History
+- 2026-11-13: ticket opened. Audit, model/config/prompt review and 142 test generations recorded (§2–§3).
+- 2026-11-13: owner approved OD-1…OD-6. Phase 3 plan written (§5): frozen contract, 4 lanes, test list, test-impact map; OD-6 refined because reference-set re-sync is missing-only.
+- 2026-11-13: owner approved the Phase 3 plan; lanes started (worktrees `../hope-v2-task-1181-{a,b,c,d}`).
+- 2026-11-13: lanes A–D merged into `dev-2.3`, shared workflow-contract wording + fixture updated, gate ③ green (§6). Not pushed.
