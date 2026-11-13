@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { OUTPUT_LANGUAGE_POLICY_FRAGMENT_KEY } from '@arcaai/types';
 
+import { POLICY_ADDITION } from '../1181-english-only-wording';
 import {
   SEED_TEMPLATE_IDS,
   SEED_TENANT_ID,
@@ -143,6 +144,8 @@ describe('the platform output-language policy TEMPLATE (Global authors, SYSTEM i
     // override that beats the corpus's own "write in the conversation language").
     expect(ARCAAI_OUTPUT_LANGUAGE_POLICY_CONTENT).toContain(HEADINGS_CLAUSE);
     expect(ARCAAI_OUTPUT_LANGUAGE_POLICY_CONTENT).toContain(OVERRIDE_CLAUSE);
+    // TASK-1181 F1 wording: the SYSTEM and Global rows carry the no-gloss / no-Malayalam-letters paragraph too.
+    for (const row of OUTPUT_LANGUAGE_POLICY_TEMPLATES) expect(row.content).toContain(POLICY_ADDITION);
   });
 
   it('carries the ArcaAI row`s NAME, so a tenant that already owns a policy is never handed a second row', () => {

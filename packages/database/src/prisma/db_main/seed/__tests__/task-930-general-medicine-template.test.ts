@@ -12,6 +12,7 @@ import {
   SYSTEM_GENERAL_MEDICINE_SUMMARY_TEMPLATE_ID,
   TEMPLATE_IDS,
 } from '../07-prompt-template';
+import { GM_CARRY_FORWARD_NEW } from '../1181-english-only-wording';
 import { SEED_TENANT_ID, SYSTEM_TENANT_ID } from '../00-constants';
 
 const BARE_REFERENCE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\|[^}]*)?\}\}/g;
@@ -72,6 +73,14 @@ describe('TASK-930 — general-medicine-consultation-summary', () => {
 
   // TASK-1001 (owner directive 2026-09-23: "all pre-summary and summary must be in english,
   // therefore, prompt instructions and configuration must be set to english").
+  // TASK-1181 F1 wording: "VERBATIM" no longer outranks English (T-2: a dirty running note was copied back).
+  it('carries the running note forward verbatim EXCEPT for language, in both tenants', () => {
+    for (const row of [global, system]) {
+      expect(row.content).toContain(`${GM_CARRY_FORWARD_NEW}, add only what the new transcript contributes`);
+      expect(row.content).toContain('replaced by its English meaning');
+    }
+  });
+
   it('rule 5 writes every content value in English, whatever language was spoken', () => {
     expect(global.content).toContain('5. Write all content values in English, whatever language was spoken; keep the headings in English.');
     expect(global.content).not.toContain('{{language}}');

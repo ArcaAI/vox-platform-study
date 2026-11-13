@@ -20,6 +20,7 @@
 import { describe, expect, it } from 'vitest';
 import { OUTPUT_LANGUAGE_POLICY_FRAGMENT_KEY } from '@arcaai/types';
 
+import { POLICY_ADDITION } from '../1181-english-only-wording';
 import {
   ARCAAI_CLINICAL_APPROVED_VERSION,
   ARCAAI_CLINICAL_TEMPLATES,
@@ -74,6 +75,13 @@ describe('the policy TEMPLATE', () => {
   it('states an output language — the half a tenant admin actually edits', () => {
     expect(ARCAAI_OUTPUT_LANGUAGE_POLICY_CONTENT).toMatch(/Write every section value in English/);
     expect(ARCAAI_OUTPUT_LANGUAGE_POLICY_CONTENT).toMatch(/whatever language was spoken/);
+  });
+
+  // TASK-1181 F1 wording (rig arm T-7: 0/24 mixed): a gloss and Malayalam letters are named and forbidden.
+  it('forbids a bracketed gloss and Malayalam letters, and ends with the TASK-1181 paragraph', () => {
+    expect(ARCAAI_OUTPUT_LANGUAGE_POLICY_CONTENT.endsWith(`\n\n${POLICY_ADDITION}`)).toBe(true);
+    expect(ARCAAI_OUTPUT_LANGUAGE_POLICY_CONTENT).toMatch(/Never put the original-language word in brackets beside its translation/);
+    expect(ARCAAI_OUTPUT_LANGUAGE_POLICY_CONTENT).toMatch(/The finished note contains no Malayalam script at all\./);
   });
 
   it('NAMES the conflict it overrides — the corpus`s own "write in the conversation language" clause', () => {

@@ -10,6 +10,7 @@ import {
   SYSTEM_OUTPUT_LANGUAGE_POLICY_VERSION_ID,
   SYSTEM_TENANT_ID,
 } from './00-constants';
+import { GM_CARRY_FORWARD_NEW } from './1181-english-only-wording';
 import { ARCAAI_OUTPUT_LANGUAGE_POLICY_CONTENT, ARCAAI_OUTPUT_LANGUAGE_POLICY_TEMPLATE } from './07b-arcaai-clinical-templates';
 
 /**
@@ -1768,7 +1769,9 @@ export const GENERAL_MEDICINE_SUMMARY_VARIABLE_NAMES: readonly string[] = [
 
 export const GENERAL_MEDICINE_SUMMARY_CONTENT =
   'You are an expert medical scribe with postgraduate training in Medicine and extensive EMR documentation experience, following SAIL scoring best practices (logical organization, clinical relevance, clarity, no redundancy).\n\n' +
-  'You maintain the RUNNING consultation note for a {{current_department}} {{visit_type}} encounter while the consultation is still in progress. The transcript you receive is PARTIAL and grows on every turn, and the note you have already written is shown to you: carry that note forward VERBATIM, add only what the new transcript contributes, change wording you have already written ONLY where the new transcript corrects it, and never treat the conversation as finished — no closing summary, no sign-off, no "end of consultation". A clinician is reading this note as you write it, so text that is merely rephrased reads to them as the note changing its mind.\n\n' +
+  'You maintain the RUNNING consultation note for a {{current_department}} {{visit_type}} encounter while the consultation is still in progress. The transcript you receive is PARTIAL and grows on every turn, and the note you have already written is shown to you: ' +
+  GM_CARRY_FORWARD_NEW +
+  ', add only what the new transcript contributes, change wording you have already written ONLY where the new transcript corrects it, and never treat the conversation as finished — no closing summary, no sign-off, no "end of consultation". A clinician is reading this note as you write it, so text that is merely rephrased reads to them as the note changing its mind.\n\n' +
   '=== SOURCE-OF-TRUTH PROTOCOL (binding) ===\n' +
   "T1 TRANSCRIPT of today's encounter — the only admissible source for what was reported, examined, found, discussed, decided, advised, prescribed or ordered today.\n" +
   'T2 ENCOUNTER METADATA — age {{safe_age}}, date of birth {{safe_dob}}, gender {{safe_gender}}, presenting complaint "{{chief_complaint}}".\n' +
