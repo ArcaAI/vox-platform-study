@@ -23,7 +23,10 @@ import { CONSULTATION_LIFECYCLE_SETTINGS } from './descriptors/consultation-life
 import { CONSULTATION_LIVE_SETTINGS } from './descriptors/consultation-live.descriptors';
 import { CONSULTATION_NOTE_REQUEST_SETTINGS } from './descriptors/consultation-note-request.descriptors';
 import { CONSULTATION_SUMMARY_TRIGGER_SETTINGS } from './descriptors/consultation-summary-trigger.descriptors';
-import { CONSULTATION_OUTPUT_LANGUAGE_SETTINGS } from './descriptors/consultation-output-language.descriptors';
+import {
+  CONSULTATION_OUTPUT_LANGUAGE_GUARD_SETTINGS,
+  CONSULTATION_OUTPUT_LANGUAGE_SETTINGS,
+} from './descriptors/consultation-output-language.descriptors';
 import { CONSULTATION_PRE_SUMMARY_SETTINGS } from './descriptors/consultation-presummary.descriptors';
 import { CONSULTATION_REALTIME_SETTINGS } from './descriptors/consultation-realtime.descriptors';
 import { ENTITLEMENT_SETTINGS } from './descriptors/entitlements.descriptors';
@@ -286,6 +289,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // WRITTEN in when the tenant's output-language policy fragment states none. Never derived from
   // the consultation's declared (source) language.
   ...CONSULTATION_OUTPUT_LANGUAGE_SETTINGS,
+  // TASK-1181 — the note output-language guard `apps/text` runs on every note-writing generation.
+  ...CONSULTATION_OUTPUT_LANGUAGE_GUARD_SETTINGS,
   // TASK-1001 wave 6 (owner decision 2026-09-23) — minutes a consultation that is ready to complete
   // (recording stopped, final note generated) waits for the clinician's approval before it is closed
   // unsigned. Tenant-editable; the platform value is the fallback. Enforced by the harness clinician gate.

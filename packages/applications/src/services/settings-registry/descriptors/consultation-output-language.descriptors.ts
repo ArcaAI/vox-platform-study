@@ -89,3 +89,59 @@ export const CONSULTATION_OUTPUT_LANGUAGE_SETTINGS: SettingDescriptor[] = [
     },
   },
 ];
+
+// TASK-1181 (§5.2, OD-1/OD-2) — the note OUTPUT-language GUARD's switch and threshold.
+//
+// Every note-writing `/api/v1/generate` body (live note turns, pre-summaries, the final note, the
+// harness `core.agent` note nodes) carries `output_language: {tag, enforce: true}`. For a
+// Latin-script tag, `apps/text` counts the Indic-script characters (U+0900–U+0DFF) in the output and,
+// above `maxIndicChars`, runs ONE translate-only repair; a repair that still fails, or that changes a
+// number, keeps the original note, which the caller persists and flags WARNED (OD-3, never dropped).
+//
+// Platform-only (`globalOnly`, `maxScope: 'system'`) for the same reason as the output language
+// itself: a tenant states its language through its policy fragment and has no business switching the
+// guard off. `open-to-default`: an absent row keeps the guard ON at zero tolerance.
+
+/** TASK-1181 — the note output-language guard's settings key, read by `apps/text`. */
+export const CONSULTATION_OUTPUT_LANGUAGE_GUARD_KEY = 'consultation.summary.outputLanguageGuard';
+
+/** The guard's value: on/off, and how many Indic-script characters a note may carry before repair. */
+export interface OutputLanguageGuardSetting {
+  enabled: boolean;
+  maxIndicChars: number;
+}
+
+/** The descriptor's code default: on, zero tolerance. */
+export const CONSULTATION_OUTPUT_LANGUAGE_GUARD_DEFAULT: Readonly<OutputLanguageGuardSetting> = Object.freeze({ enabled: true, maxIndicChars: 0 });
+
+function outputLanguageGuardProblem(value: unknown): string | undefined {
+  const message = 'Note output-language guard must be exactly {"enabled": true|false, "maxIndicChars": <whole number ≥ 0>}.';
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return message;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  if (keys.length !== 2 || keys[0] !== 'enabled' || keys[1] !== 'maxIndicChars') return message;
+  if (typeof record.enabled !== 'boolean') return message;
+  if (typeof record.maxIndicChars !== 'number' || !Number.isInteger(record.maxIndicChars) || record.maxIndicChars < 0) return message;
+  return undefined;
+}
+
+export const CONSULTATION_OUTPUT_LANGUAGE_GUARD_SETTINGS: SettingDescriptor[] = [
+  {
+    key: CONSULTATION_OUTPUT_LANGUAGE_GUARD_KEY,
+    tier: 'global-kv',
+    // What puts the key on `GET /internal/effective-config?service=text`: the guard runs in TEXT.
+    consumedBy: ['text'],
+    dataType: 'json',
+    sensitivity: 'internal',
+    maxScope: 'system',
+    editableBy: 'GlobalSetting',
+    globalOnly: true,
+    failMode: 'open-to-default',
+    category: 'Agentic Context',
+    label: 'Note output-language guard',
+    description:
+      'Checks every generated note (live note, pre-summary, final note) written in a Latin-script language such as English for Indic-script characters (Malayalam, Hindi, Tamil and the other U+0900–U+0DFF blocks). Above maxIndicChars, the text service runs one translate-only repair that must keep every number unchanged; if it cannot, the note is kept as generated and flagged for review, never dropped. enabled: false skips the check. Default {"enabled": true, "maxIndicChars": 0}. Transcripts and entity chips are never checked.',
+    default: CONSULTATION_OUTPUT_LANGUAGE_GUARD_DEFAULT,
+    validate: outputLanguageGuardProblem,
+  },
+];

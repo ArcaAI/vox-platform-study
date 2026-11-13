@@ -16,6 +16,7 @@ import {
 import { Type } from 'class-transformer';
 import type { NoteEncounterLogEntry, NotePlanRef } from '../../note-composition/note-plan.types';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { OUTPUT_LANGUAGE_GUARD_STATUSES, type OutputLanguageGuardStatus } from '../../shared/output-language-guard';
 
 /**
  * Lane G internal-harness contract DTOs.
@@ -420,6 +421,15 @@ export class HarnessDraftRequest {
   @ValidateNested()
   @Type(() => HarnessGuardrailWithheldRequest)
   guardrailWithheld?: HarnessGuardrailWithheldRequest;
+
+  @ApiPropertyOptional({
+    description:
+      "TASK-1181 — the TEXT output-language guard's verdict on the generation that wrote this note (`stats.output_language.status`). `unresolved`: the note is still mixed-language after the one repair; it is stored as delivered and flagged WARNED, never dropped. Absent: no verdict (an older harness, or a generation that did not ask for the guard).",
+    enum: OUTPUT_LANGUAGE_GUARD_STATUSES,
+  })
+  @IsOptional()
+  @IsIn(OUTPUT_LANGUAGE_GUARD_STATUSES)
+  outputLanguageStatus?: OutputLanguageGuardStatus;
 }
 
 export interface HarnessDraftResponse {

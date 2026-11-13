@@ -58,6 +58,12 @@ import { readRecordedVisitType } from '../../consultation/open-markers';
 import { QUEUE_CONCURRENCY } from '../../../baseServices/redis/queue-concurrency';
 import { EffectiveSettingsService } from '../../../settings-registry/effective-settings.service';
 import { resolvePlatformOutputLanguage } from '../../summary/platform-output-language';
+import {
+  markGeneratedItemFromOutputLanguage,
+  noteOutputLanguageField,
+  textOutputLanguageStatus,
+  type OutputLanguageGuardStatus,
+} from '../../shared/output-language-guard';
 import { runJobInContext } from '../../../baseServices/observability/job-context';
 import {
   ContextJudgeUnavailableError,
@@ -301,6 +307,9 @@ export class PreSummaryProcessor extends WorkerHost {
         // client's oldest record before a visit the integrator selected.
         const previousVisitsText = [...history.previousVisits, previousVisits ?? ''].filter((part) => part.trim().length > 0).join('\n\n');
 
+        // TASK-1001 (OD-12) — the platform-default OUTPUT language, read once: the prompt states it and
+        // TASK-1181's guard enforces it (`output_language` on the TEXT body).
+        const outputLanguageTag = (await resolvePlatformOutputLanguage(this.effectiveSettings, tenantId, this.logger)).tag;
         const assembledPrompt = await this.promptAssemblyService.assemble({
           departmentId: consultation.departmentId ?? undefined,
           ...(prequelSummary.trim() ? { sameDayPrequelSummary: prequelSummary } : {}),
@@ -322,7 +331,7 @@ export class PreSummaryProcessor extends WorkerHost {
           transcript: '',
           caseNotes: promptCaseNotes,
           // TASK-1001 (OD-12) — the platform-default OUTPUT language; never a per-request option.
-          conversationLanguage: (await resolvePlatformOutputLanguage(this.effectiveSettings, tenantId, this.logger)).tag,
+          conversationLanguage: outputLanguageTag,
           dnaStyleId,
           ...(dna.dnaStyleText ? { dnaStyleText: dna.dnaStyleText } : {}),
           ...(dna.dnaRedactionRulesText ? { dnaRedactionRulesText: dna.dnaRedactionRulesText } : {}),
@@ -348,6 +357,7 @@ export class PreSummaryProcessor extends WorkerHost {
           jobId,
           consultationId,
           caseNoteRegionItems(caseNoteRecords, duplicated),
+          outputLanguageTag,
         );
 
         // Step 3: Saving results (70%)
@@ -398,6 +408,17 @@ export class PreSummaryProcessor extends WorkerHost {
         } catch (markError) {
           this.logger.warn({
             message: 'Could not mark the pre-summary from its guardrail notices',
+            contextItemId: savedContext.id,
+            error: markError instanceof Error ? markError.message : String(markError),
+          });
+        }
+        // TASK-1181 (OD-3) — a pre-summary TEXT could not bring into its output language is stored as
+        // generated and flagged WARNED, never dropped. Best-effort, like the notices marker above.
+        try {
+          await markGeneratedItemFromOutputLanguage({ contextItems: this.contextItemRepository }, savedContext, textResponse.outputLanguageStatus);
+        } catch (markError) {
+          this.logger.warn({
+            message: 'Could not flag the pre-summary for its output language',
             contextItemId: savedContext.id,
             error: markError instanceof Error ? markError.message : String(markError),
           });
@@ -507,6 +528,8 @@ export class PreSummaryProcessor extends WorkerHost {
     consultationId?: string,
     // TASK-1050 — the context items behind each data region of the assembled prompt.
     regionItems?: GuardrailRegionItems,
+    // TASK-1181 — the note's resolved output language, enforced by TEXT's output-language guard.
+    outputLanguageTag?: string,
   ): Promise<{
     summary: string;
     llmProvider?: string;
@@ -516,6 +539,8 @@ export class PreSummaryProcessor extends WorkerHost {
     outputTokens?: number;
     /** TASK-1050 — the guardrail notices TEXT answered with, for marking the item the output becomes. */
     guardrailNotices: GuardrailNotice[];
+    /** TASK-1181 — TEXT's output-language guard verdict (`stats.output_language.status`), when it answered one. */
+    outputLanguageStatus: OutputLanguageGuardStatus | null;
   }> {
     try {
       const textStart = Date.now();
@@ -532,6 +557,8 @@ export class PreSummaryProcessor extends WorkerHost {
         // TASK-1150 AC-13 — the selection's own connection. With none, the enrichment below looks the
         // provider up by name, which answers with the tenant's DEFAULT row.
         if (selection) Object.assign(textPayload, providerOverridesBody(selection));
+        // TASK-1181 — a pre-summary is a NOTE: TEXT's output-language guard enforces its language.
+        if (outputLanguageTag) textPayload.output_language = noteOutputLanguageField(outputLanguageTag);
         // inject the tenant's resolved provider credential through the
         // ONE shared implementation (tenant → SYSTEM cascade, `funding` label
         // carried so metering is derived from the supplying row). `process()`
@@ -571,7 +598,11 @@ export class PreSummaryProcessor extends WorkerHost {
           }),
         });
         this.jobMetrics.recordTextCallDuration(JobQueue.GeneratePreSummary, 'text', (Date.now() - textStart) / 1000);
-        return { ...mapTextGenerateResponse(response.data), guardrailNotices: textGenerationNotices(response.data) };
+        return {
+          ...mapTextGenerateResponse(response.data),
+          guardrailNotices: textGenerationNotices(response.data),
+          outputLanguageStatus: textOutputLanguageStatus(response.data),
+        };
       };
 
       const selection = this.harnessPolicyService ? await this.harnessPolicyService.resolveTextSelection(tenantId, 'finalize') : undefined;

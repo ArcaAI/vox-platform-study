@@ -162,6 +162,8 @@ import type {
 import { GUARDRAIL_WITHHELD_SUBTYPE, HARNESS_DRAFT_SUBTYPE } from './harness-draft.constants';
 import { isGuardrailExcludedItem, loadGuardrailExcludedItemIds } from '../../guardrail-notice/guardrail-item-exclusion';
 import { markOverrideReleasedItem } from '../../guardrail-notice/guardrail-override-release';
+import { stampContentCounters } from '../shared/contentCounters';
+import { markGeneratedItemFromOutputLanguage } from '../shared/output-language-guard';
 import {
   guardrailDeferredOutcomeOf,
   hasUnresolvedGuardrailBlock,
@@ -2348,6 +2350,8 @@ export class HarnessInternalService extends BaseService {
         guardrail: { noticeId: withheld.noticeId, ...(withheld.evaluationId ? { evaluationId: withheld.evaluationId } : {}) },
       } as never,
     });
+    // TASK-1181 AC-6 — a measured EMPTY body (no ciphertext), so the size audit reads it as 0, not unmeasured.
+    stampContentCounters(placeholder, '');
     const saved = await this.contextItemRepository.create(placeholder);
     this.logger.warn({
       message: 'Outbound guardrail block — a WITHHELD placeholder was stored instead of the note',
@@ -2374,6 +2378,26 @@ export class HarnessInternalService extends BaseService {
     } catch (error) {
       this.logger.warn({
         message: 'Could not mark an override-released note',
+        contextItemId: item.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * TASK-1181 (OD-3) — the note just written came back `unresolved` from TEXT's output-language guard
+   * (the harness hands the verdict over as `outputLanguageStatus`): mark it WARNED, never downgrading a
+   * stronger marker. Best-effort: the note is persisted, and a marker failure must never cost it.
+   */
+  private async markForOutputLanguage(
+    item: { id: string; guardrailStatus?: string | null },
+    status: HarnessDraftRequest['outputLanguageStatus'],
+  ): Promise<void> {
+    try {
+      await markGeneratedItemFromOutputLanguage({ contextItems: this.contextItemRepository }, item, status);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Could not flag the harness note for its output language',
         contextItemId: item.id,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -2527,6 +2551,8 @@ export class HarnessInternalService extends BaseService {
             // identical re-delivery is not a revision — no counter bump, no version row.
             const redraftVersionNumber = existingDraft.content !== strippedContent ? ((existingDraft.currentVersionNumber as number) ?? 0) + 1 : null;
             existingDraft.content = strippedContent;
+            // TASK-1181 AC-6 — the body is rewritten, so its counters are restamped with it.
+            stampContentCounters(existingDraft, strippedContent);
             existingDraft.dnaWritingStyleId = dto.dnaStyleId ?? existingDraft.dnaWritingStyleId;
             existingDraft.updatedBy = userId;
             if (redraftVersionNumber !== null) {
@@ -2556,6 +2582,8 @@ export class HarnessInternalService extends BaseService {
                 redraftVersionNumber,
               });
               if (redraftVersionNumber !== null) versionNumber = redraftVersionNumber;
+              // TASK-1181 (OD-3) — the content just applied came back unresolved from TEXT's guard.
+              await this.markForOutputLanguage(existingDraft, dto.outputLanguageStatus);
               // After the CAS, never before: a drifted write (below) must leave no orphan version row.
               if (redraftVersionNumber !== null) await this.captureAiDraftSnapshot(existingDraft, redraftVersionNumber);
             } catch (error) {
@@ -2576,6 +2604,8 @@ export class HarnessInternalService extends BaseService {
           }
         } else {
           const contextItem = ContextItemFactory.CreateRawSummary(tenantId, consultationId, strippedContent, dto.dnaStyleId, userId);
+          // TASK-1181 AC-6 — `CreateRawSummary` is positional and carries no counters; stamped before the encrypt.
+          stampContentCounters(contextItem, strippedContent);
           // The note belongs to the encounter it was written in.
           if (typeof consultation?.currentEncounterSeq === 'number') contextItem.encounterSeq = consultation.currentEncounterSeq;
           // Pin the AI draft to v1 so the `ai_draft_v1`
@@ -2606,6 +2636,8 @@ export class HarnessInternalService extends BaseService {
           // TASK-1050 follow-up F — a note released by an `acknowledged` override of an outbound block
           // is persisted HERE, by the paused node's re-run: mark it WARNED, scoped to the governing run.
           await this.markIfOverrideReleased(consultation, savedContext ?? contextItem);
+          // TASK-1181 (OD-3) — a note TEXT could not bring into its output language is stored and flagged WARNED.
+          await this.markForOutputLanguage(savedContext ?? contextItem, dto.outputLanguageStatus);
 
           // Capture the immutable AI-draft `v1` snapshot at
           // this (harness/optimistic) generation boundary too, so the DNA

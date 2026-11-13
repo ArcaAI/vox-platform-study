@@ -78,6 +78,8 @@ describe('ChainSummaryService — guardrail attribution on the invocation', () =
           ],
         },
       },
+      // TASK-1181 — the comprehensive summary writes a note, so it also asks for the output-language guard.
+      outputLanguage: { tag: 'en', enforce: true },
     });
   });
 

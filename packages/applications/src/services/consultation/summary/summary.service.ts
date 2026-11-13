@@ -119,6 +119,12 @@ import { namedEntityPropsFromNlp, type NlpNamedEntity } from '../shared/namedEnt
 import { resolveNerModelInjection } from '../shared/resolveNerModelSelection';
 import { buildNerUsageEvent, nerDevice, nerInferenceMs } from '../shared/nerUsageEvent';
 import { stampContentCounters } from '../shared/contentCounters';
+import {
+  markGeneratedItemFromOutputLanguage,
+  noteOutputLanguageField,
+  textOutputLanguageStatus,
+  type OutputLanguageGuardStatus,
+} from '../shared/output-language-guard';
 import { collectCitedSegmentIds } from '../lib/transcript-segments';
 import { generateJsonWithRepair, looksLikeJsonObject, parsesAsJsonObject, type JsonRepairCall } from '../shared/bounded-json-repair';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
@@ -181,6 +187,8 @@ interface TextRepairCall extends JsonRepairCall {
   guardrailUsage: TextUsageDetail | null;
   /** TASK-1050 — the guardrail notices TEXT answered this attempt with. */
   guardrailNotices: GuardrailNotice[];
+  /** TASK-1181 — TEXT's output-language guard verdict for this attempt. */
+  outputLanguageStatus: OutputLanguageGuardStatus | null;
 }
 
 /**
@@ -232,6 +240,11 @@ interface TextCallPayload {
   phase?: 'pre-summary' | 'finalize';
   /** TASK-1092 X9 — the agent the caller says is running; recorded in place of the finalize selection's. */
   agentSlug?: string;
+  /**
+   * TASK-1181 — set on a NOTE-writing call only: the note's resolved output language, sent to TEXT as
+   * `output_language: {tag, enforce: true}` so its output-language guard enforces it.
+   */
+  outputLanguageTag?: string;
 }
 
 type TextCallResult = LegacyTextSummaryResponse & {
@@ -242,6 +255,8 @@ type TextCallResult = LegacyTextSummaryResponse & {
   guardrailUsage: TextUsageDetail | null;
   /** TASK-1050 — the notices of the call whose text became the stored note. */
   guardrailNotices: GuardrailNotice[];
+  /** TASK-1181 — TEXT's output-language guard verdict for the call whose text became the stored note. */
+  outputLanguageStatus: OutputLanguageGuardStatus | null;
 };
 
 @Injectable()
@@ -601,6 +616,9 @@ export class SummaryService extends BaseService implements ISummaryService {
     // the budget trim drops the client's oldest record before the named parent's note.
     const previousVisits = [...history.previousVisits, client.previousVisits ?? ''].filter((part) => part.trim().length > 0).join('\n\n');
 
+    // TASK-1001 — the note's OUTPUT language, read once: the prompt states it, and TASK-1181's guard
+    // enforces it on the TEXT call.
+    const outputLanguageTag = (await this.resolveNoteOutputLanguage(tenantId)).tag;
     const assembledPrompt = await this.promptAssemblyService.assemble({
       departmentId: consultation.departmentId ?? undefined,
       // The pre-summary chain has no department axis: without the tenant a
@@ -624,7 +642,7 @@ export class SummaryService extends BaseService implements ISummaryService {
       ...(previousVisits ? { previousVisits } : {}),
       ...(testResults ? { testResults } : {}),
       ...(sameDayPrequel.hasSameDayPrequel ? { sameDayPrequelSummary: sameDayPrequel.summary } : {}),
-      conversationLanguage: (await this.resolveNoteOutputLanguage(tenantId)).tag,
+      conversationLanguage: outputLanguageTag,
       dnaStyleId: request.dnaStyleId,
       preferredPromptTemplateId: await this.resolvePreferredPromptTemplateId(consultation.doctorId),
     });
@@ -639,6 +657,8 @@ export class SummaryService extends BaseService implements ISummaryService {
       // TASK-1092 X9 — the agent the caller says is running (the warm-start node's), for the prompt record.
       ...(options.agentSlug ? { agentSlug: options.agentSlug } : {}),
       regionItems: caseNoteRegionItems(caseNotes, duplicated),
+      // TASK-1181 — a pre-summary is a NOTE: TEXT's output-language guard enforces its language.
+      outputLanguageTag,
       context: {
         dnaStyleId: request.dnaStyleId,
         summaryType: 'pre-summary',
@@ -700,6 +720,17 @@ export class SummaryService extends BaseService implements ISummaryService {
     } catch (error) {
       this.logger.warn({
         message: 'Could not mark the pre-summary from its guardrail notices',
+        contextItemId: savedContext.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    // TASK-1181 (OD-3) — a pre-summary TEXT could not bring into its output language is stored as
+    // generated and flagged WARNED, never dropped. Best-effort, like the notices marker above.
+    try {
+      await markGeneratedItemFromOutputLanguage({ contextItems: this.contextItemRepository }, savedContext, textResponse.outputLanguageStatus);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Could not flag the pre-summary for its output language',
         contextItemId: savedContext.id,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -1032,6 +1063,8 @@ export class SummaryService extends BaseService implements ISummaryService {
 
     if (content !== undefined) {
       contextItem.content = content;
+      // TASK-1181 AC-6 — the edit rewrites the body, so its counters are restamped with it.
+      stampContentCounters(contextItem, content);
     }
 
     contextItem.updatedBy = editedBy;
@@ -2014,6 +2047,8 @@ export class SummaryService extends BaseService implements ISummaryService {
     // The RESOLVED candidate's credential is authoritative: without it the enrichment would look the
     // provider up by name, which answers with the tenant's DEFAULT connection.
     if (candidate) Object.assign(textPayload, providerOverridesBody(candidate));
+    // TASK-1181 — only a NOTE-writing call carries the output-language guard's field.
+    if (payload.outputLanguageTag) textPayload.output_language = noteOutputLanguageField(payload.outputLanguageTag);
     // (OD-9 exemption: credential injection ONLY) — this path reached
     // TEXT with no `provider_overrides` entry at all, so every generation 503'd
     // with PROVIDER_CREDENTIALS_MISSING once lane B (`70eec34d5`)
@@ -2087,6 +2122,7 @@ export class SummaryService extends BaseService implements ISummaryService {
           usage: parseTextUsageDetail(data?.usage_detail),
           guardrailUsage: parseTextUsageDetail(data?.guardrail_usage),
           guardrailNotices: textGenerationNotices(response.data),
+          outputLanguageStatus: textOutputLanguageStatus(response.data),
         };
       },
       // The summary is opaque JSON we persist verbatim, so the strict parse only
@@ -2140,6 +2176,7 @@ export class SummaryService extends BaseService implements ISummaryService {
       usage: finalCall.usage,
       guardrailUsage: finalCall.guardrailUsage,
       guardrailNotices: finalCall.guardrailNotices,
+      outputLanguageStatus: finalCall.outputLanguageStatus,
       ...(candidate?.candidateKind ? { candidateKind: candidate.candidateKind } : {}),
     };
   }

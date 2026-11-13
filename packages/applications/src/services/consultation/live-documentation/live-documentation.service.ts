@@ -148,6 +148,7 @@ import {
   type LiveRegionItems,
 } from './live-guardrail';
 import { markGeneratedItemFromNotices } from '../../guardrail-notice/guardrail-generated-item';
+import { markGeneratedItemFromOutputLanguage, noteOutputLanguageField, textOutputLanguageStatus } from '../shared/output-language-guard';
 // TASK-1050 W2e — the ONE exclusion rule every composer applies (WITHHELD / BLOCKED resolved `item_excluded`).
 import { guardrailKeepFilter } from '../../guardrail-notice/guardrail-item-exclusion';
 import { IGuardrailHoldService, type GuardrailHoldService } from '../../guardrail-notice/guardrail-hold.service';
@@ -1600,6 +1601,13 @@ interface LiveSession {
    * two racing first flushes share one read (the `clientContextPromise` discipline).
    */
   platformOutputLanguagePromise?: Promise<string>;
+  /**
+   * TASK-1181 (OD-3) — a note turn TEXT's output-language guard answered `unresolved` for: its
+   * additions are merged into the running note, so the snapshot carries them from then on. Sticky:
+   * every later snapshot write marks the row WARNED (never downgrading a stronger marker); the
+   * marker is idempotent, so the row is written once.
+   */
+  outputLanguageUnresolved?: boolean;
   /**
    * TASK-932 — the consultation's VISIT TYPE key (`new-visit` / `revisit`), frozen at `start()`.
    *
@@ -8169,6 +8177,7 @@ return 0`;
           session.snapshotEntity = existing;
           session.snapshotId = existing.id;
           await this.markSnapshotFromOutputNotices(session, existing);
+          await this.markSnapshotForOutputLanguage(session, existing);
           this.logger.log({
             message: 'Reused existing live SOAP durable snapshot',
             consultationId: session.consultationId,
@@ -8191,6 +8200,7 @@ return 0`;
           session.snapshotEntity = entity;
           session.snapshotId = entity.id;
           await this.markSnapshotFromOutputNotices(session, entity);
+          await this.markSnapshotForOutputLanguage(session, entity);
           this.logger.log({ message: 'Created live SOAP durable snapshot', consultationId: session.consultationId, contextItemId: entity.id });
         }
       } else {
@@ -8200,6 +8210,7 @@ return 0`;
         if (documentKey) session.snapshotEntity.documentKey = documentKey;
         await this.encryptSnapshotContent(session.snapshotEntity);
         await this.contextItemRepository.update(session.snapshotEntity.id, session.snapshotEntity);
+        await this.markSnapshotForOutputLanguage(session, session.snapshotEntity);
       }
     } catch (error) {
       this.logger.warn({
@@ -8241,6 +8252,25 @@ return 0`;
     } catch (error) {
       this.logger.warn({
         message: 'Could not mark the live snapshot from its guardrail notices',
+        consultationId: session.consultationId,
+        contextItemId: item.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * TASK-1181 (OD-3) — mark the snapshot WARNED once a note turn of this session came back
+   * `unresolved` from TEXT's output-language guard. Never downgrades a stronger marker; best-effort: a
+   * failed marker write never fails the snapshot write.
+   */
+  private async markSnapshotForOutputLanguage(session: LiveSession, item: ContextItemEntity): Promise<void> {
+    if (!session.outputLanguageUnresolved || !this.contextItemRepository) return;
+    try {
+      await markGeneratedItemFromOutputLanguage({ contextItems: this.contextItemRepository }, item, 'unresolved');
+    } catch (error) {
+      this.logger.warn({
+        message: 'Could not flag the live snapshot for its output language',
         consultationId: session.consultationId,
         contextItemId: item.id,
         error: error instanceof Error ? error.message : String(error),
@@ -8378,7 +8408,9 @@ return 0`;
     const sectionKeys = template.compiled.sectionKeys;
     const steps = [
       "The transcript is PARTIAL and may be code-switched or not in English. Read it in whatever language it is in and understand it in English internally; never transcribe another language's words into the note untranslated.",
-      'This is an UPDATE, not a fresh note. Keep everything the running note above already records, extend a section the new transcript adds to, and revise one only where the new transcript contradicts it.',
+      // TASK-1181 F1 — "keep everything" used to win over "write in English" on the 2B model, so a
+      // running note that once carried Malayalam carried it into every later turn (README §2.3).
+      'This is an UPDATE, not a fresh note. Keep everything the running note above already records, extend a section the new transcript adds to, and revise one only where the new transcript contradicts it. Keep its content, not its language: any word it carries that is not English (Malayalam script, romanised Malayalam, or a bracketed gloss) is rewritten as its English meaning.',
       ...(outputLanguage ? [defaultOutputLanguageInstruction(outputLanguage.name)] : []),
       `Fill the sections of this document and no others, using these keys exactly: ${sectionKeys.join(', ')}. A section the consultation has not reached is null — never a placeholder, never invented content.`,
       'The consultation is still in progress. Write no closing summary, no sign-off and no statement that the encounter has ended.',
@@ -9481,6 +9513,14 @@ return 0`;
     // non-agent paths, where there is no agent to have an opinion.
     generation?: unknown,
   ): Promise<{ text: string; stats: LiveSummaryStatsDto | null }> {
+    // TASK-1181 — every caller of this hop writes the RUNNING NOTE (the note turn and its JSON repair),
+    // so TEXT's output-language guard enforces the session's resolved platform output language — the
+    // same tag the operating frame states, whether or not a tenant policy fragment owns the prompt's
+    // statement. The grammar and findings passes post through `postLiveDataCall`, never here.
+    const noteSession = consultationId ? this.sessions.get(consultationId) : undefined;
+    payload.output_language = noteOutputLanguageField(
+      noteSession ? await this.sessionPlatformOutputLanguage(noteSession) : await this.resolvePlatformOutputLanguage(tenantId),
+    );
     // fold in the caller tenant's resolved provider credential
     // (`provider_overrides`) through the ONE shared implementation. Not
     // hand-rolled here: the resolver cascades tenant → SYSTEM and each entry's
@@ -9534,6 +9574,9 @@ return 0`;
     }
     // TASK-1050 finding D — this call's output IS the note: its notices may mark a snapshot created later.
     session?.guardrailTurn?.outputNotices?.push(...textResponseNotices(response.data));
+    // TASK-1181 (OD-3) — a turn TEXT could not bring into the output language is kept (never dropped)
+    // and flags the snapshot WARNED on its next write.
+    if (session && textOutputLanguageStatus(response.data) === 'unresolved') session.outputLanguageUnresolved = true;
     this.recordLlmUsage(tenantId, response.data, consultationId, egress?.agentNode === true, egress?.candidateKind);
     return { text: mapTextGenerateResponse(response.data).summary, stats: this.parseGenerationStats(response.data) };
   }

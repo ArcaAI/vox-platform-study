@@ -25,6 +25,8 @@ interface TextGeneratePayload {
   stream: false;
   response_format?: AssembledPrompt['responseFormat'];
   context?: Record<string, unknown>;
+  /** TASK-1181 — set by a NOTE-writing caller only: TEXT's output-language guard enforces `tag`. */
+  output_language?: { tag: string; enforce: boolean };
 }
 
 interface TextGenerateResponse {
