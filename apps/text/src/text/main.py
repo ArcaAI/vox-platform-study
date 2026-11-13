@@ -44,11 +44,11 @@ def _build_observability_config(settings: Settings) -> ObservabilityConfig:
 
     `ObservabilityConfig.from_env("text")` alone would miss
     `TEXT_OTEL_EXPORTER_ENDPOINT` — Text's own env var name, already resolved
-    onto `settings.otel_exporter_endpoint` — and the constant identity fields
-    `Settings` already derives (`otel_service_namespace`,
-    `otel_deployment_environment`). Narrow those in rather than re-deriving
-    them from the process environment a second time; `OTEL_SERVICE_NAME` still
-    overrides `service_name` via `from_env` itself.
+    onto `settings.otel_exporter_endpoint` — and the namespace `Settings`
+    derives. The environment label is `from_env`'s own (``DEPLOYMENT_ENVIRONMENT``
+    then ``NODE_ENV``, TASK-1180), the same rule every service follows; text's
+    `node_env` alone labelled its lines `development` on dev. `OTEL_SERVICE_NAME`
+    still overrides `service_name` via `from_env` itself.
     """
     base = ObservabilityConfig.from_env("text", service_version="2.0.0")
     return replace(
@@ -60,7 +60,6 @@ def _build_observability_config(settings: Settings) -> ObservabilityConfig:
         # service dark on a manifest that sets only the canonical name.
         otlp_endpoint=settings.otel_exporter_endpoint.strip() or base.otlp_endpoint,
         service_namespace=settings.otel_service_namespace,
-        deployment_environment=settings.otel_deployment_environment,
         log_level=settings.log_level,
     )
 

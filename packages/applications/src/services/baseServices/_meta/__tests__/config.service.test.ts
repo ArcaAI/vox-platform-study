@@ -58,6 +58,17 @@ describe('ConfigService', () => {
       expect(service.config.LOG_LEVEL).toBeDefined();
     });
 
+    // TASK-1180 (log-line contract §1): stdout carries contract lines only. The loader's
+    // `debug` option prints plain `console.log` text, so the service never asks for it; DEBUG
+    // runs reach the same fact through the logger instead.
+    it('never asks the env loader to print plain text, even with DEBUG=true', async () => {
+      const { loadEnv } = await import('../../../../common/env');
+      process.env.DEBUG = 'true';
+      createService();
+      expect(loadEnv).toHaveBeenCalled();
+      expect(loadEnv).not.toHaveBeenCalledWith(expect.objectContaining({ debug: true }));
+    });
+
     it('should load configuration from environment variables correctly', () => {
       process.env.NODE_ENV = 'development';
       process.env.DEBUG = 'true';

@@ -72,8 +72,18 @@ class TestBuildObservabilityConfig:
         config = _build_observability_config(settings)
 
         assert config.service_namespace == settings.otel_service_namespace
-        assert config.deployment_environment == settings.otel_deployment_environment
         assert config.log_level == "debug"
+
+    def test_environment_label_follows_deployment_environment_first(self, monkeypatch):
+        # TASK-1180: py-obs's order is DEPLOYMENT_ENVIRONMENT, then NODE_ENV. Dev sets both
+        # (NODE_ENV=development for the gateway, DEPLOYMENT_ENVIRONMENT=dev), and text was the
+        # one service labelling its lines `development`.
+        monkeypatch.setenv("NODE_ENV", "development")
+        monkeypatch.setenv("DEPLOYMENT_ENVIRONMENT", "dev")
+        assert _build_observability_config(Settings(port=5099)).deployment_environment == "dev"
+        monkeypatch.delenv("DEPLOYMENT_ENVIRONMENT")
+        settings = Settings(port=5099)
+        assert _build_observability_config(settings).deployment_environment == "development"
 
     def test_service_name_defaults_to_text(self, monkeypatch):
         """Absent an override, the service's own identity is `text`.

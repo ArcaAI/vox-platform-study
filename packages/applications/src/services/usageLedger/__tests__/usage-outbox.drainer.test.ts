@@ -13,6 +13,7 @@
  *      OUTCOME, never from "we processed this row".
  */
 
+import { Logger } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiCapability, AiCostBasis, AiDeploymentKind, AiUsageOutboxStatus, AiUsageUnit } from '@arcaai/domains';
 
@@ -304,6 +305,27 @@ describe('UsageOutboxDrainer — exactly-once-effective under redelivery', () =>
     expect(report).toMatchObject({ inserted: 0, skipped: 1, failed: 0 });
     // The row is still finished — a redelivery is a success, not an error.
     expect(mockOutboxRepository.update).toHaveBeenCalled();
+  });
+
+  // TASK-1180 noise budget (log-line contract §4.5): the drain runs every few seconds under
+  // traffic, so a clean batch is a debug line; a batch with a failed row stays an info line.
+  it('a clean batch writes no info summary; a batch with a failed row does', async () => {
+    const info = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const summaries = () =>
+      info.mock.calls.filter(([entry]) => (entry as { message?: string }).message === 'Usage outbox drained');
+    mockOutboxRepository.findClaimable.mockResolvedValue([outboxRow([serializedEvent()])]);
+    mockPriceBook.resolveCostPrice.mockResolvedValue(null);
+
+    await drainer.drainBatch();
+    expect(summaries()).toHaveLength(0);
+
+    mockEventRepository.create.mockRejectedValue(new Error('database unavailable'));
+    await drainer.drainBatch();
+    expect(summaries()).toHaveLength(1);
+    expect(summaries()[0]![0]).toMatchObject({ failed: 1 });
+    vi.restoreAllMocks();
   });
 
   it('TASK-1059 D-16: treats a Prisma 7 driver-adapter unique violation as already delivered', async () => {

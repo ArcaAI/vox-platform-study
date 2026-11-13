@@ -183,8 +183,12 @@ export class UsageOutboxDrainer {
       }
     }
 
-    if (report.rows > 0) {
+    // A clean batch is debug: the drain runs every few seconds under traffic (log-line contract
+    // §4.5). A batch with a failed row stays info; each failed row also logs its own line.
+    if (report.failed > 0) {
       this.logger.log({ message: 'Usage outbox drained', ...report });
+    } else if (report.rows > 0) {
+      this.logger.debug({ message: 'Usage outbox drained', ...report });
     }
     return report;
   }

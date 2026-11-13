@@ -403,6 +403,7 @@ class TestThirdPartyCaps:
             "websockets.client",
             "botocore",
             "dramatiq",
+            "httpx2",
             "temporalio.worker._workflow",
             "temporalio.service",
             "uvicorn.access",

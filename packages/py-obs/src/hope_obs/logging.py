@@ -68,6 +68,9 @@ TRACE_LEVEL = contract.LEVEL_NUMBERS["trace"]
 #: Only a ``logLevels`` override raises one.
 THIRD_PARTY_LOGGERS: tuple[str, ...] = (
     "httpx",
+    # The httpx successor some providers ship under its own logger name; on dev it wrote
+    # one INFO line per LM Studio `/v1/models` call from hope-text (~770/h).
+    "httpx2",
     "httpcore",
     "urllib3",
     "websockets",

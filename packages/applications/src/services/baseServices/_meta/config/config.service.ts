@@ -71,10 +71,9 @@ export class ConfigService implements IConfigService, OnModuleInit {
     const envFilePath = options.envFilePath || process.env['ENV_FILE_PATH'];
     const nodeEnv = getNodeEnv();
 
-    this.envLoadResult = loadEnv({
-      ...(envFilePath ? { envFilePath } : {}),
-      debug: process.env['DEBUG'] === 'true',
-    });
+    // No `debug`: the loader's debug output is plain `console.log` text, and stdout carries
+    // contract lines only (TASK-1180). The outcome is logged through the logger just below.
+    this.envLoadResult = loadEnv(envFilePath ? { envFilePath } : {});
 
     if (this.envLoadResult.loaded) {
       this.logger.log({

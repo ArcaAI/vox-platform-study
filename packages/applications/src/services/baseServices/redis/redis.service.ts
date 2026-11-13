@@ -93,7 +93,8 @@ export class RedisService implements IRedisService, OnModuleInit {
 
     try {
       await queue.add(jobType as string, attachJobTrace(data), options);
-      this.logger.log({
+      // debug, not info: an enqueue on a hot path is success chatter (log-line contract §4.5).
+      this.logger.debug({
         message: 'Job added to queue',
         queueName,
         jobType,
