@@ -2,18 +2,18 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review** — waves 1–3 merged into `dev-2.3`, **pushed and deployed to hope-v2-dev** (OD-10, OD-11); API e2e 20/20 and console e2e 21/21 green against the deployed cluster; awaiting owner closure |
+| Status | **Completed** — closed by the owner 2026-11-13. Waves 1–3 merged into `dev-2.3`, pushed and deployed to hope-v2-dev (OD-10, OD-11); API e2e 20/20 and console e2e 21/21 green against the deployed cluster |
 | Type | feature (console + gateway read models + one platform setting) |
 | Tier | **Major.** Risk flags: public API (new admin routes), config tier (new `vllm.autoscale` global-kv setting), platform-admin authz surface |
 | Source | Owner request, 2026-11-11: consolidate the AI Platform → Model residency UX with best-practice, friendly modern minimalism so a platform admin can (1) see infra capacity and near-realtime usage and manage scaling, (2) spin up a vLLM inference service from any supported registry model and unload instances to release resources, (3) connect resources and models to each built-in inference service, (4) see workload by service, model, inference task and tenant |
 | Builds on | TASK-1055 (residency control), TASK-1084 (history), TASK-1164/1165 (vLLM pools, GPU inventory, placement through Git), TASK-1166 (inference activity), TASK-1174 (scaling standard; no scaler on fixed shared GPUs) |
-| Branch | active `dev-2.3`; lanes in sibling worktrees `../hope-v2-task-1178-<lane>`; merged locally, **never pushed** |
-| Design | `~/agent-hub/designs/hope-v2/platform-console/` boards `ModelResidency*.dc.html` (AI Platform page, TASK-1178 row); brief `~/agent-hub/work/hope-v2/plans/task-1178-model-residency-ux.md` |
+| Branch | active `dev-2.3`; lanes in sibling worktrees `../hope-v2-task-1178-<lane>`; merged into `dev-2.3` and pushed (OD-10); worktrees removed |
+| Design | `~/agent-hub/designs/hope-v2/platform-console/` boards `ModelResidency*.dc.html` (AI Platform page, TASK-1178 row) |
 
 ## Summary
 Model residency today is one long page (GPU cards, models table, vLLM panel, suggestions). This ticket turns it into one workspace with five tabs — Overview, Services, Models, Workload, Operations — plus flows for a new vLLM instance, attach model, scale, and release.
 Backend adds four read/write surfaces the console cannot compose today: capacity time series, a services overview, a workload breakdown with GPU-time estimate, and an autoscale policy setting with a recommendation (no scaler runs; OD-3).
-**Status:** waves 1–3 deployed to hope-v2-dev (pipelines 1664, 1666, 1689); cluster e2e API 20/20, console 21/21; no open points left from wave 2. **Next step:** owner closure.
+**Status:** Completed — closed by the owner 2026-11-13. Waves 1–3 deployed to hope-v2-dev (pipelines 1664, 1666, 1689); cluster e2e API 20/20, console 21/21. **Next step:** none.
 
 ## Owner decisions
 | # | Date | Decision |
@@ -29,6 +29,7 @@ Backend adds four read/write surfaces the console cannot compose today: capacity
 | OD-8 | 2026-11-12 | OQ-4: `ModelResidency-Responsive` marked superseded; runtime check at 390/820/1440 is the gate |
 | OD-10 | 2026-11-12 | Owner: work the follow-ups F-1..F-5 with agents; **push, deploy and e2e on the deployed dev cluster are allowed** for this ticket |
 | OD-11 | 2026-11-13 | Owner: "fix the remaining open points too" — wave 3 below, same push/deploy/e2e allowance as OD-10 |
+| Closure | 2026-11-13 | Owner closed the ticket ("Close it") after wave 3's cluster e2e |
 | OD-9 | 2026-11-12 | Board review (REVIEW.md TASK-1178): keep the GPU 1 over-headroom story; the headroom line follows the fleet's real rule (TASK-1165 OD-4), the boards' 90 % line is illustrative only; Text-to-speech stays under Model servers |
 
 ## Requirement Analysis
@@ -222,3 +223,4 @@ Nothing from the wave 2 open list remains. Still true and out of scope: no measu
 | 2026-11-12 | Lanes G1–G3, C1–C3, T built and merged into `dev-2.3`; wiring, gate fixes and live-stack defects fixed; stage ③, API e2e (26) and console e2e (21) green; status Review |
 | 2026-11-12 | Wave 2 (F-1..F-5) merged, pushed and deployed (pipeline 1664); HTTP-service load fixed from live Prometheus; API e2e 19/19 and console e2e 21/21 on the dev cluster |
 | 2026-11-13 | Wave 3 (OD-11): idle-pool concurrency, LM Studio / Ollama load from the ledger, server-filtered Activity (`device` on the history route), Pause stops focus re-reads, pool delete prunes `vllm.autoscale`; stage ② green; deployed (pipeline 1689), cluster e2e API 20/20 and console 21/21 |
+| 2026-11-13 | Closed by the owner; status Completed |
