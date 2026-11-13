@@ -13,7 +13,9 @@ carries ``output_language: {tag, enforce}``:
    the call). It is accepted only when it is itself clean AND every number token of the original
    survives with the same multiplicity (and, for a JSON note, it still parses). Anything else, a
    failed or timed-out repair included, keeps the ORIGINAL with status ``unresolved``: a clinician
-   never loses a note to this guard (OD-3).
+   never loses a note to this guard (OD-3). A repair that passes those checks must still pass the
+   same post-receive guardrail gate the original passed; a block or a gate error keeps the
+   original (already screened) note, ``unresolved``.
 
 A stream cannot be rewritten once delivered, so it is only counted and reported
 (:func:`report_stream_output_language`).
@@ -76,6 +78,9 @@ _NUMBER = re.compile(r"\d+(?:[.,/]\d+)*", re.ASCII)
 
 #: (provider-side text, max_tokens) -> the provider's repaired text, provider-side (pre-restore).
 RepairCall = Callable[[str, int], Awaitable[str]]
+#: The post-receive gate for an otherwise-accepted repair, on its provider-side text. Raises when
+#: the repair may not be released; returning means it passed.
+ScreenCall = Callable[[str], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -164,6 +169,7 @@ async def enforce_output_language(
     content: str,
     provider_content: str,
     repair: RepairCall,
+    screen: ScreenCall,
     restore: Callable[[str], str],
     completion_tokens: int,
     json_output: bool,
@@ -174,7 +180,8 @@ async def enforce_output_language(
     ``content`` is the re-identified text the caller would return; ``provider_content`` is the
     same completion as the provider produced it (pseudonymized on cloud). The repair is sent
     ``provider_content`` and its answer is passed through ``restore``, so the provider never sees
-    an identifier the original call kept from it.
+    an identifier the original call kept from it. ``screen`` gates an otherwise-accepted repair,
+    on that same provider-side text, exactly as the original completion was gated.
     """
     before = count_indic(content)
     if not config.enabled or not guard_applies(spec):
@@ -183,7 +190,8 @@ async def enforce_output_language(
         return content, _record(labels, "clean", before, before)
 
     try:
-        repaired = restore(await repair(provider_content, repair_max_tokens(completion_tokens)))
+        provider_repaired = await repair(provider_content, repair_max_tokens(completion_tokens))
+        repaired = restore(provider_repaired)
     except Exception as exc:  # noqa: BLE001 — a failed repair keeps the note (OD-3)
         return content, _record(labels, "unresolved", before, before, reason=type(exc).__name__)
 
@@ -197,6 +205,10 @@ async def enforce_output_language(
     elif json_output and not _parses_as_json(repaired):
         reason = "not_json"
     else:
+        try:
+            await screen(provider_repaired)
+        except Exception as exc:  # noqa: BLE001 — a refused repair keeps the screened original
+            return content, _record(labels, "unresolved", before, before, reason=type(exc).__name__)
         return repaired, _record(labels, "repaired", before, after)
     return content, _record(labels, "unresolved", before, before, reason=reason)
 

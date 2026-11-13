@@ -19,6 +19,7 @@ Hermetic: the provider is a scripted spy, guardrail a permissive stub.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from types import SimpleNamespace
 from typing import Any
@@ -42,14 +43,19 @@ _AGENT = "casenote-finalization"
 class _ScriptedProvider:
     """Returns its replies in order; an Exception in the script is raised instead."""
 
-    def __init__(self, *replies: Any, completion_tokens: int = 40) -> None:
+    def __init__(
+        self, *replies: Any, completion_tokens: int = 40, repair_delay_s: float = 0.0
+    ) -> None:
         self.replies = list(replies)
         self.requests: list[GenerateRequest] = []
         self.completion_tokens = completion_tokens
+        self.repair_delay_s = repair_delay_s
         self.generate_stream = None
 
     async def generate(self, request: GenerateRequest):
         self.requests.append(request)
+        if len(self.requests) > 1 and self.repair_delay_s:
+            await asyncio.sleep(self.repair_delay_s)
         reply = self.replies.pop(0)
         if isinstance(reply, BaseException):
             raise reply
@@ -75,7 +81,14 @@ class _Guardrail:
             "reason": "medical_validation_completed",
         }
 
+    def __init__(self, *verdicts: dict[str, Any]) -> None:
+        self.verdicts = list(verdicts)
+        self.screened: list[str] = []
+
     async def screen_output(self, response: str, **_: Any) -> dict[str, Any]:
+        self.screened.append(response)
+        if self.verdicts:
+            return self.verdicts.pop(0)
         return {"allowed": True, "reason": "output_screened", "raw": {"decision": "allow"}}
 
 
@@ -100,13 +113,13 @@ def _task_manager() -> AsyncMock:
 async def make_client():
     clients: list[AsyncClient] = []
 
-    async def _build(provider: Any, *, guard: Any = None) -> AsyncClient:
+    async def _build(provider: Any, *, guard: Any = None, guardrail: Any = None) -> AsyncClient:
         from text.main import create_app
 
         app = create_app()
         app.state.provider_registry = _registry(provider)
         app.state.task_manager = _task_manager()
-        app.state.guardrail_client = _Guardrail()
+        app.state.guardrail_client = guardrail if guardrail is not None else _Guardrail()
         if guard is not None:
             app.state.output_language_guard = guard
         client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
@@ -456,7 +469,8 @@ async def test_cloud_repair_runs_on_the_pseudonymized_text(make_client) -> None:
         f"Note for [PATIENT_NAME_1]: fever 3 days ({_ML}).",
         "Note for [PATIENT_NAME_1]: fever 3 days.",
     )
-    client = await make_client(provider)
+    guardrail = _Guardrail()
+    client = await make_client(provider, guardrail=guardrail)
 
     resp = await client.post(
         "/api/v1/generate",
@@ -480,6 +494,9 @@ async def test_cloud_repair_runs_on_the_pseudonymized_text(make_client) -> None:
     data = resp.json()
     assert data["content"] == "Note for John Doe: fever 3 days."
     assert data["stats"]["output_language"]["status"] == "repaired"
+    # The repair passed the same post-receive gate, on its pseudonymized form.
+    assert guardrail.screened[-1] == "Note for [PATIENT_NAME_1]: fever 3 days."
+    assert all("John Doe" not in screened for screened in guardrail.screened)
 
 
 # ── streams are reported, never rewritten ────────────────────────────────────
@@ -554,3 +571,100 @@ async def test_stream_without_the_field_carries_no_stats() -> None:
     tm = await _run_stream(_stream_provider(f"Fever ({_ML})."))
     terminal = tm.append_chunk.await_args_list[-1].args[1]
     assert "stats" not in terminal.data
+
+
+# ── the repair passes the same post-receive gate as the original ─────────────
+
+_BLOCK = {
+    "allowed": False,
+    "reason": "response_safety",
+    "raw": {"decision": "block", "reasons": ["response_safety"]},
+    "evaluation_id": "eval-repair",
+}
+_ALLOW = {
+    "allowed": True,
+    "reason": "output_screened",
+    "raw": {"decision": "allow"},
+    "evaluation_id": "eval-original",
+}
+
+
+async def test_a_repair_the_gate_blocks_keeps_the_original_and_is_unresolved(make_client) -> None:
+    original = f"Fever 3 days ({_ML})."
+    provider = _ScriptedProvider(original, "Fever 3 days.")
+    guardrail = _Guardrail(_ALLOW, _BLOCK)
+    client = await make_client(provider, guardrail=guardrail)
+
+    resp = await client.post("/api/v1/generate", json=_body(output_language=_EN_LANG))
+
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert guardrail.screened == [original, "Fever 3 days."]
+    assert data["content"] == original
+    assert data["stats"]["output_language"]["status"] == "unresolved"
+    # The blocked repair's notice does not describe the note returned.
+    assert data["guardrail_notices"] == []
+
+
+async def test_a_repair_the_gate_passes_is_kept(make_client) -> None:
+    provider = _ScriptedProvider(f"Fever 3 days ({_ML}).", "Fever 3 days.")
+    guardrail = _Guardrail()
+    client = await make_client(provider, guardrail=guardrail)
+
+    resp = await client.post("/api/v1/generate", json=_body(output_language=_EN_LANG))
+
+    assert len(guardrail.screened) == 2
+    assert resp.json()["content"] == "Fever 3 days."
+    assert resp.json()["stats"]["output_language"]["status"] == "repaired"
+
+
+async def test_a_clean_note_is_screened_once(make_client) -> None:
+    guardrail = _Guardrail()
+    client = await make_client(_ScriptedProvider("Fever 3 days."), guardrail=guardrail)
+    await client.post("/api/v1/generate", json=_body(output_language=_EN_LANG))
+    assert len(guardrail.screened) == 1
+
+
+# ── billing and time include the repair ──────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "repair_reply",
+    [
+        pytest.param("Fever 3 days.", id="accepted"),
+        pytest.param("Fever 4 days.", id="rejected-still-billed"),
+    ],
+)
+async def test_the_repair_tokens_are_billed(make_client, repair_reply: str) -> None:
+    provider = _ScriptedProvider(f"Fever 3 days ({_ML}).", repair_reply, completion_tokens=40)
+    client = await make_client(provider)
+
+    resp = await client.post("/api/v1/generate", json=_body(output_language=_EN_LANG))
+
+    data = resp.json()
+    detail = data["usage_detail"]
+    assert (detail["prompt_tokens"], detail["completion_tokens"], detail["total_tokens"]) == (
+        200,
+        80,
+        280,
+    )
+    assert data["usage"] == {"prompt_tokens": 200, "completion_tokens": 80, "total_tokens": 280}
+    # `stats` stays the generation call's own normalized record.
+    assert data["stats"]["prompt_tokens"] == 100
+
+
+async def test_no_repair_bills_one_call(make_client) -> None:
+    client = await make_client(_ScriptedProvider("Fever 3 days.", completion_tokens=40))
+    resp = await client.post("/api/v1/generate", json=_body(output_language=_EN_LANG))
+    assert resp.json()["usage_detail"]["total_tokens"] == 140
+
+
+async def test_the_repair_time_is_in_the_reported_latency(make_client) -> None:
+    provider = _ScriptedProvider(f"Fever 3 days ({_ML}).", "Fever 3 days.", repair_delay_s=0.2)
+    client = await make_client(provider)
+
+    data = (await client.post("/api/v1/generate", json=_body(output_language=_EN_LANG))).json()
+
+    assert data["latency_ms"] >= 200
+    assert data["stats"]["total_ms"] >= 200
+    assert data["usage_detail"]["total_ms"] >= 200

@@ -126,7 +126,7 @@ from text.services.egress import (
 )
 from text.services.external_guardrail import ExternalGuardrailClient
 from text.services.generation_audit import GenerationAuditEvent, GenerationAuditLogger
-from text.services.guardrail_notices import bind_guardrail_correlation
+from text.services.guardrail_notices import GuardrailOutcome, bind_guardrail_correlation
 from text.services.lane_admission import acquire_live_permit, estimated_prompt_tokens
 from text.services.output_gate import (
     OutputRejectedError,
@@ -1023,6 +1023,9 @@ async def generate(
         # the task record, the cache and the response, so all of them carry the guarded note.
         # Outside the retry loop; its one repair call is its own attempt row. Never raises.
         output_language: OutputLanguageStats | None = None
+        #: What the repair spent, folded into this response's usage and time below.
+        repair_ms = 0
+        repair_prompt_tokens = repair_completion_tokens = repair_total_tokens = 0
         if request_body.output_language is not None:
 
             async def _repair(note: str, repair_max_tokens: int) -> str:
@@ -1031,7 +1034,9 @@ async def generate(
                 ``note`` is the PROVIDER-side completion (pseudonymized on cloud), sent under the
                 same egress posture as the original call, so no re-identified PHI goes out.
                 """
-                nonlocal holds_permit
+                nonlocal holds_permit, repair_ms
+                nonlocal repair_prompt_tokens, repair_completion_tokens, repair_total_tokens
+                repair_started = time.monotonic()
                 repair_request = _repair_request(
                     provider_request, note, repair_max_tokens, cloud=egress.is_cloud
                 )
@@ -1044,25 +1049,71 @@ async def generate(
                     tenant_id=x_tenant_id,
                     request_id=ctx.get("requestId", "unknown"),
                 )
-                await _take_permit()
-                holds_permit = semaphore is not None
-                meter.begin(0)
                 try:
-                    repaired, repair_reasoning, repair_result = await asyncio.wait_for(
-                        provider.generate(repair_request), timeout=timeout_s
+                    await _take_permit()
+                    holds_permit = semaphore is not None
+                    with count_provider_bytes(
+                        request_body.provider, funding=funding_label(byok)
+                    ) as repair_bytes:
+                        meter.bind_bytes(repair_bytes)
+                        meter.begin(0)
+                        try:
+                            repaired, repair_reasoning, repair_result = await asyncio.wait_for(
+                                provider.generate(repair_request), timeout=timeout_s
+                            )
+                        except asyncio.CancelledError:
+                            meter.finish(STATUS_CANCELLED)
+                            raise
+                        except Exception as exc:
+                            meter.fail(exc)
+                            raise
+                        finally:
+                            # The wire bytes join the generation's own record (usage_detail).
+                            byte_counts.request_bytes += repair_bytes.request_bytes
+                            byte_counts.response_bytes += repair_bytes.response_bytes
+                            byte_counts.requests += repair_bytes.requests
+                    meter.succeed(repaired, repair_reasoning, repair_result)
+                    # Spent whether or not the guard accepts the repair: billed either way.
+                    repair_prompt_tokens, repair_completion_tokens, repair_total_tokens = (
+                        _extract_usage(repair_result)
                     )
-                except asyncio.CancelledError:
-                    meter.finish(STATUS_CANCELLED)
-                    raise
-                except Exception as exc:
-                    meter.fail(exc)
-                    raise
+                    return str(repaired or "")
                 finally:
                     if holds_permit:
                         _drop_permit()
                         holds_permit = False
-                meter.succeed(repaired, repair_reasoning, repair_result)
-                return str(repaired or "")
+                    repair_ms = int((time.monotonic() - repair_started) * 1000)
+
+            async def _screen_repair(note: str) -> None:
+                """The post-receive gate the original passed, on the repair's provider-side text.
+
+                Its own outcome: a blocked repair is not returned, so its notice must not ride on
+                the response; its evaluation id does (the screen call happened). Raises on block.
+                """
+                repair_outcome = GuardrailOutcome()
+                try:
+                    await gate_completion(
+                        guardrail_client,
+                        completion=note,
+                        source_regions=egress.source_regions,
+                        tenant_id=x_tenant_id,
+                        tenant_policy=request_body.guardrail_policy,
+                        app_state=app_state,
+                        where="generate.output_language_repair_gate",
+                        locality=egress.locality,
+                        outcome=repair_outcome,
+                        caller="text.generate",
+                        agent_slug=request_body.agent_slug,
+                        response_items=item_refs_wire(request_body.response_items),
+                        prompt_context=provider_request.prompt,
+                        provider_overrides=request_body.provider_overrides,
+                        response_use=request_body.response_use,
+                    )
+                finally:
+                    for evaluation_id in repair_outcome.evaluation_ids:
+                        egress.guardrail.add_evaluation_id(evaluation_id)
+                for notice in repair_outcome.notices:
+                    egress.guardrail.add_notice(notice)
 
             content, output_language = await enforce_output_language(
                 request_body.output_language,
@@ -1070,6 +1121,7 @@ async def generate(
                 content=content,
                 provider_content=provider_content,
                 repair=_repair,
+                screen=_screen_repair,
                 # Uncounted: the egress summary describes the original call's re-identification.
                 restore=lambda text: (
                     egress.pseudonymizer.restore(text)[0] if egress.is_cloud and text else text
@@ -1086,6 +1138,12 @@ async def generate(
                     tenant_id=x_tenant_id,
                 ),
             )
+            # TASK-1181 — the repair is billed with the generation it served: its tokens join
+            # the response usage, the task record and `usage_detail`. `stats` stays the
+            # generation call's own normalized record, except for its time below.
+            prompt_tokens += repair_prompt_tokens
+            completion_tokens += repair_completion_tokens
+            total_tokens += repair_total_tokens
 
         # assemble normalized GenerationStats and thread it onto
         # the response. STRICTLY best-effort — a stats-mapping failure must never
@@ -1106,6 +1164,10 @@ async def generate(
             stats = degraded_stats(provider=request_body.provider, model=model, total_ms=latency_ms)
         if output_language is not None:
             stats.output_language = output_language
+            # The repair's wall time is part of what this request took (after the stats
+            # coercion, so the call's own tokens-per-second is not diluted by it).
+            stats.total_ms += repair_ms
+            latency_ms += repair_ms
         # Wire-compat ``finish_reason`` reflects the provider's REAL native stop
         # reason (falling back to the normalized reason, then "stop") — NOT the
         # frozen "stop" the pre-AD-1 endpoint always reported.
