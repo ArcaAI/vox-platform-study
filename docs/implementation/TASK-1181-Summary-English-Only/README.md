@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **In Progress**: Phases 1–2 done; owner approved OD-1…OD-6 (2026-11-13, §4) and the Phase 3 plan (2026-11-13, §5). Phase 4 done: lanes A–D merged into `dev-2.3` (2026-11-13), gate ③ green. Not yet pushed or deployed; Grafana panel/alert, clone-migration dry-run, BCMCH agent fix and post-deploy rig/audit pending (§6). |
+| Status | **In Progress**: Phases 1–2 done; owner approved OD-1…OD-6 (2026-11-13, §4) and the Phase 3 plan (2026-11-13, §5). Phase 4 done: lanes A–D merged into `dev-2.3` (2026-11-13), gate ③ green. Pushed and deployed to hope-v2-dev 2026-11-13 (§6 Deploy). Grafana panel/alert, clone-migration dry-run, BCMCH agent fix and post-deploy rig/audit pending (§6). |
 | Type | bugfix (cross-stack) |
 | Tier | **Major**: PHI (note content), config tier (new setting), workflow/prompt content (seeded corpus + tenant clones), crosses `apps/text`, `apps/harness`, `packages/applications`, observability in `hope-v2-deployment` |
 | Branch | `dev-2.3` |
@@ -212,8 +212,17 @@ pnpm harness:typecheck  17 errors in 5 files (same count on ef6332dca; none on a
 ```
 Replay-compat (`-k replay`): 87 passed. AC-7: the TASK-1092 script-guard tests pass unmodified.
 
+### Deploy (2026-11-13)
+Argo applies `hope-harness-worker` (wave 4) before `hope-api` (wave 6), so one push would have put the new harness in front of the old gateway. Pushed in two stages instead:
+
+| Stage | Commit pushed | Promotion (hope-v2-deployment `main`) | Argo synced | Live images |
+|---|---|---|---|---|
+| 1: text guard, gateway, wording | `0e6bd39cf` | `7b99dd98`, `dev-0e6bd39c`, pipeline #1701 | 15:47:16Z, Healthy | api `bb6b2c7e`, text `d5989836` |
+| 2: harness, ticket doc | `c319cdcd2` | `f281fd57`, `dev-c319cdcd`, pipeline #1703 | 16:17:43Z, Healthy | api `dd73451c`, harness `1290b1c7`, harness-worker `20b4189d`, text `487b6bac` |
+
+Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the stage-2 build. The live text pod's `/metrics` registers `text_output_language_guard_total` and `text_output_language_indic_chars`. No samples yet, because no note was written between the deploy and this entry. No `outputLanguageStatus` rejection appears in the gateway logs, and the harness worker logged no errors. Not yet observed: a live guard outcome on a real note. That waits on the rig re-run or the first consultation.
+
 ### Still to do
-- Push and deploy to dev — **api before harness** (gateway DTOs reject unknown fields).
 - Grafana panel + alert on `text_output_language_guard_total{outcome="unresolved"}` (`hope-v2-deployment`).
 - Clone migration: dry-run on dev, show the plan, owner yes, `--apply`; reseed so SYSTEM rows carry the new wording; republish published agents that froze the old text.
 - BCMCH `hematology-new-visit-summary` v8 (temperature, maxTokens, `output_langauge_policy` key) with the tenant admin.
@@ -225,3 +234,4 @@ Replay-compat (`-k replay`): 87 passed. AC-7: the TASK-1092 script-guard tests p
 - 2026-11-13: owner approved OD-1…OD-6. Phase 3 plan written (§5): frozen contract, 4 lanes, test list, test-impact map; OD-6 refined because reference-set re-sync is missing-only.
 - 2026-11-13: owner approved the Phase 3 plan; lanes started (worktrees `../hope-v2-task-1181-{a,b,c,d}`).
 - 2026-11-13: lanes A–D merged into `dev-2.3`, shared workflow-contract wording + fixture updated, gate ③ green (§6). Not pushed.
+- 2026-11-13: pushed and deployed to hope-v2-dev in two stages so the gateway lands before the harness (§6 Deploy). Both Argo syncs Healthy.
