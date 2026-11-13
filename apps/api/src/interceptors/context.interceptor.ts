@@ -19,6 +19,21 @@ export function isProbeRoute(route: string): boolean {
   return PROBE_ROUTE.test(route);
 }
 
+/**
+ * Internal routes other services POLL (TASK-1180 OD-14, owner 2026-11-13): a
+ * completed poll writes no access line, the same rule py-obs applies to the
+ * gateway's own polls of the Python services. A failed poll is still written
+ * once, by the terminal filter. Route templates, as `routeOf` returns them.
+ */
+const CONTROL_PLANE_POLL_ROUTES: ReadonlySet<string> = new Set([
+  '/api/v1/internal/effective-config',
+  '/api/v1/internal/harness/consultations/:id/live-handoff',
+]);
+
+export function isControlPlanePollRoute(route: string): boolean {
+  return CONTROL_PLANE_POLL_ROUTES.has(route);
+}
+
 @Injectable()
 export class ContextInterceptor implements NestInterceptor {
   private readonly logger = new Logger(ContextInterceptor.name);
@@ -144,7 +159,7 @@ export class ContextInterceptor implements NestInterceptor {
       // The route TEMPLATE — never `request.url`, which carries the query
       // string and raw ids (TS-8).
       const route = routeOf(request);
-      if (isProbeRoute(route)) return;
+      if (isProbeRoute(route) || isControlPlanePollRoute(route)) return;
       const durationMs = Date.now() - start;
       this.logger.log({
         message: 'Request completed',

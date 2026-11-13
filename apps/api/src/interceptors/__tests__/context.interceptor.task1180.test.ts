@@ -48,6 +48,21 @@ describe('ContextInterceptor access line (TASK-1180)', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
+  // OD-14 (owner, 2026-11-13), the gateway half: internal services poll these routes (the
+  // readiness-triggered effective-config refresh, the harness live-handoff wait). A completed
+  // poll writes no line; a failed one is still written once by the terminal filter.
+  it.each([
+    ['/api/v1/internal/effective-config?service=stt', '/api/v1/internal/effective-config'],
+    ['/api/v1/internal/harness/consultations/c1/live-handoff', '/api/v1/internal/harness/consultations/:id/live-handoff'],
+  ])('writes no access line for the completed internal poll %s', async (url, route) => {
+    const interceptor = new ContextInterceptor(cls() as never);
+    const log = vi.spyOn((interceptor as unknown as { logger: { log: () => void } }).logger, 'log');
+
+    await run(interceptor, context(url, route));
+
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it('still logs a route that merely contains the word health', async () => {
     const interceptor = new ContextInterceptor(cls() as never);
     const log = vi.spyOn((interceptor as unknown as { logger: { log: () => void } }).logger, 'log');

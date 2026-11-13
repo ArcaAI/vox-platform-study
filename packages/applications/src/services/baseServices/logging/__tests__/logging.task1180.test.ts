@@ -145,6 +145,23 @@ describe('TS-1 — level validation and per-logger thresholds', () => {
     expect(service.getLoggerLevels()).toEqual({ prisma: 'warn', Stt: 'info', SttWs: 'trace' });
   });
 
+  // Nest writes one info line per module and per route at boot (~1,500 per gateway start on dev:
+  // RouterExplorer 922, InstanceLoader 402, RoutesResolver 170). Wiring detail, so it is debug;
+  // a `logLevels` override still brings it back for an investigation.
+  it("Nest's boot wiring lines are debug, not info", () => {
+    service.setLevel('info');
+    t.logs = [];
+    service.log('Mapped {/api/v1/x, GET} route', 'RouterExplorer');
+    service.log('AppModule dependencies initialized', 'InstanceLoader');
+    service.log('AppController {/api/v1}:', 'RoutesResolver');
+    service.log('Nest application successfully started', 'NestApplication');
+    expect(t.logs.map((e) => e.message)).toEqual(['Nest application successfully started']);
+
+    service.setLoggerLevels({ RouterExplorer: 'debug' });
+    service.log('Mapped {/api/v1/y, GET} route', 'RouterExplorer');
+    expect(t.logs.at(-1)?.message).toBe('Mapped {/api/v1/y, GET} route');
+  });
+
   it('a child logger is gated by its own name', () => {
     service.setLevel('warn');
     service.setLoggerLevels({ Child: 'debug' });

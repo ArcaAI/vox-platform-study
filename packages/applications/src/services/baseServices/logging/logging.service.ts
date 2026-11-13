@@ -30,6 +30,15 @@ const DEFAULT_LOGGER = 'app';
 /** A line written from a structured payload that carried no message. */
 const NO_MESSAGE = '(no message)';
 
+/**
+ * Nest's boot wiring loggers: one info line per module and per route on every
+ * start (~1,500 per gateway boot on dev). Their `info` is treated as `debug`
+ * (TASK-1180, contract §4.4), like py-obs's third-party cap; a `logLevels`
+ * override on the name still shows them. `NestApplication` keeps its one
+ * "successfully started" line.
+ */
+const FRAMEWORK_WIRING_LOGGERS: ReadonlySet<string> = new Set(['InstanceLoader', 'RouterExplorer', 'RoutesResolver']);
+
 /** Where CI bakes the build identity in every image (`BuildInfoService`). */
 const BUILD_INFO_PATH = '/app/build-info.json';
 
@@ -218,9 +227,10 @@ export class LoggingService implements ILoggingService, LoggerService, OnModuleI
    * The one level gate. Checked BEFORE the entry is built, so a suppressed
    * line costs neither the ambient-context reads nor redaction.
    */
-  private emit(level: LogLevel, message: unknown, params: unknown[]): void {
+  private emit(requested: LogLevel, message: unknown, params: unknown[]): void {
     const { meta: paramMeta, context, stack } = this.parseParams(params);
     const logger = context || this.context || DEFAULT_LOGGER;
+    const level: LogLevel = requested === 'info' && FRAMEWORK_WIRING_LOGGERS.has(logger) ? 'debug' : requested;
     if (!shouldLogLevel(level, this.thresholdFor(logger))) return;
 
     const { text, fields } = this.splitMessage(message);
