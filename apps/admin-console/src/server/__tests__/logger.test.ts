@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkLogLine, LOG_LINE_FIXTURE } from '../../../../../tests/contracts/log-line.contract';
 import { createLogger, setLogSink } from '../logger';
 
@@ -6,13 +6,24 @@ const lines: string[] = [];
 afterEach(() => {
   setLogSink(null);
   lines.length = 0;
+  vi.unstubAllEnvs();
 });
 function capture() {
   setLogSink((line) => lines.push(line));
 }
+function levelsEmitted(): string[] {
+  capture();
+  const log = createLogger('x');
+  log.debug('d');
+  log.info('i');
+  log.warn('w');
+  log.error('e');
+  return lines.map((line) => JSON.parse(line).level as string);
+}
 
 describe('admin-console server logger (TASK-1180 FE-1)', () => {
   it('renders contract-conformant lines at every level', () => {
+    vi.stubEnv('LOG_LEVEL', '');
     capture();
     const log = createLogger('hope-proxy');
     log.debug('Debug line');
@@ -40,5 +51,20 @@ describe('admin-console server logger (TASK-1180 FE-1)', () => {
     expect(Buffer.byteLength(lines[0]!)).toBeLessThanOrEqual(LOG_LINE_FIXTURE.maxLineBytes);
     expect(checkLogLine(lines[0]!)).toEqual([]);
     expect(JSON.parse(lines[0]!).truncated).toBe(true);
+  });
+
+  // Contract §5: LOG_LEVEL is the one level env name for every process.
+  it('takes its level from the shared LOG_LEVEL', () => {
+    vi.stubEnv('LOG_LEVEL', 'debug');
+    expect(levelsEmitted()).toEqual(['debug', 'info', 'warn', 'error']);
+    lines.length = 0;
+    vi.stubEnv('LOG_LEVEL', 'WARN');
+    expect(levelsEmitted()).toEqual(['warn', 'error']);
+  });
+
+  it('falls back to info for an absent or invalid LOG_LEVEL, and ignores any other level variable', () => {
+    vi.stubEnv('LOG_LEVEL', 'verbose');
+    vi.stubEnv('HOPE_LOG', 'debug');
+    expect(levelsEmitted()).toEqual(['info', 'warn', 'error']);
   });
 });

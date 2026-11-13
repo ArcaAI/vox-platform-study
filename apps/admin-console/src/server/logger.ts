@@ -89,8 +89,10 @@ function resolveEnv(): string {
   return process.env.DEPLOYMENT_ENVIRONMENT || process.env.NODE_ENV || 'development';
 }
 
+/** The shared `LOG_LEVEL` (contract §5), the same name every HOPE process reads; else `info`. */
 function minLevel(): number {
-  return process.env.NODE_ENV === 'development' && process.env.HOPE_LOG === 'debug' ? LEVEL_ORDER.debug : LEVEL_ORDER.info;
+  const wanted = process.env.LOG_LEVEL?.trim().toLowerCase();
+  return wanted && Object.hasOwn(LEVEL_ORDER, wanted) ? LEVEL_ORDER[wanted as Level] : LEVEL_ORDER.info;
 }
 
 function clip(value: unknown): { value: unknown; clipped: boolean } {
