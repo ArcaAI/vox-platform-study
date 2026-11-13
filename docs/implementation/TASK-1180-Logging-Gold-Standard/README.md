@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review**: lanes A, B, C and D2 merged to `dev-2.3` and gate ③ green (2026-11-12). Lane D1 merged to `hope-v2-deployment` `main` as `cfdb353` (2026-11-13, OD-13 = B); worktree and branch removed. Not deployed; the live ACs are pending |
+| Status | **Review**: deployed to `hope-v2-dev` 2026-11-13 (app images `dev-dcfd5409`, deployment `main` `62f7324`); live ACs measured (§6, "Deployed to dev"). Awaiting owner closure and the poll-access-line decision (OD-14). |
 | Type | refactor + bugfix (cross-stack) |
 | Tier | **Major**: PHI, config tier, infra/deploy, crosses TS + Python + SDK + deployment repo |
 | Branch | `dev-2.3` (lanes in worktrees off it); deployment changes in `hope-v2-deployment` |
@@ -290,9 +290,39 @@ Noise, measured by call sites at `info` and above in the touched files:
 - E2E (risk flag: authz guards changed): `RESET_DB=false npx dotenv -e .env.test -- npx playwright test auth.spec.ts auth-guard-behavior.spec.ts authorization.spec.ts api-key-auth.spec.ts auth-advanced.spec.ts admin-fetchall-cross-tenant.spec.ts` → **105 passed**.
 - Contract: `tests/contracts/log-line.contract.test.ts` 21/21; the Python fixture checker agrees on all 17 cases.
 
+### Deployed to dev (owner "Push and deploy to dev", 2026-11-13)
+Rollout followed `hope-v2-deployment/docs/observability-log-pipeline.md` §4, one push per step, each checked before the next. D1 was rebased onto `origin/main` (CI promote commits had landed) as a straight line, so each step could be pushed alone.
+
+| Step | Commit (deployment `main`) | Check on dev |
+|---|---|---|
+| 1 collector pipeline + HA | `44d82c5` | 2/2 Ready; `up{job="otel-collector"}` = 1 on both pods; `otelcol_exporter_queue_capacity{exporter="otlphttp/loki"}` = 2000 on both |
+| 2 Alloy → OTLP, dual-write | `eeddde0` | per-service counts on `{k8s_namespace_name=…}` equal the old `{namespace=…}` path for a full minute (api 96/96, guardrail 37/37, stt 41/41); `hope_request_id` resolves; the line's `trace_id` opens the Tempo trace; no shipper/collector alert |
+| 3 end the overlap | `5afe421` | old path 0 lines/min, new path 569 |
+| env names, docs, OD-13 deny-list | `e7c0f2f` | services restarted healthy on `LOG_LEVEL=info` |
+| drop Alloy's `log.file.*` | `b167451` | found live: two metadata columns per line after OD-13. 0 lines carry `log_file_path` after it (pipeline test 213/213, RED first) |
+| app releases | `6bb67f4`, `303e09a`, `62f7324` (CI promotions) | all 36 workloads Ready; collector 15,404 log records sent / 30 min, 0 failed, 0 refused |
+
+Found while deploying and fixed (each test-first, RED seen):
+- `dbe6e8725`: the admin-console logger read an undeclared `HOPE_LOG`; it now reads the shared `LOG_LEVEL` (contract §5). This had failed CI `env-drift-check` (pipeline 1674).
+- `175112ce3`: `EffectiveConfigService` re-warned an unchanged degraded key on every pull (80/h before, 190/h after the readiness refresh); `WorkflowRunCompletionService` re-warned the same 29 harness-404 runs every 15-minute sweep (116/h). Both now warn on change only. Live: 0 such warnings after the first boot burst across several sweeps.
+- `dcfd54097`: `OriginRegistryService` announced "refreshed" every 30 s tick (180/h) and now logs on change; py-obs reports a captured Python warning once per distinct text (urllib3 forced `always` on `InsecureRequestWarning`, ~480/h from hope-stt). Live: one line each after the rollout.
+- STT images were not rebuilt by the first green pipeline (`changes:` rules compare to the previous push); a manual pipeline built them.
+
+Live AC evidence (quiet hour; baseline = old path, same hour, pre-release):
+
+| AC | Evidence |
+|---|---|
+| AC-2 volume | lines/h before → after: api 12,520 → 876; guardrail 2,378 → 108; text 1,129 → 144; stt 2,481 → 966 (≈ 490 after `dcfd54097`); nlp 1,038 → 482; tts 870 → 450; harness 244 → 116; checkpoint-worker 1,528 → 4; model-publisher 1,420 → 4; vllm-asr 876 → 24. The OTLP duplicate path (13,306/h in the audit) is gone |
+| AC-3 probes | 0 probe/scrape access lines from any HOPE service in 30 min (only third-party LM Studio and MLflow) |
+| AC-5 live level | measured offline (lane B); not exercised live, to avoid a platform-setting write on dev |
+| AC-7 correlation | `{k8s_namespace_name="hope-v2-dev"} \| hope_request_id="…"` returns the line from structured metadata; `trace_id` → Tempo shows gateway → guardrail spans |
+| AC-8 debug off | 0 `debug` lines from HOPE services in 30 min; third-party `httpcore`/`websockets` debug gone |
+| AC-9 contract shape | new-image lines carry `message` as Body, `service`/`version`/`env`/`logger`, route templates, numeric fields. Remaining non-contract text: `hope_runtime_models.resolvable_*` (values in the message, ~80/h, follow-up), third-party plain text |
+| AC-10 pipeline | offline pipeline test 213/213 both runs |
+
 ### Not run / pending
-- Live ACs on `hope-v2-dev` (AC-2, AC-3, AC-5, AC-7, AC-8, AC-9) need lane D1 merged and a deploy, both owner calls.
-- AC-10 is proven offline by D1's pipeline test (Docker, local only; the deployment CI runners have no Docker).
+- AC-5 live: change `logLevels` on dev and watch it apply within one TTL (needs a platform-setting write; owner call).
+- OD-14 (open, owner): internal control-plane polls still write one success access line each: `/internal/residency` ≈ 360/h on each of stt, nlp, tts; `/internal/models/resolvable` and `/providers/probe` ≈ 72/h each; `/guardrail/policy-version` ≈ 108/h. Recommended: treat them like probes (no 2xx access line; non-2xx still logged), since HTTP metrics already count them.
 
 ### Remaining stray non-contract emitters (pre-existing, outside this change)
 - `packages/applications/src/common/build-info/build-info.service.ts:124` `console.warn`. It fires only when `/app/build-info.json` is missing, never in images.
@@ -306,6 +336,10 @@ The collector passes plain-text lines through unparsed.
 - FE-10: an OTel transport consent toggle in the browser SDK.
 - The local `.env.test` sets `LOG_FORMAT=pretty`, so the test gateway prints text. That is intended for humans; CI uses host env.
 - Lane C answered a proxy transport failure with 502/504 JSON instead of a thrown 500. Accepted: it avoids a double log with `onRequestError`.
+- `hope_runtime_models.resolvable` logs interpolate values into the message; py-obs does not render stdlib `extra` fields, so the fix needs an `ExtraAdder` in the py-obs chain first.
+- 29 consultation runs the harness no longer knows (404) are re-polled every 15 minutes (116 harness access lines/h); the reconcile should retire such runs.
+- The gateway's trace resource still says `deployment.environment.name=development` (logs say `dev`).
+- The CI `promote.sh` appends ~860 duplicated comment lines to `overlays/dev/kustomization.yaml` on every promotion (now 87k lines).
 
 ## OD-13 (decided 2026-11-13: B): log attributes at the collector
 Lane D1 applies the same strict PHI allow-list to log attributes as to traces and metrics (OD-5). A log field that is not on the list is dropped at the collector. That covers today's `queueName`, `jobType`, `sessionRef` and any new diagnostic field; the logs list adds only `method`, `route`, `statusCode`, `durationMs`, `reason`, `exception.*`, `enduser.id` and `hope.truncated`.
@@ -325,3 +359,4 @@ Evidence: `scripts/test-collector-logs-pipeline.sh all` → collector run and Al
 | 2026-11-12 | Approved ("now go") with OD-12 noise directive. Lane 0 committed; lanes A, B, C, D1, D2 run in worktrees. OPS-9 (local log stack) descoped: it would duplicate the pipeline config, and D1's pipeline test covers the mapping. A, B, C, D2 merged to `dev-2.3`; gate ③ green; e2e auth 105 passed; worktrees removed. D1 held for OD-13. Status Review. |
 | 2026-11-13 | OD-13 decided B; applied on lane D1 (`eb2624d`), pipeline test 205/205 on both runs. |
 | 2026-11-13 | Owner confirmed the target (`main`). The owner's uncommitted models-bucket runbook was committed first as-is (`4a1b5be`, owner approved), then D1 merged as `cfdb353`. After the merge: six overlays render; `check-config-refs`, `check-logging-env`, `check-envfrom-coverage`, `check-secret-keys` exit 0; kubeconform 0 invalid; the pipeline test 205/205 on both runs; gitleaks over `4d653f6..HEAD` no leaks. Worktree and branch removed. Not pushed, not deployed. |
+| 2026-11-13 | Deployed to dev on owner "Push and deploy to dev": staged collector → Alloy dual-write → end overlap → env/docs/deny-list → app releases. Four live findings fixed and redeployed (`b167451` deployment; `dbe6e8725`, `175112ce3`, `dcfd54097` app). Live ACs recorded in §6. OD-14 opened (poll access lines). |
