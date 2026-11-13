@@ -60,6 +60,8 @@ export const CONSULTATION_RUN_TRIGGERS: readonly string[] = Object.freeze(['cons
 export const RUN_RECONCILE_LOOKBACK_MS = GOVERNING_RUN_WATCH_BACKSTOP_MS + 24 * 60 * 60 * 1000;
 /** TASK-1068 — rows one reconcile pass checks; the rest wait for the next sweep tick. */
 export const RUN_RECONCILE_BATCH_LIMIT = 200;
+/** TASK-1180 — reconcile failures remembered for log de-duplication: a few passes' worth of runs. */
+const RECONCILE_FAILURES_REMEMBERED = RUN_RECONCILE_BATCH_LIMIT * 5;
 
 /** Status words a terminal path reports in place of a reason — never a run's error code. */
 const RUN_STATUS_WORDS: ReadonlySet<string> = new Set([
@@ -112,6 +114,12 @@ function runErrorCodeOf(status: string, reason: string): string | undefined {
 export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicationBootstrap, IWorkflowRunCompletionPort {
   private readonly logger = new Logger(WorkflowRunCompletionService.name);
   private readonly watching = new Map<string, Promise<void>>();
+  /**
+   * runId → the reconcile failure last reported for it. The sweep re-checks the same runs every
+   * tick, so an unchanged failure is reported once (log-line contract §4.1). Insertion-ordered and
+   * capped: past the cap the oldest entry goes, which can only cost one repeated line.
+   */
+  private readonly reconcileFailures = new Map<string, string>();
   private readonly shutdown = new AbortController();
   private reconciling = false;
 
@@ -313,6 +321,7 @@ export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicat
     if (!this.harnessGateway) return 'unknown';
     try {
       const upstream = await this.harnessGateway.getWorkflowRun(runId);
+      this.reconcileFailures.delete(runId);
       if (!upstream) return 'unknown';
       const status = terminalStatusOf(upstream.status);
       if (status === null) return 'running';
@@ -328,11 +337,15 @@ export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicat
       );
       return 'terminal';
     } catch (err) {
-      this.logger.warn({
-        message: 'governing run could not be reconciled with the harness',
-        runId,
-        error: err instanceof Error ? err.message : String(err),
-      });
+      const error = err instanceof Error ? err.message : String(err);
+      if (this.reconcileFailures.get(runId) !== error) {
+        this.reconcileFailures.delete(runId);
+        if (this.reconcileFailures.size >= RECONCILE_FAILURES_REMEMBERED) {
+          this.reconcileFailures.delete(this.reconcileFailures.keys().next().value as string);
+        }
+        this.reconcileFailures.set(runId, error);
+        this.logger.warn({ message: 'governing run could not be reconciled with the harness', runId, error });
+      }
       return 'unknown';
     }
   }

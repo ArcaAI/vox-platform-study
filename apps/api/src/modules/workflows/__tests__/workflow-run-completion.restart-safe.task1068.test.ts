@@ -9,6 +9,7 @@
  *   and every terminal outcome — FAILED / TIMED_OUT / CANCELED included — reaches the marker.
  */
 import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WORKFLOW_RUNS_TERMINAL_CHECK_SECONDS_KEY } from '@arcaai/applications';
 import { RunEventStreamHub } from '../run-event-stream-hub';
@@ -198,6 +199,25 @@ describe('(c) reconcileGoverningRun — the check auto-close runs before it clos
     harnessGateway.getWorkflowRun.mockRejectedValueOnce(new Error('harness down'));
     await expect(service.reconcileGoverningRun(TENANT, RUN_ID, CONSULTATION)).resolves.toBe('unknown');
     expect(runs.recordRunFinished).not.toHaveBeenCalled();
+  });
+
+  // TASK-1180 noise budget (contract §4.1): the sweep re-checks the same runs every tick, so a run
+  // the harness keeps refusing is reported when it starts failing, not on every tick.
+  it('warns once while the same run keeps failing, and again only after it recovered and failed anew', async () => {
+    const { service, harnessGateway } = build(new FakeRedisServer());
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const aboutRun = () => warn.mock.calls.filter(([entry]) => (entry as { runId?: string }).runId === RUN_ID).length;
+    harnessGateway.getWorkflowRun.mockRejectedValueOnce(new Error('Request failed with status code 404'));
+    harnessGateway.getWorkflowRun.mockRejectedValueOnce(new Error('Request failed with status code 404'));
+    harnessGateway.getWorkflowRun.mockRejectedValueOnce(new Error('Request failed with status code 404'));
+    for (let tick = 0; tick < 3; tick++) await service.reconcileGoverningRun(TENANT, RUN_ID, CONSULTATION);
+    expect(aboutRun()).toBe(1);
+
+    await expect(service.reconcileGoverningRun(TENANT, RUN_ID, CONSULTATION)).resolves.toBe('running');
+    harnessGateway.getWorkflowRun.mockRejectedValueOnce(new Error('Request failed with status code 404'));
+    await service.reconcileGoverningRun(TENANT, RUN_ID, CONSULTATION);
+    expect(aboutRun()).toBe(2);
+    warn.mockRestore();
   });
 });
 

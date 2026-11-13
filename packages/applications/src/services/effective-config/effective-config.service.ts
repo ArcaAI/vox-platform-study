@@ -170,6 +170,12 @@ function hasOpinion(row: AiProviderConnectionResponse): boolean {
 @Injectable()
 export class EffectiveConfigService implements IEffectiveConfigService {
   private readonly logger = new Logger(EffectiveConfigService.name);
+  /**
+   * key → the degradation last reported for it. Every service re-pulls this config on its
+   * readiness probe, so an unchanged degradation is reported once, not on every pull (log-line
+   * contract §4.1). Bounded by the number of declared descriptors.
+   */
+  private readonly degradedKeys = new Map<string, string>();
 
   constructor(
     private readonly effectiveSettings: EffectiveSettingsService,
@@ -662,7 +668,7 @@ export class EffectiveConfigService implements IEffectiveConfigService {
       });
 
       if (!matchesDataType(result.value, dataType)) {
-        this.logger.warn({
+        this.reportDegraded(key, `type:${typeof result.value}`, {
           message: 'Effective-config value does not match its declared dataType — refusing it (no default is substituted)',
           key,
           dataType,
@@ -670,6 +676,7 @@ export class EffectiveConfigService implements IEffectiveConfigService {
         });
         return { value: null, source: 'env-fallback' };
       }
+      this.reportResolved(key);
 
       // The facade reports the winning cascade tier. Two of them mean "nothing
       // in the DATABASE answered": `code-default` (the descriptor default) and
@@ -679,12 +686,27 @@ export class EffectiveConfigService implements IEffectiveConfigService {
       // configured when it is not.
       return { value: result.value, source: NON_DB_SOURCE_SCOPES.has(result.sourceScope) ? 'env-fallback' : 'db' };
     } catch (error) {
-      this.logger.warn({
+      const reason = error instanceof Error ? `error:${error.name}:${error.message}` : `error:${String(error)}`;
+      this.reportDegraded(key, reason, {
         message: 'Effective-config key read failed — degrading to env-fallback',
         key,
         error,
       });
       return { value: null, source: 'env-fallback' };
+    }
+  }
+
+  /** Warn when a key starts degrading or degrades for a different reason; stay quiet on a repeat. */
+  private reportDegraded(key: string, reason: string, entry: Record<string, unknown>): void {
+    if (this.degradedKeys.get(key) === reason) return;
+    this.degradedKeys.set(key, reason);
+    this.logger.warn(entry);
+  }
+
+  /** One line when a previously degraded key resolves again. */
+  private reportResolved(key: string): void {
+    if (this.degradedKeys.delete(key)) {
+      this.logger.log({ message: 'Effective-config key resolves again', key });
     }
   }
 }
