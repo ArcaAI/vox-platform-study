@@ -1088,6 +1088,9 @@ class ExecuteNotePlanResult(BaseModel):
     # ``CoverageResultV1`` wire shape (camelCase).
     coverage: dict[str, Any] | None = None
     note_run_stats: dict[str, Any] | None = None
+    # TASK-1181 - one output-language guard verdict for the merged note (worst of its calls).
+    # ADDITIVE-OPTIONAL (default None) => replay-safe: an older recorded result reads None.
+    output_language_status: str | None = None
 
 
 class FinalizeAssuranceInput(BaseModel):

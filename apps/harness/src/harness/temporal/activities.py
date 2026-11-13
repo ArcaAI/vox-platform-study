@@ -170,6 +170,11 @@ from harness.temporal.interpreter.nodes._text_fallback import (
     served_leg,
     wire_provider,
 )
+from harness.temporal.interpreter.output_language import (
+    aggregate_output_language_status,
+    output_language_status_of,
+    resolve_platform_output_language,
+)
 from harness.temporal.models import (
     AGENT_ROLE_SPECIALIST,
     LOOP_EVENT_ADJUDICATED,
@@ -267,6 +272,7 @@ def _platform_defaults_off(tenant_id: str | None, *, non_retryable: bool) -> App
         type=PLATFORM_DEFAULTS_OFF_TYPE,
         non_retryable=non_retryable,
     )
+
 
 # ---------------------------------------------------------------------------
 # trajectory step types (the ordered spine vocabulary)
@@ -1664,7 +1670,9 @@ async def call_mcp_tool(payload: CallMcpToolInput) -> McpToolCallResult:
         error_code = (
             "server_error"
             if exc.is_server_error
-            else "timeout" if exc.is_timeout else "client_error"
+            else "timeout"
+            if exc.is_timeout
+            else "client_error"
         )
         activity.logger.warning(
             "harness.mcp.call_failed",
@@ -2321,6 +2329,8 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
     retry_config = retry_config_wire(fallback_block)
 
     reasoning = await effective_reasoning(hp.get("reasoning"))
+    # TASK-1181 - the platform note output language, read once for every call of the plan.
+    platform_default = resolve_platform_output_language(await _config_snapshot())
     # TASK-1078 — a superseding run (regenerate / re-finalise) samples at no less than the platform
     # floor, so a deterministic model can write a different note; a first run is unchanged.
     temperature = (
@@ -2365,6 +2375,9 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
             # A posture the assembled hyperparameters carry; absent ⇒ the platform default
             # (TASK-1069: reasoning OFF unless the platform raised it).
             reasoning=reasoning,
+            # TASK-1181 - every section and repair call writes note text; no judge, premise or
+            # classifier call goes through this callback.
+            output_language={"tag": platform_default.tag, "enforce": True},
         )
         composed_prompt_recorder.record_composed_prompt(
             tenant_id=tenant_id,
@@ -2487,6 +2500,11 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
         generation=generation,
         coverage=execution.coverage.to_wire(),
         note_run_stats=note_run_stats(plan, execution),
+        output_language_status=aggregate_output_language_status(
+            output_language_status_of(r.result.stats)
+            for r in execution.records
+            if r.result is not None
+        ),
     )
 
 
@@ -2596,7 +2614,9 @@ async def retrieve_context(payload: RetrieveContextInput) -> RetrievedContext:
     try:
         await assert_vector_egress(qdrant_credential)
     except CredentialUnavailable as exc:
-        activity.logger.warning("harness.retrieval.vector_egress_refused", extra={"cause": str(exc)})
+        activity.logger.warning(
+            "harness.retrieval.vector_egress_refused", extra={"cause": str(exc)}
+        )
         batch.record(
             step_type=STEP_RETRIEVAL,
             name="retrieve_context",
@@ -3848,9 +3868,7 @@ async def escalate_gate(payload: EscalateInput) -> EscalateResult:
             job_id=payload.job_id,
             idempotency_key=_idempotency_key(),
         )
-    except (
-        Exception
-    ) as exc:  # noqa: BLE001 — best-effort: an escalation record must never fail the gate
+    except Exception as exc:  # noqa: BLE001 — best-effort: an escalation record must never fail the gate
         activity.logger.warning(
             "harness.gate.escalation_record_failed",
             extra={

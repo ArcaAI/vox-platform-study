@@ -141,7 +141,9 @@ from harness.temporal.interpreter.nodes._text_fallback import (
 )
 from harness.temporal.interpreter.output_language import (
     OutputLanguage,
+    aggregate_output_language_status,
     output_language_policy_selected,
+    output_language_status_of,
     resolve_platform_output_language,
 )
 from harness.temporal.interpreter.prompt_composition import (
@@ -1320,11 +1322,6 @@ def _is_consultation_finalizer(payload: NodeActivityInput, config: dict[str, Any
     return bool(run_identity(payload.run_payload).consultation_id)
 
 
-#: The statuses apps/text's output-language guard reports (TASK-1181 §5.2); the gateway DTO
-#: accepts exactly these, so anything else is dropped here rather than forwarded.
-_OUTPUT_LANGUAGE_STATUSES = frozenset({"clean", "repaired", "unresolved", "skipped"})
-
-
 def _is_note_writing(payload: NodeActivityInput, config: dict[str, Any]) -> bool:
     """Whether THIS generation writes a clinical NOTE (pure) - TASK-1181.
 
@@ -1345,10 +1342,7 @@ def _is_note_writing(payload: NodeActivityInput, config: dict[str, Any]) -> bool
 
 def _output_language_status(result: Any) -> str | None:
     """``stats.output_language.status`` of a text answer, when it is one the gateway accepts."""
-    stats = getattr(result, "stats", None)
-    guard = stats.get("output_language") if isinstance(stats, dict) else None
-    status = guard.get("status") if isinstance(guard, dict) else None
-    return status if status in _OUTPUT_LANGUAGE_STATUSES else None
+    return output_language_status_of(getattr(result, "stats", None))
 
 
 def _finalized_note(output: dict[str, Any]) -> str | None:
@@ -2092,6 +2086,9 @@ async def _run_note_plan_finalizer(
             guardrail_override=payload.guardrail_override,
             # Round 2 — the agent whose composition this plan call sends.
             agent_slug=candidate.slug,
+            # TASK-1181 - every section and repair call writes note text, so each asks apps/text
+            # to enforce the output language (the plan finalizer is note-writing by definition).
+            output_language={"tag": platform_default.tag, "enforce": True},
         )
         result = await _settle_traced(
             trace,
@@ -2266,6 +2263,11 @@ async def _run_note_plan_finalizer(
         model=served.model,
         coverage=coverage,
         persisted=persisted,
+        output_language_status=aggregate_output_language_status(
+            output_language_status_of(r.result.stats)
+            for r in execution.records
+            if r.result is not None
+        ),
     )
 
     node_stats: dict[str, Any] = {

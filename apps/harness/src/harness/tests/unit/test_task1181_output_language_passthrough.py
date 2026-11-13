@@ -56,9 +56,7 @@ class TestTheWireBody:
     async def test_the_body_is_byte_identical_without_it(self) -> None:
         with_none: list[dict[str, Any]] = []
         without: list[dict[str, Any]] = []
-        await _text_client(with_none).generate(
-            tenant_id=_TENANT, prompt="p", output_language=None
-        )
+        await _text_client(with_none).generate(tenant_id=_TENANT, prompt="p", output_language=None)
         await _text_client(without).generate(tenant_id=_TENANT, prompt="p")
         assert "output_language" not in with_none[0]
         assert with_none == without
@@ -91,7 +89,12 @@ def _wire(slug: str) -> dict[str, Any]:
         "compiledConfig": {
             "task": "TEXT_GENERATION",
             "service": "llm",
-            "model": {"id": "m-1", "slug": "lms", "provider": "lm-studio", "taskType": "TEXT_GENERATION"},
+            "model": {
+                "id": "m-1",
+                "slug": "lms",
+                "provider": "lm-studio",
+                "taskType": "TEXT_GENERATION",
+            },
             "fallbacks": [],
             "instruction": {"systemPrompt": "Write the note."},
             "resolvedPrompt": {"source": "inline", "content": "Write the note."},
@@ -207,9 +210,7 @@ class TestWhichNodesSendIt:
     async def test_every_other_generation_does_not(
         self, run, lane: str, cadence: str, consultation: bool
     ) -> None:
-        _r, calls, _d = await run(
-            _payload(lane=lane, cadence=cadence, consultation=consultation)
-        )
+        _r, calls, _d = await run(_payload(lane=lane, cadence=cadence, consultation=consultation))
         assert "output_language" not in calls[0]
 
 
@@ -260,3 +261,153 @@ class TestTheDraftBody:
 
     async def test_it_is_absent_without_a_status(self) -> None:
         assert "outputLanguageStatus" not in await self._post()
+
+
+# ---------------------------------------------------------------------------------------------
+# 4. Streaming: the terminal `done` frame's stats
+# ---------------------------------------------------------------------------------------------
+
+
+class TestTheStreamKeepsTheDoneFrameStats:
+    async def test_stats_output_language_survives_the_stream(self) -> None:
+        sse = (
+            'event: chunk\ndata: {"type":"chunk","content":"Hi"}\n\n'
+            'event: done\ndata: {"type":"done","data":{"finish_reason":"stop",'
+            '"stats":{"output_language":{"status":"unresolved","indic_chars_before":4}}}}\n\n'
+        )
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+        client = TextClient("http://text.test", transport=httpx.MockTransport(_handler))
+
+        async def _ignore(_t: str) -> None:
+            return None
+
+        result = await client.generate_stream(tenant_id=_TENANT, prompt="p", on_delta=_ignore)
+        assert core._output_language_status(result) == "unresolved"
+
+
+# ---------------------------------------------------------------------------------------------
+# 5. NotePlan: every section / repair call states it; one status for the draft
+# ---------------------------------------------------------------------------------------------
+
+
+class TestTheAggregate:
+    @pytest.mark.parametrize(
+        ("statuses", "expected"),
+        [
+            (["clean", "unresolved", "repaired"], "unresolved"),
+            (["clean", "repaired"], "repaired"),
+            (["clean", "skipped"], "clean"),
+            (["skipped", "skipped"], "skipped"),
+            ([None, "clean"], "clean"),
+            ([None, None], None),
+            ([], None),
+        ],
+    )
+    def test_worst_wins(self, statuses: list[str | None], expected: str | None) -> None:
+        from harness.temporal.interpreter.output_language import aggregate_output_language_status
+
+        assert aggregate_output_language_status(statuses) == expected
+
+
+def _scripted_text(statuses: list[str | None]):
+    from harness.services.note_plan.models import NotePlanV1
+    from harness.tests.unit.note_plan.test_executor_task1045 import (
+        GROUPS,
+        _answer,
+        _raw,
+        _Text,
+    )
+
+    raw = _raw(GROUPS)
+    plan = NotePlanV1.model_validate(raw)
+    text = _Text(
+        script={
+            plan.calls[0].directive: [_answer(["subjective", "objective"])],
+            plan.calls[1].directive: [_answer(["assessment", "plan"])],
+        }
+    )
+    original = text.generate
+    queue = list(statuses)
+
+    async def _generate(**kwargs: Any) -> Any:
+        result = await original(**kwargs)
+        status = queue.pop(0) if queue else None
+        if status is not None:
+            result.stats = {**(result.stats or {}), "output_language": {"status": status}}
+        return result
+
+    text.generate = _generate  # type: ignore[method-assign]
+    return raw, text
+
+
+class TestTheNotePlanActivity:
+    @pytest.mark.parametrize(
+        ("statuses", "expected"),
+        [(["clean", "unresolved"], "unresolved"), ([None, None], None)],
+    )
+    async def test_sections_send_it_and_the_result_carries_one_status(
+        self, monkeypatch: pytest.MonkeyPatch, statuses: list[str | None], expected: str | None
+    ) -> None:
+        from harness.tests.unit.note_plan.test_executor_task1045 import (
+            _Api,
+            _CapTraj,
+            _env,
+            _input,
+            _wire,
+            activities,
+        )
+
+        raw, text = _scripted_text(statuses)
+        _wire(monkeypatch, api=_Api(raw), text=text, cap=_CapTraj())
+        result = await _env().run(activities.execute_note_plan, _input(raw))
+        assert [c["output_language"] for c in text.calls] == [_EN, _EN]
+        assert result.output_language_status == expected
+
+
+class TestTheNotePlanFinalizer:
+    @pytest.mark.parametrize(
+        ("statuses", "expected"),
+        [(["repaired", "clean"], "repaired"), (["clean", "unresolved"], "unresolved")],
+    )
+    async def test_sections_send_it_and_the_draft_carries_one_status(
+        self, monkeypatch: pytest.MonkeyPatch, statuses: list[str | None], expected: str
+    ) -> None:
+        from harness.tests.unit.note_plan.test_executor_task1045 import (
+            _GOV_CONSULTATION,
+            _GOV_TENANT,
+            _CapTraj,
+            _env,
+            activities,
+        )
+        from harness.tests.unit.note_plan.test_finalizer_plan_from_handoff_task1045 import (
+            _GovApi,
+            _input,
+        )
+
+        raw, text = _scripted_text(statuses)
+        raw["tenantId"] = _GOV_TENANT
+        raw["consultationId"] = _GOV_CONSULTATION
+        drafts: list[Any] = []
+
+        async def _persist(payload: Any) -> Any:
+            from harness.services.api_client import DraftResponse
+
+            drafts.append(payload)
+            return DraftResponse(context_item_id="ctx-1", version_number=1)
+
+        monkeypatch.setattr(core, "_api_client", lambda _s: _GovApi(raw))
+        monkeypatch.setattr(core, "_text_client", lambda _s: text)
+        monkeypatch.setattr(activities, "_trajectory_api_client", lambda _s: _CapTraj())
+        monkeypatch.setattr(activities, "persist_draft", _persist)
+        ref = {"consultationId": _GOV_CONSULTATION, "mode": "final", "planId": raw["planId"]}
+        seeded = {"text": "", "note_plan_ref": ref}
+        payload = _input(
+            bound={"in": ""}, nodes={"n_summary_new": seeded, "n_summary_revisit": seeded}
+        )
+        result = await _env().run(core.interpreter_core_agent, payload)
+        assert result.status == "SUCCEEDED", result.reason
+        assert [c["output_language"] for c in text.calls] == [_EN, _EN]
+        assert drafts[0].output_language_status == expected

@@ -814,6 +814,8 @@ async def _read_generation_stream(
         model=str(terminal.get("model") or model or ""),
         usage=usage if isinstance(usage, dict) else {},
         finish_reason=str(terminal.get("finish_reason") or ""),
+        # TASK-1181 - the done frame's normalized stats (carries `output_language`).
+        stats=terminal.get("stats") if isinstance(terminal.get("stats"), dict) else None,
         egress=terminal.get("egress") if isinstance(terminal.get("egress"), dict) else None,
         guardrail=(
             terminal.get("guardrail") if isinstance(terminal.get("guardrail"), dict) else None
