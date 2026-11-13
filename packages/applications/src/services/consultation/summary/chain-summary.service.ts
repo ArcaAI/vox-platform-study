@@ -48,6 +48,7 @@ import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService, type VisitTypeDefinition 
 import { readRecordedVisitType } from '../consultation/open-markers';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
 import { resolvePlatformOutputLanguage } from './platform-output-language';
+import { markGeneratedItemFromOutputLanguage, noteOutputLanguageField } from '../shared/output-language-guard';
 import type { GuardrailNotice } from '@arcaai/types';
 import { markGeneratedItemFromNotices } from '../../guardrail-notice/guardrail-generated-item';
 
@@ -249,6 +250,8 @@ export class ChainSummaryService extends BaseService {
     // TASK-1050 — the RAW_SUMMARY did not exist when the generation was screened, so it is marked from
     // the notices TEXT answered with (an outbound warning → WARNED).
     await this.markFromGenerationNotices(savedContext, result.guardrailNotices);
+    // TASK-1181 (OD-3) — a note TEXT could not bring into its output language is kept and flagged WARNED.
+    await this.markForOutputLanguage(savedContext, result.outputLanguageStatus);
 
     // Create summary metadata with source context tracking
     const summaryMeta = SummaryMetaFactory.CreateSummaryMeta({
@@ -353,6 +356,22 @@ export class ChainSummaryService extends BaseService {
     } catch (error) {
       this.logger.warn({
         message: 'Could not mark the comprehensive summary from its guardrail notices',
+        contextItemId: item.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /** TASK-1181 (OD-3) — best-effort, like {@link markFromGenerationNotices}: the note is stored either way. */
+  private async markForOutputLanguage(
+    item: { id: string; guardrailStatus?: string | null },
+    status: AgentTextInvocationResult['outputLanguageStatus'],
+  ): Promise<void> {
+    try {
+      await markGeneratedItemFromOutputLanguage({ contextItems: this.contextItemRepository }, item, status);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Could not flag the comprehensive summary for its output language',
         contextItemId: item.id,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -716,6 +735,8 @@ export class ChainSummaryService extends BaseService {
     // TASK-1050 — the items composed into the invocation text (its `input` region), for attribution.
     inputItems: ReadonlyArray<{ itemId: string; itemVersion: number }> = [],
   ): Promise<AgentTextInvocationResult> {
+    // TASK-1181 — the note's resolved output language (the same read `noteContextVariables` names it from).
+    const outputLanguageTag = (await resolvePlatformOutputLanguage(this.effectiveSettings, consultation.tenantId, this.logger)).tag;
     const agent = await this.agentResolver.resolve({
       tenantId: consultation.tenantId,
       task: AgentTask.TEXT_GENERATION,
@@ -727,6 +748,8 @@ export class ChainSummaryService extends BaseService {
       // the response, so no `response_items` can be named here.
       return await this.agentInvocation.invokeText(agent, consultation.tenantId, input, 'blocking', {
         attribution: { consultationId: consultation.id, regionItems: { input: [...inputItems] } },
+        // TASK-1181 — this invocation writes a RAW_SUMMARY note: TEXT's output-language guard enforces it.
+        outputLanguage: noteOutputLanguageField(outputLanguageTag),
       });
     } catch (error) {
       if (error instanceof HttpException) throw error;

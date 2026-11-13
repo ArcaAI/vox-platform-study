@@ -60,6 +60,11 @@ import { TextAgentResolverService } from './text-agent-resolver.service';
 import { primaryModelOf } from './text-generation-spec';
 import type { ResolvedTextCandidate } from './text-generation-spec';
 import { readClinicalTaxonomy } from '../consultation/shared/resolveNerModelSelection';
+import {
+  textOutputLanguageStatus,
+  type OutputLanguageGuardStatus,
+  type OutputLanguageRequestField,
+} from '../consultation/shared/output-language-guard';
 import { wireModelIdOf } from './agent-wire-model';
 import {
   ContextJudgeUnavailableError,
@@ -128,6 +133,12 @@ export interface AgentTextInvocationResult {
    * Blocking mode only; `[]` when none.
    */
   guardrailNotices?: GuardrailNotice[];
+  /**
+   * TASK-1181 — TEXT's output-language guard verdict (`stats.output_language.status`) for a call made
+   * with {@link AgentInvocationCallOptions.outputLanguage}; `null` when TEXT answered none. Blocking
+   * mode only. A caller that persists the output flags it WARNED on `unresolved` (OD-3).
+   */
+  outputLanguageStatus?: OutputLanguageGuardStatus | null;
   /**
    * TASK-950 (decision 3, fast win) — the clinician this invocation acted FOR, as resolved from
    * the agent's frozen context schema for a MACHINE caller.
@@ -327,6 +338,12 @@ export interface AgentInvocationCallOptions {
    * (`region_items` / `response_items`) and as the trusted `X-Hope-*` headers. Absent ⇒ none is sent.
    */
   attribution?: AgentInvocationAttribution;
+  /**
+   * TASK-1181 — set ONLY by a caller whose invocation writes a NOTE (the comprehensive summary):
+   * sent to TEXT as `output_language`, so its output-language guard enforces the note's language.
+   * Absent ⇒ no field (the fact ledger, the playground and the public invoke route).
+   */
+  outputLanguage?: OutputLanguageRequestField;
 }
 
 /** TASK-1050 — see {@link AgentInvocationCallOptions.attribution}. */
@@ -812,6 +829,8 @@ export class AgentInvocationService {
       ...agentResponseFormat(resolved.slug, compiled.outputSchema, parameters),
       stream: mode === 'stream',
       context: { agentSlug: resolved.slug, agentVersionId: resolved.agentVersionId },
+      // TASK-1181 — only a note-writing caller asks for the output-language guard.
+      ...(options?.outputLanguage ? { output_language: options.outputLanguage } : {}),
     };
     // The same enrichment order every sanctioned `/api/v1/generate` caller uses: hyper-parameter
     // profile first, then the tenant → SYSTEM credential fold (`provider_overrides`, funding).
@@ -914,6 +933,7 @@ export class AgentInvocationService {
       guardrailUsage: usageBlock(data.guardrail_usage),
       promptFragments,
       guardrailNotices: textGenerationNotices(response.data),
+      outputLanguageStatus: textOutputLanguageStatus(response.data),
       ...actingUser,
     };
   }
