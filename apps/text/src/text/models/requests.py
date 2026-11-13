@@ -362,6 +362,18 @@ class SystemGovernance(BaseModel):
         return cls(composed_digest="")
 
 
+class OutputLanguage(BaseModel):
+    """The language the caller resolved for this generation's output (TASK-1181).
+
+    Sent only on note-writing generations. With ``enforce`` true and a Latin-script ``tag``
+    (`core/output_language_guard.py`), a completion carrying Indic script gets one translate-only
+    repair, and ``stats.output_language`` reports the outcome. Absent ⇒ no check at all.
+    """
+
+    tag: str = Field(..., min_length=1, max_length=35)
+    enforce: bool = False
+
+
 #: The request-size envelope for ONE half of a prompt, system or user. It guards payload
 #: size only: whether the prompt fits is the model's context window, which the engine
 #: enforces and this service surfaces as ``CONTEXT_WINDOW_EXCEEDED`` (never a truncation).
@@ -464,6 +476,9 @@ class GenerateRequest(BaseModel):
     # internal artifact (the fact ledger), whose outbound classifier warnings guardrail records
     # without a clinician notice. Absent ⇒ a clinical response. Forwarded, never inferred.
     response_use: Literal["clinical", "extraction"] | None = None
+    # TASK-1181 — the resolved output language of a note-writing generation. Absent ⇒ today's
+    # behaviour, byte for byte (no check, no repair, no `stats.output_language`).
+    output_language: OutputLanguage | None = None
 
     @field_validator("system_governance", mode="wrap")
     @classmethod

@@ -74,6 +74,13 @@ from text.core.metrics import (
     TOKENS_PER_SECOND,
     TOKENS_TOTAL,
 )
+from text.core.output_language_guard import (
+    REPAIR_INSTRUCTION,
+    REPAIR_OPERATION,
+    GuardLabels,
+    enforce_output_language,
+    guard_config,
+)
 from text.core.runtime_defaults import (
     LANE_HEADER,
     LIVE_LANE,
@@ -81,7 +88,12 @@ from text.core.runtime_defaults import (
     PROVIDER_TIMEOUT_FLOOR_S,
 )
 from text.core.telemetry import set_generation_span_attributes
-from text.models.requests import GenerateRequest, item_refs_wire, region_items_wire
+from text.models.requests import (
+    GenerateRequest,
+    ReasoningPosture,
+    item_refs_wire,
+    region_items_wire,
+)
 from text.models.responses import (
     ErrorResponse,
     GenerateResponse,
@@ -89,6 +101,7 @@ from text.models.responses import (
 )
 from text.models.stats import (
     GenerationStats,
+    OutputLanguageStats,
     degraded_stats,
 )
 from text.models.task import TaskStatus
@@ -103,6 +116,7 @@ from text.services.attempt_meter import STATUS_CANCELLED, AttemptMeter
 from text.services.circuit_breaker import CircuitBreaker
 from text.services.connection_limiters import limiters_for
 from text.services.egress import (
+    PLATFORM_TOKEN_SENTENCE,
     governed_directive_digest,
     prepare_egress,
     request_segments,
@@ -216,7 +230,12 @@ def _payload_fingerprint(request_body: GenerateRequest) -> str:
     provider is still the same request, and fingerprinting the rewritten value
     would turn a successful failover into a spurious 409.
     """
-    payload = request_body.model_dump(mode="json", exclude={"provider"})
+    # TASK-1181: an absent `output_language` is left out, so a key minted before the field
+    # existed fingerprints the same.
+    excluded = {"provider"} | (
+        {"output_language"} if request_body.output_language is None else set()
+    )
+    payload = request_body.model_dump(mode="json", exclude=excluded)
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
@@ -299,6 +318,42 @@ def _get_provider_timeout(runtime_timeouts: dict[str, int], provider_name: str) 
     """
     served = runtime_timeouts.get(provider_name)
     return float(served) if served else float(PROVIDER_TIMEOUT_FLOOR_S)
+
+
+def _repair_request(
+    provider_request: GenerateRequest, note: str, max_tokens: int, *, cloud: bool
+) -> GenerateRequest:
+    """The TASK-1181 repair call: the original's provider, model, credential and output format.
+
+    Built from ``provider_request`` (what the provider already received), so a cloud call keeps
+    its pseudonymized posture: ``note`` is provider-side text, ``known_phi`` stays dropped, and
+    the platform sentence that tells the model to copy placeholder tokens rides along. Temperature
+    0 and reasoning OFF through the request posture (`core/reasoning.py`); a pinned
+    ``extra.reasoning_effort`` would win over that posture, so it is not carried.
+    """
+    extra = {k: v for k, v in (provider_request.extra or {}).items() if k != "reasoning_effort"}
+    return provider_request.model_copy(
+        update={
+            "system_prompt": (
+                f"{REPAIR_INSTRUCTION}\n\n{PLATFORM_TOKEN_SENTENCE}"
+                if cloud
+                else REPAIR_INSTRUCTION
+            ),
+            "prompt": note,
+            "content_parts": None,
+            "known_phi": None,
+            "temperature": 0.0,
+            "top_p": None,
+            "frequency_penalty": None,
+            "presence_penalty": None,
+            "max_tokens": max_tokens,
+            "reasoning": ReasoningPosture(enabled=False),
+            "extra": extra or None,
+            "stream": False,
+            "system_governance": None,
+            "output_language": None,
+        }
+    )
 
 
 def _is_live_lane(marker: str | None) -> bool:
@@ -959,9 +1014,78 @@ async def generate(
         )
         # Re-identify BEFORE the task is completed, returned or cached: nothing
         # downstream of this line ever sees a token.
+        provider_content = content
         content = egress.restore(content)
         reasoning = egress.restore(reasoning) if reasoning else reasoning
         egress.log("generate")
+
+        # TASK-1181 — the output-language guard, on the re-identified text and before stats,
+        # the task record, the cache and the response, so all of them carry the guarded note.
+        # Outside the retry loop; its one repair call is its own attempt row. Never raises.
+        output_language: OutputLanguageStats | None = None
+        if request_body.output_language is not None:
+
+            async def _repair(note: str, repair_max_tokens: int) -> str:
+                """One translate-only call on the provider and model that just answered.
+
+                ``note`` is the PROVIDER-side completion (pseudonymized on cloud), sent under the
+                same egress posture as the original call, so no re-identified PHI goes out.
+                """
+                nonlocal holds_permit
+                repair_request = _repair_request(
+                    provider_request, note, repair_max_tokens, cloud=egress.is_cloud
+                )
+                meter = AttemptMeter(
+                    repair_request,
+                    operation=REPAIR_OPERATION,
+                    provider=request_body.provider,
+                    model=model,
+                    locality=egress.locality,
+                    tenant_id=x_tenant_id,
+                    request_id=ctx.get("requestId", "unknown"),
+                )
+                await _take_permit()
+                holds_permit = semaphore is not None
+                meter.begin(0)
+                try:
+                    repaired, repair_reasoning, repair_result = await asyncio.wait_for(
+                        provider.generate(repair_request), timeout=timeout_s
+                    )
+                except asyncio.CancelledError:
+                    meter.finish(STATUS_CANCELLED)
+                    raise
+                except Exception as exc:
+                    meter.fail(exc)
+                    raise
+                finally:
+                    if holds_permit:
+                        _drop_permit()
+                        holds_permit = False
+                meter.succeed(repaired, repair_reasoning, repair_result)
+                return str(repaired or "")
+
+            content, output_language = await enforce_output_language(
+                request_body.output_language,
+                config=guard_config(app_state),
+                content=content,
+                provider_content=provider_content,
+                repair=_repair,
+                # Uncounted: the egress summary describes the original call's re-identification.
+                restore=lambda text: (
+                    egress.pseudonymizer.restore(text)[0] if egress.is_cloud and text else text
+                ),
+                completion_tokens=completion_tokens or estimate_tokens(provider_content),
+                json_output=bool(
+                    request_body.response_format
+                    and request_body.response_format.type in ("json", "json_schema")
+                ),
+                labels=GuardLabels(
+                    provider=request_body.provider,
+                    model=model,
+                    agent_slug=request_body.agent_slug,
+                    tenant_id=x_tenant_id,
+                ),
+            )
 
         # assemble normalized GenerationStats and thread it onto
         # the response. STRICTLY best-effort — a stats-mapping failure must never
@@ -980,6 +1104,8 @@ async def generate(
         except Exception as exc:
             logger.warning("generation.stats_degraded", task_id=task.task_id, error=str(exc))
             stats = degraded_stats(provider=request_body.provider, model=model, total_ms=latency_ms)
+        if output_language is not None:
+            stats.output_language = output_language
         # Wire-compat ``finish_reason`` reflects the provider's REAL native stop
         # reason (falling back to the normalized reason, then "stop") — NOT the
         # frozen "stop" the pre-AD-1 endpoint always reported.
