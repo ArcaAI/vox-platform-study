@@ -1,7 +1,9 @@
 // Decision logic of the TASK-1181 clone migration. No DB: the live run is owner-gated.
 import { describe, expect, it } from 'vitest';
 
-import { MIGRATION_TARGETS, decideClone, parseArgs } from '../task-1181-english-only-prompt-migration';
+import { ARCAAI_OUTPUT_LANGUAGE_POLICY_TEMPLATE } from '../../src/prisma/db_main/seed/07b-arcaai-clinical-templates';
+import { GENERAL_MEDICINE_SUMMARY_TEMPLATES, OUTPUT_LANGUAGE_POLICY_TEMPLATES } from '../../src/prisma/db_main/seed/07-prompt-template';
+import { MIGRATION_TARGETS, candidateWhere, decideClone, parseArgs } from '../task-1181-english-only-prompt-migration';
 
 const OLD = 'old text';
 const NEW = 'new text';
@@ -41,5 +43,28 @@ describe('targets and args', () => {
     expect(parseArgs([])).toEqual({ apply: false, tenantId: null });
     expect(parseArgs(['--apply', '--tenant', 't1'])).toEqual({ apply: true, tenantId: 't1' });
     expect(() => parseArgs(['--nope'])).toThrow();
+  });
+});
+
+describe('seeded authored rows (Step A)', () => {
+  const [gm, policy] = MIGRATION_TARGETS;
+  const ids = (rows: Array<{ id: string }>) => rows.map((r) => r.id).sort();
+
+  it('names exactly the rows the seed authors with each text: SYSTEM + Global GM; SYSTEM, Global and ArcaAI policy', () => {
+    expect([...gm.authoredTemplateIds].sort()).toEqual(ids(GENERAL_MEDICINE_SUMMARY_TEMPLATES));
+    expect([...policy.authoredTemplateIds].sort()).toEqual(ids([...OUTPUT_LANGUAGE_POLICY_TEMPLATES, ARCAAI_OUTPUT_LANGUAGE_POLICY_TEMPLATE]));
+  });
+
+  it('each authored row is seeded with the target NEW text, so seed and script cannot drift', () => {
+    for (const row of GENERAL_MEDICINE_SUMMARY_TEMPLATES) expect(row.content).toBe(gm.newText);
+    for (const row of [...OUTPUT_LANGUAGE_POLICY_TEMPLATES, ARCAAI_OUTPUT_LANGUAGE_POLICY_TEMPLATE]) expect(row.content).toBe(policy.newText);
+  });
+
+  it('selects the clones OR the authored rows, never deleted ones, optionally for one tenant', () => {
+    expect(candidateWhere(policy, null)).toEqual({
+      OR: [{ sourceTemplateId: policy.systemTemplateId }, { id: { in: policy.authoredTemplateIds } }],
+      resourceStatus: { not: 'DELETED' },
+    });
+    expect(candidateWhere(gm, 't1')).toMatchObject({ tenantId: 't1' });
   });
 });

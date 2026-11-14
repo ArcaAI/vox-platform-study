@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **In Progress**: Phases 1–2 done; owner approved OD-1…OD-6 (2026-11-13, §4) and the Phase 3 plan (2026-11-13, §5). Phase 4 done: lanes A–D merged into `dev-2.3` (2026-11-13), gate ③ green. Pushed and deployed to hope-v2-dev 2026-11-13 (§6 Deploy). Grafana panel/alert, clone-migration dry-run, BCMCH agent fix and post-deploy rig/audit pending (§6). |
+| Status | **In Progress**: Phases 1–2 done; owner approved OD-1…OD-6 (2026-11-13, §4) and the Phase 3 plan (2026-11-13, §5). Phase 4 done: lanes A–D merged into `dev-2.3` (2026-11-13), gate ③ green. Pushed and deployed to hope-v2-dev 2026-11-13 (§6 Deploy). Alert and panels written, not committed (§6 Observability). Clone migration applied on dev 2026-11-14 (12 clones); authored-row v2 (Step A) and 40-agent republish (Step B) planned, awaiting owner yes (§6 Plan); BCMCH fix and rig run await owner decisions; no post-deploy notes yet to audit (§6 Post-deploy). |
 | Type | bugfix (cross-stack) |
 | Tier | **Major**: PHI (note content), config tier (new setting), workflow/prompt content (seeded corpus + tenant clones), crosses `apps/text`, `apps/harness`, `packages/applications`, observability in `hope-v2-deployment` |
 | Branch | `dev-2.3` |
@@ -222,11 +222,86 @@ Argo applies `hope-harness-worker` (wave 4) before `hope-api` (wave 6), so one p
 
 Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the stage-2 build. The live text pod's `/metrics` registers `text_output_language_guard_total` and `text_output_language_indic_chars`. No samples yet, because no note was written between the deploy and this entry. No `outputLanguageStatus` rejection appears in the gateway logs, and the harness worker logged no errors. Not yet observed: a live guard outcome on a real note. That waits on the rig re-run or the first consultation.
 
+### Observability (2026-11-14, `hope-v2-deployment`, not yet committed)
+- Alert `NoteLanguageUnresolved` (`ai_services` group, `base/prometheus/platform.rules.yml`), severity `ticket`, by `agent_slug` and `model`: `increase(...{outcome="unresolved"}[1h]) > 0`, OR a series that exists now and did not exist an hour ago. The second branch is there because `prometheus_client` creates a labelled series on its first `.inc()`, so `increase()` reads 0 for the first unresolved note per agent and model after every text restart. No `for`; it resolves about an hour after the last note.
+- Four promtool tests in `alert-rules.test.yml`: born-at-1 after a restart, increment on an existing series, clean/repaired never fire, restart that wiped an older count. RED seen: with only the `increase()` branch the born-at-1 test fails at 35m.
+- Platform board (`hope-platform`), AI Services row: "Note language checks by outcome" and "Mixed-language notes by tenant and agent" (Loki, exact counts from `text.output_language.guard`; tenant stays out of PromQL per the `dashboards` gate), and "Malayalam characters per note before repair (p95)" (Prometheus histogram by model). This covers AC-5's per-tenant and per-agent view.
+- Gates run locally: `promtool check rules` platform 78 rules SUCCESS, inference 9 SUCCESS; `promtool test rules` alert-rules SUCCESS, inference-rules SUCCESS; `scripts/check-dashboards.py` "9 dashboard(s), 135 panel(s)" OK; gitleaks no leaks; `kustomize build overlays/dev` OK. All four panel and alert queries parse against live Loki and Prometheus on dev; no guard samples exist yet.
+- Alertmanager still has no receiver in this estate (`docs/observability-alerting.md` §1), so the alert is visible in Alertmanager and `ALERTS`, and pages nobody.
+
+### Post-deploy checks (2026-11-14)
+
+**Clone migration, dry run.** Read-only SQL in `hope-postgres-0` that applies `decideClone` exactly, comparing the sha256 of each clone's latest PromptVersion with the script's OLD and NEW texts (hashed locally from `MIGRATION_TARGETS`: GM old `2be08f67`/new `ac36f75d`, policy old `d6b6705b`/new `1df814df`). The script itself was not run: it needs a dev DB connection, and the cluster credentials were not pulled. Only ids, versions, lengths and hashes left the pod.
+
+| Template | ADD (+ approved bump) | SKIP | ALREADY-DONE |
+|---|---|---|---|
+| General Medicine summary | 7: ArcaAI, ArcaAI UAT, BCMCH ×3, Checkpoint E2E, Test | 0 | 0 |
+| Output language policy | 5: ArcaAI UAT, BCMCH ×2, Checkpoint E2E, Test (ArcaAI and Global have no clone) | 1: BCMCH `01a17699-5d65…` (tenant-edited, latest v5) | 0 |
+
+- The SYSTEM rows `71000000-…-0004-…0004` and `…0003` still hold the OLD text (v1): the reseed has not run on dev.
+- **The migration alone changes nothing a published agent sends.** Published agents serve the text frozen in `compiledConfig`. Active published agents that reference a migrated template, and so need a republish after `--apply`: `general-medicine-summarization` (ArcaAI, ArcaAI UAT, BCMCH ×3, Checkpoint E2E, Test, System) and `casenote-finalization` (ArcaAI UAT, BCMCH ×2 on migrated clones, Checkpoint E2E, Test, System). The GM ones have the old "carry forward VERBATIM" text frozen in.
+
+**BCMCH specialty agents (correction to §2.2).** The "no temperature, no maxTokens" exception is not hematology-only: all 8 active BCMCH specialty agents (`gastro-*`, `general-medicine-new-visit`/`-revisit`, `hematology-*`, `rheumatology-*`) set neither. ArcaAI's equivalents use temperature 0 and maxTokens 8192. The misspelled fragment key `output_langauge_policy` is on `hematology-new-visit-summary` v8 and `gastro-new-visit` v5 (and its v6 draft). They pin BCMCH policy v3 and v5. `general-medicine-new-visit`/`-revisit` pin policy v1, which is byte-identical to the OLD seeded policy. **No BCMCH policy version (v1–v5) forbids a bracketed gloss.** The misspelling currently makes the harness ALSO append the platform English step (`output_language_policy_selected` is false), which carries the F1 sentences since the deploy. So renaming the key alone would remove that step and weaken these two agents. Proposed fix, for the owner and BCMCH's tenant admin:
+1. BCMCH policy template `01a17699-5d65…`: new version v6 = v5 + the F1 sentences (transliterated English words in English spelling, never a bracketed gloss, no Malayalam script at all).
+2. New version of each of the 8 specialty agents: fragment key `output_language_policy`, pin policy v6, `parameters.generation.temperature: 0`, `maxTokens: 8192`; publish.
+
+**Rig through `/generate`, not run.** `rig/langtest4_build.py` + `rig/langtest4_run.py` are written (24 synthetic jobs: old GM + System policy with a dirty prior, old GM with transliterated English, GM + BCMCH policy v5 at default temperature; `output_language {en, enforce}`, `agent_slug: task-1181-rig`, tenant Test). The jobs built in `hope-postgres-0` (sha256 `8a5ca0b4…`). Running them needs the text pod's own `INTERNAL_ACCESS_TOKEN` (the service answers 401 without it). Staging them in that pod was refused by the session's permission check, so this waits on an owner decision.
+
+**§2.1 audit on new rows: nothing to measure yet.** No `RAW_SUMMARY`, `MODIFIED_SUMMARY` or `PRE_SUMMARY` row has been written since the deploy (newest 2026-11-13 08:16 UTC; checked 2026-11-14 01:31 UTC). Guard metrics and log lines are still empty for the same reason.
+
+**Clone migration applied (2026-11-14, owner yes "Yes, apply", run on the owner's behalf per "you are approve to run options 1").** The reviewed script ran unmodified from this workstation through `kubectl port-forward svc/hope-postgres-rw` over the Rancher proxy (hub memory `cluster-kubectl-via-rancher-proxy`), with the app's `DATABASE_URL` from `hope-secrets` repointed at the forward and never printed. Sequence: dry run (12 ADD, 1 SKIP; it matches the SQL dry run above clone for clone), `--apply` (7 tenant transactions APPLIED, exit 0), dry run again ("0 to add, 12 already done, 1 skipped. Nothing to do."). Independent check in `hope-postgres-0`: all 12 clones at v2, latest text hash = NEW, `approvedVersionNumber` 2, template `content` = latest version, `changeReason` "TASK-1181 F1: English-only wording (guarded clone migration)"; BCMCH policy `01a17699-5d65…` untouched at v5. Port-forward closed afterwards.
+
+### Plan: authored rows and agent republish (2026-11-14, awaiting owner yes)
+
+**Findings (read-only SQL in `hope-postgres-0`, 2026-11-14).** These change the "reseed, then republish 12" step above.
+- **There is no reseed for a populated database.** `hope-db-migrate` runs with `RUN_SEED=none`. `out-of-band/hope-db-seed.yaml` no-ops once the SYSTEM tenant exists. `hope-reset.yaml` drops `core`. A forced full seed would overwrite runtime edits on every seeded row, demo passwords included (`91-user.ts`). The seed also upserts PromptVersion v1 by id, so it would rewrite an existing version in place.
+- **Five seeded AUTHORED rows still hold the old text** (same md5 `59fd92f5…` for the three policies). The clone migration does not cover them, because they are not clones:
+
+  | Row | Tenant | Active agents pinned to v1 |
+  |---|---|---|
+  | GM summary `…0004-…0004` | System | `general-medicine-summarization` |
+  | Policy `…0004-…0003` | System | System GM + `casenote-finalization`, **and ArcaAI's `general-medicine-summarization`** (see below) |
+  | GM summary `…0000-…051` | Global | Global GM |
+  | Policy `…0000-…052` | Global | Global GM + casenote |
+  | ArcaAI policy `…0001-…033` | ArcaAI | **24**: 22 `arcaai-*-summary-*` specialty agents + `casenote-finalization` |
+- **Every active agent pins version 1.** A plain republish would freeze the OLD text again. A published agent is immutable (`assertMutable`). So each republish is: new version (`POST admin/agents/:id/versions`), re-pin the fragment to the new approved version (`PATCH`, `If-Match`), then publish (`POST :id/publish`, activate). The stamp helper only fills absent pins, so the PATCH sets each pin explicitly.
+- **ArcaAI's `general-medicine-summarization` binds the SYSTEM policy row** (`…0004-…0003`), not ArcaAI's own `…033`. Content is never read from SYSTEM at runtime, and the frozen `compiledConfig` keeps this out of the runtime path. Even so, it is a publish-time SYSTEM content read. It is pre-existing and not caused by this ticket.
+- New tenants are safe with SYSTEM at v2. `cloneFromSystem` copies SYSTEM's approved snapshot as the clone's v1, and the agent clone re-pins to the clone's approved version.
+
+**Step A: give the five authored rows a v2 (code change, git).**
+- Extend `scripts/task-1181-english-only-prompt-migration.ts` with an explicit-id target list for the five rows above. Reuse the same `decideClone` rule: the latest version byte-equal to OLD gets ADD v2, the template follows, and the approved pointer bumps; anything else is SKIP. Same dry-run default, the same per-tenant OCC transaction, and idempotent.
+- No seed change: fresh databases keep v1 = new text.
+- Tests: the decision for an authored row (ADD, ALREADY-DONE, SKIP when edited), plus one test that the five ids are exactly the seeded authored rows. Gate ②.
+- Run on dev the same way as the clone migration: port-forward, dry run (expect 5 ADD), owner yes, `--apply`, dry run again, SQL check.
+- It writes into the SYSTEM tier, so this is a platform-admin act and needs its own owner yes.
+
+**Step B: republish 40 active agents (admin API, script in git).**
+
+| Tenant | Agents | Re-pin |
+|---|---|---|
+| ArcaAI | 22 `arcaai-*-summary-*`, `casenote-finalization` | policy `…033` 1→2 |
+| ArcaAI | `general-medicine-summarization` | clinical_note 1→2; policy: repoint to `…033` v2 (OD-7) |
+| ArcaAI UAT, Checkpoint E2E, Test, BCMCH `…ecd3`, BCMCH `…6f3e` | GM + casenote each (10) | clinical_note 1→2, policy 1→2 |
+| BCMCH `…5b71` | GM | clinical_note 1→2 only. Its policy (tenant-edited v5) stays with the BCMCH track. Its casenote is untouched |
+| Global, System | GM + casenote each (4) | clinical_note 1→2, policy 1→2 (after Step A) |
+
+- Script `scripts/task-1181-republish-agents.ts`. It is dry-run by default and prints the plan above from live reads.
+- With `--apply` it runs the three calls per agent through the real gateway, under a super-admin JWT. The owner signs in and exports the token; it is never printed or stored.
+- Publish runs the normal validation gates. A blocked agent is reported and left as a DRAFT; the rest go on.
+- Rollback per agent: `POST :id/activate` on the previous version.
+- Check after the run: every active agent's `compiledConfig` contains the F1 sentence and none contains "carry that note forward VERBATIM." without the language clause. Then run the rig and the §2.1 audit on fresh notes.
+- Excluded (BCMCH track, needs BCMCH's tenant admin): BCMCH's 8 specialty agents and BCMCH policy v6.
+
+**Open decision OD-7: ArcaAI GM policy binding.**
+- Recommended: repoint it to ArcaAI's own policy `…033` v2. The text is identical, and it removes the SYSTEM read.
+- Alternative: keep the SYSTEM binding and pin `…0004-…0003` v2.
+
 ### Still to do
-- Grafana panel + alert on `text_output_language_guard_total{outcome="unresolved"}` (`hope-v2-deployment`).
-- Clone migration: dry-run on dev, show the plan, owner yes, `--apply`; reseed so SYSTEM rows carry the new wording; republish published agents that froze the old text.
-- BCMCH `hematology-new-visit-summary` v8 (temperature, maxTokens, `output_langauge_policy` key) with the tenant admin.
-- Re-run the rig through `/generate` with `output_language` set, and the §2.1 audit on new rows.
+- Commit and push the alert and panels to `hope-v2-deployment` `main` (rolls Prometheus and Grafana only).
+- Clone migration: APPLIED on dev 2026-11-14 (§6 Clone migration applied). Next: Step A (five authored rows to v2), then Step B (republish 40 agents), per the plan above. Until then no live agent sends the new text.
+- BCMCH: policy v6 plus 8 specialty agents (key, temperature 0, maxTokens 8192), proposed in §6 Post-deploy; needs owner yes and BCMCH's tenant admin.
+- Rig through `/generate` (`rig/langtest4_*`): written, not run; needs an owner decision on using the text pod's service token.
+- §2.1 audit on new rows: re-run once notes are written after the deploy.
 - Follow-up OD-4: `gemma-4-e4b` / KV `q8_0` evaluation.
 
 ## 7. Change History
@@ -235,3 +310,7 @@ Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the
 - 2026-11-13: owner approved the Phase 3 plan; lanes started (worktrees `../hope-v2-task-1181-{a,b,c,d}`).
 - 2026-11-13: lanes A–D merged into `dev-2.3`, shared workflow-contract wording + fixture updated, gate ③ green (§6). Not pushed.
 - 2026-11-13: pushed and deployed to hope-v2-dev in two stages so the gateway lands before the harness (§6 Deploy). Both Argo syncs Healthy.
+- 2026-11-14: `NoteLanguageUnresolved` alert, 4 promtool tests and 3 Platform-board panels written in `hope-v2-deployment`; all gates green locally; not committed (§6 Observability).
+- 2026-11-14: clone-migration dry run on dev (12 ADD, 1 SKIP; first reported as 13, a counting slip), published-agent republish list, BCMCH specialty-agent findings and fix proposal, rig batch 4 written but not run, no post-deploy notes to audit (§6 Post-deploy).
+- 2026-11-14: clone migration applied on dev (12 clones, verified idempotent and by hash); reseed and republish pending (§6).
+- 2026-11-14: reseed/republish planned (§6 Plan). Findings: there is no reseed path for a populated DB, five authored seeded rows still hold the old text (ArcaAI's own policy feeds 24 agents), and every agent pins v1. The republish count rises from 12 to 40. Steps A and B and OD-7 await the owner.
