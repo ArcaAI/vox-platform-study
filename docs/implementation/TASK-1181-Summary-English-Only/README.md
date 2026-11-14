@@ -275,7 +275,17 @@ Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the
 - Run on dev the same way as the clone migration: port-forward, dry run (expect 5 ADD), owner yes, `--apply`, dry run again, SQL check.
 - It writes into the SYSTEM tier, so this is a platform-admin act and needs its own owner yes.
 
-**Step B: republish 40 active agents (admin API, script in git).**
+**Step A, progress (2026-11-14).**
+- Owner yes for code and dry run: "Yes, start Step A".
+- Code: commit `dc58afac6` adds `authoredTemplateIds` + `candidateWhere`, plus 3 tests. RED was 2 failing (`candidateWhere is not a function`); GREEN is 10/10.
+- Gate ② green: `vitest related` 10 passed; `tsc --noEmit` clean; eslint 0 errors after prettier.
+- Dry run on dev (port-forward route, `DATABASE_URL` never printed): **5 ADD** (System GM `…0004-…0004`, Global GM `…051`, System policy `…0004-…0003`, Global policy `…052`, ArcaAI policy `…033`; each v1 to v2, approved pointer follows). 12 ALREADY-DONE (the applied clones). 1 SKIP (BCMCH `01a17699-5d65…`, tenant-edited v5).
+- **APPLIED on dev 2026-11-14** (owner: "Yes, apply"), same route. `APPLIED tenant System: 2 template(s)`, `Global: 2`, `ArcaAI: 1`.
+- Dry run after: `summary: 0 to add, 17 already done, 1 skipped` (the BCMCH policy).
+- SQL check (`core."PromptVersion"` joined on `promptTemplateId`): each of the 5 templates has v1 kept and v2 added (GM 3228 chars, policy 872 chars), `changeReason` "…seeded authored row", and `approvedVersionNumber = 2`.
+- Live agents still pin v1, so nothing serves the new text until Step B.
+
+**Step B: republish 39 active agents (admin API, script in git).** (The first count said 40; the table adds up to 39: 24 ArcaAI + 10 + 1 BCMCH `…5b71` + 2 Global + 2 System.)
 
 | Tenant | Agents | Re-pin |
 |---|---|---|
@@ -291,14 +301,24 @@ Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the
 - Rollback per agent: `POST :id/activate` on the previous version.
 - Check after the run: every active agent's `compiledConfig` contains the F1 sentence and none contains "carry that note forward VERBATIM." without the language clause. Then run the rig and the §2.1 audit on fresh notes.
 - Excluded (BCMCH track, needs BCMCH's tenant admin): BCMCH's 8 specialty agents and BCMCH policy v6.
+- **System agents are not written directly.** `assertManagesAgentsIn` refuses SYSTEM as a target. The script runs `POST admin/agents/promote-to-system` (tenant-less super-admin context) for each System slug after its Global source is republished. Promote re-binds Global's `…051`/`…052` to their SYSTEM copies (`sourceTemplateId` = the Global ids, checked in SQL), pins the copies' approved v2, then publishes and activates.
 
-**Open decision OD-7: ArcaAI GM policy binding.**
-- Recommended: repoint it to ArcaAI's own policy `…033` v2. The text is identical, and it removes the SYSTEM read.
-- Alternative: keep the SYSTEM binding and pin `…0004-…0003` v2.
+**Step B, progress (2026-11-14).**
+- Code: `scripts/task-1181-republish-agents.ts` + `scripts/__tests__/task-1181-republish-agents.test.ts`.
+  - It plans from DB reads and writes only through the admin API. A fragment is re-pinned only when its template's approved version holds the new text byte for byte, so the BCMCH policy track stays out by itself. OD-7 is the `REPOINTS` entry, scoped to ArcaAI.
+  - Before each write it re-reads the agent through the API (a changed agent is skipped). It re-plans the new draft and requires the same changes. A refused publish leaves the draft as a DRAFT. A System promote is skipped if its Global source failed.
+- RED: `Cannot find module '../task-1181-republish-agents'`. GREEN: 12/12.
+- Gate ②: `vitest related` 12 passed; both TASK-1181 test files 22 passed; `tsc` clean (temporary config, since `scripts/` is outside the package `include`); eslint 0; prettier clean.
+- Dry run on dev (port-forward route): **37 REPUBLISH, 2 PROMOTE (System GM + casenote), 103 active agents unchanged.** The list matches the table above. ArcaAI GM shows `output_language_policy: …0004-…0003 v1 -> …0001-…033 v2 (OD-7 repoint)`.
+- `--apply` awaits the owner's yes. It needs `HOPE_API_URL` and a super-admin `HOPE_ADMIN_TOKEN` that the owner exports.
+
+**OD-7: ArcaAI GM policy binding — DECIDED 2026-11-14 (owner: "Yes, repoint it").**
+- Repoint ArcaAI's `general-medicine-summarization` policy fragment to ArcaAI's own policy `…033` v2. The text is identical, and it removes the SYSTEM read.
+- Rejected alternative: keep the SYSTEM binding and pin `…0004-…0003` v2.
 
 ### Still to do
 - Commit and push the alert and panels to `hope-v2-deployment` `main` (rolls Prometheus and Grafana only).
-- Clone migration: APPLIED on dev 2026-11-14 (§6 Clone migration applied). Next: Step A (five authored rows to v2), then Step B (republish 40 agents), per the plan above. Until then no live agent sends the new text.
+- Clone migration: APPLIED on dev 2026-11-14 (§6 Clone migration applied). Step A: APPLIED on dev 2026-11-14 (five authored rows at v2). Step B: script written and dry-run on dev (37 republish + 2 promote; OD-7 decided). Next: `--apply` with the owner's yes and token. Until then no live agent sends the new text.
 - BCMCH: policy v6 plus 8 specialty agents (key, temperature 0, maxTokens 8192), proposed in §6 Post-deploy; needs owner yes and BCMCH's tenant admin.
 - Rig through `/generate` (`rig/langtest4_*`): written, not run; needs an owner decision on using the text pod's service token.
 - §2.1 audit on new rows: re-run once notes are written after the deploy.
