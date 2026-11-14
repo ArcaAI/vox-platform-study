@@ -310,7 +310,21 @@ Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the
 - RED: `Cannot find module '../task-1181-republish-agents'`. GREEN: 12/12.
 - Gate ②: `vitest related` 12 passed; both TASK-1181 test files 22 passed; `tsc` clean (temporary config, since `scripts/` is outside the package `include`); eslint 0; prettier clean.
 - Dry run on dev (port-forward route): **37 REPUBLISH, 2 PROMOTE (System GM + casenote), 103 active agents unchanged.** The list matches the table above. ArcaAI GM shows `output_language_policy: …0004-…0003 v1 -> …0001-…033 v2 (OD-7 repoint)`.
-- `--apply` awaits the owner's yes. It needs `HOPE_API_URL` and a super-admin `HOPE_ADMIN_TOKEN` that the owner exports.
+- **APPLIED on dev 2026-11-14** (owner: "Yes, apply").
+  - The owner ran it in their own terminal: port-forwards to `hope-postgres-rw` and `hope-api`, with the token or login read silently. The token never reached the agent or the log.
+  - Result: 37 `PUBLISHED`, 2 `PROMOTED` (System casenote + GM, both v2), 0 failed, exit 0.
+  - Full log, with every new id and the rollback list: `rig/stepB-apply-2026-11-14.txt` (no secrets; grep for bearer/token/password = 0).
+  - Some ArcaAI agents came out at v3/v5 because their lineages already held unpublished versions (`findMaxVersionNumber` + 1).
+- Dry run after: `summary: 0 to republish, 0 to promote into SYSTEM, 142 active agent(s) unchanged`.
+- SQL check on active published agents with these fragments, per tenant:
+  - `compiledConfig` holds the policy sentence ("The finished note contains no Malayalam script at all.") on every agent, except BCMCH `…5b71` (0 of 10, its edited policy, the BCMCH track).
+  - The GM clause "VERBATIM except for language" is on the GM agent of every tenant.
+  - The old clause "carry that note forward VERBATIM." is on 0 agents.
+- Bindings:
+  - System GM/casenote v2 bind the SYSTEM rows `…0004-…0004` / `…0004-…0003` at v2, so promote forked no template (still 2 SYSTEM rows with a Global source).
+  - ArcaAI GM v2 binds `…0001-…033` v2 (OD-7).
+  - No DRAFT/VALIDATED agent was left from the run.
+- Fix after the run: the PROMOTED log line read `out.id`; the response field is `agentId` (cosmetic, tests 12/12).
 
 **OD-7: ArcaAI GM policy binding — DECIDED 2026-11-14 (owner: "Yes, repoint it").**
 - Repoint ArcaAI's `general-medicine-summarization` policy fragment to ArcaAI's own policy `…033` v2. The text is identical, and it removes the SYSTEM read.
@@ -318,7 +332,7 @@ Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the
 
 ### Still to do
 - Commit and push the alert and panels to `hope-v2-deployment` `main` (rolls Prometheus and Grafana only).
-- Clone migration: APPLIED on dev 2026-11-14 (§6 Clone migration applied). Step A: APPLIED on dev 2026-11-14 (five authored rows at v2). Step B: script written and dry-run on dev (37 republish + 2 promote; OD-7 decided). Next: `--apply` with the owner's yes and token. Until then no live agent sends the new text.
+- Clone migration: APPLIED on dev 2026-11-14 (§6 Clone migration applied). Step A: APPLIED on dev 2026-11-14 (five authored rows at v2). Step B: APPLIED on dev 2026-11-14 (37 republished + 2 promoted; verified). Live agents now send the new text, except BCMCH `…5b71`'s policy (BCMCH track). Next: the rig and the §2.1 audit on notes written from now on.
 - BCMCH: policy v6 plus 8 specialty agents (key, temperature 0, maxTokens 8192), proposed in §6 Post-deploy; needs owner yes and BCMCH's tenant admin.
 - Rig through `/generate` (`rig/langtest4_*`): written, not run; needs an owner decision on using the text pod's service token.
 - §2.1 audit on new rows: re-run once notes are written after the deploy.

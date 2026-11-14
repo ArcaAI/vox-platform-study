@@ -1,0 +1,188 @@
+===== TASK-1181 Step B — republish active agents onto the v2 English-only wording =====
+mode   : APPLY (admin API)
+tenant : ALL
+
+----- System (00000000-0000-0000-0000-000000000000) -----
+  [PROMOTE  ] casenote-finalization v1 (9c000000-0000-0000-0001-000000000004)
+               output_language_policy: 71000000-0000-0000-0004-000000000003 v1 -> v2
+  [PROMOTE  ] general-medicine-summarization v1 (9c000000-0000-0000-0001-000000000003)
+               clinical_note: 71000000-0000-0000-0004-000000000004 v1 -> v2
+               output_language_policy: 71000000-0000-0000-0004-000000000003 v1 -> v2
+
+----- BCMCH (01a17694-ecd3-7f33-a1e9-34982545d363) -----
+  [REPUBLISH] casenote-finalization v1 (01a17694-ef89-7b9b-99ba-4d7b331ba292)
+               output_language_policy: 01a17694-eef4-75cf-a4fe-fd02d49d7006 v1 -> v2
+  [REPUBLISH] general-medicine-summarization v1 (01a17694-efbf-7096-adad-a88dfc4ddc28)
+               clinical_note: 01a17694-ee35-7c78-b92a-a702c443313c v1 -> v2
+               output_language_policy: 01a17694-eef4-75cf-a4fe-fd02d49d7006 v1 -> v2
+
+----- BCMCH (01a17695-6f3e-7a64-9729-72901acd415a) -----
+  [REPUBLISH] casenote-finalization v1 (01a17695-7192-7c1d-b1af-ef5c483ce8c4)
+               output_language_policy: 01a17695-711e-726d-8c0f-eb8e62c7e2c9 v1 -> v2
+  [REPUBLISH] general-medicine-summarization v1 (01a17695-71ce-7385-9080-7ab01e107dc8)
+               clinical_note: 01a17695-7070-7ad0-ae4d-d96aa065becd v1 -> v2
+               output_language_policy: 01a17695-711e-726d-8c0f-eb8e62c7e2c9 v1 -> v2
+
+----- BCMCH (01a17699-5b71-7087-83b1-2bb420751449) -----
+  [REPUBLISH] general-medicine-summarization v1 (01a17699-5e1a-7291-86f1-391c5553681a)
+               clinical_note: 01a17699-5cae-7351-bbc5-d4d8da7f91de v1 -> v2
+
+----- ArcaAI UAT (01a19875-be86-7b6d-a38a-0bba2d846d90) -----
+  [REPUBLISH] casenote-finalization v1 (01a19875-c1a3-7fd5-896c-19857ca526da)
+               output_language_policy: 01a19875-c111-7961-a722-55d37c5e97aa v1 -> v2
+  [REPUBLISH] general-medicine-summarization v1 (01a19875-c1ec-7429-9b1f-1c263ad27067)
+               clinical_note: 01a19875-c046-7ee1-a78e-bbc68f6f18ae v1 -> v2
+               output_language_policy: 01a19875-c111-7961-a722-55d37c5e97aa v1 -> v2
+
+----- Test (01a1b01b-632e-7eb0-93bc-133dbc6a3cad) -----
+  [REPUBLISH] casenote-finalization v1 (01a1b01b-6831-7590-ab4a-68a2b0dbb8e7)
+               output_language_policy: 01a1b01b-677a-7353-891b-a29878040408 v1 -> v2
+  [REPUBLISH] general-medicine-summarization v1 (01a1b01b-6873-7937-abc6-699f82d40b8b)
+               clinical_note: 01a1b01b-667e-7320-a496-d148a96d837d v1 -> v2
+               output_language_policy: 01a1b01b-677a-7353-891b-a29878040408 v1 -> v2
+
+----- Checkpoint E2E 2026-11-06 (01a1b10e-06e4-7b23-9b30-48de572ecb58) -----
+  [REPUBLISH] casenote-finalization v1 (01a1b10e-09b4-7bd9-bd22-0639c0b99785)
+               output_language_policy: 01a1b10e-0929-71d5-b6a2-229d9b911324 v1 -> v2
+  [REPUBLISH] general-medicine-summarization v1 (01a1b10e-09f7-78b1-bfdc-d35931cc77c7)
+               clinical_note: 01a1b10e-085c-7120-a5ed-e1abf8f08692 v1 -> v2
+               output_language_policy: 01a1b10e-0929-71d5-b6a2-229d9b911324 v1 -> v2
+
+----- Global (50000000-0000-0000-0000-000000000000) -----
+  [REPUBLISH] casenote-finalization v1 (9c000000-0000-0000-0002-000000000004)
+               output_language_policy: 71000000-0000-0000-0000-000000000052 v1 -> v2
+  [REPUBLISH] general-medicine-summarization v1 (9c000000-0000-0000-0002-000000000003)
+               clinical_note: 71000000-0000-0000-0000-000000000051 v1 -> v2
+               output_language_policy: 71000000-0000-0000-0000-000000000052 v1 -> v2
+
+----- ArcaAI (50000000-0000-0000-0000-000000000001) -----
+  [REPUBLISH] arcaai-bren-summary-new-visit v1 (9c000000-0000-0000-0005-000000000013)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-bren-summary-revisit v1 (9c000000-0000-0000-0005-000000000014)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-derm-summary-new-visit v1 (9c000000-0000-0000-0005-000000000015)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-derm-summary-revisit v1 (9c000000-0000-0000-0005-000000000016)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-diet-summary-new-visit v1 (9c000000-0000-0000-0005-000000000017)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-diet-summary-revisit v1 (9c000000-0000-0000-0005-000000000018)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-gen-summary-new-visit v1 (9c000000-0000-0000-0005-000000000001)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-gen-summary-revisit v1 (9c000000-0000-0000-0005-000000000002)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-heme-summary-new-visit v1 (9c000000-0000-0000-0005-000000000011)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-heme-summary-revisit v1 (9c000000-0000-0000-0005-000000000012)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-neph-summary-new-visit v1 (9c000000-0000-0000-0005-000000000019)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-neph-summary-revisit v1 (9c000000-0000-0000-0005-000000000020)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-neur-summary-new-visit v1 (9c000000-0000-0000-0005-000000000007)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-neur-summary-revisit v1 (9c000000-0000-0000-0005-000000000008)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-orth-summary-new-visit v1 (9c000000-0000-0000-0005-000000000009)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-orth-summary-revisit v1 (9c000000-0000-0000-0005-000000000010)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-rheum-summary-new-visit v1 (9c000000-0000-0000-0005-000000000005)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-rheum-summary-revisit v1 (9c000000-0000-0000-0005-000000000006)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-sonc-summary-new-visit v1 (9c000000-0000-0000-0005-000000000021)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-sonc-summary-revisit v1 (9c000000-0000-0000-0005-000000000022)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-surg-summary-new-visit v1 (9c000000-0000-0000-0005-000000000003)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] arcaai-surg-summary-revisit v1 (9c000000-0000-0000-0005-000000000004)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] casenote-finalization v1 (9c000000-0000-0000-0005-000000000024)
+               output_language_policy: 71000000-0000-0000-0001-000000000033 v1 -> v2
+  [REPUBLISH] general-medicine-summarization v1 (68c82aec-dae9-8249-8562-0b68cda81110)
+               clinical_note: 12064662-1f9a-834f-85ee-d39756446d1f v1 -> v2
+               output_language_policy: 71000000-0000-0000-0004-000000000003 v1 -> 71000000-0000-0000-0001-000000000033 v2 (OD-7 repoint)
+
+summary: 37 to republish, 2 to promote into SYSTEM, 103 active agent(s) unchanged
+PUBLISHED  BCMCH casenote-finalization: 01a1d886-d429-774d-bf5b-ac0289463542 v2
+PUBLISHED  BCMCH general-medicine-summarization: 01a1d886-d9d5-7fcc-abd1-ac8a0f754ba8 v2
+PUBLISHED  BCMCH casenote-finalization: 01a1d886-dede-7f3e-b3dc-a103a97a4ad9 v2
+PUBLISHED  BCMCH general-medicine-summarization: 01a1d886-e289-7858-838e-808ae6f26a2e v2
+PUBLISHED  BCMCH general-medicine-summarization: 01a1d886-e5fc-7451-ab37-7bd76ceed166 v2
+PUBLISHED  ArcaAI UAT casenote-finalization: 01a1d886-ec8e-73c5-b586-e6996b209381 v2
+PUBLISHED  ArcaAI UAT general-medicine-summarization: 01a1d886-f14f-77ee-b2be-708d596eaf6d v2
+PUBLISHED  Test casenote-finalization: 01a1d886-f563-7eb2-b9f4-d84a1d4800a2 v2
+PUBLISHED  Test general-medicine-summarization: 01a1d886-f965-72a0-9350-8aa310cd6143 v2
+PUBLISHED  Checkpoint E2E 2026-11-06 casenote-finalization: 01a1d886-fd26-7e57-9a5a-1ef47db85b2f v2
+PUBLISHED  Checkpoint E2E 2026-11-06 general-medicine-summarization: 01a1d887-00e2-7bf0-a8fb-96966fd937eb v2
+PUBLISHED  Global casenote-finalization: 01a1d887-04cb-7a5b-931c-c7e0c2fc0989 v2
+PUBLISHED  Global general-medicine-summarization: 01a1d887-0a38-7888-9740-393a16295e50 v2
+PUBLISHED  ArcaAI arcaai-bren-summary-new-visit: 01a1d887-0e68-720d-8580-a1b966ca0cdc v3
+PUBLISHED  ArcaAI arcaai-bren-summary-revisit: 01a1d887-1341-74ec-8686-bccfcd381244 v5
+PUBLISHED  ArcaAI arcaai-derm-summary-new-visit: 01a1d887-178c-7504-a315-e17458fa680a v2
+PUBLISHED  ArcaAI arcaai-derm-summary-revisit: 01a1d887-1b9b-73c6-aa67-108e2beaa501 v3
+PUBLISHED  ArcaAI arcaai-diet-summary-new-visit: 01a1d887-2269-7790-961f-9215972f9585 v2
+PUBLISHED  ArcaAI arcaai-diet-summary-revisit: 01a1d887-289a-7235-a651-9673fc385053 v2
+PUBLISHED  ArcaAI arcaai-gen-summary-new-visit: 01a1d887-3268-7135-adbd-42f4217b0ad9 v2
+PUBLISHED  ArcaAI arcaai-gen-summary-revisit: 01a1d887-37f3-7cc3-8468-69a4a5827cfd v2
+PUBLISHED  ArcaAI arcaai-heme-summary-new-visit: 01a1d887-3d70-77ce-8251-db538caad7a6 v3
+PUBLISHED  ArcaAI arcaai-heme-summary-revisit: 01a1d887-422c-7328-8484-a09bc2c7d7fa v2
+PUBLISHED  ArcaAI arcaai-neph-summary-new-visit: 01a1d887-4a11-7ea6-984d-d787d55a952e v2
+PUBLISHED  ArcaAI arcaai-neph-summary-revisit: 01a1d887-4f32-7d5d-b589-7cfdf33416ee v2
+PUBLISHED  ArcaAI arcaai-neur-summary-new-visit: 01a1d887-534c-7eea-ad5f-5314d51b77b1 v2
+PUBLISHED  ArcaAI arcaai-neur-summary-revisit: 01a1d887-5ac6-72d4-8dae-6177bae23f0c v2
+PUBLISHED  ArcaAI arcaai-orth-summary-new-visit: 01a1d887-6417-7897-8a69-64c754dbf297 v2
+PUBLISHED  ArcaAI arcaai-orth-summary-revisit: 01a1d887-6ad0-7c48-b616-ae0f486e8217 v2
+PUBLISHED  ArcaAI arcaai-rheum-summary-new-visit: 01a1d887-6e97-7606-add2-83b441a1e974 v2
+PUBLISHED  ArcaAI arcaai-rheum-summary-revisit: 01a1d887-73bd-701e-80f4-7a3ff1fa5da8 v2
+PUBLISHED  ArcaAI arcaai-sonc-summary-new-visit: 01a1d887-7777-7fba-a78c-5d1494bb1a7f v2
+PUBLISHED  ArcaAI arcaai-sonc-summary-revisit: 01a1d887-7b2b-78cb-8097-24c364af8483 v2
+PUBLISHED  ArcaAI arcaai-surg-summary-new-visit: 01a1d887-7f8b-7c16-8c66-b174e2566ded v2
+PUBLISHED  ArcaAI arcaai-surg-summary-revisit: 01a1d887-83f2-76d1-b1ee-d9d1b421d894 v2
+PUBLISHED  ArcaAI casenote-finalization: 01a1d887-894f-7be3-a479-6bda286ce0a9 v2
+PUBLISHED  ArcaAI general-medicine-summarization: 01a1d887-8fa5-71a8-8872-6c315f9cea58 v2
+PROMOTED   SYSTEM casenote-finalization: undefined v2 (previous 9c000000-0000-0000-0001-000000000004)
+PROMOTED   SYSTEM general-medicine-summarization: undefined v2 (previous 9c000000-0000-0000-0001-000000000003)
+
+rollback (tenant agents; one call each):
+  POST /admin/agents/01a17694-ef89-7b9b-99ba-4d7b331ba292/activate   (X-Tenant-Id 01a17694-ecd3-7f33-a1e9-34982545d363, BCMCH casenote-finalization)
+  POST /admin/agents/01a17694-efbf-7096-adad-a88dfc4ddc28/activate   (X-Tenant-Id 01a17694-ecd3-7f33-a1e9-34982545d363, BCMCH general-medicine-summarization)
+  POST /admin/agents/01a17695-7192-7c1d-b1af-ef5c483ce8c4/activate   (X-Tenant-Id 01a17695-6f3e-7a64-9729-72901acd415a, BCMCH casenote-finalization)
+  POST /admin/agents/01a17695-71ce-7385-9080-7ab01e107dc8/activate   (X-Tenant-Id 01a17695-6f3e-7a64-9729-72901acd415a, BCMCH general-medicine-summarization)
+  POST /admin/agents/01a17699-5e1a-7291-86f1-391c5553681a/activate   (X-Tenant-Id 01a17699-5b71-7087-83b1-2bb420751449, BCMCH general-medicine-summarization)
+  POST /admin/agents/01a19875-c1a3-7fd5-896c-19857ca526da/activate   (X-Tenant-Id 01a19875-be86-7b6d-a38a-0bba2d846d90, ArcaAI UAT casenote-finalization)
+  POST /admin/agents/01a19875-c1ec-7429-9b1f-1c263ad27067/activate   (X-Tenant-Id 01a19875-be86-7b6d-a38a-0bba2d846d90, ArcaAI UAT general-medicine-summarization)
+  POST /admin/agents/01a1b01b-6831-7590-ab4a-68a2b0dbb8e7/activate   (X-Tenant-Id 01a1b01b-632e-7eb0-93bc-133dbc6a3cad, Test casenote-finalization)
+  POST /admin/agents/01a1b01b-6873-7937-abc6-699f82d40b8b/activate   (X-Tenant-Id 01a1b01b-632e-7eb0-93bc-133dbc6a3cad, Test general-medicine-summarization)
+  POST /admin/agents/01a1b10e-09b4-7bd9-bd22-0639c0b99785/activate   (X-Tenant-Id 01a1b10e-06e4-7b23-9b30-48de572ecb58, Checkpoint E2E 2026-11-06 casenote-finalization)
+  POST /admin/agents/01a1b10e-09f7-78b1-bfdc-d35931cc77c7/activate   (X-Tenant-Id 01a1b10e-06e4-7b23-9b30-48de572ecb58, Checkpoint E2E 2026-11-06 general-medicine-summarization)
+  POST /admin/agents/9c000000-0000-0000-0002-000000000004/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000000, Global casenote-finalization)
+  POST /admin/agents/9c000000-0000-0000-0002-000000000003/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000000, Global general-medicine-summarization)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000013/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-bren-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000014/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-bren-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000015/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-derm-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000016/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-derm-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000017/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-diet-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000018/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-diet-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000001/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-gen-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000002/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-gen-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000011/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-heme-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000012/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-heme-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000019/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-neph-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000020/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-neph-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000007/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-neur-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000008/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-neur-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000009/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-orth-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000010/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-orth-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000005/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-rheum-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000006/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-rheum-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000021/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-sonc-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000022/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-sonc-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000003/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-surg-summary-new-visit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000004/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI arcaai-surg-summary-revisit)
+  POST /admin/agents/9c000000-0000-0000-0005-000000000024/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI casenote-finalization)
+  POST /admin/agents/68c82aec-dae9-8249-8562-0b68cda81110/activate   (X-Tenant-Id 50000000-0000-0000-0000-000000000001, ArcaAI general-medicine-summarization)
+exit: 0

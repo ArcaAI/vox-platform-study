@@ -339,7 +339,7 @@ async function main() {
       const out = await call(api, 'POST', '/admin/agents/promote-to-system', {
         body: { sourceSlug: agent.slug, changeReason: 'TASK-1181 Step B: English-only wording (v2 pins)' },
       });
-      console.log(`PROMOTED   SYSTEM ${agent.slug}: ${String(out.id)} v${String(out.versionNumber)} (previous ${agent.id})`);
+      console.log(`PROMOTED   SYSTEM ${agent.slug}: ${String(out.agentId)} v${String(out.versionNumber)} (previous ${agent.id})`);
     } catch (err) {
       failed += 1;
       console.error(`FAILED     SYSTEM ${agent.slug}: ${(err as Error).message}`);
