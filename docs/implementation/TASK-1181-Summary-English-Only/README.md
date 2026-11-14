@@ -330,13 +330,63 @@ Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the
 - Repoint ArcaAI's `general-medicine-summarization` policy fragment to ArcaAI's own policy `…033` v2. The text is identical, and it removes the SYSTEM read.
 - Rejected alternative: keep the SYSTEM binding and pin `…0004-…0003` v2.
 
+**Pushes and observability (2026-11-14, owner: "push the hope-v2 commits, finish all open items").**
+- hope-v2 `dev-2.3` pushed (`c319cdcd2..dccc99542`). Pipeline #1705 green; `promote(dev): dev-dccc9954` (#1143); API, text and LM Studio pods rolled and Ready.
+- `hope-v2-deployment` `f92b291`: the alert and panels. Before the push: promtool `SUCCESS`, `platform.json` valid, `kubectl kustomize overlays/dev` clean. Deployment CI #1706 green; Argo `Synced`/`Healthy` at `f92b291`.
+- Prometheus has loaded `NoteLanguageUnresolved` (group `ai_services`, health ok, state normal).
+
+**§2.1 audit: still nothing to measure.** The newest `RAW_SUMMARY`/`MODIFIED_SUMMARY`/`PRE_SUMMARY` row is still 2026-11-13 08:16 UTC (checked 2026-11-14 05:33 UTC). It needs clinicians to write notes.
+
+**Rig batch 4 (owner yes 2026-11-14: use the text pod's own service token).**
+- Two arms added with the live v2 prompts (`new_gm_dirty`, `new_gm_translit`). The `old_*` arms keep v1 on purpose, to test the guard as the safety net. Model is a run parameter. N=30 per arm, 150 jobs, synthetic transcripts, tenant Global, `agent_slug` `task-1181-rig`.
+- First run: 150/150 HTTP 503 "No provider connection resolved". `/generate` never resolves a connection itself: the gateway injects `provider_overrides` per request. The rig now sends the one the gateway builds from the SYSTEM `lm-studio` row (`http://hope-lmstudio:1234/v1`, keyless-local placeholder, `funding: platform`). It also records note length so an empty reply cannot pass as clean.
+- **gemma-4-e2b (q4_0 KV, the live model), 229 s, 0 errors:**
+
+  | Arm | Malayalam before guard | Repaired | Delivered mixed |
+  |---|---|---|---|
+  | `new_gm_dirty` (v2) | **0 / 30** | 0 | 0 |
+  | `new_gm_translit` (v2) | 0 / 30 | 0 | 0 |
+  | `old_gm_dirty` (v1) | 19 / 30 | 19 | 0 |
+  | `old_gm_translit` (v1) | 0 / 30 | 0 | 0 |
+  | `bcmch_pol5_dirty` | 8 / 30 | 8 | 0 |
+
+  - The prompt fix removes carry-forward Malayalam on this model: 19/30 → 0/30. The guard repaired 27/27, with 0 unresolved. Transliterated English words did not trigger mixed output on either version.
+  - One v2 note was 185 characters (a short running-note update, not empty).
+  - Raw result: `rig/rig4-e2b-2026-11-14.json`.
+
+**OD-4: gemma-4-e4b with q8_0 KV (owner yes 2026-11-14; owner chose gpu1 and asked to unload e2b first).**
+- e4b serving profile written through the admin API: `contextLength 16384, parallel 4, flashAttention true, kvCacheQuant q8_0/q8_0` (AiModel `…0023` v1 → v2, checked in SQL). A profile allows an on-demand load; the boot plan (`lmStudioServing.preload`) is unchanged.
+- Through `admin/model-residency`: e2b unloaded (live-path reason, never forced), then e4b previewed on gpu1 (fits, 3.2 GiB above headroom) and loaded: `loaded@gpu1`, LM Studio reports context 16384, GPU1 9.6/16 GiB. The KV quant comes from the profile; the read-back of the loaded config timed out, so q8_0 is not confirmed on the loaded model.
+- While e2b is unloaded, the text service's `ensure` reloads it on the first live call that needs it.
+- **Rig batch 4 on gemma-4-e4b (same 150 jobs), 344 s, 0 errors**, with e2b for comparison:
+
+  | Arm | e2b q4_0 KV (live) | e4b q8_0 KV |
+  |---|---|---|
+  | `new_gm_dirty` (v2) | 0 / 30 | **0 / 30** |
+  | `new_gm_translit` (v2) | 0 / 30 | 0 / 30 |
+  | `old_gm_dirty` (v1) | 19 / 30 (all repaired) | 30 / 30 (all repaired) |
+  | `old_gm_translit` (v1) | 0 / 30 | 0 / 30 |
+  | `bcmch_pol5_dirty` | 8 / 30 (all repaired) | 3 / 30 (all repaired) |
+  | Delivered mixed | 0 / 150 | 0 / 150 |
+  | Shortest note | 185 chars | 344 chars |
+
+  - Counts are notes with Malayalam before the guard. Raw: `rig/rig4-e4b-2026-11-14.json`.
+- **OD-4 finding:** with the v2 prompts both models write 0/30 mixed notes, so this rig gives no reason to switch.
+  - e4b follows the OLD "carry VERBATIM" instruction even more faithfully (30/30): the cause was the prompt, not the model's size.
+  - e4b mixes less under BCMCH's edited policy (3 vs 8 of 30). It writes longer notes and ran ~1.5x slower here.
+  - Confound: e4b ran with q8_0 KV, parallel 4 and 16k context; e2b with q4_0, parallel 8 and 64k. The rig cannot separate the model from the KV setting.
+  - Recommendation: keep e2b; reconsider e4b only if the §2.1 audit on real notes shows mixing.
+- **Restored 2026-11-14:** e4b unloaded and e2b loaded back on gpu1 through `admin/model-residency`. `lms ps` shows `gemma-4-e2b-it-qat` at context 65536, parallel 8, beside `granite-guardian-4.1-8b`; GPU1 8,313 MiB, the same as before the evaluation.
+  - e4b keeps its serving profile (AiModel v2: q8_0 KV, 16k, parallel 4). It is an on-demand profile only, not in the boot plan, and no agent uses e4b.
+- Runner gap found on the restore: an idle port-forward through the Rancher proxy closes in under 30 minutes, so read credentials before opening the forward.
+- Runner bugs found on the way, none of which wrote anything:
+  - The `If-Match` header was split by an unquoted shell expansion.
+  - `UpdateModelRequest` needs `expectedVersion` in the BODY: validation runs before the header fold.
+  - A second runner borrowed the first runner's port-forward and lost it mid-run.
+
 ### Still to do
-- Commit and push the alert and panels to `hope-v2-deployment` `main` (rolls Prometheus and Grafana only).
-- Clone migration: APPLIED on dev 2026-11-14 (§6 Clone migration applied). Step A: APPLIED on dev 2026-11-14 (five authored rows at v2). Step B: APPLIED on dev 2026-11-14 (37 republished + 2 promoted; verified). Live agents now send the new text, except BCMCH `…5b71`'s policy (BCMCH track). Next: the rig and the §2.1 audit on notes written from now on.
 - BCMCH: policy v6 plus 8 specialty agents (key, temperature 0, maxTokens 8192), proposed in §6 Post-deploy; needs owner yes and BCMCH's tenant admin.
-- Rig through `/generate` (`rig/langtest4_*`): written, not run; needs an owner decision on using the text pod's service token.
 - §2.1 audit on new rows: re-run once notes are written after the deploy.
-- Follow-up OD-4: `gemma-4-e4b` / KV `q8_0` evaluation.
 
 ## 7. Change History
 - 2026-11-13: ticket opened. Audit, model/config/prompt review and 142 test generations recorded (§2–§3).
@@ -348,3 +398,4 @@ Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the
 - 2026-11-14: clone-migration dry run on dev (12 ADD, 1 SKIP; first reported as 13, a counting slip), published-agent republish list, BCMCH specialty-agent findings and fix proposal, rig batch 4 written but not run, no post-deploy notes to audit (§6 Post-deploy).
 - 2026-11-14: clone migration applied on dev (12 clones, verified idempotent and by hash); reseed and republish pending (§6).
 - 2026-11-14: reseed/republish planned (§6 Plan). Findings: there is no reseed path for a populated DB, five authored seeded rows still hold the old text (ArcaAI's own policy feeds 24 agents), and every agent pins v1. The republish count rises from 12 to 40. Steps A and B and OD-7 await the owner.
+- 2026-11-14: pushed dev-2.3 and the alert/panels (both synced, alert live); rig batch 4 run on e2b and, for OD-4, on e4b q8_0 on gpu1 (e2b unloaded first, restored after). With the v2 prompts both models write 0/30 mixed notes; 0/300 delivered mixed; keep e2b (§6).
