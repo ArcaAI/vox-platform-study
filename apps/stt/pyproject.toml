@@ -218,6 +218,10 @@ test = [
     "testcontainers>=4.15.0",
     "freezegun>=1.5.0",
     "soundfile>=0.13.1",
+    # tests/unit/test_model_resolvable_route_task890.py resolves `pyrnnoise` as
+    # a package-provided library, so the hermetic suite needs it installed
+    # (it otherwise only arrives with [ml]).
+    "pyrnnoise>=0.4.0",
 ]
 
 [project.urls]

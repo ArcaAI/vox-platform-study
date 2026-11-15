@@ -1,0 +1,35 @@
+name: Set up Node + pnpm
+description: >-
+  Node 24 + the pnpm version pinned in package.json#packageManager, a pnpm
+  store cache keyed on pnpm-lock.yaml, and a frozen-lockfile install.
+  Optionally generates the Prisma client (most TS jobs need it).
+
+inputs:
+  prisma-generate:
+    description: Run `pnpm --filter @arcaai/database db:generate` after install.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Install pnpm (version from package.json#packageManager)
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+        cache: pnpm
+        cache-dependency-path: pnpm-lock.yaml
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile --prefer-offline
+
+    - name: Generate Prisma client
+      if: inputs.prisma-generate == 'true'
+      shell: bash
+      env:
+        # db:generate only needs a syntactically valid URL; nothing connects.
+        DATABASE_URL: ${{ env.DATABASE_URL || 'postgresql://generate:generate@127.0.0.1:5432/generate_only?schema=public' }}
+      run: pnpm --filter @arcaai/database db:generate

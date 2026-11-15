@@ -1,0 +1,107 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# SDK release — port of .gitlab/ci/publish.yml `publish-sdk` + `changelog-draft`.
+#
+# A `SDK-<semver>` (or `ALL-<semver>`) tag publishes the @arcaai/vox package
+# family to GitHub Packages (npm.pkg.github.com). Versions are bumped in a
+# normal commit BEFORE tagging (`pnpm changeset version` → "chore(sdk):
+# version … family X.Y.Z"), so the tag pipeline only verifies and publishes;
+# `changeset publish` skips any package whose version is already published.
+# ══════════════════════════════════════════════════════════════════════════════
+name: Release SDK
+
+on:
+  push:
+    tags:
+      - "SDK-*"
+      - "ALL-*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and verify only; do not publish
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-sdk
+  cancel-in-progress: false
+
+env:
+  GIT_LFS_SKIP_SMUDGE: "1"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  publish-sdk:
+    name: Publish SDK packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: sdk-release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+
+      - name: Tag matches the SDK family version
+        if: startsWith(github.ref_name, 'SDK-')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          want="${TAG#SDK-}"
+          have="$(jq -r .version packages/agentic-sdk-v2/package.json)"
+          [ "$want" = "$have" ] || { echo "::error::tag $TAG but @arcaai/vox is $have — version the family before tagging"; exit 1; }
+
+      - name: No unreleased changesets
+        run: |
+          pending="$(find .changeset -name '*.md' ! -name 'README.md' | wc -l)"
+          [ "$pending" -eq 0 ] || { echo "::error::$pending pending changeset(s) — run 'pnpm changeset version' and commit before tagging"; exit 1; }
+
+      - name: Build
+        run: |
+          for pkg in utils types json-schema-subset pipeline room stt vox vox-node vox-codegen; do
+            pnpm turbo build --filter="@arcaai/$pkg"
+          done
+
+      - name: Test
+        run: pnpm turbo test --filter=@arcaai/vox --filter=@arcaai/vox-node --filter=@arcaai/room --filter=@arcaai/stt
+
+      - name: Publish to GitHub Packages
+        if: github.event_name == 'push' || inputs.dry_run == false
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # shellcheck disable=SC2016 # npm expands ${NODE_AUTH_TOKEN} itself
+          printf '@arcaai:registry=https://npm.pkg.github.com/\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' > "$RUNNER_TEMP/.npmrc"
+          NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/.npmrc" pnpm changeset publish
+
+  changelog-draft:
+    name: Changelog draft
+    if: startsWith(github.ref_name, 'ALL-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # walks back to the previous ALL-* tag
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Render (and post when the gateway is configured)
+        env:
+          TAG: ${{ github.ref_name }}
+          HOPE_GATEWAY_URL: ${{ vars.HOPE_GATEWAY_URL }}
+          HOPE_SVC_CLIENT_ID: ${{ secrets.HOPE_SVC_CLIENT_ID }}
+          HOPE_SVC_CLIENT_SECRET: ${{ secrets.HOPE_SVC_CLIENT_SECRET }}
+        run: |
+          post=""
+          [ -n "$HOPE_GATEWAY_URL" ] && post="--post"
+          pnpm changelog:draft "$TAG" --out changelog-draft.json $post
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: changelog-draft
+          path: changelog-draft.json
+          retention-days: 90

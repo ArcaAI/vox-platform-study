@@ -1,0 +1,111 @@
+name: Start test data plane
+description: >-
+  Disposable PostgreSQL 18 (timescaledb-ha, so pgvector + vectorscale exist for
+  the migrations) and Redis 8 for the test jobs, mirroring
+  tests/docker-compose.test.yml. Replaces the GitLab runner's LAN HA Postgres /
+  Redis and the CI_* masked variables: credentials are generated per run, so
+  the test workflow needs no repository secrets.
+  Exports DATABASE_URL, DIRECT_URL, REDIS_URL, REDIS_PASS, JWT_SECRET_KEY,
+  SESSION_SECRET_KEY, API_KEY_PEPPER and ADMIN_SESSION_SECRET to later steps.
+
+inputs:
+  postgres:
+    description: Start PostgreSQL.
+    default: "true"
+  redis:
+    description: Start Redis.
+    default: "true"
+  seed:
+    description: Push the Prisma schema and run the seeds (the GitLab prepare-test-db job).
+    default: "false"
+  postgres-image:
+    description: PostgreSQL image (must ship pgvector + vectorscale).
+    default: timescale/timescaledb-ha:pg18-all
+
+runs:
+  using: composite
+  steps:
+    - name: Generate per-run credentials
+      shell: bash
+      run: |
+        set -euo pipefail
+        gen() { openssl rand -hex "$1"; }
+        jwt="$(gen 32)"; pepper="$(gen 16)"; session="$(gen 32)"; redis_pass="$(gen 16)"; pg_pass="$(gen 16)"
+        for s in "$jwt" "$pepper" "$session" "$redis_pass" "$pg_pass"; do echo "::add-mask::$s"; done
+        {
+          echo "JWT_SECRET_KEY=$jwt"
+          echo "SESSION_SECRET_KEY=$jwt"
+          echo "API_KEY_PEPPER=$pepper"
+          echo "ADMIN_SESSION_SECRET=$session"
+          echo "HOPE_TEST_PG_PASS=$pg_pass"
+          echo "HOPE_TEST_REDIS_PASS=$redis_pass"
+        } >> "$GITHUB_ENV"
+
+    # timescaledb-ha:pg18-all is a multi-GB image; the hosted runner's free
+    # space is not enough next to node_modules / Python wheels without this.
+    - name: Free disk space
+      if: inputs.postgres == 'true'
+      shell: bash
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL &
+        docker pull --quiet "$PG_IMAGE" >/dev/null &
+        wait
+        df -h / | tail -1
+      env:
+        PG_IMAGE: ${{ inputs.postgres-image }}
+
+    - name: Start PostgreSQL
+      if: inputs.postgres == 'true'
+      shell: bash
+      env:
+        PG_IMAGE: ${{ inputs.postgres-image }}
+      run: |
+        set -euo pipefail
+        docker run -d --name hope-postgres-test -p 5432:5432 \
+          -e POSTGRES_USER=test -e POSTGRES_PASSWORD="$HOPE_TEST_PG_PASS" -e POSTGRES_DB=hope_test \
+          --tmpfs /home/postgres/pgdata:rw,mode=1777,size=1g --shm-size=128m \
+          "$PG_IMAGE" postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=200
+        url="postgresql://test:${HOPE_TEST_PG_PASS}@127.0.0.1:5432/hope_test?schema=public"
+        { echo "DATABASE_URL=$url"; echo "DIRECT_URL=$url"; echo "TEST_DATABASE_URL=$url"; } >> "$GITHUB_ENV"
+
+    - name: Start Redis
+      if: inputs.redis == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        docker run -d --name hope-redis-test -p 6379:6379 redis:8-alpine \
+          redis-server --requirepass "$HOPE_TEST_REDIS_PASS" --appendonly no --save ""
+        url="redis://:${HOPE_TEST_REDIS_PASS}@127.0.0.1:6379/8"
+        { echo "REDIS_URL=$url"; echo "TEST_REDIS_URL=$url"; echo "REDIS_PASS=$HOPE_TEST_REDIS_PASS";
+          echo "REDIS_HOST=127.0.0.1"; echo "REDIS_PORT=6379"; } >> "$GITHUB_ENV"
+
+    - name: Wait for services
+      shell: bash
+      env:
+        WANT_PG: ${{ inputs.postgres }}
+        WANT_REDIS: ${{ inputs.redis }}
+      run: |
+        set -euo pipefail
+        for i in $(seq 1 60); do
+          ok=1
+          if [ "$WANT_PG" = true ]; then docker exec hope-postgres-test pg_isready -h 127.0.0.1 -U test -d hope_test >/dev/null 2>&1 || ok=0; fi
+          if [ "$WANT_REDIS" = true ]; then docker exec hope-redis-test redis-cli -a "$HOPE_TEST_REDIS_PASS" --no-auth-warning ping 2>/dev/null | grep -q PONG || ok=0; fi
+          [ "$ok" = 1 ] && { echo "data plane ready after ${i}s"; exit 0; }
+          sleep 2
+        done
+        docker logs hope-postgres-test 2>&1 | tail -50 || true
+        echo "::error::test data plane did not become ready" && exit 1
+
+    - name: Push schema and seed (prepare-test-db)
+      if: inputs.seed == 'true'
+      shell: bash
+      env:
+        RUN_SEED: all
+        PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: "yes"
+      run: |
+        set -euo pipefail
+        pnpm --filter @arcaai/database db:generate
+        pnpm turbo build --filter=@arcaai/database
+        pnpm --filter @arcaai/database db:push:force
+        pnpm --filter @arcaai/database seed
+        pnpm --filter @arcaai/database exec tsx ../../packages/applications/scripts/media-seed.ts

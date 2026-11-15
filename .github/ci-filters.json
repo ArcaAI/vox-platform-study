@@ -1,0 +1,107 @@
+{
+  "readme": [
+    "Path filters for .github/workflows/ci.yml, evaluated by .github/scripts/ci-changes.py.",
+    "Each key is a scope; a job runs when any changed file matches one of its globs.",
+    "Globs: ** = any depth, * = one path segment, ? = one character. Entries starting",
+    "with @ include another scope's globs. Mirrors the GitLab .rules-* fragments."
+  ],
+  "filters": {
+    "ci": [
+      ".github/workflows/ci.yml",
+      ".github/actions/**",
+      ".github/scripts/**",
+      ".github/ci-filters.json",
+      "pnpm-lock.yaml",
+      "package.json",
+      "turbo.json"
+    ],
+    "ts": ["@ci", "apps/api/**", "apps/admin-console/**", "packages/**", "*.json"],
+    "api": [
+      "@ci",
+      "apps/api/**",
+      "packages/database/**",
+      "packages/domains/**",
+      "packages/applications/**",
+      "packages/exceptions/**",
+      "packages/tools/**",
+      "packages/config-eslint/**",
+      "packages/config-rollup/**",
+      "packages/config-ts/**"
+    ],
+    "packages": ["@ci", "packages/**"],
+    "sdk": [
+      "@ci",
+      "packages/ui/**",
+      "packages/room/**",
+      "packages/stt/**",
+      "packages/agentic-sdk-v2/**",
+      "packages/vox-node/**",
+      "packages/utils/**"
+    ],
+    "admin": [
+      "@ci",
+      "apps/admin-console/**",
+      "packages/ui/**",
+      "packages/room/**",
+      "packages/stt/**",
+      "packages/agentic-sdk-v2/**"
+    ],
+    "ui": ["@ci", "packages/ui/**"],
+    "data_model": [
+      "@ci",
+      "packages/database/src/prisma/**/*.prisma",
+      "packages/domains/src/**/generated/**",
+      "packages/tools/src/generate-data-model/**",
+      "packages/tools/src/generate-data-entity/**",
+      "packages/tools/src/generate-factory/**",
+      "packages/tools/src/utils/**"
+    ],
+    "env_decl": [
+      "@ci",
+      ".env.sample",
+      "apps/**",
+      "packages/**",
+      "scripts/env-sync.mts",
+      "scripts/tsconfig.env-sync.json"
+    ],
+    "openapi": [
+      "@ci",
+      "apps/api/openapi.json",
+      "apps/api/route-manifest.json",
+      "apps/api/src/**",
+      "scripts/check-openapi-coverage.ts"
+    ],
+    "portal": [
+      "@ci",
+      "apps/api/openapi.json",
+      "apps/api/route-manifest.json",
+      "apps/admin-console/src/server/api-docs/**",
+      "scripts/gen-api-portal.ts"
+    ],
+    "vox_node_admin": [
+      "@ci",
+      "apps/api/openapi.json",
+      "apps/api/route-manifest.json",
+      "packages/vox-node-codegen/**",
+      "packages/vox-node/src/resources/admin/**"
+    ],
+    "py_shared": ["@ci", "pyproject.toml", "uv.lock", "packages/py-*/**"],
+    "python": [
+      "@py_shared",
+      "scripts/python-env-surface.py",
+      "apps/stt/**",
+      "apps/text/**",
+      "apps/nlp/**",
+      "apps/guardrail/**",
+      "apps/harness/**",
+      "apps/tts/**"
+    ],
+    "contracts": ["@py_shared", "tests/contracts/**", "apps/**"],
+    "stt": ["@py_shared", "apps/stt/**"],
+    "text": ["@py_shared", "apps/text/**"],
+    "tts": ["@py_shared", "apps/tts/**"],
+    "guardrail": ["@py_shared", "apps/guardrail/**"],
+    "harness": ["@py_shared", "apps/harness/**"],
+    "nlp": ["@py_shared", "apps/nlp/**"]
+  }
+}

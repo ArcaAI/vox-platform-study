@@ -1,0 +1,601 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# CI — validate + test (port of .gitlab/ci/{install,validate,prepare,test}.yml)
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# One required status check: `CI OK` (the last job). Mark only that one as
+# required in branch protection; every job above it may be skipped by its path
+# filter, and the gate treats skipped as success, failed/cancelled as failure.
+#
+# Change detection (.github/scripts/ci-changes.py + .github/ci-filters.json):
+# a job runs only if a path it covers changed since the last commit on this
+# branch whose CI run fully passed. With no green run yet it diffs against the
+# PR merge-base or the previous push. Merge-queue, nightly and manual runs run
+# everything. Filters mirror the GitLab `.rules-*` fragments.
+#
+# Test data plane: disposable Postgres 18 + Redis 8 containers per job with
+# per-run credentials (.github/actions/test-services) — no LAN infra, no
+# secrets. The GitLab jobs that need a GPU stack or LM Studio
+# (stt-quality-gate, harness-eval-gate) have no GitHub-hosted equivalent and
+# are not ported; the hermetic half of the harness eval gate lives in
+# harness-eval.yml.
+# ══════════════════════════════════════════════════════════════════════════════
+name: CI
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches:
+      - main
+      - "dev-*"
+      - "staging-*"
+      - "prod-*"
+      - cicd
+      - "maintenance/**"
+  schedule:
+    # Nightly full run, including the opt-in browser suites.
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: Skip every test job (validate only)
+        type: boolean
+        default: false
+      run_e2e:
+        description: Also run the Playwright suites (API tenant e2e + admin-console a11y)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: "true"
+  NODE_ENV: test
+  GIT_LFS_SKIP_SMUDGE: "1"
+  TURBO_TELEMETRY_DISABLED: "1"
+  # Same cap as GitLab's node-base: unbounded turbo fan-out (parallel ESLint
+  # / vitest processes) exhausts a 16 GB hosted runner.
+  TURBO_CONCURRENCY: "2"
+  DO_NOT_TRACK: "1"
+  # Prisma's config loader refuses to run without a URL, and turbo triggers
+  # db:generate as a dependency of lint/build/typecheck. Nothing connects to
+  # it; jobs that start real Postgres override it via $GITHUB_ENV.
+  DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
+  DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
+  LOG_FILE_ENABLED: "false"
+  OTEL_TRACES_ENABLED: "false"
+  OTEL_METRICS_ENABLED: "false"
+  NLP_METRICS_ENABLED: "true"
+  OMP_NUM_THREADS: "2"
+  MKL_NUM_THREADS: "2"
+  TOKENIZERS_PARALLELISM: "false"
+  MINIO_USE_SSL: "false"
+  API_KEY_ALLOW_QUERY_PARAM: "true"
+  API_KEY_MAX_LIFETIME_DAYS: "90"
+  PORT: "8868"
+  API_PORT: "8868"
+  API_URL: http://localhost:8868
+  STT_PORT: "8861"
+  STT_URL: http://localhost:8861
+  TEXT_PORT: "8862"
+  TEXT_URL: http://localhost:8862
+  NLP_PORT: "8864"
+  NLP_URL: http://localhost:8864
+  GUARDRAIL_URL: http://localhost:8863
+  HARNESS_URL: http://localhost:8866
+  VITEST_MAX_WORKERS: "2"
+
+jobs:
+  # ── Change detection ───────────────────────────────────────────────────────
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # list previous CI runs to find the last green commit
+    outputs:
+      all: ${{ steps.scope.outputs.all }}
+      skip_tests: ${{ steps.mode.outputs.skip_tests }}
+      e2e: ${{ steps.mode.outputs.e2e }}
+      ts: ${{ steps.scope.outputs.ts }}
+      api: ${{ steps.scope.outputs.api }}
+      packages: ${{ steps.scope.outputs.packages }}
+      sdk: ${{ steps.scope.outputs.sdk }}
+      admin: ${{ steps.scope.outputs.admin }}
+      ui: ${{ steps.scope.outputs.ui }}
+      data_model: ${{ steps.scope.outputs.data_model }}
+      env_decl: ${{ steps.scope.outputs.env_decl }}
+      openapi: ${{ steps.scope.outputs.openapi }}
+      portal: ${{ steps.scope.outputs.portal }}
+      vox_node_admin: ${{ steps.scope.outputs.vox_node_admin }}
+      python: ${{ steps.scope.outputs.python }}
+      contracts: ${{ steps.scope.outputs.contracts }}
+      py_services: ${{ steps.scope.outputs.py_services }}
+    steps:
+      - name: Resolve run mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          SKIP: ${{ inputs.skip_tests }}
+          E2E: ${{ inputs.run_e2e }}
+        run: |
+          e2e=false
+          [ "$EVENT" = schedule ] && e2e=true
+          [ "$E2E" = true ] && e2e=true
+          { echo "skip_tests=${SKIP:-false}"; echo "e2e=$e2e"; } >> "$GITHUB_OUTPUT"
+
+      # Full history with trees only (no blobs): enough to diff against any
+      # earlier green commit, cheap even for this repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      # Diff against the last commit on this branch whose CI run fully passed:
+      # a job runs only if something it covers changed since then. Filters
+      # live in .github/ci-filters.json.
+      - name: Scope the run
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+          WORKFLOW: ci.yml
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/ci-changes.py
+
+  # ── Validate: TypeScript ───────────────────────────────────────────────────
+  lint-ts:
+    name: Lint (TS)
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          prisma-generate: "true"
+      - run: pnpm turbo lint
+
+  typecheck:
+    name: Typecheck
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          prisma-generate: "true"
+      - run: pnpm turbo build --filter=@arcaai/api^...
+      - run: pnpm --filter @arcaai/api exec tsc --noEmit
+      - run: pnpm turbo run typecheck --filter=@arcaai/ui --filter=@arcaai/domains --filter=@arcaai/stt --filter=@arcaai/vox-node
+
+  codegen-drift:
+    name: Generated-artifact drift
+    needs: changes
+    if: >-
+      needs.changes.outputs.data_model == 'true' || needs.changes.outputs.env_decl == 'true' ||
+      needs.changes.outputs.openapi == 'true' || needs.changes.outputs.portal == 'true' ||
+      needs.changes.outputs.vox_node_admin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          prisma-generate: "true"
+      - name: Data model / entity / factory
+        if: needs.changes.outputs.data_model == 'true'
+        run: |
+          pnpm --filter @arcaai/tools generate-data-model:check
+          pnpm --filter @arcaai/tools generate-data-entity:check
+          pnpm --filter @arcaai/tools generate-factory:check
+      - name: Env declarations (env:sync --check)
+        if: needs.changes.outputs.env_decl == 'true'
+        run: |
+          pnpm turbo build --filter=@arcaai/applications
+          pnpm env:sync --check
+      - name: OpenAPI coverage
+        if: needs.changes.outputs.openapi == 'true'
+        run: pnpm api:openapi:check
+      - name: API portal
+        if: needs.changes.outputs.portal == 'true'
+        run: pnpm api:portal:check
+      - name: vox-node admin resources
+        if: needs.changes.outputs.vox_node_admin == 'true'
+        run: pnpm --filter @arcaai/vox-node gen:admin:check
+
+  # ── Validate: Python ───────────────────────────────────────────────────────
+  lint-python:
+    name: Lint (Python)
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+      - name: ruff check
+        run: |
+          failed=0
+          for target in "apps/stt/src apps/stt/tests" apps/text/src "apps/nlp/src apps/nlp/tests" \
+                        apps/guardrail/src apps/harness/src apps/tts/src; do
+            # shellcheck disable=SC2086
+            uvx 'ruff>=0.16.3,<0.17' check $target --output-format=github || failed=1
+          done
+          exit "$failed"
+      - name: Dead Python settings
+        run: python3 scripts/python-env-surface.py --dead
+
+  # ── Test: TypeScript ───────────────────────────────────────────────────────
+  test-api:
+    name: Test api
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: ./.github/actions/test-services
+        with:
+          seed: "true"
+      - run: pnpm turbo build --filter=@arcaai/api^...
+      - run: pnpm --filter @arcaai/api test -- --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/junit/api.xml"
+      - name: Upload test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-api
+          path: ${{ runner.temp }}/junit/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  test-packages:
+    name: Test packages
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      # @arcaai/domains runs a live CAS test against Postgres; it needs the
+      # schema (GitLab's shared CI database always had it), not the seed.
+      - uses: ./.github/actions/test-services
+        with:
+          redis: "false"
+      - run: pnpm --filter @arcaai/database db:generate
+      - run: pnpm turbo build --filter=@arcaai/database --filter=@arcaai/exceptions --filter=@arcaai/domains
+      - run: pnpm --filter @arcaai/database db:push:force
+        env:
+          PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: "yes"
+      - run: pnpm turbo test --filter=@arcaai/utils --filter=@arcaai/pipeline --filter=@arcaai/domains
+
+  test-applications:
+    name: Test applications (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # ~1950 test files: about 30 min on one hosted runner, so split it.
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      # The suite reaches for Redis (GitLab gave this job both URLs); without
+      # it the reconnect loops stall until the timeout.
+      - uses: ./.github/actions/test-services
+        with:
+          postgres: "false"
+      - run: pnpm --filter @arcaai/database db:generate
+      - run: pnpm turbo build --filter=@arcaai/applications
+      - run: pnpm --filter @arcaai/applications exec vitest run --passWithNoTests --maxWorkers=2 --shard="$SHARD/4"
+        env:
+          SHARD: ${{ matrix.shard }}
+
+  test-sdk:
+    name: Test SDK
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.sdk == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - run: pnpm turbo build --filter=@arcaai/utils
+      - run: pnpm turbo test --filter=@arcaai/vox --filter=@arcaai/vox-node --filter=@arcaai/room --filter=@arcaai/stt --filter=@arcaai/ui
+
+  test-admin-console:
+    name: Test admin-console (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # ~800 jsdom test files: one hosted runner needs ~50 min, four take ~10.
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          prisma-generate: "true"
+      - run: pnpm turbo build --filter=@arcaai/admin-console^...
+      - run: pnpm --filter @arcaai/admin-console exec vitest run --maxWorkers=2 --shard="$SHARD/4"
+        env:
+          SHARD: ${{ matrix.shard }}
+
+  test-ui-ct:
+    name: Test UI components (${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Split per browser and shard: the CT config runs all three browsers
+        # under CI with one worker, which does not fit one hosted runner.
+        # Firefox's memory grows over a long run (the runner was lost after
+        # ~850 tests), so it gets smaller shards.
+        include:
+          - { browser: chromium, shard: 1, shards: 2 }
+          - { browser: chromium, shard: 2, shards: 2 }
+          - { browser: webkit, shard: 1, shards: 2 }
+          - { browser: webkit, shard: 2, shards: 2 }
+          - { browser: firefox, shard: 1, shards: 4 }
+          - { browser: firefox, shard: 2, shards: 4 }
+          - { browser: firefox, shard: 3, shards: 4 }
+          - { browser: firefox, shard: 4, shards: 4 }
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - name: Install Playwright browser
+        run: pnpm --filter @arcaai/ui exec playwright install --with-deps "$BROWSER"
+        env:
+          BROWSER: ${{ matrix.browser }}
+      # Firefox and WebKit get one worker each. Two Firefox instances plus the
+      # Vite CT server exhausted the runner's memory, and WebKit's animation-timed
+      # Drawer test fails under two-worker CPU contention (it passes alone).
+      - run: pnpm --filter @arcaai/ui test:ct --project="$BROWSER" --shard="$SHARD/$SHARDS" --workers="$WORKERS"
+        env:
+          BROWSER: ${{ matrix.browser }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+          WORKERS: ${{ matrix.browser == 'chromium' && '2' || '1' }}
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-ct-results-${{ matrix.browser }}-${{ matrix.shard }}
+          path: packages/ui/test-results/
+          retention-days: 30
+
+  test-api-e2e:
+    name: E2E api (tenant access control)
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Mirrors GitLab `allow_failure: true` on this job.
+    continue-on-error: true
+    env:
+      RESET_DB: "false"
+      SKIP_DB_PRECHECK: "true"
+      PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: "yes"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: ./.github/actions/test-services
+        with:
+          seed: "true"
+      - run: pnpm turbo build --filter=@arcaai/api
+      - name: Start API
+        run: |
+          pnpm --filter @arcaai/api start > "$RUNNER_TEMP/api.log" 2>&1 &
+          for _ in $(seq 1 60); do curl -fsS "$API_URL/api/v1/health" >/dev/null 2>&1 && exit 0; sleep 1; done
+          tail -200 "$RUNNER_TEMP/api.log"; exit 1
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test apps/api/tests/e2e/tenant-access-control.spec.ts --project=api-tests --reporter=line
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-e2e
+          path: |
+            test-results/
+            ${{ runner.temp }}/api.log
+          retention-days: 30
+
+  test-admin-console-a11y:
+    name: E2E admin-console (a11y)
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RESET_DB: "false"
+      SKIP_DB_PRECHECK: "true"
+      PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: "yes"
+      ADMIN_CONSOLE_URL: http://localhost:5176
+      CONSOLE_GATEWAY_ORIGIN: http://localhost:8868
+      PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/report.json
+      E2E_ADMIN_USERNAME: super_admin
+      E2E_ADMIN_PASSWORD: password123 # seeded fixture credential, not a secret
+      MIN_EXPECTED_SPECS: "30"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: ./.github/actions/test-services
+        with:
+          seed: "true"
+      - run: pnpm turbo build --filter=@arcaai/api --filter=@arcaai/admin-console
+      - name: Start API and admin console
+        run: |
+          pnpm --filter @arcaai/api start > "$RUNNER_TEMP/api.log" 2>&1 &
+          pnpm --filter @arcaai/admin-console exec next start -p 5176 > "$RUNNER_TEMP/admin.log" 2>&1 &
+          wait_for() {
+            for _ in $(seq 1 90); do curl -fsS "$1" >/dev/null 2>&1 && return 0; sleep 1; done
+            tail -200 "$2"; return 1
+          }
+          wait_for "$API_URL/api/v1/health" "$RUNNER_TEMP/api.log"
+          wait_for "$ADMIN_CONSOLE_URL/login" "$RUNNER_TEMP/admin.log"
+      - run: pnpm --filter @arcaai/admin-console exec playwright install --with-deps chromium
+      - run: pnpm --filter @arcaai/admin-console exec playwright test --reporter=line,json
+      - name: Guard against an all-skipped run
+        run: |
+          # shellcheck disable=SC2016 # JS source, not shell
+          node -e '
+            const fs = require("fs");
+            const p = "apps/admin-console/test-results/report.json";
+            if (!fs.existsSync(p)) { console.error("no report at " + p); process.exit(1); }
+            let ran = 0, skipped = 0;
+            const walk = (s) => { (s.suites || []).forEach(walk); (s.specs || []).forEach((sp) =>
+              sp.tests.forEach((t) => t.results.forEach((r) => (r.status === "skipped" ? skipped++ : ran++)))); };
+            walk(JSON.parse(fs.readFileSync(p, "utf8")));
+            const floor = Number(process.env.MIN_EXPECTED_SPECS);
+            console.log(`executed=${ran} skipped=${skipped} floor=${floor}`);
+            if (ran < floor) process.exit(1);'
+      - name: Upload results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-console-a11y
+          path: |
+            apps/admin-console/test-results/
+            ${{ runner.temp }}/api.log
+            ${{ runner.temp }}/admin.log
+          retention-days: 30
+
+  # ── Test: Python ───────────────────────────────────────────────────────────
+  test-python:
+    name: Test ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.py_services != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.py_services) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The ML suites (stt, nlp, harness[rag]) install multi-GB wheels.
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.11"
+          enable-cache: true
+          cache-suffix: ${{ matrix.service }}
+          cache-dependency-glob: uv.lock
+      # The suites only need syntactically valid URLs (they are hermetic), but
+      # real endpoints keep them honest if a test starts connecting.
+      - uses: ./.github/actions/test-services
+        if: contains(fromJSON('["stt","text","nlp","guardrail"]'), matrix.service)
+        with:
+          postgres: ${{ matrix.service != 'guardrail' }}
+      - run: .github/scripts/test-python.sh "$SERVICE"
+        env:
+          SERVICE: ${{ matrix.service }}
+      - name: Upload test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-${{ matrix.service }}
+          path: ${{ runner.temp }}/junit/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  contract-parity:
+    name: Contract parity (observability + health)
+    needs: changes
+    if: needs.changes.outputs.skip_tests != 'true' && needs.changes.outputs.contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+      - run: uvx --python 3.11 pytest tests/contracts/test_observability_parity.py tests/contracts/test_health_contract_parity.py -v --tb=short
+
+  # ── Single required check ──────────────────────────────────────────────────
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs:
+      - changes
+      - lint-ts
+      - typecheck
+      - codegen-drift
+      - lint-python
+      - test-api
+      - test-packages
+      - test-applications
+      - test-sdk
+      - test-admin-console
+      - test-ui-ct
+      - test-api-e2e
+      - test-admin-console-a11y
+      - test-python
+      - contract-parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$RESULTS" | jq '[.[] | select(.result == "failure" or .result == "cancelled")] | length')
+          [ "$bad" -eq 0 ] || { echo "::error::$bad job(s) failed or were cancelled"; exit 1; }

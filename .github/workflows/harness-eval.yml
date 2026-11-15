@@ -13,10 +13,14 @@ on:
     branches: [main]
     paths:
       - "apps/harness/**"
+      - "packages/py-*/**"
+      - "uv.lock"
       - ".github/workflows/harness-eval.yml"
   pull_request:
     paths:
       - "apps/harness/**"
+      - "packages/py-*/**"
+      - "uv.lock"
       - ".github/workflows/harness-eval.yml"
   workflow_dispatch:
 
@@ -32,6 +36,7 @@ env:
   HARNESS_EVAL_GOLDEN_SET_VERSION: "synthetic-v0.1.0"
   # Keep eval tooling offline/hermetic.
   DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
+  GIT_LFS_SKIP_SMUDGE: "1"
   ERROR_REPORTING: "NO"
   PROMPTFOO_DISABLE_TELEMETRY: "1"
   PROMPTFOO_DISABLE_UPDATE: "1"
@@ -41,39 +46,47 @@ jobs:
   deepeval:
     name: DeepEval + ICC calibration gate (pytest)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/harness
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v7
+      # Locked install (uv.lock), same as ci.yml's Python jobs: a fresh pip
+      # resolve floats to whatever PyPI serves. `rag` brings qdrant-client,
+      # which the retrieval-eval tests import.
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: apps/harness/pyproject.toml
+          enable-cache: true
+          cache-dependency-glob: uv.lock
 
-      - name: Install harness (test + eval extras)
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[test,eval]"
+      - name: Install harness (test + eval + rag extras, from uv.lock)
+        working-directory: .
+        run: uv sync --frozen --package harness --extra test --extra eval --extra rag
 
       - name: Run eval suite (DeepEval pytest-native + ICC >= 0.8 gate)
-        run: pytest src/harness/tests/unit/eval -v --no-cov
+        run: uv run --frozen --no-sync pytest src/harness/tests/unit/eval -v --no-cov
 
   promptfoo:
     name: promptfoo PDSQI-9 contract gate (npx)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # promptfoo's provider/tests/assert are Python (stdlib only) — it needs a
       # Python interpreter on PATH, no pip install required.
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
 
