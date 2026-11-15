@@ -341,17 +341,42 @@ jobs:
           cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
           cache-to: ${{ env.PUSH == 'true' && format('type=registry,ref={0}:buildcache,mode=max,compression=zstd,ignore-error=true', env.IMAGE) || '' }}
 
+      # The checks below run against a LOCAL copy loaded from the builder's
+      # cache (no rebuild): reading a freshly created private GHCR package
+      # back with the job token can be refused (read_package), and a local
+      # scan needs no registry round trip either way.
+      - name: Load image for local checks
+        if: env.PUSH == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ steps.inputs.outputs.context }}
+          file: ${{ steps.inputs.outputs.dockerfile }}
+          target: ${{ steps.inputs.outputs.target }}
+          platforms: ${{ steps.inputs.outputs.platforms }}
+          load: true
+          push: false
+          provenance: false
+          sbom: false
+          tags: local/${{ matrix.service.name }}:scan
+          labels: ${{ steps.inputs.outputs.labels }}
+          build-args: ${{ steps.inputs.outputs.build-args }}
+
       - name: Image reference
         id: ref
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           ENV_TAG: ${{ needs.plan.outputs.env_tag }}
+          NAME: ${{ matrix.service.name }}
         run: |
           set -euo pipefail
           [ -n "$DIGEST" ] || { echo "::error::build produced no digest"; exit 1; }
-          if [ "$PUSH" = true ]; then ref="${IMAGE}@${DIGEST}"; else ref="${IMAGE}:${ENV_TAG}"; fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "- \`${{ matrix.service.name }}\` → \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PUSH" = true ]; then
+            ref="${IMAGE}@${DIGEST}"; local_ref="local/${NAME}:scan"
+          else
+            ref="${IMAGE}:${ENV_TAG}"; local_ref="$ref"
+          fi
+          { echo "ref=$ref"; echo "local=$local_ref"; } >> "$GITHUB_OUTPUT"
+          echo "- \`${NAME}\` → \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
 
       # ── Trivy (port of scan.yml `.trivy-scan`) ─────────────────────────────
       # lmstudio had no scan job in GitLab either: its upstream runtime bundle
@@ -359,24 +384,24 @@ jobs:
       - name: Trivy — report HIGH/CRITICAL
         if: matrix.service.name != 'lmstudio'
         env:
-          REF: ${{ steps.ref.outputs.ref }}
+          REF: ${{ steps.ref.outputs.local }}
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.docker:/root/.docker:ro" \
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             -v trivy-cache:/root/.cache aquasec/trivy:0.76.2 \
             image --exit-code 0 --severity HIGH,CRITICAL --format table --no-progress "$REF"
       - name: Trivy — gate on fixable CRITICAL
         if: matrix.service.name != 'lmstudio'
         env:
-          REF: ${{ steps.ref.outputs.ref }}
+          REF: ${{ steps.ref.outputs.local }}
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.docker:/root/.docker:ro" \
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             -v trivy-cache:/root/.cache aquasec/trivy:0.76.2 \
             image --exit-code 1 --severity CRITICAL --ignore-unfixed --no-progress "$REF"
 
       - name: Verify lmstudio ships CPU + CUDA engines
         if: matrix.service.name == 'lmstudio'
         env:
-          REF: ${{ steps.ref.outputs.ref }}
+          REF: ${{ steps.ref.outputs.local }}
         run: |
           set -eu
           docker run --rm --entrypoint cat "$REF" /app/build-info.json
