@@ -253,11 +253,18 @@ async def test_the_real_splitter_gives_the_same_output_as_the_serial_path(wire) 
 
 async def test_order_is_audio_order_when_windows_complete_in_reverse(wire, fixed_windows) -> None:
     completed: list[int] = []
+    # Window i answers only after window i + 1 has, so the last window finishes
+    # first by construction rather than by sleep timing (which a busy CI runner
+    # reorders). All 10 are in flight at once (max_concurrent=10); the guard turns
+    # an implementation that serialises them into a failure instead of a hang.
+    done = [asyncio.Event() for _ in range(11)]
+    done[10].set()
 
     async def handler(request: httpx.Request) -> httpx.Response:
         i = window_of(request)
-        await asyncio.sleep(0.01 * (10 - i))  # the last window finishes first
+        await asyncio.wait_for(done[i + 1].wait(), timeout=5)
         completed.append(i)
+        done[i].set()
         return httpx.Response(200, json={"text": f"w{i}", "language": "ml", "x_hope": {}})
 
     wire(handler)

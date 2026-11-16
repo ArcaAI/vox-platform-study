@@ -24,9 +24,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  route:
+    name: Pick runner pool
+    # Tiny job; where IT runs is set by vars.CI_ROUTER_RUNS_ON (default: the
+    # self-hosted pool). Point it at "ubuntu-latest" once hosted minutes are
+    # available, so routing works even when every self-hosted runner is busy.
+    runs-on: ${{ fromJSON(vars.CI_ROUTER_RUNS_ON || '["self-hosted","Linux","X64"]') }}
+    timeout-minutes: 5
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+      - id: pick
+        uses: ./.github/actions/pick-runner
+        with:
+          pin: ${{ vars.CI_RUNS_ON }}
+          allow-hosted: ${{ vars.CI_ALLOW_HOSTED }}
+          token: ${{ secrets.RUNNER_ROUTER_TOKEN }}
+
   mirror:
     name: Mirror
-    runs-on: ubuntu-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -35,6 +57,12 @@ jobs:
       CRANE_VERSION: 0.22.1
       CRANE_SHA256: 0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
     steps:
+      # Runners share $HOME on the self-hosted host: keep registry logins
+      # (and the post-job logout) inside this job.
+      - name: Job-local Docker config
+        run: |
+          mkdir -p "$RUNNER_TEMP/docker-config"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

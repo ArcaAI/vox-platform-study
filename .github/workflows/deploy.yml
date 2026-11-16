@@ -1,0 +1,145 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# Deploy (TASK-1182). Reusable: CI calls it after the images of a commit are
+# built and tagged. GitOps digest promotion, the same mechanism GitLab used:
+# .gitlab/ci/promote.sh copies each image's sha-<sha8> manifest to an
+# environment tag (no rebuild), pins the deployment repo's Kustomize overlay
+# to the sha256 digests, records the promoted commit, and pushes to that
+# repo's main branch, which Argo CD syncs.
+#
+# Off until configured. CI only calls it for environments listed in the
+# repository variable DEPLOY_ENVIRONMENTS (e.g. "dev,staging,production").
+# Each GitHub Environment (Settings → Environments) then needs:
+#   vars.DEPLOY_REPO_URL         https URL of the deployment repo
+#   secrets.DEPLOY_TOKEN         token with write access to that repo
+#   vars.DEPLOY_TOKEN_USERNAME   basic-auth user for the token
+#                                (x-access-token for GitHub, oauth2 for GitLab)
+#   vars.DEPLOY_OVERLAY_PATH     optional; default deployment/k8s/overlays/<env>
+#   vars.IMAGE_PULL_REGISTRY     optional; host the cluster pulls from
+#                                (default: IMAGE_REGISTRY)
+# Production: add required reviewers to the `production` environment.
+#
+# Freshness guard (promote.sh): a deploy never moves an environment to an
+# older commit or a commit on another lineage. A deliberate rollback is a
+# manual CI run with allow_stale=true, recorded in the deployment-repo commit.
+# ══════════════════════════════════════════════════════════════════════════════
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        type: string
+        required: true
+      environment:
+        description: GitHub Environment (dev | staging | production)
+        type: string
+        required: true
+      allow-stale:
+        description: Override the freshness guard (deliberate rollback)
+        type: boolean
+        default: false
+    secrets:
+      # An environment secret: the job below reads it through `environment:`
+      # (an environment's secret wins over anything a caller passes), so
+      # callers do not pass it. Declared so the reference is valid.
+      DEPLOY_TOKEN:
+        required: false
+      REGISTRY_USERNAME:
+        description: Username for a registry other than ghcr.io
+        required: false
+      REGISTRY_PASSWORD:
+        description: Password or token for a registry other than ghcr.io
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write # environment tags are copied in the registry
+    steps:
+      - name: Check settings
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          IMAGE_REGISTRY: ${{ vars.IMAGE_REGISTRY }}
+          DEPLOY_REPO_URL: ${{ vars.DEPLOY_REPO_URL }}
+          HAS_TOKEN: ${{ secrets.DEPLOY_TOKEN != '' }}
+        run: |
+          missing=()
+          [ -n "$IMAGE_REGISTRY" ] || missing+=("repository variable IMAGE_REGISTRY")
+          [ -n "$DEPLOY_REPO_URL" ] || missing+=("environment variable DEPLOY_REPO_URL")
+          [ "$HAS_TOKEN" = true ] || missing+=("environment secret DEPLOY_TOKEN")
+          if [ ${#missing[@]} -gt 0 ]; then
+            printf '::error::%s is listed in DEPLOY_ENVIRONMENTS but is missing: %s\n' "$ENVIRONMENT" "$(IFS=,; echo "${missing[*]}")"
+            exit 1
+          fi
+
+      - name: Job-local Docker config
+        run: |
+          mkdir -p "$RUNNER_TEMP/docker-config"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+      # Full history: the freshness guard asks whether the pinned commit is an
+      # ancestor of this one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/registry-login
+        with:
+          registry: ${{ vars.IMAGE_REGISTRY }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      # Same kustomize as the GitLab promote jobs, copied out of the official
+      # image (no curl | sh, pinned version).
+      - name: Install kustomize
+        env:
+          KUSTOMIZE_IMAGE: registry.k8s.io/kustomize/kustomize:v5.4.3
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do docker pull -q "$KUSTOMIZE_IMAGE" && break; [ "$i" = 3 ] && exit 1; sleep $((i * 5)); done
+          mkdir -p "$RUNNER_TEMP/bin"
+          cid="$(docker create "$KUSTOMIZE_IMAGE")"
+          docker cp "$cid:/app/kustomize" "$RUNNER_TEMP/bin/kustomize"
+          docker rm -f "$cid" >/dev/null
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/kustomize" version
+
+      - name: Promote
+        env:
+          DEPLOY_ENV: ${{ inputs.environment == 'production' && 'prod' || inputs.environment }}
+          OVERLAY_PATH: ${{ vars.DEPLOY_OVERLAY_PATH || format('deployment/k8s/overlays/{0}', inputs.environment == 'production' && 'prod' || inputs.environment) }}
+          REGISTRY: ${{ vars.IMAGE_REGISTRY }}
+          PUBLIC_REGISTRY_HOST: ${{ vars.IMAGE_PULL_REGISTRY || vars.IMAGE_REGISTRY }}
+          IMAGE_NAMESPACE: ${{ vars.IMAGE_NAMESPACE }}
+          REPO: ${{ github.repository }}
+          DEPLOY_REPO_URL: ${{ vars.DEPLOY_REPO_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          DEPLOY_TOKEN_USERNAME: ${{ vars.DEPLOY_TOKEN_USERNAME || 'x-access-token' }}
+          PROMOTE_ALLOW_STALE: ${{ inputs.allow-stale && 'true' || 'false' }}
+          CI_COMMIT_SHA: ${{ github.sha }}
+          CI_COMMIT_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          CI_COMMIT_REF_NAME: ${{ github.ref_name }}
+          CI_PIPELINE_IID: ${{ github.run_number }}
+          CI_PIPELINE_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CI_PROJECT_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          export CI_PROJECT_PATH="${IMAGE_NAMESPACE:-$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')}"
+          export CI_PROJECT_DIR="$GITHUB_WORKSPACE" DEPLOY_WORKDIR="$RUNNER_TEMP/deploy"
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_COMMITTER_NAME="github-actions[bot]"
+          export GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          echo "::add-mask::$DEPLOY_TOKEN"
+          sh .gitlab/ci/promote.sh

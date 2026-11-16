@@ -5,10 +5,10 @@ The diff base is the commit of the last SUCCESSFUL CI run on the same branch
 (when it is an ancestor of HEAD), so a job runs only if something it covers
 changed since the last time every job passed. Without such a run it falls
 back to the PR merge-base or the push's previous commit. Merge-queue,
-scheduled and manual runs test everything.
+scheduled, manual and release-tag runs test everything.
 
 Reads   .github/ci-filters.json
-Env     EVENT, REPO, BRANCH, SHA, BEFORE, BASE_REF, WORKFLOW, GH_TOKEN,
+Env     EVENT, REF_TYPE, REPO, BRANCH, SHA, BEFORE, BASE_REF, WORKFLOW, GH_TOKEN,
         GITHUB_OUTPUT, GITHUB_STEP_SUMMARY, GITHUB_API_URL
 Writes  one `<scope>=true|false` output per filter, plus all, base, reason and
         py_services (a JSON list for the Python test matrix).
@@ -109,6 +109,9 @@ def main() -> None:
     run_all = event in {"merge_group", "schedule", "workflow_dispatch"}
     if run_all:
         reason = f"{event}: everything runs"
+    elif env.get("REF_TYPE") == "tag":
+        # A release ships what the full suite passed on, not a diff of it.
+        run_all, reason = True, "release tag: everything runs"
     else:
         base = last_green_sha(env)
         if base:

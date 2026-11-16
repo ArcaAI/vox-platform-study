@@ -25,9 +25,31 @@ env:
   GIT_LFS_SKIP_SMUDGE: "1"
 
 jobs:
+  route:
+    name: Pick runner pool
+    # Tiny job; where IT runs is set by vars.CI_ROUTER_RUNS_ON (default: the
+    # self-hosted pool). Point it at "ubuntu-latest" once hosted minutes are
+    # available, so routing works even when every self-hosted runner is busy.
+    runs-on: ${{ fromJSON(vars.CI_ROUTER_RUNS_ON || '["self-hosted","Linux","X64"]') }}
+    timeout-minutes: 5
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+      - id: pick
+        uses: ./.github/actions/pick-runner
+        with:
+          pin: ${{ vars.CI_RUNS_ON }}
+          allow-hosted: ${{ vars.CI_ALLOW_HOSTED }}
+          token: ${{ secrets.RUNNER_ROUTER_TOKEN }}
+
   gitleaks:
     name: Secret scan (gitleaks)
-    runs-on: ubuntu-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 10
     env:
       GITLEAKS_VERSION: 8.30.1
@@ -61,7 +83,8 @@ jobs:
 
   trivy-fs:
     name: Source scan (Trivy, informational)
-    runs-on: ubuntu-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,7 +103,8 @@ jobs:
 
   zizmor:
     name: Workflow audit (zizmor)
-    runs-on: ubuntu-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

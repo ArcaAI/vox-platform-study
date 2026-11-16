@@ -1,8 +1,15 @@
 name: Set up Node + pnpm
 description: >-
   Node 24 + the pnpm version pinned in package.json#packageManager, a pnpm
-  store cache keyed on pnpm-lock.yaml, and a frozen-lockfile install.
-  Optionally generates the Prisma client (most TS jobs need it).
+  store, and a frozen-lockfile install. Optionally generates the Prisma client
+  (most TS jobs need it).
+
+  Many self-hosted runners share one host and one $HOME, so nothing here may
+  write to a fixed path under $HOME: pnpm is installed per job (runner.temp),
+  and the pnpm store and Playwright browsers live in the runner's own
+  persistent tool cache (same filesystem as its work dir, so node_modules can
+  hardlink from the store, and a warm store means no registry round trips).
+  GitHub-hosted runners keep the default layout plus the actions/cache store.
 
 inputs:
   prisma-generate:
@@ -12,19 +19,42 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Runner-local caches
+      shell: bash
+      env:
+        RUNNER_ENVIRONMENT: ${{ runner.environment }}
+      run: |
+        # A host may already point its runners at one shared cache (runner
+        # .env); keep that. Otherwise fall back to this runner's tool cache.
+        if [ "$RUNNER_ENVIRONMENT" != github-hosted ]; then
+          store="${npm_config_store_dir:-$RUNNER_TOOL_CACHE/pnpm-store}"
+          browsers="${PLAYWRIGHT_BROWSERS_PATH:-$RUNNER_TOOL_CACHE/ms-playwright}"
+          mkdir -p "$store" "$browsers"
+          {
+            echo "npm_config_store_dir=$store"
+            echo "PLAYWRIGHT_BROWSERS_PATH=$browsers"
+          } >> "$GITHUB_ENV"
+        fi
+
     - name: Install pnpm (version from package.json#packageManager)
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        dest: ${{ runner.temp }}/setup-pnpm
 
     - name: Set up Node.js
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: 24
-        cache: pnpm
+        # Self-hosted runners keep a persistent store; uploading it to the
+        # Actions cache on every job would only cost time.
+        # No cache on release (tag) runs: nothing a branch wrote may end up in a
+        # released artifact.
+        cache: ${{ runner.environment == 'github-hosted' && github.ref_type != 'tag' && 'pnpm' || '' }}
         cache-dependency-path: pnpm-lock.yaml
 
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile --prefer-offline
+      run: pnpm install --frozen-lockfile --prefer-offline --network-concurrency=8 --fetch-retries=5
 
     - name: Generate Prisma client
       if: inputs.prisma-generate == 'true'

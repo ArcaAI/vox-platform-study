@@ -1,0 +1,73 @@
+name: Pick runner pool
+description: >-
+  Chooses where the rest of a workflow run executes: the self-hosted pool or
+  GitHub-hosted runners. GitHub cannot fall back between pools on its own
+  (runs-on matches labels, and the two pools share none), so each workflow
+  starts with a small `route` job that runs this action and passes the result
+  to every other job as `runs-on`.
+
+  Order: an explicit pin (vars.CI_RUNS_ON) wins. Otherwise self-hosted when at
+  least one matching runner is online and idle (needs a token that can read
+  the repository's runners), else GitHub-hosted if allowed
+  (vars.CI_ALLOW_HOSTED == 'true'), else self-hosted (jobs queue for it).
+
+inputs:
+  pin:
+    description: JSON runs-on value that overrides everything (vars.CI_RUNS_ON).
+    default: ""
+  allow-hosted:
+    description: '"true" if GitHub-hosted runners may be used (vars.CI_ALLOW_HOSTED).'
+    default: "false"
+  token:
+    description: Token with Administration read on the repo (secrets.RUNNER_ROUTER_TOKEN); optional.
+    default: ""
+  self-hosted:
+    description: JSON label list of the self-hosted pool.
+    default: '["self-hosted","Linux","X64"]'
+  hosted:
+    description: JSON runs-on value for GitHub-hosted runners.
+    default: '"ubuntu-latest"'
+
+outputs:
+  runs-on:
+    description: JSON runs-on value for the other jobs.
+    value: ${{ steps.pick.outputs.runs-on }}
+
+runs:
+  using: composite
+  steps:
+    - id: pick
+      shell: bash
+      env:
+        PIN: ${{ inputs.pin }}
+        ALLOW_HOSTED: ${{ inputs.allow-hosted }}
+        TOKEN: ${{ inputs.token }}
+        SELF_HOSTED: ${{ inputs.self-hosted }}
+        HOSTED: ${{ inputs.hosted }}
+        REPO: ${{ github.repository }}
+        API: ${{ github.api_url }}
+      run: |
+        set -euo pipefail
+        choose() { echo "runs-on=$1" >> "$GITHUB_OUTPUT"; echo "### Runner pool: \`$1\` ($2)" >> "$GITHUB_STEP_SUMMARY"; echo "runs-on=$1 ($2)"; }
+        if [ -n "$PIN" ]; then
+          jq -e . >/dev/null <<<"$PIN" || { echo "::error::vars.CI_RUNS_ON is not valid JSON: $PIN"; exit 1; }
+          choose "$PIN" "pinned by vars.CI_RUNS_ON"; exit 0
+        fi
+        idle=""
+        if [ -n "$TOKEN" ]; then
+          # Online, idle runners that carry every label of the pool.
+          if body="$(curl -fsS -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github+json' \
+                "$API/repos/$REPO/actions/runners?per_page=100")"; then
+            idle="$(jq --argjson want "$SELF_HOSTED" '[.runners[] | select(.status == "online" and (.busy | not))
+                     | select([.labels[].name] as $l | $want | all(. as $w | $l | index($w)))] | length' <<<"$body")"
+          else
+            echo "::warning::could not list self-hosted runners; deciding without them"
+          fi
+        fi
+        if [ -n "$idle" ] && [ "$idle" -gt 0 ]; then
+          choose "$SELF_HOSTED" "$idle self-hosted runner(s) idle"
+        elif [ "$ALLOW_HOSTED" = true ]; then
+          choose "$HOSTED" "${idle:-unknown} self-hosted idle; GitHub-hosted allowed"
+        else
+          choose "$SELF_HOSTED" "GitHub-hosted not allowed; queue for self-hosted"
+        fi

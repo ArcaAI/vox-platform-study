@@ -43,9 +43,31 @@ env:
   PROMPTFOO_DISABLE_SHARING: "1"
 
 jobs:
+  route:
+    name: Pick runner pool
+    # Tiny job; where IT runs is set by vars.CI_ROUTER_RUNS_ON (default: the
+    # self-hosted pool). Point it at "ubuntu-latest" once hosted minutes are
+    # available, so routing works even when every self-hosted runner is busy.
+    runs-on: ${{ fromJSON(vars.CI_ROUTER_RUNS_ON || '["self-hosted","Linux","X64"]') }}
+    timeout-minutes: 5
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+      - id: pick
+        uses: ./.github/actions/pick-runner
+        with:
+          pin: ${{ vars.CI_RUNS_ON }}
+          allow-hosted: ${{ vars.CI_ALLOW_HOSTED }}
+          token: ${{ secrets.RUNNER_ROUTER_TOKEN }}
+
   deepeval:
     name: DeepEval + ICC calibration gate (pytest)
-    runs-on: ubuntu-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 20
     defaults:
       run:
@@ -61,7 +83,9 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           python-version: "3.11"
-          enable-cache: true
+          # Self-hosted runners share a persistent UV_CACHE_DIR (runner .env);
+          # the Actions cache would override it and re-download every job.
+          enable-cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-glob: uv.lock
 
       - name: Install harness (test + eval + rag extras, from uv.lock)
@@ -73,7 +97,8 @@ jobs:
 
   promptfoo:
     name: promptfoo PDSQI-9 contract gate (npx)
-    runs-on: ubuntu-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

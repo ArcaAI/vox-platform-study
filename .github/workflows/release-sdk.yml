@@ -1,6 +1,9 @@
 # ══════════════════════════════════════════════════════════════════════════════
 # SDK release — port of .gitlab/ci/publish.yml `publish-sdk` + `changelog-draft`.
 #
+# CI calls this after every test passed on a `SDK-<semver>` / `ALL-<semver>`
+# tag (TASK-1182); a manual run is a dry run unless dry_run is unticked.
+#
 # A `SDK-<semver>` (or `ALL-<semver>`) tag publishes the @arcaai/vox package
 # family to GitHub Packages (npm.pkg.github.com). Versions are bumped in a
 # normal commit BEFORE tagging (`pnpm changeset version` → "chore(sdk):
@@ -10,10 +13,14 @@
 name: Release SDK
 
 on:
-  push:
-    tags:
-      - "SDK-*"
-      - "ALL-*"
+  workflow_call:
+    secrets:
+      RUNNER_ROUTER_TOKEN:
+        required: false
+      HOPE_SVC_CLIENT_ID:
+        required: false
+      HOPE_SVC_CLIENT_SECRET:
+        required: false
   workflow_dispatch:
     inputs:
       dry_run:
@@ -33,9 +40,31 @@ env:
   TURBO_TELEMETRY_DISABLED: "1"
 
 jobs:
+  route:
+    name: Pick runner pool
+    # Tiny job; where IT runs is set by vars.CI_ROUTER_RUNS_ON (default: the
+    # self-hosted pool). Point it at "ubuntu-latest" once hosted minutes are
+    # available, so routing works even when every self-hosted runner is busy.
+    runs-on: ${{ fromJSON(vars.CI_ROUTER_RUNS_ON || '["self-hosted","Linux","X64"]') }}
+    timeout-minutes: 5
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+      - id: pick
+        uses: ./.github/actions/pick-runner
+        with:
+          pin: ${{ vars.CI_RUNS_ON }}
+          allow-hosted: ${{ vars.CI_ALLOW_HOSTED }}
+          token: ${{ secrets.RUNNER_ROUTER_TOKEN }}
+
   publish-sdk:
     name: Publish SDK packages
-    runs-on: ubuntu-latest
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 30
     environment: sdk-release
     permissions:
@@ -81,8 +110,9 @@ jobs:
 
   changelog-draft:
     name: Changelog draft
+    needs: route
     if: startsWith(github.ref_name, 'ALL-')
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.route.outputs.runs-on) }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

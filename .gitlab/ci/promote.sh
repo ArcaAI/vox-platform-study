@@ -316,12 +316,15 @@ case "$DEPLOY_REPO_URL" in
     ;;
 esac
 
-rm -rf /tmp/deploy
+# DEPLOY_WORKDIR: where the deployment repo is cloned. Several runners can
+# share one host (and /tmp), so a caller may give each job its own directory.
+DEPLOY_WORKDIR="${DEPLOY_WORKDIR:-/tmp/deploy}"
+rm -rf "$DEPLOY_WORKDIR"
 # `--branch main` states the dependency instead of inheriting it: the push
 # target below is hardcoded to main (the branch Argo CD tracks), so relying on
 # the remote's default-branch setting to land us there is a silent coupling.
-git clone --depth 1 --branch main "$DEPLOY_AUTH_URL" /tmp/deploy
-cd /tmp/deploy
+git clone --depth 1 --branch main "$DEPLOY_AUTH_URL" "$DEPLOY_WORKDIR"
+cd "$DEPLOY_WORKDIR"
 
 assert_promotion_is_fresh
 
@@ -377,26 +380,27 @@ IMAGES_RETAGGED="yes"
 # (see deployment/k8s/overlays/*/kustomization.yaml `images:` blocks) —
 # independent of CI_PROJECT_PATH, which is the *build-side* registry path.
 KUSTOMIZE_IMAGE_PREFIX="hope-v2"
-PUBLIC_REGISTRY_HOST="registry.taphuynh.dev"
+# The host the CLUSTER pulls from; it can differ from the push REGISTRY.
+PUBLIC_REGISTRY_HOST="${PUBLIC_REGISTRY_HOST:-registry.taphuynh.dev}"
 
 # Re-applying the pins is a pure function of $PROMOTED, so it can be replayed
 # on a moved tip — that is what makes the push retry below safe.
 apply_image_pins() {
-  cd "/tmp/deploy/${OVERLAY_PATH}"
+  cd "${DEPLOY_WORKDIR}/${OVERLAY_PATH}"
   for pair in $PROMOTED; do
     svc="${pair%%=*}"
     digest="${pair#*=}"
     kustomize edit set image \
       "${KUSTOMIZE_IMAGE_PREFIX}/${svc}=${PUBLIC_REGISTRY_HOST}/${CI_PROJECT_PATH}/${svc}@${digest}"
   done
-  cd /tmp/deploy
+  cd "$DEPLOY_WORKDIR"
 }
 
 # Written in the SAME commit as the pins, so the stamp and the digests can
 # never disagree about which source commit this overlay came from.
 write_promotion_state() {
-  mkdir -p "$(dirname "/tmp/deploy/${STATE_PATH}")"
-  cat > "/tmp/deploy/${STATE_PATH}" <<EOF
+  mkdir -p "$(dirname "${DEPLOY_WORKDIR}/${STATE_PATH}")"
+  cat > "${DEPLOY_WORKDIR}/${STATE_PATH}" <<EOF
 # Which source commit ${DEPLOY_ENV} was last promoted from.
 #
 # Written by arca/hope-v2 .gitlab/ci/promote.sh, in the same commit as the
