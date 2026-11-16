@@ -1,5 +1,13 @@
+import { configure } from '@testing-library/react';
 import { expect } from 'vitest';
 import * as axeMatchers from 'vitest-axe/matchers';
+
+// `findBy*` / `waitFor` give up after Testing Library's own 1s default,
+// whatever `testTimeout` says (vitest.config.ts raises that to 20s in CI). On
+// a shared CI runner a screen can take longer than 1s to render, so a
+// different `findBy*` failed each run. Same CI-only allowance as testTimeout:
+// a real miss still fails, 5s later.
+if (process.env.CI) configure({ asyncUtilTimeout: 5_000 });
 
 // Shared Vitest setup. Server modules derive the session key from
 // ADMIN_SESSION_SECRET at call time; give tests a deterministic value.
