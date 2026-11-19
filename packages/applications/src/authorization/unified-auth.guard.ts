@@ -654,24 +654,39 @@ export class UnifiedAuthGuard implements CanActivate {
    */
   private async enforceServiceAccountAbilities(context: ExecutionContext, principal: ServiceAccountPrincipalLike): Promise<void> {
     const required = this.reflector.getAllAndOverride<RequiredPermission[]>(REQUIRED_PERMISSIONS_KEY, [context.getHandler(), context.getClass()]);
-    if (!required || required.length === 0) {
+    const hasRequired = Array.isArray(required) && required.length > 0;
+
+    let ability: AppAbility | undefined;
+    try {
+      ability = this.policyEngine.buildAbilityFromRules(serviceAccountPolicyRules(principal.scopes));
+    } catch (error) {
+      // An infrastructure failure answered as 403: logged at `error`, with the Error. On a route
+      // that declares no permission the request proceeds without a published ability, as before,
+      // so every in-handler `userAbility` check fails closed.
+      if (hasRequired) {
+        throw withFailureLog(new ForbiddenException('Authorization failed'), {
+          level: 'error',
+          reason: 'service_account_ability_build_failed',
+          serviceAccountId: principal.id,
+          error,
+        });
+      }
+    }
+
+    // Publish the ACCOUNT's ability exactly where the JWT path publishes a user's, so a service
+    // that re-checks a privilege inside the handler (`clsService.get('userAbility')`, e.g.
+    // PromptManagementService.assertCanMutate) sees what the account was issued instead of
+    // nothing. It is built from the account's own `svc:*` scopes, so it can only narrow.
+    if (ability) {
+      (context.switchToHttp().getRequest() as { ability?: AppAbility }).ability = ability;
+      this.cls.set('userAbility', ability);
+    }
+
+    if (!hasRequired || !ability) {
       return;
     }
 
     const mode = this.reflector.getAllAndOverride<PermissionMode>(PERMISSION_MODE_KEY, [context.getHandler(), context.getClass()]) || 'AND';
-
-    let ability: AppAbility;
-    try {
-      ability = this.policyEngine.buildAbilityFromRules(serviceAccountPolicyRules(principal.scopes));
-    } catch (error) {
-      // An infrastructure failure answered as 403: logged at `error`, with the Error.
-      throw withFailureLog(new ForbiddenException('Authorization failed'), {
-        level: 'error',
-        reason: 'service_account_ability_build_failed',
-        serviceAccountId: principal.id,
-        error,
-      });
-    }
 
     const verdict = evaluatePermissions(ability, required, mode);
     if (!verdict.allowed) {

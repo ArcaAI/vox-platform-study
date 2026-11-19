@@ -48,6 +48,8 @@ describe('BullMQ queue concurrency (TASK-993 lane D)', () => {
         JobQueue.TenantCheckpointExport,
         JobQueue.TenantCheckpointRestore,
         USAGE_OUTBOX_QUEUE,
+        // TASK-1182 Phase C — the version cascade (single flight).
+        JobQueue.VersionCascade,
       ].sort(),
     );
   });
@@ -60,11 +62,11 @@ describe('BullMQ queue concurrency (TASK-993 lane D)', () => {
   });
 
   /*
-   * The three queues that MUST stay serial, each for a reason the number alone
+   * The four queues that MUST stay serial, each for a reason the number alone
    * does not carry. A bump here is a correctness regression, not a tuning
    * choice, so it gets its own assertion.
    */
-  it('keeps the three single-flight queues at 1', () => {
+  it('keeps the four single-flight queues at 1', () => {
     // A periodic scheduler tick that claims whatever outbox rows are due. Two
     // concurrent sweeps are safe (idempotency key + in-database increments) but
     // are pure waste and multiply lock contention — see usage-outbox.processor.ts.
@@ -75,6 +77,8 @@ describe('BullMQ queue concurrency (TASK-993 lane D)', () => {
     // Per-user JIT provisioning with a seat-quota check; two syncs of the same
     // tenant would race that check.
     expect(QUEUE_CONCURRENCY[JobQueue.SyncTenantDirectoryUsers]).toBe(1);
+    // TASK-1182 P-13d — two cascades at once could both build on the same active version of a lineage.
+    expect(QUEUE_CONCURRENCY[JobQueue.VersionCascade]).toBe(1);
   });
 
   /*

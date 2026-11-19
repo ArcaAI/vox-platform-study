@@ -1,4 +1,11 @@
-# Single-Deployment — production infrastructure blueprints
+# Single-Deployment — production infrastructure blueprints (RETIRED design record)
+
+## Summary
+
+- RETIRED (TASK-833): this directory holds only the `vault/` 3-node HA Vault blueprint, which was never deployed in its final form and is superseded by the single in-cluster `hope-vault`. Nothing here is deployable; it is a design record.
+- Live Vault: deployment repo `deployment/k8s/base/vault.yaml`; runbook `docs/vault-fresh-cluster-bootstrap.md` in that repo. Model summary in [`docs/operations/vault/README.md`](../../docs/operations/vault/README.md) §1.
+- Last verified: 2026-11-19 against deployment repo 99a847d (file inventory and pointers only).
+- Start at [vault/README.md](vault/README.md) only if you want the retired design's rationale.
 
 Production deployment blueprints for infrastructure components that are deployed once per
 environment (as opposed to the per-service application manifests, which live in the separate
@@ -11,8 +18,9 @@ environment (as opposed to the per-service application manifests, which live in 
 > sidecar) defined in `arca/hope-v2-deployment` -> `deployment/k8s/base/vault.yaml`, with the
 > operator procedure in that repo's `docs/vault-seal-migration.md`.
 >
-> The tree below is kept as a design record and for the parts still in use
-> (`bootstrap/configure-app-auth.sh`, the policy set, the unapplied monitoring rules). Read the
+> The tree below is kept as a design record (the policy set under
+> `infrastructure/docker/configs/vault/policies/` is still used, but it lives outside this tree; the monitoring
+> rules here were never applied). Read the
 > banner at the top of [vault/README.md](vault/README.md) before using any of it. **This
 > directory therefore contains no currently-deployable blueprint.**
 
@@ -41,12 +49,12 @@ architecture, install steps, bootstrap, and validation live in [vault/README.md]
 |---|---|
 | Local development secrets | Dev-mode Vault in Docker Compose — see [infrastructure/docker/README.md](../docker/README.md) (`--profile vault`, `pnpm infra:dev:up`) |
 | Production / staging Vault on the k3s cluster | The in-cluster instance defined in `arca/hope-v2-deployment`, not this directory |
-| Day-2 Vault operations (rotation, failover, recovery, monitoring) | [docs/operations/vault/](../../docs/operations/vault/README.md) |
-| Resilience drills against a running HA cluster | `scripts/chaos/vault-drill.sh` (see [scripts/README.md](../../scripts/README.md)) |
+| Live Vault model, KV layout, rotation pointers | [docs/operations/vault/](../../docs/operations/vault/README.md) §1; operational runbook: deployment repo `docs/vault-fresh-cluster-bootstrap.md` |
+| Resilience drills against a running HA cluster | `scripts/chaos/vault-drill.sh` (targets the retired `vault-system` HA design; not adapted to `hope-vault`) |
 | Application service deploys (API, STT, TEXT, ...) | The separate `arca/hope-v2-deployment` repository |
 
 ## Related
 
 - [vault/README.md](vault/README.md) — the retired Vault HA blueprint, with the full retirement banner
 - [../README.md](../README.md) — the `infrastructure/` directory map
-- [../../docs/operations/vault/README.md](../../docs/operations/vault/README.md) — day-2 Vault operator runbook
+- [../../docs/operations/vault/README.md](../../docs/operations/vault/README.md) — live Vault model + retired-design reference

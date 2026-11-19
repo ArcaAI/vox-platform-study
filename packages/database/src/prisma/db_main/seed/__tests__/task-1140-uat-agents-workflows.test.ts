@@ -576,7 +576,13 @@ describe('TASK-1140 lane C — phase 26 runs after this phase', () => {
   it('the prompt pin frozen in every blob is exactly what the clone carries', async () => {
     const { client } = await provisioned();
     const clone = client.agent.rows.find((row) => row.tenantId === UAT && row.slug === FINALIZER_SLUG)!;
-    const pins = agentPromptPins(clone.instruction, null) as Array<{ templateId: string; versionNumber: number }>;
+    // TASK-1182 P-10 — `agentPromptPins` also reports each binding's mode; this test is about WHICH pin, so it compares the pin alone.
+    const pins = (agentPromptPins(clone.instruction, null) as Array<{ templateId: string; versionNumber: number }>).map(
+      ({ templateId, versionNumber }) => ({
+        templateId,
+        versionNumber,
+      }),
+    );
     expect(pins).toEqual([{ templateId: cloneId(UAT, 'prompt-template', SYSTEM_OUTPUT_LANGUAGE_POLICY_TEMPLATE_ID), versionNumber: 1 }]);
     expect(client.promptTemplate.rows.find((row) => row.id === pins[0]!.templateId)).toMatchObject({ tenantId: UAT, approvedVersionNumber: 1 });
 

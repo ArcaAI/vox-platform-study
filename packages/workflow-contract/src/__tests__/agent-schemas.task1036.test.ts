@@ -132,6 +132,8 @@ describe('tenantEditableParams(task, capabilities)', () => {
       'responseFormat',
       'responseSchema',
       'dna.enabled',
+      'note.factLedger',
+      'note.citations',
     ]);
     expect(tenantEditableParams('TEXT_GENERATION', { ...CAPS, supportedGenerationParams: ['maxTokens'] })).not.toContain('generation.temperature');
     expect(tenantEditableParams('TEXT_GENERATION', { ...CAPS, supportedGenerationParams: [] })).toEqual([
@@ -140,6 +142,8 @@ describe('tenantEditableParams(task, capabilities)', () => {
       'responseFormat',
       'responseSchema',
       'dna.enabled',
+      'note.factLedger',
+      'note.citations',
     ]);
   });
 
@@ -157,6 +161,8 @@ describe('tenantEditableParams(task, capabilities)', () => {
       'responseFormat',
       'responseSchema',
       'dna.enabled',
+      'note.factLedger',
+      'note.citations',
     ]);
   });
 

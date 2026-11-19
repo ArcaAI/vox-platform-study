@@ -92,3 +92,14 @@ describe('withPlatformContextVariables', () => {
     expect(declared.variables).toEqual(['x']);
   });
 });
+
+describe('TASK-1181 OD-13/OD-14 — the DNA texts are bound on every lane', () => {
+  it('T7: both DNA entries name the realtime lane as a binder and state the empty-string absence value', () => {
+    for (const name of ['dna_style_text', 'dna_redaction_rules_text']) {
+      const entry = PLATFORM_CONTEXT_VARIABLES.find((candidate) => candidate.path === `context.${name}`);
+      expect(entry?.description).not.toContain('NOT by the realtime live lane');
+      expect(entry?.description).toContain('realtime live lane');
+      expect(entry?.description).toContain("'' when");
+    }
+  });
+});

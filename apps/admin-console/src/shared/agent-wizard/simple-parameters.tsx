@@ -31,6 +31,7 @@ import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { RadioGroup, RadioGroupItem } from '@arcaai/ui/components/shadcn/radio-group';
 import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { getPath, props, setPath, type Schema, type Value } from '@/shared/agent-parameters';
 import { useSession } from '@/shared/auth';
@@ -134,6 +135,62 @@ function NumberField({
   );
 }
 
+const NOTE_SWITCH_CHOICES = [
+  { value: 'inherit', label: 'Use the tenant setting' },
+  { value: 'on', label: 'On' },
+  { value: 'off', label: 'Off' },
+] as const;
+
+/**
+ * TASK-1183 (issue #104) — one of the agent's note switches (`parameters.note.*`): "Use the tenant
+ * setting" leaves the key absent, so the tenant / platform setting decides; a workflow's own
+ * setting still wins over the agent's.
+ */
+function NoteSwitchField({
+  id,
+  label,
+  description,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  label: string;
+  description: string;
+  value: unknown;
+  onChange: (next: 'on' | 'off' | undefined) => void;
+  disabled?: boolean;
+}) {
+  const current = value === 'on' || value === 'off' ? value : 'inherit';
+  return (
+    <div className="flex flex-col gap-2 rounded-md border px-3 py-2">
+      <span id={`${id}-label`} className="text-sm font-medium">
+        {label}
+      </span>
+      <span id={`${id}-desc`} className="text-muted-foreground text-xs">
+        {description}
+      </span>
+      <RadioGroup
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-desc`}
+        value={current}
+        onValueChange={(next) => onChange(next === 'on' || next === 'off' ? next : undefined)}
+        disabled={disabled}
+        className="flex flex-wrap gap-4"
+      >
+        {NOTE_SWITCH_CHOICES.map((choice) => (
+          <div key={choice.value} className="flex items-center gap-2">
+            <RadioGroupItem id={`${id}-${choice.value}`} value={choice.value} />
+            <Label htmlFor={`${id}-${choice.value}`} className="font-normal">
+              {choice.label}
+            </Label>
+          </div>
+        ))}
+      </RadioGroup>
+    </div>
+  );
+}
+
 export interface AgentSimpleParametersProps {
   task: AgentTask;
   /** The bound primary model; capabilities are read off its catalogue row. Empty until one is chosen. */
@@ -229,6 +286,22 @@ export function AgentSimpleParameters({ task, modelId, value, onChange, document
             description="Rewrites the output in the clinician's own style, always from their latest report. The clinician's opt-out still applies."
             checked={effectiveBoolean('dna.enabled')}
             onChange={(next) => set('dna.enabled', next)}
+            disabled={disabled}
+          />
+          <NoteSwitchField
+            id={id('fact-ledger')}
+            label="Fact ledger"
+            description="When this agent writes the consultation note: extract each encounter's cited facts and check the note's coverage against them. A workflow's own fact-ledger setting wins."
+            value={getPath(value, ['note', 'factLedger'])}
+            onChange={(next) => set('note.factLedger', next)}
+            disabled={disabled}
+          />
+          <NoteSwitchField
+            id={id('citations')}
+            label="Source citations in the note"
+            description="Keep references such as [S9 E1] in the stored note. Off removes them when the note is saved; the checks still run on the cited draft. A workflow's own setting wins."
+            value={getPath(value, ['note', 'citations'])}
+            onChange={(next) => set('note.citations', next)}
             disabled={disabled}
           />
           {onDocumentTemplateChange ? (

@@ -1,4 +1,4 @@
-import { boundTemplateRefs } from '@arcaai/workflow-contract';
+import { boundTemplateRefs, effectiveAgentRefPolicy, type PromptVersionPolicy } from '@arcaai/workflow-contract';
 import type { WorkflowFinding, WorkflowGraph, WorkflowGraphNode } from '@arcaai/workflow-contract';
 import { PROMPT_TEMPLATE_ID_KEY, PROMPT_VERSION_NUMBER_KEY } from './node-prompt-binding';
 
@@ -51,7 +51,7 @@ export function agentNodeRefs(graph: WorkflowGraph): AgentNodeRef[] {
 export interface ResolvedAgentPin {
   versionNumber: number;
   /** The prompt template(s) that agent VERSION runs, each at the version it froze. */
-  promptRefs: Array<{ templateId: string; versionNumber: number }>;
+  promptRefs: Array<{ templateId: string; versionNumber: number; policy: PromptVersionPolicy }>;
   /** TASK-1157 — the document template that agent VERSION names. Absent or `null` stamps nothing. */
   documentTemplateSlug?: string | null;
 }
@@ -74,14 +74,18 @@ function namesDocumentTemplate(config: Record<string, unknown>): boolean {
  * (`compiledConfig.resolvedPrompt`). A template with neither is not reported — there is nothing
  * frozen to report, and inventing a version would be worse.
  */
-export function agentPromptPins(instruction: unknown, compiledConfig: unknown): Array<{ templateId: string; versionNumber: number }> {
+export function agentPromptPins(
+  instruction: unknown,
+  compiledConfig: unknown,
+): Array<{ templateId: string; versionNumber: number; policy: PromptVersionPolicy }> {
   const resolvedPrompt = isPlainObject(compiledConfig) && isPlainObject(compiledConfig.resolvedPrompt) ? compiledConfig.resolvedPrompt : undefined;
   const frozenTemplateId = typeof resolvedPrompt?.promptTemplateId === 'string' ? resolvedPrompt.promptTemplateId : null;
   const frozenVersion = positiveInteger(resolvedPrompt?.promptVersionNumber) ? resolvedPrompt.promptVersionNumber : null;
-  const pins: Array<{ templateId: string; versionNumber: number }> = [];
+  const pins: Array<{ templateId: string; versionNumber: number; policy: PromptVersionPolicy }> = [];
   for (const ref of boundTemplateRefs(instruction)) {
     const versionNumber = ref.versionNumber ?? (ref.templateId === frozenTemplateId ? frozenVersion : null);
-    if (versionNumber !== null) pins.push({ templateId: ref.templateId, versionNumber });
+    // TASK-1182 P-10 — the binding's mode rides with its pin, so Phase C reads it off the active artifact.
+    if (versionNumber !== null) pins.push({ templateId: ref.templateId, versionNumber, policy: ref.policy });
   }
   return pins;
 }
@@ -105,7 +109,8 @@ export function pinAgentNodes(graph: WorkflowGraph, pins: ReadonlyMap<string, Re
         ...node,
         config: {
           ...node.config,
-          agentRef: { ...node.config.agentRef, versionNumber: pin.versionNumber },
+          // TASK-1182 P-10 — the AUTHORED mode (declared, else derived from the authored pin) beside the frozen number.
+          agentRef: { ...node.config.agentRef, versionNumber: pin.versionNumber, versionPolicy: effectiveAgentRefPolicy(node.config.agentRef) },
           ...(stampTemplate ? { documentTemplateSlug: pin.documentTemplateSlug } : {}),
         },
       };

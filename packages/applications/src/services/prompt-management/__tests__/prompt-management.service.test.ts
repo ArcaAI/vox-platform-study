@@ -1404,6 +1404,68 @@ describe('PromptManagementService', () => {
         }),
       );
     });
+
+    // TASK-1182 AC-2 — a template a published or deprecated agent version (or a published workflow
+    // binding) still pins cannot be deleted: that version keeps running (OD-21) and would break.
+    describe('the pinned-template guard (TASK-1182)', () => {
+      const agentRow = (slug: string, versionNumber: number, status: string, templateId: string, pin: number) => ({
+        tenantId: 'tenant-1',
+        slug,
+        versionNumber,
+        status,
+        instruction: { promptTemplateId: templateId, promptVersionNumber: pin },
+        compiledConfig: {},
+      });
+      const workflowRow = (slug: string, status: string, templateId: string) => ({
+        tenantId: 'tenant-1',
+        slug,
+        versionNumber: 3,
+        status,
+        compiledConfig: { policyBindings: { promptTemplateRefs: [{ nodeId: 'n1', templateId, versionNumber: 2 }] } },
+      });
+      const byStatus = (rows: Array<{ status: string }>) =>
+        vi.fn(async (query: unknown) => rows.filter((row) => row.status === (query as { filters?: { status?: string } }).filters?.status));
+
+      function guarded(agents: Array<{ status: string }>, workflows: Array<{ status: string }>) {
+        Object.assign(service as object, {
+          agentRepository: { findAll: byStatus(agents) },
+          workflowDefinitionRepository: { findAll: byStatus(workflows) },
+        });
+        mockTemplateRepo.findById.mockResolvedValue(createMockTemplateEntity());
+        mockTemplateRepo.softDelete.mockResolvedValue(createMockTemplateEntity({ resourceStatus: 'DELETED' }));
+      }
+
+      it.each([
+        ['a PUBLISHED agent version', 'PUBLISHED'],
+        ['a DEPRECATED agent version', 'DEPRECATED'],
+      ])('refuses 409 PROMPT_TEMPLATE_IN_USE when %s pins it, listing it', async (_label, status) => {
+        guarded([agentRow('gastro-new-visit', 6, status, 'template-id-1', 2), agentRow('other', 1, status, 'template-other', 1)], []);
+        const error = await service.softDeletePromptTemplate('template-id-1').catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ConflictException);
+        expect((error as ConflictException).getResponse()).toMatchObject({
+          code: 'PROMPT_TEMPLATE_IN_USE',
+          agents: [{ slug: 'gastro-new-visit', versionNumber: 6 }],
+          workflows: [],
+        });
+        expect(mockTemplateRepo.softDelete).not.toHaveBeenCalled();
+      });
+
+      it('refuses when a published workflow binding pins it', async () => {
+        guarded([], [workflowRow('gastro-consult', 'PUBLISHED', 'template-id-1')]);
+        const error = await service.softDeletePromptTemplate('template-id-1').catch((e: unknown) => e);
+        expect((error as ConflictException).getResponse()).toMatchObject({
+          code: 'PROMPT_TEMPLATE_IN_USE',
+          agents: [],
+          workflows: [{ slug: 'gastro-consult', versionNumber: 3 }],
+        });
+      });
+
+      it('deletes a template nothing pins; drafts do not count', async () => {
+        guarded([agentRow('draft-agent', 7, 'DRAFT', 'template-id-1', 2)], [workflowRow('draft-wf', 'DRAFT', 'template-id-1')]);
+        await service.softDeletePromptTemplate('template-id-1');
+        expect(mockTemplateRepo.softDelete).toHaveBeenCalledWith('template-id-1');
+      });
+    });
   });
 
   // ─── Cross-Tenant Isolation ──────────────────────────────────
@@ -3539,6 +3601,110 @@ describe('PromptManagementService', () => {
       const result = await svc.approveTemplate('tpl-g', { expectedVersion: 3 } as never);
       expect(result).toBeDefined();
       expect(mockTemplateRepo.updateWithVersion).toHaveBeenCalled();
+    });
+  });
+
+  // ─── TASK-1182 Phase C — re-approval (OD-7) and the version cascade enqueue (P-21) ───
+  describe('approveTemplate re-approval and cascade enqueue (TASK-1182 Phase C)', () => {
+    const SYSTEM = '00000000-0000-0000-0000-000000000000';
+    let cascade: { enqueue: ReturnType<typeof vi.fn> };
+
+    beforeEach(() => {
+      cascade = { enqueue: vi.fn().mockResolvedValue({ queued: true, jobId: 'job-1' }) };
+      Reflect.set(service, 'versionCascade', cascade);
+    });
+
+    it('AC-C1: an APPROVED template whose content moved past the approved version is re-approved and pinned', async () => {
+      const tpl = createMockTemplateEntity({ id: 'tpl-re', status: 'APPROVED', approvedVersionNumber: 6, version: 11, content: 'v7 body' });
+      mockTemplateRepo.findById.mockResolvedValue(tpl);
+      mockVersionRepo.findLatestVersion.mockResolvedValue(createMockVersionEntity({ versionNumber: 7, content: 'v7 body', variables: null }));
+      mockTemplateRepo.updateWithVersion.mockResolvedValue(tpl);
+
+      const result = await service.approveTemplate('tpl-re', { expectedVersion: 11 } as never);
+
+      expect(tpl.approvedVersionNumber).toBe(7);
+      expect(mockVersionRepo.create).not.toHaveBeenCalled();
+      expect(mockTemplateRepo.updateWithVersion).toHaveBeenCalledWith('tpl-re', tpl, 11, mockTxClient);
+      expect(cascade.enqueue).toHaveBeenCalledTimes(1);
+      expect(cascade.enqueue).toHaveBeenCalledWith({
+        kind: 'prompt-approved',
+        tenantId: 'tenant-1',
+        templateId: 'tpl-re',
+        versionNumber: 7,
+        triggeredBy: 'user-id-1',
+        // OD-12 — the credential that approved; the worker re-resolves its permissions from this id.
+        actor: { type: 'user', id: 'user-id-1' },
+        verdict: null,
+      });
+      expect(result).toEqual(expect.objectContaining({ cascade: { queued: true, jobId: 'job-1' } }));
+    });
+
+    it('AC-C1: an APPROVED template already at its newest version stays a no-op and enqueues nothing', async () => {
+      const tpl = createMockTemplateEntity({ id: 'tpl-same', status: 'APPROVED', approvedVersionNumber: 7, version: 4 });
+      mockTemplateRepo.findById.mockResolvedValue(tpl);
+      mockVersionRepo.findLatestVersion.mockResolvedValue(createMockVersionEntity({ versionNumber: 7, content: tpl.content as string }));
+
+      await service.approveTemplate('tpl-same', { expectedVersion: 4 } as never);
+
+      expect(mockTemplateRepo.updateWithVersion).not.toHaveBeenCalled();
+      expect(cascade.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('AC-4: a first approval enqueues the cascade with the approved number after the commit', async () => {
+      const tpl = createMockTemplateEntity({ id: 'tpl-first', status: 'DRAFT', version: 2 });
+      mockTemplateRepo.findById.mockResolvedValue(tpl);
+      mockVersionRepo.findLatestVersion.mockResolvedValue(createMockVersionEntity({ versionNumber: 1, content: tpl.content as string }));
+      mockTemplateRepo.updateWithVersion.mockImplementation(async () => {
+        expect(cascade.enqueue).not.toHaveBeenCalled(); // never before the write
+        return tpl;
+      });
+
+      await service.approveTemplate('tpl-first', { expectedVersion: 2 } as never);
+
+      expect(cascade.enqueue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'prompt-approved', templateId: 'tpl-first', versionNumber: 1 }));
+    });
+
+    it('P-21: a failed enqueue still returns the approval, reporting cascade.queued false', async () => {
+      cascade.enqueue.mockResolvedValue({ queued: false });
+      const tpl = createMockTemplateEntity({ id: 'tpl-q', status: 'DRAFT', version: 2 });
+      mockTemplateRepo.findById.mockResolvedValue(tpl);
+      mockVersionRepo.findLatestVersion.mockResolvedValue(createMockVersionEntity({ versionNumber: 1, content: tpl.content as string }));
+      mockTemplateRepo.updateWithVersion.mockResolvedValue(tpl);
+
+      const result = await service.approveTemplate('tpl-q', { expectedVersion: 2 } as never);
+
+      expect(result).toEqual(expect.objectContaining({ cascade: { queued: false } }));
+    });
+
+    it('OD-10: a SYSTEM template approval enqueues nothing', async () => {
+      mockClsService.get.mockImplementation((key: string) =>
+        key === 'user' ? { ...defaultClsContext.user, roles: ['SUPER_ADMIN'] } : key === 'tenantId' ? SYSTEM : null,
+      );
+      const tpl = createMockTemplateEntity({ id: 'tpl-sys', tenantId: SYSTEM, status: 'DRAFT', version: 2 });
+      mockTemplateRepo.findById.mockResolvedValue(tpl);
+      mockVersionRepo.findLatestVersion.mockResolvedValue(createMockVersionEntity({ versionNumber: 1, content: tpl.content as string }));
+      mockTemplateRepo.updateWithVersion.mockResolvedValue(tpl);
+
+      const result = await service.approveTemplate('tpl-sys', { expectedVersion: 2 } as never);
+
+      expect(cascade.enqueue).not.toHaveBeenCalled();
+      expect(result).not.toHaveProperty('cascade');
+    });
+
+    it('OD-8: the eval verdict of THIS approval rides on the job', async () => {
+      Reflect.set(service, 'promotionGate', {
+        evaluatePromotion: vi
+          .fn()
+          .mockResolvedValue({ mode: 'warn', evaluated: true, passed: false, blocked: false, failures: ['x'], runIds: [], aggregates: {} }),
+      });
+      const tpl = createMockTemplateEntity({ id: 'tpl-v', status: 'DRAFT', version: 2 });
+      mockTemplateRepo.findById.mockResolvedValue(tpl);
+      mockVersionRepo.findLatestVersion.mockResolvedValue(createMockVersionEntity({ versionNumber: 1, content: tpl.content as string }));
+      mockTemplateRepo.updateWithVersion.mockResolvedValue(tpl);
+
+      await service.approveTemplate('tpl-v', { expectedVersion: 2 } as never);
+
+      expect(cascade.enqueue).toHaveBeenCalledWith(expect.objectContaining({ verdict: { mode: 'warn', evaluated: true, passed: false } }));
     });
   });
 });

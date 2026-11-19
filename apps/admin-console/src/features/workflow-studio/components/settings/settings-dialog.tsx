@@ -64,9 +64,20 @@ import { ContextSchemaRefField } from '../inspector/context-schema-ref-field';
 const BUILT_IN_EXTRACTOR = 'fact-ledger-extraction';
 
 const FACT_LEDGER_MODE_COPY: ReadonlyArray<{ value: WorkflowFactLedgerMode; label: string; description: string }> = [
-  { value: 'inherit', label: 'Use the tenant setting', description: 'The tenant’s fact-ledger setting decides (on unless a tenant or platform admin turned it off).' },
+  {
+    value: 'inherit',
+    label: 'Use the tenant setting',
+    description: 'The note agent’s own fact-ledger setting decides, then the tenant’s (on unless an admin turned it off).',
+  },
   { value: 'on', label: 'On', description: 'Every encounter gets a fact ledger; the note’s coverage is checked against it.' },
   { value: 'off', label: 'Off', description: 'No ledger at encounter stop and no coverage check. A ledger is still built when a long note does not fit without one.' },
+];
+
+/** TASK-1183 — the workflow's citations opinion; same three values as the fact ledger. */
+const CITATIONS_MODE_COPY: ReadonlyArray<{ value: WorkflowFactLedgerMode; label: string; description: string }> = [
+  { value: 'inherit', label: 'Use the agent or tenant setting', description: 'The note agent’s own setting decides, then the tenant’s (on unless an admin turned it off).' },
+  { value: 'on', label: 'On', description: 'The stored note keeps its source citations.' },
+  { value: 'off', label: 'Off', description: 'Citations are removed when the note is stored; the checks still run on the cited draft.' },
 ];
 
 export interface SettingsDialogProps {
@@ -262,6 +273,31 @@ export function SettingsDialog({ open, onOpenChange, readOnly }: SettingsDialogP
               </Select>
               <FieldDescription id={`${uid}-fact-ledger-agent-description`}>A text-generation agent that returns the cited facts as JSON. Publishing checks that it exists in this tenant.</FieldDescription>
             </Field>
+          </FieldSet>
+
+          {/* TASK-1183 (issue #104) — the workflow's inline-citations opinion. */}
+          <FieldSet disabled={readOnly}>
+            <FieldLegend>Source citations</FieldLegend>
+            <FieldDescription>References such as [S9 E1] that tie each line of the case note to the transcript.</FieldDescription>
+            <RadioGroup
+              value={draft.citationsMode ?? 'inherit'}
+              onValueChange={(next) => update({ citationsMode: next as WorkflowFactLedgerMode })}
+              disabled={readOnly}
+              name={`${uid}-citations-mode`}
+              aria-label="Source citations for this workflow"
+            >
+              {CITATIONS_MODE_COPY.map((option) => (
+                <Field key={option.value} orientation="horizontal" className="items-start">
+                  <RadioGroupItem value={option.value} id={`${uid}-citations-${option.value}`} aria-describedby={`${uid}-citations-${option.value}-description`} />
+                  <div className="flex flex-col gap-0.5">
+                    <FieldLabel htmlFor={`${uid}-citations-${option.value}`}>{option.label}</FieldLabel>
+                    <span id={`${uid}-citations-${option.value}-description`} className="text-muted-foreground text-xs">
+                      {option.description}
+                    </span>
+                  </div>
+                </Field>
+              ))}
+            </RadioGroup>
           </FieldSet>
 
           <section aria-labelledby={`${uid}-shape`} className="flex flex-col gap-2">

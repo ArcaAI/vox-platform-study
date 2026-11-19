@@ -1836,6 +1836,53 @@ export const GENERAL_MEDICINE_SUMMARY_VERSIONS = GENERAL_MEDICINE_SUMMARY_TEMPLA
 }));
 
 // =============================================================================
+// GLOBAL PRE-SUMMARY DEFAULT — the Global tenant's own copy of `…040` (TASK-1182 follow-up)
+//
+// Global's `case-notes-pre-summary` agent used to bind SYSTEM's `PRE_SUMMARY_DEFAULT` (`…040`).
+// Content is never read across tenants at run time (OD-M), so Global could not branch, validate
+// or republish its own agent (`TEMPLATE_NOT_FOUND`). Global now owns this row and the agent binds
+// it. Same NAME as the SYSTEM row on purpose: phase 26 skips a SYSTEM source whose name the
+// target already owns, so Global keeps exactly one pre-summary row (this one) instead of also
+// gaining a clone of `…040`. Content and variables are the SYSTEM row's, read from it.
+// =============================================================================
+
+export const GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATE_ID = '71000000-0000-0000-0000-000000000053';
+export const GLOBAL_PRE_SUMMARY_DEFAULT_VERSION_ID = '72000000-0000-0000-0000-000000000053';
+
+const systemPreSummaryDefault = DEFAULT_PROMPT_TEMPLATES.find((t) => t.id === TEMPLATE_IDS.PRE_SUMMARY_DEFAULT)!;
+
+export const GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATES = [
+  {
+    id: GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATE_ID,
+    tenantId: DEFAULT_TENANT_ID,
+    name: systemPreSummaryDefault.name,
+    description: systemPreSummaryDefault.description,
+    content: systemPreSummaryDefault.content,
+    category: systemPreSummaryDefault.category as PromptTemplateCategory,
+    status: 'APPROVED' as PromptTemplateStatus,
+    scope: 'TENANT_DEFAULT' as PromptTemplateScope,
+    variables: systemPreSummaryDefault.variables as Prisma.InputJsonValue,
+    currentVersionNumber: 1,
+    approvedVersionNumber: 1,
+    departmentId: null as string | null,
+    sourceTemplateId: null as string | null,
+    templateLocked: false,
+    tags: [...systemPreSummaryDefault.tags],
+  },
+];
+
+export const GLOBAL_PRE_SUMMARY_DEFAULT_VERSIONS = GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATES.map((template) => ({
+  id: GLOBAL_PRE_SUMMARY_DEFAULT_VERSION_ID,
+  tenantId: template.tenantId,
+  promptTemplateId: template.id,
+  versionNumber: 1,
+  content: template.content,
+  variables: template.variables,
+  changeReason: 'Initial version (TASK-1182 follow-up: Global owns its pre-summary template)',
+  changedBy: SYSTEM_USER_ID,
+}));
+
+// =============================================================================
 // OUTPUT LANGUAGE POLICY — the platform reference-set default (TASK-1001 OD-8)
 //
 // Wave 1 of TASK-1001 seeded this policy as ArcaAI-tenant CONTENT only
@@ -1994,6 +2041,14 @@ export const seedPromptTemplate = async (client: CorePrismaClient) => {
   console.log(
     `Seeded ${GENERAL_MEDICINE_SUMMARY_TEMPLATES.length} General Medicine summary templates + ${GENERAL_MEDICINE_SUMMARY_VERSIONS.length} versions`,
   );
+
+  // TASK-1182 follow-up — Global's own pre-summary template, before phase 25 binds it.
+  for (const template of GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATES) {
+    await client.promptTemplate.upsert({ where: { id: template.id }, update: template, create: template });
+  }
+  for (const version of GLOBAL_PRE_SUMMARY_DEFAULT_VERSIONS) {
+    await client.promptVersion.upsert({ where: { id: version.id }, update: version, create: version });
+  }
 
   // TASK-1001 (OD-8) — the output-language policy, Global + SYSTEM. Phase 3, so the rows exist
   // before phase 25 resolves the agents that reference them (fail-closed otherwise).

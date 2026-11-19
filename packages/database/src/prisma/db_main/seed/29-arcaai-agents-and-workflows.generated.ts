@@ -525,7 +525,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -556,7 +557,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -635,7 +637,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -728,7 +731,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-gen-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -783,7 +787,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-gen-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -839,7 +844,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -1005,42 +1011,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000012",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000013",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -1070,7 +1084,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "5e5ab3b92b57b86afa37eb52b283128a117759313ce4887ebe8e3174466152f1"
+      "checksum": "4a3e2b918a0f126a987278fe6746a625b934ed9bd5ea44e4a14c16401c7331b4"
     }
   },
   "ARCAAI:arcaai-surg-consultation": {
@@ -1585,7 +1599,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1616,7 +1631,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1695,7 +1711,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1788,7 +1805,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-surg-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1843,7 +1861,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-surg-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1899,7 +1918,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -2065,42 +2085,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000010",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000011",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -2130,7 +2158,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "b8a8f3877249e7d70b7c63f3d292c13cd77dbeb3e1a8e49fbb179aae0fc7db0d"
+      "checksum": "826cb81951371025dd4b67716a8b940c889cf7a163030689a6a8f0c19edb6e38"
     }
   },
   "ARCAAI:arcaai-rheum-consultation": {
@@ -2645,7 +2673,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -2676,7 +2705,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -2755,7 +2785,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -2848,7 +2879,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-rheum-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -2903,7 +2935,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-rheum-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -2959,7 +2992,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -3125,42 +3159,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000014",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000015",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -3190,7 +3232,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "77737f09634ae62cb2eb822dfe703791290fb130e980bbadcddf9f3c9a589884"
+      "checksum": "b349de3c9e1dcc47f50f48071eecd5ef2f4565e31b7f08db17e396b443007ffe"
     }
   },
   "ARCAAI:arcaai-neur-consultation": {
@@ -3705,7 +3747,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -3736,7 +3779,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -3815,7 +3859,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -3908,7 +3953,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-neur-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -3963,7 +4009,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-neur-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -4019,7 +4066,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -4185,42 +4233,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000016",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000017",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -4250,7 +4306,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "e745ee6ee42a6f587a2748c8d5f3d876c45522074ab558ee93f457cd6dc28a8b"
+      "checksum": "9b5cbdbe2a4dca6c995da5a34c3bac50281667d1f73cb59672925f3f8ff83ebd"
     }
   },
   "ARCAAI:arcaai-orth-consultation": {
@@ -4765,7 +4821,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -4796,7 +4853,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -4875,7 +4933,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -4968,7 +5027,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-orth-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -5023,7 +5083,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-orth-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -5079,7 +5140,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -5245,42 +5307,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000018",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000019",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -5310,7 +5380,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "498b47c85394e12fa4d17a579bd829e9aa5ad2e19bfac5ca291a9f6142fb4880"
+      "checksum": "90e263016d16f28dd2c2eb94dcbf2f123fd4538058d939c7fca219a1c5695a7a"
     }
   },
   "ARCAAI:arcaai-heme-consultation": {
@@ -5825,7 +5895,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -5856,7 +5927,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -5935,7 +6007,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -6028,7 +6101,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-heme-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -6083,7 +6157,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-heme-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -6139,7 +6214,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -6305,42 +6381,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000020",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000021",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -6370,7 +6454,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "19fd2fa84b17f5a063a29a6785860dc7cda4f028ec8a679371aeb017f67ae33c"
+      "checksum": "09036cd42a5b212e1b1babca2a667acf4254a2ff071ae97a02d0661462b5b470"
     }
   },
   "ARCAAI:arcaai-bren-consultation": {
@@ -6885,7 +6969,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -6916,7 +7001,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -6995,7 +7081,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -7088,7 +7175,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-bren-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -7143,7 +7231,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-bren-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -7199,7 +7288,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -7365,42 +7455,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000022",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000023",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -7430,7 +7528,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "c49add003bc26f3db2c5b7d51db4345e323ab3bd1e9a5cec962d7951c5d2f387"
+      "checksum": "db47296c6af5603781a8d4ae577077de5148bb03a903a9d24830154c115ad169"
     }
   },
   "ARCAAI:arcaai-derm-consultation": {
@@ -7945,7 +8043,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -7976,7 +8075,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -8055,7 +8155,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -8148,7 +8249,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-derm-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -8203,7 +8305,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-derm-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -8259,7 +8362,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -8425,42 +8529,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000025",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000026",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -8490,7 +8602,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "b4cda5ac60c4651f3b0211acb0dd0b6f1a242fa65c072f942eaf6130c0b33754"
+      "checksum": "4e81150cd96f6bf698dddd9211de2566601187a278eb455840bf6fa0f5b97bec"
     }
   },
   "ARCAAI:arcaai-diet-consultation": {
@@ -9005,7 +9117,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -9036,7 +9149,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -9115,7 +9229,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -9208,7 +9323,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-diet-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -9263,7 +9379,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-diet-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -9319,7 +9436,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -9485,42 +9603,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000027",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000028",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -9550,7 +9676,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "f640b15e4706dd6f877c570eb0c7bb3850a1291770448c55e7939a98cc85ea9a"
+      "checksum": "21c673b070a37ddbf69040b40434773e531bca29862aa1b627c10540234776b6"
     }
   },
   "ARCAAI:arcaai-neph-consultation": {
@@ -10065,7 +10191,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -10096,7 +10223,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -10175,7 +10303,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -10268,7 +10397,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-neph-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -10323,7 +10453,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-neph-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -10379,7 +10510,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -10545,42 +10677,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000029",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000030",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -10610,7 +10750,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "5ee7994d5fe99a431214d0f3b02c3e3bda067b81960c32214a4356e2079e9340"
+      "checksum": "122f2d8fdb143744cba3cb1d090fb974ed36b0da59dbfba3d708a34c588f738b"
     }
   },
   "ARCAAI:arcaai-sonc-consultation": {
@@ -11125,7 +11265,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -11156,7 +11297,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -11235,7 +11377,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -11328,7 +11471,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-sonc-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -11383,7 +11527,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "arcaai-sonc-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -11439,7 +11584,8 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -11605,42 +11751,50 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000031",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000032",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000034",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0001-000000000033",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -11670,7 +11824,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "d57fddd9c3646aa011dbb1dbb4974f433b75f7554ba6eba26ecbf5857174c6ee"
+      "checksum": "57277f7a489dd9b9b19042602ebe2a3579009d032034e4d7b532154ce2f2f67d"
     }
   }
 };

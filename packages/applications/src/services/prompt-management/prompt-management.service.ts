@@ -25,6 +25,7 @@ import { RUN_METRICS_SOURCE_PROMPT_TEST, readPersistedRunMetrics } from '../run-
 import type { RunMetricsResponse } from '../run-metrics/run-metrics.response';
 import { RunMetricsService } from '../run-metrics/run-metrics.service';
 import { EvalPromotionGateService } from '../eval/eval-promotion-gate.service';
+import { IVersionCascadeQueue, currentVersionCascadeActor, type VersionCascadeVerdict } from '../version-cascade/IVersionCascadeQueue';
 import {
   PromptTemplateRepository,
   PromptVersionRepository,
@@ -47,7 +48,11 @@ import {
   AuditLogFactory,
   AuditLogRepository,
   UserRepository,
+  AgentRepository,
+  WorkflowDefinitionRepository,
+  WorkflowDefinitionStatus,
 } from '@arcaai/domains';
+import { agentPromptPins } from '../workflow-definition/publish-pins';
 import { IPromptManagementService, ListPromptTemplatesFilters, PaginatedPromptTemplates } from './IPromptManagementService';
 import {
   PromptTemplateResponse,
@@ -92,7 +97,12 @@ import { renderTemplate, templateSyntaxProblems, PromptVariableUnresolvedError, 
 import { IUsageLedgerService } from '../usageLedger/IUsageLedgerService';
 import { IComputeDeviceResolver } from '../usageLedger/compute-device.resolver';
 import { ActionConfirmationService } from '../settings-registry/action-confirmation.service';
-import { IGovernedPromptRegistry, isBlockingPromptFinding, isOverridableScreeningRefusal, windowCounts } from '../governed-prompt/IGovernedPromptRegistry';
+import {
+  IGovernedPromptRegistry,
+  isBlockingPromptFinding,
+  isOverridableScreeningRefusal,
+  windowCounts,
+} from '../governed-prompt/IGovernedPromptRegistry';
 import type {
   GovernedPieceInput,
   GovernedScreeningResult,
@@ -339,6 +349,13 @@ export class PromptManagementService extends BaseService implements IPromptManag
     @Optional() @Inject(ICryptoService) private readonly cryptoService?: ICryptoService,
     @Optional() @Inject(AuditLogRepository) private readonly auditLogRepository?: AuditLogRepository,
     @Optional() @Inject(AuditLogEncryptionService) private readonly auditLogEncryption?: AuditLogEncryptionService,
+    // TASK-1182 AC-2 — the pinned-template guard reads the versions that pin a template before it is
+    // deleted. Optional + trailing; ABSENT ⇒ no guard (positional unit fixtures), as before.
+    @Optional() @Inject(AgentRepository) private readonly agentRepository?: AgentRepository,
+    @Optional() @Inject(WorkflowDefinitionRepository) private readonly workflowDefinitionRepository?: WorkflowDefinitionRepository,
+    // TASK-1182 Phase C (P-21) — the version cascade a NEW approved version starts. Optional + trailing;
+    // ABSENT ⇒ nothing moves on approval (positional unit fixtures), as before Phase C.
+    @Optional() @Inject(IVersionCascadeQueue) private readonly versionCascade?: IVersionCascadeQueue,
   ) {
     super(eventEmitter, clsService, ResourceType.PromptTemplate);
     this.textServiceUrl = this.configService?.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -773,7 +790,15 @@ export class PromptManagementService extends BaseService implements IPromptManag
     // to the pin logic below and heals itself (TASK-983 R5; the same rows are
     // backfilled at deploy time by
     // `20260917120000_task_983_pin_unpinned_approved_prompt_templates`).
-    if (template.status === 'APPROVED' && template.approvedVersionNumber != null) {
+    //
+    // TASK-1182 OD-7 — "pinned" alone is not the invariant either. A content edit of an APPROVED
+    // template mints a newer PromptVersion and keeps the status, so a re-approval that stopped here
+    // would never serve the edit (and never start the version cascade). The template keeps serving
+    // its approved version until this approval commits, so it never goes dark.
+    const latestVersion = await this.promptVersionRepository.findLatestVersion(id);
+    const newerThanApproved =
+      latestVersion != null && template.approvedVersionNumber != null && latestVersion.versionNumber !== template.approvedVersionNumber;
+    if (template.status === 'APPROVED' && template.approvedVersionNumber != null && !newerThanApproved) {
       return PromptManagementDtoMapper.toTemplateResponse(template);
     }
 
@@ -790,6 +815,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
     // failing eval rejects the approval (409 + score payload); the template stays
     // in its current status. The EvalRun is persisted (triggerType=PROMOTION)
     // either way. No golden set ⇒ approve proceeds with a recorded warning.
+    let cascadeVerdict: VersionCascadeVerdict | null = null;
     if (this.promotionGate) {
       const verdict = await this.promotionGate.evaluatePromotion({
         tenantId: template.tenantId,
@@ -805,8 +831,11 @@ export class PromptManagementService extends BaseService implements IPromptManag
           aggregates: verdict.aggregates,
         });
       }
+      // OD-8 — the cascade reuses THIS verdict: a `warn` failure holds the moved agent versions.
+      cascadeVerdict = { mode: verdict.mode, evaluated: verdict.evaluated, passed: verdict.passed };
     }
 
+    const previousApprovedVersionNumber = template.approvedVersionNumber ?? null;
     template.status = 'APPROVED';
     const previousVersion = template.version;
     const userId = this.requestUserId;
@@ -818,7 +847,6 @@ export class PromptManagementService extends BaseService implements IPromptManag
     // template has no history at all — or its live content has drifted from the
     // latest snapshot — is a new version authored, so the approved content is
     // always represented by exactly one row.
-    const latestVersion = await this.promptVersionRepository.findLatestVersion(id);
     const latestMatchesLiveContent =
       latestVersion != null &&
       (latestVersion.content ?? '') === (template.content ?? '') &&
@@ -878,7 +906,37 @@ export class PromptManagementService extends BaseService implements IPromptManag
       },
     });
 
-    return { ...PromptManagementDtoMapper.toTemplateResponse(updated), ...(advisories.length > 0 ? { screeningAdvisories: advisories } : {}) };
+    const cascade = await this.enqueueVersionCascade(updated, previousApprovedVersionNumber, cascadeVerdict);
+    return {
+      ...PromptManagementDtoMapper.toTemplateResponse(updated),
+      ...(advisories.length > 0 ? { screeningAdvisories: advisories } : {}),
+      ...(cascade ? { cascade } : {}),
+    };
+  }
+
+  /**
+   * TASK-1182 Phase C (P-21) — after the approval committed, hand the NEW approved version to the
+   * version cascade. Nothing when the queue is not wired, when the approval pinned no new number, or
+   * for a SYSTEM template (OD-10: SYSTEM content moves only by promote-to-system, and a tenant binding
+   * to a SYSTEM template only gets `updateAvailable`). The port never throws (P-21).
+   */
+  private async enqueueVersionCascade(
+    template: PromptTemplateEntity,
+    previousApprovedVersionNumber: number | null,
+    verdict: VersionCascadeVerdict | null,
+  ): Promise<{ queued: boolean; jobId?: string } | null> {
+    const versionNumber = template.approvedVersionNumber ?? null;
+    if (!this.versionCascade || versionNumber == null || versionNumber === previousApprovedVersionNumber) return null;
+    if (template.tenantId === SYSTEM_TENANT_ID) return null;
+    return this.versionCascade.enqueue({
+      kind: 'prompt-approved',
+      tenantId: template.tenantId,
+      templateId: template.id,
+      versionNumber,
+      triggeredBy: this.requestUserId ?? null,
+      actor: currentVersionCascadeActor(this.clsService),
+      verdict,
+    });
   }
 
   async getPromptTemplate(id: string): Promise<PromptTemplateResponse | null> {
@@ -1593,6 +1651,17 @@ export class PromptManagementService extends BaseService implements IPromptManag
     this.assertOwnedByTenant(template, id);
     this.assertCanMutate(template);
 
+    // TASK-1182 AC-2 — refused while a published / deprecated agent version, or a published or
+    // deprecated workflow binding, pins it: those keep running (OD-21) and would break at run time.
+    const pinnedBy = await this.versionsPinningTemplate(template.tenantId, id);
+    if (pinnedBy.agents.length > 0 || pinnedBy.workflows.length > 0) {
+      throw new ConflictException({
+        code: 'PROMPT_TEMPLATE_IN_USE',
+        message: `Prompt template ${id} is pinned by ${pinnedBy.agents.length} agent version(s) and ${pinnedBy.workflows.length} workflow version(s) — republish them on another template before deleting it.`,
+        ...pinnedBy,
+      });
+    }
+
     const deleted = await this.promptTemplateRepository.softDelete(id);
 
     this.broadcastSysEvent(SysEventType.ResourceDeleted, {
@@ -1600,6 +1669,43 @@ export class PromptManagementService extends BaseService implements IPromptManag
     });
 
     return PromptManagementDtoMapper.toTemplateResponse(deleted);
+  }
+
+  /**
+   * TASK-1182 P-2 — the PUBLISHED / DEPRECATED agent versions (instruction pins) and workflow versions
+   * (`policyBindings.promptTemplateRefs`) of the template's own tenant that pin `templateId`. Drafts
+   * pin nothing that runs. A SYSTEM template bound by a tenant's agent is outside this tenant read;
+   * Phase C's cross-tenant provenance covers it (README §Phase A plan).
+   */
+  private async versionsPinningTemplate(
+    tenantId: string,
+    templateId: string,
+  ): Promise<{ agents: Array<{ slug: string; versionNumber: number }>; workflows: Array<{ slug: string; versionNumber: number }> }> {
+    const statuses = [WorkflowDefinitionStatus.PUBLISHED, WorkflowDefinitionStatus.DEPRECATED];
+    const byVersion = (a: { slug: string; versionNumber: number }, b: { slug: string; versionNumber: number }) =>
+      a.slug.localeCompare(b.slug) || a.versionNumber - b.versionNumber;
+    const agents: Array<{ slug: string; versionNumber: number }> = [];
+    const workflows: Array<{ slug: string; versionNumber: number }> = [];
+    for (const status of statuses) {
+      const filters = { filters: { tenantId, status, resourceStatus: ResourceStatusType.ENABLED } } as never;
+      const [agentRows, workflowRows] = await Promise.all([
+        this.agentRepository ? this.agentRepository.findAll(filters) : Promise.resolve([]),
+        this.workflowDefinitionRepository ? this.workflowDefinitionRepository.findAll(filters) : Promise.resolve([]),
+      ]);
+      for (const row of agentRows) {
+        if (row.tenantId === tenantId && agentPromptPins(row.instruction, row.compiledConfig).some((pin) => pin.templateId === templateId)) {
+          agents.push({ slug: row.slug, versionNumber: row.versionNumber });
+        }
+      }
+      for (const row of workflowRows) {
+        const config = row.compiledConfig as { policyBindings?: { promptTemplateRefs?: Array<{ templateId?: unknown }> } } | null;
+        const refs = config?.policyBindings?.promptTemplateRefs ?? [];
+        if (row.tenantId === tenantId && Array.isArray(refs) && refs.some((ref) => ref?.templateId === templateId)) {
+          workflows.push({ slug: row.slug, versionNumber: row.versionNumber });
+        }
+      }
+    }
+    return { agents: agents.sort(byVersion), workflows: workflows.sort(byVersion) };
   }
 
   // ─── doctor self-service surface ──────────
@@ -2345,7 +2451,12 @@ export class PromptManagementService extends BaseService implements IPromptManag
       resourceId: template.id,
       resourceType: ResourceType.PromptTemplate,
       correlationId: this.correlationId,
-      data: { ...record, templateId: template.id, tenantId: template.tenantId, policyVersion: screening.policyVersion } as unknown as AuditLogEntity['data'],
+      data: {
+        ...record,
+        templateId: template.id,
+        tenantId: template.tenantId,
+        policyVersion: screening.policyVersion,
+      } as unknown as AuditLogEntity['data'],
       previousData: {},
       metadata: (impersonatedBy ? { impersonatedBy } : null) as unknown as AuditLogEntity['metadata'],
       createdBy: this.requestUserId,

@@ -46,6 +46,11 @@ export interface SettingsDraft {
   factLedgerMode?: WorkflowFactLedgerMode;
   /** TASK-1177 — the agent that extracts the ledger; `null` = the built-in `fact-ledger-extraction`. */
   factLedgerAgentSlug?: string | null;
+  /**
+   * TASK-1183 — whether the stored note keeps its inline citations: `inherit` (the note agent, then
+   * the tenant's setting decide, the default), `on` or `off` (`graph.settings.citations.mode`).
+   */
+  citationsMode?: WorkflowFactLedgerMode;
 }
 
 /** The case-note add-ons in `graph.settings` (TASK-1092 w6d; absent = every add-on on). */
@@ -85,6 +90,7 @@ export function settingsDraftOf(nodes: readonly GraphStoreNode[], settings: Work
     recordedFacts: (settings as WorkflowSettingsWithAddons | undefined)?.noteAddons?.recordedFacts !== false,
     factLedgerMode: factLedgerOf(settings).mode,
     factLedgerAgentSlug: factLedgerOf(settings).agentSlug,
+    citationsMode: settings?.citations?.mode === 'on' || settings?.citations?.mode === 'off' ? settings.citations.mode : 'inherit',
   };
 }
 
@@ -138,6 +144,7 @@ export function toWorkflowSettings(draft: SettingsDraft): WorkflowSettingsWithAd
     ...(draft.contextSchema ? { contextSchema: draft.contextSchema } : {}),
     ...(draft.recordedFacts === false ? { noteAddons: { recordedFacts: false } } : {}),
     ...factLedgerSetting(draft),
+    ...(draft.citationsMode === 'on' || draft.citationsMode === 'off' ? { citations: { mode: draft.citationsMode } } : {}),
   };
 }
 

@@ -1,6 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsNotEmpty, ValidateNested, IsEnum, IsInt, IsObject, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsNotEmpty,
+  ValidateNested,
+  IsEnum,
+  IsInt,
+  IsObject,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { AgentTask } from '@arcaai/domains';
 import { WORKFLOW_DEFINITION_SLUG_PATTERN } from '@arcaai/workflow-contract';
 
@@ -65,7 +79,8 @@ export class CreateAgentRequest {
   contextSchemaVersionNumber?: number | null;
 
   @ApiPropertyOptional({
-    description: 'Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`.',
+    description:
+      'Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`.',
     type: () => [AgentFallbackEntryRequest],
   })
   @IsOptional()
@@ -76,7 +91,8 @@ export class CreateAgentRequest {
   fallbacks?: AgentFallbackEntryRequest[];
 
   @ApiPropertyOptional({
-    description: 'DEPRECATED (removed next release) — use `fallbacks`. Ordered fallback model ids of the same task (priority = array position). Every entry is enabled. Mutually exclusive with `fallbacks`.',
+    description:
+      'DEPRECATED (removed next release) — use `fallbacks`. Ordered fallback model ids of the same task (priority = array position). Every entry is enabled. Mutually exclusive with `fallbacks`.',
     deprecated: true,
     type: [String],
   })
@@ -89,11 +105,12 @@ export class CreateAgentRequest {
   @ApiPropertyOptional({
     description:
       'Task-specific instruction. TEXT_GENERATION binds exactly ONE of three forms: ' +
-      '`{ promptTemplateId, promptVersionNumber?, variables?, evalGate? }` (a single approved template), ' +
+      '`{ promptTemplateId, promptVersionNumber?, promptVersionPolicy?, variables?, evalGate? }` (a single approved template), ' +
       '`{ systemPrompt }` (an inline body), or ' +
-      '`{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, when? }], variables?, evalGate? }` (composite — an ordered list ' +
+      '`{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, promptVersionPolicy?, when? }], variables?, evalGate? }` (composite — an ordered list ' +
       'of 1–16 fragments, each optionally guarded by a CEL `when` over the render scope; at least one fragment must be unconditional, and the ' +
       'selected ones are rendered separately and joined with a blank line). ' +
+      "A template binding may set `promptVersionPolicy`: `latest-approved` re-stamps `promptVersionNumber` to the template's approved version on every save; `pinned` keeps the number. Absent: `pinned` when a number is set, else a new binding, written as `latest-approved` (TASK-1182). " +
       '`{ initialPrompt?, hotwords? }` (SPEECH_TO_TEXT); none (TEXT_TO_SPEECH).',
     type: 'object',
     additionalProperties: true,

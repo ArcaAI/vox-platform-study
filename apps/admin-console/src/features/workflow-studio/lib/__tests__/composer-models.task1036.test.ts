@@ -201,6 +201,7 @@ describe('settings model — live implications (§3.5)', () => {
       recordedFacts: true,
       factLedgerMode: 'inherit',
       factLedgerAgentSlug: null,
+      citationsMode: 'inherit',
     });
   });
 

@@ -1,3 +1,4 @@
+import type { VersionCascadeMoveOutcome, VersionCascadeProvenance } from '../version-cascade/IVersionCascadeQueue';
 import {
   CloneWorkflowDefinitionRequest,
   CreateWorkflowDefinitionRequest,
@@ -68,6 +69,8 @@ export interface IWorkflowDefinitionService {
    * already has an open DRAFT or VALIDATED row; 404 for another tenant's id.
    */
   createDraft(sourceId: string): Promise<WorkflowDefinitionResponse>;
+  /** TASK-1182 Phase C — move one lineage for an agent activation (internal; the cascade executor only). */
+  advanceAgentPins(baseId: string, input: { provenance: VersionCascadeProvenance }): Promise<VersionCascadeMoveOutcome>;
 
   /**
    * seed a NEW workflow (new `(tenantId, slug)` lineage, `versionNumber` 1, DRAFT)

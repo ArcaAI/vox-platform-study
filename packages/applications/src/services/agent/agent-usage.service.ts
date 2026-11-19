@@ -28,7 +28,21 @@ function* compiledNodes(compiledConfig: unknown): Generator<Record<string, unkno
 }
 
 /** Does this artifact pin `slug` at `versionNumber` in one of its `core.agent` nodes? */
-function pinsAgentVersion(compiledConfig: unknown, slug: string, versionNumber: number): boolean {
+/** TASK-1182 P-4 — every PINNED `core.agent` reference in a compiled workflow artifact, in artifact order. */
+export function compiledAgentPins(compiledConfig: unknown): Array<{ nodeId: string; slug: string; versionNumber: number }> {
+  const pins: Array<{ nodeId: string; slug: string; versionNumber: number }> = [];
+  for (const node of compiledNodes(compiledConfig)) {
+    if (node.type !== 'core.agent') continue;
+    const agentRef = asRecord(asRecord(node.config)?.agentRef);
+    const versionNumber = agentRef?.versionNumber;
+    if (typeof agentRef?.slug !== 'string' || typeof versionNumber !== 'number') continue;
+    pins.push({ nodeId: String(node.nodeId ?? node.id ?? ''), slug: agentRef.slug, versionNumber });
+  }
+  return pins;
+}
+
+/** Whether a compiled workflow artifact pins exactly `slug@versionNumber` in a `core.agent` node. */
+export function pinsAgentVersion(compiledConfig: unknown, slug: string, versionNumber: number): boolean {
   for (const node of compiledNodes(compiledConfig)) {
     if (node.type !== 'core.agent') continue;
     const agentRef = asRecord(asRecord(node.config)?.agentRef);

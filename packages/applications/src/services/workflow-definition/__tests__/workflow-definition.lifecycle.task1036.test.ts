@@ -364,6 +364,42 @@ describe('WorkflowDefinitionService — lifecycle fixes (TASK-1036 A3)', () => {
       expect(mockRepository.update).not.toHaveBeenCalled();
       expect(mockEventEmitter.emit).not.toHaveBeenCalled();
     });
+
+    // TASK-1182 AC-3 / P-4 — a rollback re-activates a FROZEN artifact; every agent version it pins
+    // must still be servable (PUBLISHED or DEPRECATED, OD-21), or it would break at run time.
+    describe('re-checks the compiled agent pins (TASK-1182)', () => {
+      const pinnedArtifact = (versionNumber: number) => ({
+        stages: [
+          { stageIndex: 0, nodes: [{ nodeId: 'n_summary', type: 'core.agent', config: { agentRef: { slug: 'gastro-new-visit', versionNumber } } }] },
+        ],
+      });
+      const agentVersions = (rows: Array<{ versionNumber: number; status: WorkflowDefinitionStatus }>) => ({
+        findAllVersionsBySlug: vi.fn(async (tenantId: string, slug: string) =>
+          tenantId === 'tenant-1' && slug === 'gastro-new-visit' ? rows.map((row) => ({ ...row, tenantId, slug })) : [],
+        ),
+      });
+
+      it('refuses 409 AGENT_PIN_UNRESOLVED when a pinned version is no longer servable; nothing is demoted', async () => {
+        mockRepository.findById.mockResolvedValue(mockEntity({ id: 'v1', compiledConfig: pinnedArtifact(1) }));
+        Object.assign(service as object, { agentRepository: agentVersions([{ versionNumber: 6, status: WorkflowDefinitionStatus.PUBLISHED }]) });
+
+        const error = await service.activate('v1').catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ConflictException);
+        expect((error as ConflictException).getResponse()).toMatchObject({
+          code: 'AGENT_PIN_UNRESOLVED',
+          pins: [{ nodeId: 'n_summary', slug: 'gastro-new-visit', versionNumber: 1 }],
+        });
+        expect(mockDatabaseService.baseClient.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('activates when the pinned version is DEPRECATED (it still runs)', async () => {
+        mockRepository.findById.mockResolvedValue(mockEntity({ id: 'v1', compiledConfig: pinnedArtifact(1) }));
+        Object.assign(service as object, { agentRepository: agentVersions([{ versionNumber: 1, status: WorkflowDefinitionStatus.DEPRECATED }]) });
+
+        await service.activate('v1');
+        expect(mockDatabaseService.baseClient.$transaction).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 
   // ------------------------------------------------------------------------------------------

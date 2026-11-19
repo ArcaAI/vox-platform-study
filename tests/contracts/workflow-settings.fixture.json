@@ -1,5 +1,5 @@
 {
-  "_comment": "TASK-1036 §3.5 — the CROSS-LANGUAGE fixture for workflow settings (@arcaai/workflow-contract `workflow-settings.ts`; Python mirror: lane B1): the shape validator (problem pointers), effectiveSettings (settings first, legacy kinds/protocols fallback), the WF-SET-001..004 implications and (TASK-1042) WF-SET-005 `liveAudio`: a stream-delivery Input kind no speech-to-text step's `audio` input reads. TASK-1092 w6d — `noteAddons` (`{ recordedFacts?: boolean }`): the case-note add-ons a tenant admin switches per workflow; absent = enabled. TASK-1177 — `factLedger` (`{ mode?: on|off|inherit, extractorAgentSlug?: string }`): the workflow's fact-ledger opinion; absent = inherit. Asserted from packages/workflow-contract/src/__tests__/data-contract-fixtures.task1036.test.ts.",
+  "_comment": "TASK-1036 §3.5 — the CROSS-LANGUAGE fixture for workflow settings (@arcaai/workflow-contract `workflow-settings.ts`; Python mirror: lane B1): the shape validator (problem pointers), effectiveSettings (settings first, legacy kinds/protocols fallback), the WF-SET-001..004 implications and (TASK-1042) WF-SET-005 `liveAudio`: a stream-delivery Input kind no speech-to-text step's `audio` input reads. TASK-1092 w6d — `noteAddons` (`{ recordedFacts?: boolean }`): the case-note add-ons a tenant admin switches per workflow; absent = enabled. TASK-1177 — `factLedger` (`{ mode?: on|off|inherit, extractorAgentSlug?: string }`): the workflow's fact-ledger opinion; absent = inherit. TASK-1183 — `citations` (`{ mode?: on|off|inherit }`): whether the stored note keeps its inline citations; absent = inherit. Asserted from packages/workflow-contract/src/__tests__/data-contract-fixtures.task1036.test.ts.",
   "connections": ["api", "webhook", "sse", "socket"],
   "sources": ["consultation", "schedule"],
   "shape": [
@@ -131,6 +131,43 @@
         }
       },
       "expectedPointers": ["/settings/factLedger/mode", "/settings/factLedger/extractorAgentSlug", "/settings/factLedger/chunkTokens"]
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": ["consultation"],
+        "citations": {
+          "mode": "off"
+        }
+      },
+      "expectedPointers": []
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "citations": {}
+      },
+      "expectedPointers": []
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "citations": "off"
+      },
+      "expectedPointers": ["/settings/citations"]
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "citations": {
+          "mode": false,
+          "labels": "S"
+        }
+      },
+      "expectedPointers": ["/settings/citations/mode", "/settings/citations/labels"]
     },
     {
       "value": {

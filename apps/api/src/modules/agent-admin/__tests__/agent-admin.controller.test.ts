@@ -4,6 +4,7 @@
  * delegation of every lifecycle transition.
  */
 import 'reflect-metadata';
+import { ConflictException } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -79,6 +80,14 @@ describe('AgentAdminController — delegation', () => {
     expect(service.deleteById).toHaveBeenCalledWith('a1');
     // TASK-890 OD-M — the list takes the task alone; `includeTemplates` is gone, not ignored.
     expect(service.list).toHaveBeenCalledWith('TEXT_GENERATION');
+  });
+
+  // TASK-1182 AC-2 — the service's pinned-version refusal reaches the caller unchanged.
+  it('passes the 409 AGENT_VERSION_IN_USE through unchanged', async () => {
+    const { controller, service } = makeAdmin();
+    const refusal = new ConflictException({ code: 'AGENT_VERSION_IN_USE', workflows: [{ slug: 'gastro', versionNumber: 3 }] });
+    service.deleteById.mockRejectedValueOnce(refusal);
+    await expect(controller.remove('a1')).rejects.toBe(refusal);
   });
 });
 

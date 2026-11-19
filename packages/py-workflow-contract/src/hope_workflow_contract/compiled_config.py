@@ -250,6 +250,9 @@ class CompiledPromptTemplateRef(_CompiledModel):
     node_id: str
     template_id: str
     version_number: int = Field(ge=1)
+    #: TASK-1182 P-10: the version mode of an agent's prompt binding; absent on a workflow-level
+    #: binding. Mirrors the schema's optional ``policy`` enum.
+    policy: Literal["pinned", "latest-approved"] | None = None
 
 
 class CompiledDocumentTemplateRef(_CompiledModel):

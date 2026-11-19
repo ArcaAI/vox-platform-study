@@ -215,4 +215,5 @@ image-bundles/
 # release note lives in docs/operations/release-notes/, never here.
 changelog-draft.json
 
+# Local-only push helper (purged from history 2026-11-14)
 /scripts/git-push-arca.sh

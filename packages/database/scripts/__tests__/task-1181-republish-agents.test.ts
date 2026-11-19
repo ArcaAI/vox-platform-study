@@ -4,7 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { SEED_CUSTOMER_TENANT_IDS, SYSTEM_OUTPUT_LANGUAGE_POLICY_TEMPLATE_ID, SYSTEM_TENANT_ID } from '../../src/prisma/db_main/seed/00-constants';
 import { ARCAAI_OUTPUT_LANGUAGE_POLICY_TEMPLATE_ID } from '../../src/prisma/db_main/seed/07b-arcaai-clinical-templates';
 import { MIGRATION_TARGETS } from '../task-1181-english-only-prompt-migration';
-import { REPOINTS, parseArgs, planAgent, planFragments, readApiEnv, servesNewText, type TemplateState } from '../task-1181-republish-agents';
+import {
+  REPOINTS,
+  parseArgs,
+  planAgent,
+  planFragments,
+  planWorkflow,
+  readApiEnv,
+  servesNewText,
+  type TemplateState,
+} from '../task-1181-republish-agents';
 
 const TENANT = '01a19875-be86-7b6d-a38a-0bba2d846d90';
 const GM = 'gm-clone';
@@ -113,5 +122,45 @@ describe('parseArgs / readApiEnv', () => {
     expect(() => readApiEnv({})).toThrow(/HOPE_API_URL/);
     expect(() => readApiEnv({ HOPE_API_URL: 'https://x/api/v1' })).toThrow(/HOPE_ADMIN_TOKEN/);
     expect(readApiEnv({ HOPE_API_URL: 'https://x/api/v1/', HOPE_ADMIN_TOKEN: 't' })).toEqual({ baseUrl: 'https://x/api/v1', token: 't' });
+  });
+});
+
+describe('planWorkflow (stale core.agent pins after a republish)', () => {
+  const node = (id: string, agentRef: Record<string, unknown>) => ({ id, type: 'core.agent', config: { agentRef } });
+  const active = new Map([
+    ['gastro-new-visit', 6],
+    ['gastro-revisit', 5],
+  ]);
+
+  it('re-pins a workflow whose compiled pin is behind the active agent version; an unpinned authored graph is left as authored', () => {
+    const graph = { nodes: [node('n_summary_new', { slug: 'gastro-new-visit' })] };
+    const compiledConfig = { nodes: [node('n_summary_new', { slug: 'gastro-new-visit', versionNumber: 1 })] };
+    const out = planWorkflow({ tenantId: TENANT, graph, compiledConfig }, active);
+    expect(out.action).toBe('repin');
+    expect(out.stale).toEqual([{ slug: 'gastro-new-visit', from: 1, to: 6 }]);
+    expect(out.graphChanged).toBe(false);
+  });
+
+  it('moves an explicit authored pin to the active version, without mutating the input', () => {
+    const graph = { nodes: [node('n_summary_revisit', { slug: 'gastro-revisit', versionNumber: 1 })] };
+    const compiledConfig = { nodes: [node('n_summary_revisit', { slug: 'gastro-revisit', versionNumber: 1 })] };
+    const out = planWorkflow({ tenantId: TENANT, graph, compiledConfig }, active);
+    expect(out.action).toBe('repin');
+    expect(out.graphChanged).toBe(true);
+    expect(out.graph).toEqual({ nodes: [node('n_summary_revisit', { slug: 'gastro-revisit', versionNumber: 5 })] });
+    expect(graph.nodes[0].config.agentRef.versionNumber).toBe(1);
+  });
+
+  it('does nothing when every pin is current, or when the agent has no active version in the tenant', () => {
+    const current = { nodes: [node('a', { slug: 'gastro-new-visit', versionNumber: 6 })] };
+    expect(planWorkflow({ tenantId: TENANT, graph: current, compiledConfig: current }, active).action).toBe('none');
+    const unknown = { nodes: [node('a', { slug: 'not-here', versionNumber: 1 })] };
+    expect(planWorkflow({ tenantId: TENANT, graph: unknown, compiledConfig: unknown }, active).action).toBe('none');
+  });
+
+  it('reports a SYSTEM workflow as manual: SYSTEM content is promoted from Global, never written directly', () => {
+    const graph = { nodes: [node('a', { slug: 'gastro-new-visit' })] };
+    const compiledConfig = { nodes: [node('a', { slug: 'gastro-new-visit', versionNumber: 1 })] };
+    expect(planWorkflow({ tenantId: SYSTEM_TENANT_ID, graph, compiledConfig }, active).action).toBe('manual');
   });
 });

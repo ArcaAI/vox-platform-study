@@ -55,6 +55,7 @@ import {
   SYSTEM_GENERAL_MEDICINE_SUMMARY_TEMPLATE_ID,
   TEMPLATE_IDS,
   outputLanguagePolicyFragment,
+  GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATE_ID,
 } from '../07-prompt-template';
 import { GOLDEN_PROMPT_TEMPLATES, GOLDEN_PROMPT_VERSIONS } from '../07a-agent-golden-library';
 import {
@@ -240,7 +241,9 @@ describe.each(TENANTS)('%s agents', (_label, specs, policyTemplateId, generalMed
     }
     // The warm start keeps its single template binding, exactly like ArcaAI's: its body carries
     // `{{context.language_name}}`, which the runtime resolves from the platform default.
-    expect(specOf(specs, PRE_SUMMARY_AGENT_SLUG).instruction).toHaveProperty('promptTemplateId', TEMPLATE_IDS.PRE_SUMMARY_DEFAULT);
+    // Each tier binds its OWN tenant's pre-summary row (TASK-1182 follow-up).
+    const preSummaryTemplateId = _label === 'SYSTEM' ? TEMPLATE_IDS.PRE_SUMMARY_DEFAULT : GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATE_ID;
+    expect(specOf(specs, PRE_SUMMARY_AGENT_SLUG).instruction).toHaveProperty('promptTemplateId', preSummaryTemplateId);
   });
 
   it.each([...OUTPUT_LANGUAGE_POLICY_AGENT_SLUGS])(

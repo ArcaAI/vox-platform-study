@@ -40,7 +40,7 @@ import {
   WorkflowDefinitionStatus,
 } from '@arcaai/domains';
 import type { JsonValue } from '@arcaai/domains';
-import { ArgumentInvalidException } from '@arcaai/exceptions';
+import { ArgumentInvalidException, OptimisticConcurrencyException } from '@arcaai/exceptions';
 import { authorableJsonSchemaProblems, jsonSchemaValueProblems } from '@arcaai/json-schema-subset';
 import { STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY, type AgentCompiledConfig, type AgentCompiledPromptFragment } from '@arcaai/types';
 import { TenantSettingsService } from '../settings-registry/tenant-settings.service';
@@ -84,6 +84,9 @@ import {
   type AgentModelView,
   type AgentProviderCapabilities,
   stripRetiredAgentGuardrailOptOut,
+  PROMPT_VERSION_POLICY_KEY,
+  declaredPromptVersionPolicy,
+  effectivePromptVersionPolicy,
 } from '@arcaai/workflow-contract';
 import { BaseService, DEFAULT_PAGE, DEFAULT_PAGE_SIZE, withFormattedPaginatedProps } from '../../common';
 import { isPlatformHiddenAgentSlug } from './platform-hidden-agents';
@@ -132,7 +135,7 @@ import { redactConditionDetail } from './agent-condition-detail';
 import { textWireProvider } from './text-generation-spec';
 import type { CompiledModelRef } from './agent-wire-model';
 import { AgentDtoMapper } from './agent.dto.mapper';
-import { referencesAgentSlug } from './agent-usage.service';
+import { pinsAgentVersion, referencesAgentSlug } from './agent-usage.service';
 import { codeForConfigProblem, hasBlocking, type AgentFinding, type AgentValidationReport } from './agent-findings';
 import { agentReasoningProblems } from './agent-reasoning';
 import { ActionConfirmationService } from '../settings-registry/action-confirmation.service';
@@ -177,6 +180,18 @@ import { IAgentService } from './IAgentService';
 import { IGovernedPromptRegistry, isBlockingPromptFinding } from '../governed-prompt/IGovernedPromptRegistry';
 import type { GovernedPieceFinding, IGovernedPromptRegistry as IGovernedPromptRegistryPort } from '../governed-prompt/IGovernedPromptRegistry';
 import { piecesFromResolvedPrompt } from '../governed-prompt/governed-pieces';
+import {
+  IVersionCascadeQueue,
+  cascadeEventTag,
+  currentVersionCascadeActor,
+  isVersionCascadeBaseMoved,
+  versionCascadeBaseMoved,
+  versionCascadeKeyOf,
+  withVersionCascadeProvenance,
+  type VersionCascadeMoveOutcome,
+  type VersionCascadeProvenance,
+  type VersionCascadeWriteOptions as AgentCascadeOptions,
+} from '../version-cascade/IVersionCascadeQueue';
 
 const AGENT_FILTER_MODEL = 'Agent';
 
@@ -294,6 +309,16 @@ function hasKeyMaterial(ciphertext: Uint8Array | null | undefined): boolean {
  * that decides publishability lives in `collectFindings` so `validate()` and `publish()` can
  * never disagree about what blocks.
  */
+/**
+ * TASK-1182 P-8 — a binding with its number stamped. A binding that declared no mode and had no
+ * number is a NEW binding: it is written as `latest-approved` (OD-1), because once it carries a
+ * number an absent mode would read as `pinned` (OD-6).
+ */
+function withStampedPin(binding: Record<string, unknown>, version: number): Record<string, unknown> {
+  const isNew = binding.promptVersionNumber === undefined && declaredPromptVersionPolicy(binding) === null;
+  return { ...binding, promptVersionNumber: version, ...(isNew ? { [PROMPT_VERSION_POLICY_KEY]: 'latest-approved' } : {}) };
+}
+
 @Injectable()
 export class AgentService extends BaseService implements IAgentService {
   private readonly logger = new Logger(AgentService.name);
@@ -354,6 +379,9 @@ export class AgentService extends BaseService implements IAgentService {
     // TASK-1157 — the same answer the runtime gets for a named template. TRAILING and @Optional()
     // like every dependency above; absent ⇒ the check is skipped, and only a hand-built fixture omits it.
     @Optional() @Inject(IDocumentTemplateService) private readonly documentTemplates?: IDocumentTemplateServicePort,
+    // TASK-1182 Phase C (P-21) — an activation starts the version cascade of the workflows that
+    // follow this agent. TRAILING and @Optional(); absent ⇒ nothing moves (hand-built fixtures).
+    @Optional() @Inject(IVersionCascadeQueue) private readonly versionCascade?: IVersionCascadeQueue,
   ) {
     super(eventEmitter, clsService, ResourceType.Agent);
   }
@@ -403,7 +431,13 @@ export class AgentService extends BaseService implements IAgentService {
       searchFields: props.searchFields,
     });
 
-    const [assignments, workflowCounts] = await Promise.all([this.assignmentSummaries(tenantId), this.workflowCounts(tenantId, data.map((lineage) => lineage.slug))]);
+    const [assignments, workflowCounts] = await Promise.all([
+      this.assignmentSummaries(tenantId),
+      this.workflowCounts(
+        tenantId,
+        data.map((lineage) => lineage.slug),
+      ),
+    ]);
     const slugs = await this.modelSlugMap(data.map((lineage) => lineage.task));
 
     this.broadcastSysEvent(SysEventType.ResourceViewed, {
@@ -415,7 +449,11 @@ export class AgentService extends BaseService implements IAgentService {
       limit: props.limit ?? DEFAULT_PAGE_SIZE,
       page: props.page ?? DEFAULT_PAGE,
       data: data.map((lineage) =>
-        AgentDtoMapper.toLineageResponse(lineage, { ...(assignments.get(lineage.slug) ?? NO_ASSIGNMENT), workflowCount: workflowCounts.get(lineage.slug) ?? 0 }, slugs),
+        AgentDtoMapper.toLineageResponse(
+          lineage,
+          { ...(assignments.get(lineage.slug) ?? NO_ASSIGNMENT), workflowCount: workflowCounts.get(lineage.slug) ?? 0 },
+          slugs,
+        ),
       ),
     });
   }
@@ -428,7 +466,9 @@ export class AgentService extends BaseService implements IAgentService {
       filters: { tenantId, status: WorkflowDefinitionStatus.PUBLISHED, isActive: true, resourceStatus: ResourceStatusType.ENABLED },
     } as never);
     for (const slug of slugs) {
-      const workflows = new Set(rows.filter((row) => row.tenantId === tenantId && referencesAgentSlug(row.compiledConfig, slug)).map((row) => row.slug));
+      const workflows = new Set(
+        rows.filter((row) => row.tenantId === tenantId && referencesAgentSlug(row.compiledConfig, slug)).map((row) => row.slug),
+      );
       if (workflows.size > 0) counts.set(slug, workflows.size);
     }
     return counts;
@@ -524,7 +564,12 @@ export class AgentService extends BaseService implements IAgentService {
     const assignmentRows = this.assignmentRepository ? await this.assignmentRepository.findAllVisible(tenantId) : [];
     const assignments = assignmentRows
       .filter((row) => row.tenantId === tenantId && row.agentSlug === slug)
-      .map((row) => ({ scope: row.scope, scopeId: row.scopeId ?? null, task: row.task as AgentTask, selectorKey: row.selectorKey ? row.selectorKey : null }));
+      .map((row) => ({
+        scope: row.scope,
+        scopeId: row.scopeId ?? null,
+        task: row.task as AgentTask,
+        selectorKey: row.selectorKey ? row.selectorKey : null,
+      }));
 
     const workflowRows = this.workflowDefinitionRepository
       ? await this.workflowDefinitionRepository.findAll({
@@ -536,6 +581,28 @@ export class AgentService extends BaseService implements IAgentService {
       .map((row) => ({ slug: row.slug, versionNumber: row.versionNumber }))
       .sort((a, b) => a.slug.localeCompare(b.slug) || a.versionNumber - b.versionNumber);
     return { assignments, workflows };
+  }
+
+  /**
+   * TASK-1182 P-2 — the workflow versions whose compiled artifact pins `slug@versionNumber`: PUBLISHED
+   * and DEPRECATED, because a rollback can re-activate either. The same match `AgentUsageService` counts.
+   */
+  private async workflowsPinningVersion(
+    tenantId: string,
+    slug: string,
+    versionNumber: number,
+  ): Promise<Array<{ slug: string; versionNumber: number }>> {
+    if (!this.workflowDefinitionRepository) return [];
+    const rows = [];
+    for (const status of [WorkflowDefinitionStatus.PUBLISHED, WorkflowDefinitionStatus.DEPRECATED]) {
+      rows.push(
+        ...(await this.workflowDefinitionRepository.findAll({ filters: { tenantId, status, resourceStatus: ResourceStatusType.ENABLED } } as never)),
+      );
+    }
+    return rows
+      .filter((row) => row.tenantId === tenantId && pinsAgentVersion(row.compiledConfig, slug, versionNumber))
+      .map((row) => ({ slug: row.slug, versionNumber: row.versionNumber }))
+      .sort((a, b) => a.slug.localeCompare(b.slug) || a.versionNumber - b.versionNumber);
   }
 
   /** `listLineages({ archived: true })` — ARCHIVED lineages, folded and paginated in memory. */
@@ -799,6 +866,16 @@ export class AgentService extends BaseService implements IAgentService {
     if (entity.isActive) {
       throw new ConflictException('This is the ACTIVE published version of its slug — deprecate it (or activate another version) before deleting.');
     }
+    // TASK-1182 AC-2 — a version a workflow still pins keeps RUNNING (OD-21); deleting it would break
+    // that workflow at run time. Refused with the pinning versions listed, after existence (`loadOwned`).
+    const pinnedBy = await this.workflowsPinningVersion(entity.tenantId, entity.slug, entity.versionNumber);
+    if (pinnedBy.length > 0) {
+      throw new ConflictException({
+        code: 'AGENT_VERSION_IN_USE',
+        message: `Agent \`${entity.slug}\` v${entity.versionNumber} is pinned by ${pinnedBy.length} workflow version(s) — republish them on another version before deleting it.`,
+        workflows: pinnedBy,
+      });
+    }
     const deleted = await this.agentRepository.softDelete(entity.id, this.requestUserId ?? undefined);
     this.broadcastSysEvent(SysEventType.ResourceDeleted, { resourceId: entity.id, data: { slug: entity.slug, versionNumber: entity.versionNumber } });
     return this.respond(deleted ?? entity);
@@ -822,9 +899,13 @@ export class AgentService extends BaseService implements IAgentService {
     return this.respond(updated);
   }
 
-  async publish(id: string, dto: PublishAgentRequest): Promise<AgentResponse> {
+  async publish(id: string, dto: PublishAgentRequest, options: AgentCascadeOptions = {}): Promise<AgentResponse> {
     const entity = await this.loadOwned(id);
     this.assertMutable(entity);
+    // TASK-1182 P-14 — a `latest-approved` pin is frozen at PUBLISH, the way a workflow freezes a
+    // `follow-active` agent: a draft saved before an approval must not publish the older prompt.
+    // Only numbered `latest-approved` bindings move here; an unpinned one is still refused below.
+    entity.instruction = (await this.stampPromptPins(entity.instruction, { numberedOnly: true })) as JsonValue;
 
     const { report, model, fallbackModels, resolvedPrompt, contextSchema, governance } = await this.collectFindings(entity);
     entity.validationReport = report as unknown as JsonValue;
@@ -849,24 +930,56 @@ export class AgentService extends BaseService implements IAgentService {
     entity.status = WorkflowDefinitionStatus.PUBLISHED;
     entity.publishedAt = new Date();
     entity.updatedBy = this.requestUserId ?? undefined;
+    // TASK-1182 P-18 — a cascade-created version says what created it.
+    if (options.cascade) entity.metaData = withVersionCascadeProvenance(entity.metaData, options.cascade, entity.publishedAt);
 
     const activate = dto.activate ?? true;
-    if (activate) {
+    let updated: AgentEntity;
+    if (activate && options.expectedBase) {
+      // TASK-1182 P-13c (review C2) — a cascade activation demotes ITS base by compare-and-set on the
+      // base's `_version`, inside the same transaction as the activation write. An admin activation
+      // that landed while the gates above ran has already demoted (and so re-versioned) the base, so
+      // the CAS fails and nothing is written: the admin's version is never demoted by a stale copy.
       entity.isActive = true;
-      await this.demoteExistingActive(entity.tenantId, entity.slug, entity.id);
+      entity.validate();
+      const expected = options.expectedBase;
+      updated = await this.databaseService.baseClient.$transaction(async (tx) => {
+        const base = await this.loadOwned(expected.id);
+        base.isActive = false;
+        base.updatedBy = this.requestUserId ?? undefined;
+        try {
+          await this.agentRepository.updateWithVersion(base.id, base, expected.version, tx);
+        } catch (error) {
+          if (error instanceof OptimisticConcurrencyException) throw versionCascadeBaseMoved(entity.slug);
+          throw error;
+        }
+        return this.agentRepository.update(entity.id, entity, tx);
+      });
+    } else {
+      if (activate) {
+        entity.isActive = true;
+        await this.demoteExistingActive(entity.tenantId, entity.slug, entity.id);
+      }
+      entity.validate();
+      // Not a CAS on purpose (the WorkflowDefinition call): a publish never 412s on unrelated metadata drift.
+      updated = await this.agentRepository.update(entity.id, entity);
     }
-    entity.validate();
-    // Not a CAS on purpose (the WorkflowDefinition call): a publish never 412s on unrelated metadata drift.
-    const updated = await this.agentRepository.update(entity.id, entity);
 
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: updated.id,
-      data: { action: 'publish', versionNumber: updated.versionNumber, compiledConfigChecksum: updated.compiledConfigChecksum, activate },
+      data: {
+        action: 'publish',
+        versionNumber: updated.versionNumber,
+        compiledConfigChecksum: updated.compiledConfigChecksum,
+        activate,
+        ...cascadeEventTag(options),
+      },
     });
-    return this.respond(updated);
+    const cascade = activate ? await this.enqueueActivationCascade(updated, options) : null;
+    return this.withCascade(await this.respond(updated), cascade);
   }
 
-  async newVersion(sourceId: string, dto: NewAgentVersionRequest): Promise<AgentResponse> {
+  async newVersion(sourceId: string, dto: NewAgentVersionRequest, options: AgentCascadeOptions = {}): Promise<AgentResponse> {
     const tenantId = this.requireTenant();
     const source = await this.loadVisible(sourceId);
     const ownLineage = source.tenantId === tenantId;
@@ -921,9 +1034,58 @@ export class AgentService extends BaseService implements IAgentService {
         slug: saved.slug,
         versionNumber: saved.versionNumber,
         parentVersionId: source.id,
+        ...cascadeEventTag(options),
       },
     });
     return this.respond(saved);
+  }
+
+  /**
+   * TASK-1182 Phase C (P-12, P-13) — move ONE agent lineage forward for a prompt approval: branch its
+   * ACTIVE version (`newVersion`), then `publish` it, which re-stamps every `latest-approved` binding
+   * to the template's current approved version (P-14) and runs every publish gate. Never an in-place
+   * edit. `activate` is the OD-8 decision the executor took from the approval's verdict; a held
+   * version is published but not active.
+   *
+   * - P-13b: a version of the lineage already carrying this trigger key ⇒ `noop` (a retry).
+   * - P-13c: the active version must still be `baseId` right before the publish; otherwise the draft
+   *   is withdrawn and `base-moved` is returned, so an admin's publish in the meantime is never
+   *   demoted by a copy of its predecessor. Agent publish is not transactional, so the check sits
+   *   immediately before it rather than inside one transaction; the queue's single flight (P-13d)
+   *   keeps cascades from racing each other.
+   * - A publish refused by a gate withdraws the draft and rethrows; the lineage keeps its version.
+   */
+  async advancePromptPins(baseId: string, input: { provenance: VersionCascadeProvenance; activate: boolean }): Promise<VersionCascadeMoveOutcome> {
+    const tenantId = this.requireTenant();
+    const base = await this.loadOwned(baseId);
+    if (!base.isActive || base.status !== WorkflowDefinitionStatus.PUBLISHED) return { outcome: 'base-moved' };
+    const lineage = await this.agentRepository.findAllVersionsBySlug(tenantId, base.slug);
+    const done = lineage.find((row) => versionCascadeKeyOf(row.metaData) === input.provenance.key);
+    // Review C1 — say whether the version this trigger already made is the ACTIVE one, so a retried
+    // job still runs the workflow step for it.
+    if (done)
+      return {
+        outcome: 'noop',
+        id: done.id,
+        versionNumber: done.versionNumber,
+        active: done.isActive && done.status === WorkflowDefinitionStatus.PUBLISHED,
+      };
+
+    const draft = await this.newVersion(base.id, {}, { cascade: input.provenance });
+    try {
+      // P-13c — the base is re-checked INSIDE the activation write (compare-and-set on its `_version`).
+      const published = await this.publish(
+        draft.id,
+        { activate: input.activate },
+        { cascade: input.provenance, expectedBase: { id: base.id, version: base.version } },
+      );
+      return { outcome: input.activate ? 'moved' : 'held', id: published.id, versionNumber: published.versionNumber };
+    } catch (error) {
+      // swallow-ok: the withdrawal is best effort; the publish failure below is what the cascade reports.
+      await this.deleteById(draft.id).catch(() => undefined);
+      if (isVersionCascadeBaseMoved(error)) return { outcome: 'base-moved' };
+      throw error;
+    }
   }
 
   /**
@@ -961,7 +1123,34 @@ export class AgentService extends BaseService implements IAgentService {
         demotedVersionNumber: demoted?.versionNumber ?? null,
       },
     });
-    return this.respond(updated);
+    // TASK-1182 OD-9 — a rollback is an activation: workflows that follow this agent follow it back.
+    const cascade = await this.enqueueActivationCascade(updated);
+    return this.withCascade(await this.respond(updated), cascade);
+  }
+
+  /**
+   * TASK-1182 Phase C (P-16, P-21) — hand an activation to the version cascade, AFTER the write.
+   * Not from inside a prompt cascade (that job runs the workflow step for all its agents at once),
+   * and never for SYSTEM (OD-10). The port never throws.
+   */
+  private async enqueueActivationCascade(
+    entity: AgentEntity,
+    options: AgentCascadeOptions = {},
+  ): Promise<{ queued: boolean; jobId?: string } | null> {
+    if (!this.versionCascade || options.cascade || entity.tenantId === SYSTEM_TENANT_ID) return null;
+    return this.versionCascade.enqueue({
+      kind: 'agent-activated',
+      tenantId: entity.tenantId,
+      slug: entity.slug,
+      versionNumber: entity.versionNumber,
+      activationRevision: entity.version,
+      triggeredBy: this.requestUserId ?? null,
+      actor: currentVersionCascadeActor(this.clsService),
+    });
+  }
+
+  private withCascade(response: AgentResponse, cascade: { queued: boolean; jobId?: string } | null): AgentResponse {
+    return cascade ? Object.assign(response, { cascade }) : response;
   }
 
   async deprecate(id: string): Promise<AgentResponse> {
@@ -1164,14 +1353,20 @@ export class AgentService extends BaseService implements IAgentService {
     const input = dto.input ?? {};
     if (entity.task === AgentTask.SPEECH_TO_TEXT) {
       if (!dto.mediaId) {
-        throw new BadRequestException({ message: 'A live SPEECH_TO_TEXT test needs audio to transcribe: supply `mediaId`.', code: 'TEST_MEDIA_REQUIRED' });
+        throw new BadRequestException({
+          message: 'A live SPEECH_TO_TEXT test needs audio to transcribe: supply `mediaId`.',
+          code: 'TEST_MEDIA_REQUIRED',
+        });
       }
     } else {
       const field = entity.task === AgentTask.TEXT_TO_SPEECH ? '`input.text` or `input.ssml`' : '`input.text`';
       const hasText = typeof input.text === 'string' && input.text.length > 0;
       const hasSsml = entity.task === AgentTask.TEXT_TO_SPEECH && typeof input.ssml === 'string' && input.ssml.length > 0;
       if (!hasText && !hasSsml) {
-        throw new BadRequestException({ message: `A live ${entity.task} test needs something to run on: supply ${field}.`, code: 'TEST_INPUT_REQUIRED' });
+        throw new BadRequestException({
+          message: `A live ${entity.task} test needs something to run on: supply ${field}.`,
+          code: 'TEST_INPUT_REQUIRED',
+        });
       }
     }
     const runner = this.draftTest?.draftTaskRunner ?? null;
@@ -1783,17 +1978,19 @@ export class AgentService extends BaseService implements IAgentService {
    * Returns the input untouched when there is nothing to stamp, otherwise a shallow copy — the
    * caller's DTO is never mutated.
    */
-  private async stampPromptPins<T>(instruction: T): Promise<T> {
+  private async stampPromptPins<T>(instruction: T, options: { numberedOnly?: boolean } = {}): Promise<T> {
     const record = asRecord(instruction);
     if (!record) return instruction;
+    const pinFor = (binding: Record<string, unknown>) =>
+      options.numberedOnly && binding.promptVersionNumber === undefined ? Promise.resolve(null) : this.pinFor(binding);
     if (Array.isArray(record.fragments)) {
       let changed = false;
       const fragments: unknown[] = [];
       for (const fragment of record.fragments) {
         const entry = asRecord(fragment);
-        const version = entry ? await this.pinFor(entry) : null;
+        const version = entry ? await pinFor(entry) : null;
         if (entry && version !== null) {
-          fragments.push({ ...entry, promptVersionNumber: version });
+          fragments.push(withStampedPin(entry, version));
           changed = true;
         } else {
           fragments.push(fragment);
@@ -1801,14 +1998,18 @@ export class AgentService extends BaseService implements IAgentService {
       }
       return (changed ? { ...record, fragments } : instruction) as T;
     }
-    const version = await this.pinFor(record);
-    return (version === null ? instruction : { ...record, promptVersionNumber: version }) as T;
+    const version = await pinFor(record);
+    return (version === null ? instruction : withStampedPin(record, version)) as T;
   }
 
   /** The approved version to stamp on one binding, or `null` when it needs none (or none can be honestly chosen). */
   private async pinFor(binding: Record<string, unknown>): Promise<number | null> {
     const templateId = binding.promptTemplateId;
-    if (typeof templateId !== 'string' || templateId.length === 0 || binding.promptVersionNumber !== undefined) return null;
+    if (typeof templateId !== 'string' || templateId.length === 0) return null;
+    // TASK-1182 P-8 — a binding with no number is stamped whatever its mode; one that has a number is
+    // re-stamped only when it FOLLOWS the approved version. A pinned number (OD-6: a number with no
+    // mode is pinned) is the author's choice and is kept.
+    if (binding.promptVersionNumber !== undefined && effectivePromptVersionPolicy(binding) !== 'latest-approved') return null;
     if (!this.promptTemplateRepository) return null;
     // swallow-ok: stamping is a convenience; an unreadable template is left unpinned and the publish gate re-reads it and refuses with the real reason.
     const template = await this.promptTemplateRepository.findById(templateId).catch(() => null);
@@ -2123,6 +2324,8 @@ export class AgentService extends BaseService implements IAgentService {
     // refuses a top-level pin on one, so this only ever bites the single-template form.)
     if (crossTenant && typeof instruction[PROMPT_VERSION_NUMBER_KEY] === 'number' && !(PROMPT_TEMPLATE_ID_KEY in instruction)) {
       delete instruction[PROMPT_VERSION_NUMBER_KEY];
+      // TASK-1182 — the mode is only valid beside a template, like the number.
+      delete instruction[PROMPT_VERSION_POLICY_KEY];
     }
 
     const maxVersionNumber = await this.agentRepository.findMaxVersionNumber(targetTenantId, overrides.slug, tx);

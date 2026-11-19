@@ -36,6 +36,9 @@
  *   ... tsx scripts/task-1181-republish-agents.ts [--tenant <tenantId>]            # dry run
  *   HOPE_API_URL=… HOPE_ADMIN_TOKEN=… tsx scripts/task-1181-republish-agents.ts --apply
  *
+ * PHASE 2 (2026-11-16): every ACTIVE workflow whose frozen `core.agent` pins are behind the active agent version is
+ * republished (draft, explicit pins moved, publish + activate), or the realtime lane refuses it (AGENT_VERSION_DRIFT).
+ *
  * Exit codes: 0 success (or nothing to do) · 1 runtime error / an agent failed · 2 bad invocation.
  */
 import { SEED_CUSTOMER_TENANT_IDS, SYSTEM_OUTPUT_LANGUAGE_POLICY_TEMPLATE_ID, SYSTEM_TENANT_ID } from '../src/prisma/db_main/seed/00-constants';
@@ -118,6 +121,72 @@ export function planAgent(agent: { tenantId: string; instruction: unknown }, tem
   const { fragments, changes } = planFragments(agent.tenantId, instruction.fragments, templates);
   if (changes.length === 0) return { action: 'none', changes };
   return { action: agent.tenantId === SYSTEM_TENANT_ID ? 'promote' : 'republish', changes, instruction: { ...instruction, fragments } };
+}
+
+// ------------------------------------------------------------------ workflows pinned to a republished agent
+
+/**
+ * A workflow publish FREEZES every `core.agent` pin into `compiledConfig` (an unpinned node takes the agent's
+ * active version at that moment), and the realtime lane refuses a pin that is not the active version
+ * (`AGENT_VERSION_DRIFT`). Republishing an agent therefore stops every live summary that runs it until the
+ * workflow is republished too. Found on dev 2026-11-16: 358 flushes failed with `generation_failed`.
+ */
+export interface StalePin {
+  slug: string;
+  from: number;
+  to: number;
+}
+
+export type WorkflowPlan =
+  | { action: 'none'; stale: StalePin[] }
+  | { action: 'manual'; stale: StalePin[] }
+  | { action: 'repin'; stale: StalePin[]; graphChanged: boolean; graph: Record<string, unknown> };
+
+/** Every `agentRef` object anywhere in a compiled artifact or graph. */
+function agentRefs(value: unknown, out: Record<string, unknown>[] = []): Record<string, unknown>[] {
+  if (Array.isArray(value)) {
+    for (const item of value) agentRefs(item, out);
+    return out;
+  }
+  const record = asRecord(value);
+  if (!record) return out;
+  for (const [key, child] of Object.entries(record)) {
+    const ref = key === 'agentRef' ? asRecord(child) : null;
+    if (ref && typeof ref.slug === 'string') out.push(ref);
+    else agentRefs(child, out);
+  }
+  return out;
+}
+
+/**
+ * Pure: which frozen pins in one ACTIVE published workflow are behind the agent's active version in the
+ * same tenant. `activeVersions` maps slug to that tenant's active published version. Explicit authored pins
+ * on a stale slug move to the active version; an unpinned authored node is left as is (publish re-freezes it).
+ */
+export function planWorkflow(
+  workflow: { tenantId: string; graph: unknown; compiledConfig: unknown },
+  activeVersions: ReadonlyMap<string, number>,
+): WorkflowPlan {
+  const stale: StalePin[] = [];
+  for (const ref of agentRefs(workflow.compiledConfig)) {
+    const active = activeVersions.get(ref.slug as string);
+    const pin = ref.versionNumber;
+    if (active === undefined || typeof pin !== 'number' || pin === active) continue;
+    if (!stale.some((s) => s.slug === ref.slug && s.from === pin)) stale.push({ slug: ref.slug as string, from: pin, to: active });
+  }
+  if (stale.length === 0) return { action: 'none', stale };
+  if (workflow.tenantId === SYSTEM_TENANT_ID) return { action: 'manual', stale };
+
+  const graph = structuredClone(asRecord(workflow.graph) ?? {});
+  let graphChanged = false;
+  for (const ref of agentRefs(graph)) {
+    const hit = stale.find((s) => s.slug === ref.slug);
+    if (hit && typeof ref.versionNumber === 'number' && ref.versionNumber !== hit.to) {
+      ref.versionNumber = hit.to;
+      graphChanged = true;
+    }
+  }
+  return { action: 'repin', stale, graphChanged, graph };
 }
 
 interface Options {
@@ -305,9 +374,11 @@ async function main() {
     for (const change of plan.changes) console.log(`               ${describe(change)}`);
   }
   console.log(`\nsummary: ${counts.republish} to republish, ${counts.promote} to promote into SYSTEM, ${counts.none} active agent(s) unchanged`);
-  await prisma.$disconnect();
+  // No $disconnect here: the client is a process singleton and the workflow phase reads through it later.
+  // An ended pg pool is not reopened, so disconnecting here made phase 2 fail with a connection timeout.
 
   if (!api) {
+    await repinWorkflows(null, opts, tenantName);
     console.log('DRY RUN — nothing was written. Re-run with --apply (HOPE_API_URL + HOPE_ADMIN_TOKEN) to republish.');
     return;
   }
@@ -349,7 +420,94 @@ async function main() {
     console.log('\nrollback (tenant agents; one call each):');
     for (const line of rollback) console.log(`  ${line}`);
   }
+  failed += await repinWorkflows(api, opts, tenantName);
   if (failed > 0) process.exit(1);
+}
+
+interface LiveWorkflow {
+  id: string;
+  tenantId: string;
+  slug: string;
+  versionNumber: number;
+  graph: unknown;
+  compiledConfig: unknown;
+}
+
+/**
+ * Phase 2: republish every ACTIVE workflow whose frozen agent pins are behind the active agent version.
+ * Reads the DB AFTER the agent phase so pins moved in this same run are seen. Returns the failure count.
+ */
+async function repinWorkflows(api: Api | null, opts: Options, tenantName: ReadonlyMap<string, string>): Promise<number> {
+  // eslint-disable-next-line no-restricted-imports -- scripts/** allow-list: maintenance task must see every tenant's workflows
+  const { getPlatformAdminPrismaClient_Unscoped } = await import('../src/client');
+  const prisma = getPlatformAdminPrismaClient_Unscoped();
+  const tenantFilter = opts.tenantId ? { tenantId: opts.tenantId } : {};
+  const [workflows, agents] = await Promise.all([
+    prisma.workflowDefinition.findMany({
+      where: { isActive: true, status: 'PUBLISHED', ...tenantFilter },
+      orderBy: [{ tenantId: 'asc' }, { slug: 'asc' }],
+      select: { id: true, tenantId: true, slug: true, versionNumber: true, graph: true, compiledConfig: true },
+    }) as Promise<LiveWorkflow[]>,
+    prisma.agent.findMany({
+      where: { isActive: true, status: 'PUBLISHED', ...tenantFilter },
+      select: { tenantId: true, slug: true, versionNumber: true },
+    }),
+  ]);
+  await prisma.$disconnect();
+
+  const activeByTenant = new Map<string, Map<string, number>>();
+  for (const agent of agents) {
+    const map = activeByTenant.get(agent.tenantId) ?? new Map<string, number>();
+    map.set(agent.slug, agent.versionNumber);
+    activeByTenant.set(agent.tenantId, map);
+  }
+
+  console.log('\n===== workflows whose frozen agent pins are behind the active agent version =====');
+  const planned = workflows.map((wf) => ({ wf, plan: planWorkflow(wf, activeByTenant.get(wf.tenantId) ?? new Map()) }));
+  for (const { wf, plan } of planned) {
+    if (plan.action === 'none') continue;
+    const label = plan.action === 'manual' ? 'MANUAL   ' : 'REPUBLISH';
+    console.log(`  [${label}] ${tenantName.get(wf.tenantId) ?? wf.tenantId} ${wf.slug} v${wf.versionNumber} (${wf.id})`);
+    for (const s of plan.stale) console.log(`               ${s.slug}: v${s.from} -> v${s.to}`);
+    if (plan.action === 'repin' && plan.graphChanged) console.log('               (authored graph pins move too)');
+    if (plan.action === 'manual')
+      console.log('               SYSTEM: republish the Global source, then POST admin/workflow-definitions/promote-to-system');
+  }
+  const todo = planned.filter((p) => p.plan.action === 'repin');
+  console.log(`workflows: ${todo.length} to republish, ${planned.filter((p) => p.plan.action === 'manual').length} manual (SYSTEM)`);
+  if (!api) return 0;
+
+  let failed = 0;
+  const rollback: string[] = [];
+  for (const { wf, plan } of todo) {
+    if (plan.action !== 'repin') continue;
+    const who = `${tenantName.get(wf.tenantId) ?? wf.tenantId} ${wf.slug}`;
+    try {
+      const draft = await call(api, 'POST', `/admin/workflow-definitions/${wf.id}/draft`, { tenantId: wf.tenantId, body: {} });
+      const draftId = String(draft.id);
+      if (plan.graphChanged) {
+        await call(api, 'PATCH', `/admin/workflow-definitions/${draftId}`, {
+          tenantId: wf.tenantId,
+          ifMatch: Number(draft.version),
+          body: { graph: plan.graph },
+        });
+      }
+      const published = await call(api, 'POST', `/admin/workflow-definitions/${draftId}/publish`, {
+        tenantId: wf.tenantId,
+        body: { activate: true },
+      });
+      console.log(`PUBLISHED  workflow ${who}: ${draftId} v${String(published.versionNumber)}`);
+      rollback.push(`POST /admin/workflow-definitions/${wf.id}/activate   (X-Tenant-Id ${wf.tenantId}, ${who})`);
+    } catch (err) {
+      failed += 1;
+      console.error(`FAILED     workflow ${who}: ${(err as Error).message}`);
+    }
+  }
+  if (rollback.length) {
+    console.log('\nrollback (workflows; one call each):');
+    for (const line of rollback) console.log(`  ${line}`);
+  }
+  return failed;
 }
 
 // Main-module guard so unit tests can import the pure helpers without running (as the sibling scripts).

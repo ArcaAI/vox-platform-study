@@ -220,7 +220,11 @@ export class AgentAdminController {
   @ApiParam({ name: 'id', type: String })
   @ApiResponse({ status: 200, type: AgentResponse })
   @ApiResponse({ status: 404, description: 'Not found (or cross-tenant).' })
-  @ApiResponse({ status: 409, description: 'The row is the ACTIVE published version of its slug.' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'The row is the ACTIVE published version of its slug, or `AGENT_VERSION_IN_USE`: a published or deprecated workflow version pins it (listed in `workflows`).',
+  })
   async remove(@Param('id') id: string): Promise<AgentResponse> {
     return this.agentService.deleteById(id);
   }

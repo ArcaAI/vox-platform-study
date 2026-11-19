@@ -146,6 +146,11 @@ export class PromptTemplateController {
   @ApiResponse({ status: 200, description: 'The soft-deleted personal template', type: PromptTemplateResponse })
   @ApiResponse({ status: 403, description: 'Caller does not own this personal template' })
   @ApiResponse({ status: 404, description: 'Template not found' })
+  @ApiResponse({
+    status: 409,
+    description:
+      '`PROMPT_TEMPLATE_IN_USE`: a published or deprecated agent version, or workflow version, pins this template (listed in `agents` / `workflows`).',
+  })
   async deletePersonal(@Param('id') id: string): Promise<PromptTemplateResponse> {
     return this.promptService.deletePersonal(id);
   }

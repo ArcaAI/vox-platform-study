@@ -53,6 +53,10 @@ export interface IAgentEntity extends IBaseTenantEntity {
   publishedAt?: Date | null;
   deprecatedAt?: Date | null;
   tags?: string[];
+  // TASK-1182 Phase C (P-18) — `IBaseEntity.metaData` is declared but not wired on the abstract base;
+  // wired locally (the PromptTemplateEntity precedent) so the version cascade's provenance
+  // (`_metadata.versionCascade`) is read and written through the repository.
+  metaData?: Record<string, unknown> | null;
 }
 
 /** Mirrors `WORKFLOW_DEFINITION_SLUG_PATTERN` (@arcaai/workflow-contract) — duplicated because
@@ -80,6 +84,7 @@ export class AgentEntity extends BaseTenantEntity {
   private _contextSchemaId: IAgentEntity['contextSchemaId'];
   private _contextSchemaVersionNumber: IAgentEntity['contextSchemaVersionNumber'];
   private _instruction?: IAgentEntity['instruction'];
+  private _metaData?: IAgentEntity['metaData'];
   private _parameters?: IAgentEntity['parameters'];
   private _inputSchema?: IAgentEntity['inputSchema'];
   private _outputSchema?: IAgentEntity['outputSchema'];
@@ -110,6 +115,7 @@ export class AgentEntity extends BaseTenantEntity {
     this._contextSchemaId = init.contextSchemaId;
     this._contextSchemaVersionNumber = init.contextSchemaVersionNumber;
     this._instruction = init.instruction;
+    this._metaData = init.metaData ?? null;
     this._parameters = init.parameters;
     this._inputSchema = init.inputSchema;
     this._outputSchema = init.outputSchema;
@@ -241,6 +247,14 @@ export class AgentEntity extends BaseTenantEntity {
 
   set contextSchemaVersionNumber(value: IAgentEntity['contextSchemaVersionNumber']) {
     this.setProperty('contextSchemaVersionNumber', value);
+  }
+
+  get metaData(): IAgentEntity['metaData'] {
+    return this._metaData;
+  }
+
+  set metaData(value: IAgentEntity['metaData']) {
+    this.setProperty('metaData', value);
   }
 
   get instruction(): IAgentEntity['instruction'] {

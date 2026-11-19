@@ -240,6 +240,10 @@ class CompiledPromptTemplateRef(BaseModel):
     node_id: str = Field(alias="nodeId")
     template_id: str = Field(alias="templateId")
     version_number: int = Field(alias="versionNumber")
+    #: TASK-1182 P-10: the binding's version mode, frozen by the compiler since Phase B. It says
+    #: how the reference MOVES (gateway-side); the harness runs ``version_number`` regardless.
+    #: Absent on a workflow-level binding and on every artifact compiled before Phase B.
+    policy: Literal["pinned", "latest-approved"] | None = None
 
 
 class CompiledDocumentTemplateRef(BaseModel):

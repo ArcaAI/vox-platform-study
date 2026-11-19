@@ -353,7 +353,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -384,7 +385,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -463,7 +465,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -512,7 +515,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "general-medicine-summarization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -561,7 +565,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -718,23 +723,27 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         "promptTemplateRefs": [
           {
             "nodeId": "n_presummary",
-            "templateId": "71000000-0000-0000-0000-000000000040",
-            "versionNumber": 1
+            "templateId": "71000000-0000-0000-0000-000000000053",
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary",
             "templateId": "71000000-0000-0000-0000-000000000051",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary",
             "templateId": "71000000-0000-0000-0000-000000000052",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0000-000000000052",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -764,7 +773,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           "consultation"
         ]
       },
-      "checksum": "c079efd2098011cc59dea969fdbaa607b512aac7fed305d146798911a302a1a3"
+      "checksum": "6a68aae6871662539206f27bf3915e35021d90f9d2759366892c66dd24c47358"
     }
   },
   "GLOBAL:platform-default-summarization": {
@@ -1102,7 +1111,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "general-medicine-summarization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -1180,12 +1190,14 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           {
             "nodeId": "n_summary",
             "templateId": "71000000-0000-0000-0000-000000000051",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary",
             "templateId": "71000000-0000-0000-0000-000000000052",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -1212,7 +1224,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ],
         "sources": []
       },
-      "checksum": "fb1e598d6d6652bd68fe63042ba00c6dad4a308e76494515b3faacb99a4dcba7"
+      "checksum": "89deba5b5d706f0cdeed199e939b342d38d9f6c81e54a102dd9f20a9e626d909"
     }
   },
   "SYSTEM:general-medicine-consultation": {
@@ -1551,7 +1563,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "realtime-transcription",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1582,7 +1595,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "case-notes-pre-summary",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1661,7 +1675,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1710,7 +1725,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "general-medicine-summarization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1759,7 +1775,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -1917,22 +1934,26 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0000-000000000040",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary",
             "templateId": "71000000-0000-0000-0004-000000000004",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary",
             "templateId": "71000000-0000-0000-0004-000000000003",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "71000000-0000-0000-0004-000000000003",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -1962,7 +1983,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           "consultation"
         ]
       },
-      "checksum": "9041cb7608a4e11eb2450d3eb0b624f61fc094361395c0a1b7a0c31f1c9fb0b7"
+      "checksum": "65276e6a195ae7ce01748706862aa5dd554d2a09d222dcb5dc108eb08d6b6ca2"
     }
   },
   "SYSTEM:platform-default-summarization": {
@@ -2300,7 +2321,8 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
               "config": {
                 "agentRef": {
                   "slug": "general-medicine-summarization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -2378,12 +2400,14 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           {
             "nodeId": "n_summary",
             "templateId": "71000000-0000-0000-0004-000000000004",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary",
             "templateId": "71000000-0000-0000-0004-000000000003",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -2410,7 +2434,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ],
         "sources": []
       },
-      "checksum": "9143663c87202f2b7d4834c1065491719ce07770614d7d0d5af9823e1317dcf5"
+      "checksum": "8d755d17fbcb730d45527c1a50411ad9a24a4c722ccc9ef1cfd357bd1b3ff58b"
     }
   }
 };

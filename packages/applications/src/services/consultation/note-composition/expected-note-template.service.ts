@@ -23,6 +23,8 @@ import { DEFAULT_VISIT_TYPE_SERVICE } from '../visit-type/visit-type.service';
 import { withRecordedFacts } from '../harness/recorded-facts';
 import { DEFAULT_NOTE_ADDONS, noteAddonsOf, type NoteAddons } from './note-addons';
 import { INHERIT_FACT_LEDGER, factLedgerOpinionOf, type FactLedgerOpinion } from '../fact-ledger/fact-ledger-opinion';
+import { citationsOpinionOf, noteAgentRefOf, type NoteAgentRef } from './note-switches';
+import type { AgentNoteSwitch } from '@arcaai/workflow-contract';
 
 /** The Document template a consultation's note must follow. */
 export interface ExpectedNoteTemplate {
@@ -245,10 +247,32 @@ export class ExpectedNoteTemplateService {
    */
   async factLedgerForConsultation(
     consultation: ExpectedNoteTemplateSubject,
-  ): Promise<{ opinion: FactLedgerOpinion; workflowDefinitionSlug: string | null }> {
+  ): Promise<{ opinion: FactLedgerOpinion; workflowDefinitionSlug: string | null; noteAgent: NoteAgentRef | null }> {
     const governing = await this.governingWorkflow(consultation);
-    if (!governing?.definition) return { opinion: { ...INHERIT_FACT_LEDGER }, workflowDefinitionSlug: null };
-    return { opinion: factLedgerOpinionOf(governing.definition), workflowDefinitionSlug: governing.workflowDefinitionSlug };
+    if (!governing?.definition) return { opinion: { ...INHERIT_FACT_LEDGER }, workflowDefinitionSlug: null, noteAgent: null };
+    return {
+      opinion: factLedgerOpinionOf(governing.definition),
+      workflowDefinitionSlug: governing.workflowDefinitionSlug,
+      // TASK-1183 — the agent that writes this consultation's note (OD-2), for its own switches.
+      noteAgent: noteAgentRefOf(governing.definition),
+    };
+  }
+
+  /**
+   * TASK-1183 — the inline-citations opinion (`graph.settings.citations.mode`) of the governing
+   * workflow and its note-writing agent. No workflow ⇒ `inherit` and no agent. Throws on a failed
+   * lookup: the citation policy decides what a failure means.
+   */
+  async citationsForConsultation(
+    consultation: ExpectedNoteTemplateSubject,
+  ): Promise<{ mode: AgentNoteSwitch; workflowDefinitionSlug: string | null; noteAgent: NoteAgentRef | null }> {
+    const governing = await this.governingWorkflow(consultation);
+    if (!governing?.definition) return { mode: 'inherit', workflowDefinitionSlug: null, noteAgent: null };
+    return {
+      mode: citationsOpinionOf(governing.definition),
+      workflowDefinitionSlug: governing.workflowDefinitionSlug,
+      noteAgent: noteAgentRefOf(governing.definition),
+    };
   }
 
   /** The consultation's visit type and governing workflow (its published version, or `null`). Throws on a failed lookup. */

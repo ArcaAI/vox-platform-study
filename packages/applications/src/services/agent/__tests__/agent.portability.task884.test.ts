@@ -405,7 +405,19 @@ describe('importBundle', () => {
     const imported = await makeService().importBundle({
       bundle: bundle({ instruction: { promptTemplateRef: { kind: 'tenant', name: 'Clinic SOAP' }, promptVersionNumber: 7 } }),
     });
-    expect(imported.instruction).toEqual({ promptTemplateId: 'tpl-mine' });
+    // TASK-1182 B3 — the NUMBER is dropped (lineages are per tenant) but the MODE is kept: a number
+    // with no declared mode was `pinned` (OD-6), so it stays pinned and is stamped in this tenant.
+    expect(imported.instruction).toEqual({ promptTemplateId: 'tpl-mine', promptVersionPolicy: 'pinned' });
+  });
+
+  it('a binding that declared latest-approved keeps that mode across the import (TASK-1182 B3)', async () => {
+    promptTemplateRepository.findByName.mockResolvedValue({ id: 'tpl-mine', tenantId: TENANT, name: 'Clinic SOAP' } as never);
+    const imported = await makeService().importBundle({
+      bundle: bundle({
+        instruction: { promptTemplateRef: { kind: 'tenant', name: 'Clinic SOAP' }, promptVersionNumber: 7, promptVersionPolicy: 'latest-approved' },
+      }),
+    });
+    expect(imported.instruction).toEqual({ promptTemplateId: 'tpl-mine', promptVersionPolicy: 'latest-approved' });
   });
 
   it('keeps a SYSTEM template id AND its version pin — the same row still has that version', async () => {
@@ -756,7 +768,8 @@ describe('composite instructions — import', () => {
     expect(imported.instruction).toEqual({
       fragments: [
         { key: 'base', promptTemplateId: 'tpl-sys', promptVersionNumber: 2 },
-        { key: 'revisit', promptTemplateId: 'tpl-here', when: 'true' },
+        // TASK-1182 B3 — the tenant ref loses its NUMBER but keeps its mode (it had one, no declared mode ⇒ pinned).
+        { key: 'revisit', promptTemplateId: 'tpl-here', when: 'true', promptVersionPolicy: 'pinned' },
         { key: 'peds', systemPrompt: 'minor' },
       ],
     });
@@ -873,8 +886,9 @@ describe('composite instructions — the reference-set copy', () => {
     expect(written.instruction.fragments).toEqual([
       // The clone's lineage restarts, so the source's pin is replaced by the clone's approved version…
       { key: 'base', promptTemplateId: 'clone-a', promptVersionNumber: 1 },
-      // …and DROPPED entirely when the clone has no approved version to pin.
-      { key: 'revisit', promptTemplateId: 'clone-b', when: 'true' },
+      // …and the NUMBER is dropped when the clone has no approved version to pin. TASK-1182 B3: its MODE
+      // is kept — it had a number and no declared mode, so it stays `pinned` (OD-6) and is stamped once approved.
+      { key: 'revisit', promptTemplateId: 'clone-b', when: 'true', promptVersionPolicy: 'pinned' },
       { key: 'peds', systemPrompt: 'minor', when: 'true' },
     ]);
   });

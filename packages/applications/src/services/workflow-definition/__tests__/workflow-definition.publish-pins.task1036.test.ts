@@ -197,8 +197,12 @@ describe('W3 — agent pins at workflow publish', () => {
     await makeService().publish('def-1', {});
 
     const config = publishedConfig();
-    expect(compiledNode(config, 'a_float')?.config).toMatchObject({ agentRef: { slug: 'summarizer', versionNumber: 4 } });
-    expect(compiledNode(config, 'a_pinned')?.config).toMatchObject({ agentRef: { slug: 'coder', versionNumber: 2 } });
+    // TASK-1182 P-10 — the compiled ref also records the AUTHORED mode, so Phase C reads intent from
+    // the active artifact: an unpinned node follows the active version, an authored pin is pinned.
+    expect(compiledNode(config, 'a_float')?.config).toMatchObject({
+      agentRef: { slug: 'summarizer', versionNumber: 4, versionPolicy: 'follow-active' },
+    });
+    expect(compiledNode(config, 'a_pinned')?.config).toMatchObject({ agentRef: { slug: 'coder', versionNumber: 2, versionPolicy: 'pinned' } });
     expect(mockAgentRepository.findPublishedActiveBySlug).toHaveBeenCalledWith('tenant-1', 'summarizer');
     expect(mockAgentRepository.findPublishedVisibleBySlugVersion).toHaveBeenCalledWith('tenant-1', 'coder', 2);
   });
@@ -210,8 +214,10 @@ describe('W3 — agent pins at workflow publish', () => {
 
     expect(publishedConfig().policyBindings.promptTemplateRefs).toEqual(
       expect.arrayContaining([
-        { nodeId: 'a_float', templateId: AGENT_PROMPT, versionNumber: 7 },
-        { nodeId: 'a_pinned', templateId: PROMPT_B, versionNumber: 3 },
+        // TASK-1182 P-10 — each agent prompt pin carries that binding's mode: a number with no mode is
+        // pinned (OD-6); a binding with no number (frozen by the agent's own publish) follows the approved version.
+        { nodeId: 'a_float', templateId: AGENT_PROMPT, versionNumber: 7, policy: 'pinned' },
+        { nodeId: 'a_pinned', templateId: PROMPT_B, versionNumber: 3, policy: 'latest-approved' },
       ]),
     );
   });
@@ -573,7 +579,9 @@ describe('TASK-1157 the agent document template in the compiled node', () => {
     mockRepository.findById.mockResolvedValue(
       entity({
         ...authored,
-        nodes: authored.nodes.map((node) => (node.id === 'a_pinned' ? { ...node, config: { ...node.config, documentTemplateSlug: 'node_note' } } : node)),
+        nodes: authored.nodes.map((node) =>
+          node.id === 'a_pinned' ? { ...node, config: { ...node.config, documentTemplateSlug: 'node_note' } } : node,
+        ),
       }),
     );
     await makeService().publish('def-1', {});
@@ -587,7 +595,9 @@ describe('TASK-1157 the agent document template in the compiled node', () => {
     await makeService({ documentTemplates }).publish('def-1', {});
     expect(documentTemplates.findByTenantAndSlug).toHaveBeenCalledWith('tenant-1', 'agent_note');
     expect(compiledNode(publishedConfig(), 'a_float')?.config).not.toHaveProperty('documentTemplateSlug');
-    const written = mockRepository.update.mock.calls.map((call) => call[1] as { id: string; validationReport?: unknown }).find((row) => row.id === 'def-1');
+    const written = mockRepository.update.mock.calls
+      .map((call) => call[1] as { id: string; validationReport?: unknown })
+      .find((row) => row.id === 'def-1');
     expect(JSON.stringify(written?.validationReport)).toContain('AGENT_DOCUMENT_TEMPLATE_UNAVAILABLE');
   });
 
@@ -605,7 +615,9 @@ describe('TASK-1157 the agent document template in the compiled node', () => {
   });
 
   it('leaves the node alone when the agent names no template', async () => {
-    mockAgentRepository.findPublishedActiveBySlug.mockImplementation(async (_tenant: string, slug: string) => agentRow(slug, 4, { systemPrompt: 'x' }));
+    mockAgentRepository.findPublishedActiveBySlug.mockImplementation(async (_tenant: string, slug: string) =>
+      agentRow(slug, 4, { systemPrompt: 'x' }),
+    );
     mockRepository.findById.mockResolvedValue(entity(graph()));
     await makeService().publish('def-1', {});
     expect(compiledNode(publishedConfig(), 'a_float')?.config).not.toHaveProperty('documentTemplateSlug');

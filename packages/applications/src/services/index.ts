@@ -162,6 +162,8 @@ export * from './workflow-test-fixture';
 // WorkflowDefinition CRUD + compile/validate/publish lifecycle — wires
 // @arcaai/workflow-contract's compiler/validator into the application layer.
 export * from './workflow-definition';
+// TASK-1182 Phase C — the version cascade (queue port, executor, worker).
+export * from './version-cascade';
 // TASK-1036 §9.3 / TASK-1038 — the `consultation.*` declared-read plane.
 export * from './consultation-read';
 // The DB-backed rule-set half of the validator — resolves

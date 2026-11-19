@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **In Progress**: Phases 1–2 done; owner approved OD-1…OD-6 (2026-11-13, §4) and the Phase 3 plan (2026-11-13, §5). Phase 4 done: lanes A–D merged into `dev-2.3` (2026-11-13), gate ③ green. Pushed and deployed to hope-v2-dev 2026-11-13 (§6 Deploy). Alert and panels written, not committed (§6 Observability). Clone migration applied on dev 2026-11-14 (12 clones); authored-row v2 (Step A) and 40-agent republish (Step B) planned, awaiting owner yes (§6 Plan); BCMCH fix and rig run await owner decisions; no post-deploy notes yet to audit (§6 Post-deploy). |
+| Status | **Review**: F1–F6 live on dev since 2026-11-13; clone migration, Step A and Step B applied and verified (2026-11-14/16); the Step B workflow-pin regression was fixed on dev by the phase 2 re-pin (2026-11-17, `e4ad6e795`) and structurally by TASK-1182 Phase A. Alert and panels live. Open: §2.1 audit once real notes exist; BCMCH policy v6 + 8 specialty agents (needs a BCMCH tenant admin). The owner closes after the audit. |
 | Type | bugfix (cross-stack) |
 | Tier | **Major**: PHI (note content), config tier (new setting), workflow/prompt content (seeded corpus + tenant clones), crosses `apps/text`, `apps/harness`, `packages/applications`, observability in `hope-v2-deployment` |
 | Branch | `dev-2.3` |
@@ -52,6 +52,27 @@ Method: Vault-Transit ciphertext size minus `contentCharCount` (UTF-8 Malayalam 
 - **322 of 401 `RAW_SUMMARY` rows have no `contentCharCount`**, so this is a lower bound (AC-6).
 - Paths that wrote mixed final notes: the live lane (11-06), the summary job queue (11-08, `Job added to queue`, no `Live summary flush` lines), and harness `casenote-finalization` (11-11 09:48, whose own prompt says "THE FINALIZED NOTE IS ENTIRELY IN ENGLISH").
 - Loki `turnScriptWrites` (live-lane detection, TASK-1092) shows 0 flushes with script writes from 2026-11-08 to 2026-11-13, so live-lane-only detection misses most of the problem.
+
+#### Audit 2026-11-18 (post-fix rows, read-only)
+Same measure as the baseline: Vault-Transit plaintext bytes minus `contentCharCount`, so nothing was decrypted. Mixed means 3-byte characters ≥ 1% of the note. "Borderline" means 0.3–1%. Under 0.3% is dashes, arrows and ° (calibration in the hub recipe). Scope: `RAW_SUMMARY`, `MODIFIED_SUMMARY` and `PRE_SUMMARY` rows created since stage 1 went live (2026-11-13 15:47Z), up to 2026-11-18 04:39Z. It was run with psql in `hope-postgres-0`; the `mcp__postgres__query` port-forward was not up. Only counts and ratios left the pod. Agent attribution comes from `AiInferenceAttempt.agentSlug`, because `ContextItem` has no agent column.
+
+**The LLM outage window is narrower than assumed.** LM Studio served real traffic all through 2026-11-16 and 2026-11-17: 487 `ok` attempts from 2026-11-17 04:51Z to 16:05Z, and none recorded failed. The no-LLM gap was about 2026-11-17 16:05Z to 2026-11-18 04:04Z, and no note was written in it. On 2026-11-14 and 2026-11-15 the only inference was the TASK-1181 rig (tenant Global, `agent_slug task-1181-rig`, excluded). So the rows from 11-16 and 11-17 are real model output and are counted below. Under the brief's wider exclusion (2026-11-14 to 2026-11-18 04:04Z), only the 5 rows after 04:04Z would remain.
+
+| Tenant | Agent (row type) | Rows | Measurable | Mixed ≥1% | Borderline 0.3–1% | Guard: clean / repaired / unresolved (Prometheus) |
+|---|---|---|---|---|---|---|
+| BCMCH | `case-notes-pre-summary` (PRE_SUMMARY) | 90 | 90 | **0** | 1 | 84 / 2 / 1 |
+| BCMCH | `casenote-finalization` (RAW_SUMMARY) | 30 | 30 | **0** | 0 | 29 / 2 / 0 |
+| ArcaAI, ArcaAI UAT, Checkpoint E2E, Global | — | 0 | — | — | — | — |
+| **Total** | | **120** (43 consultations) | **120 (100%)** | **0 (0.0%)** | 1 | |
+
+- Split by window: 115 rows from 2026-11-16 04:35Z to 2026-11-17 16:05Z, and 5 rows from 2026-11-18 04:08Z onward. No `MODIFIED_SUMMARY` rows. Every row has `contentCharCount` (AC-6 holds: 100% measurable, against 79 of 401 before the fix).
+- Highest ratios: one PRE_SUMMARY at 0.669% (14 three-byte characters, `guardrailStatus WARNED`, 2026-11-16 17:33Z), and one RAW_SUMMARY at 0.166% (5, CLEAN). Every other row is under 0.1%.
+- **`NoteLanguageUnresolved` fired once:** `agent_slug=case-notes-pre-summary`, `model=gemma-4-e2b-it-qat`, firing from about 2026-11-16 17:34Z to 18:30Z, then resolved. It matches the WARNED row above: the repair at 17:33:43Z left residual Indic script, which is over `maxIndicChars: 0` but under the 1% mixed bar. AC-2 behaved as designed (note kept, WARNED, alert raised). Alertmanager has no receiver, so nobody was paged.
+- The DB records 6 `output_language.repair` attempts (pre-summary 4, finalization 2). Prometheus shows 5 outcomes, 4 repaired and 1 unresolved; the 6th (2026-11-18 04:19Z) is probably lost to a text-pod restart resetting the counter. Without the guard, those 6 of about 230 generations would likely have stored mixed text.
+- If the old 3.3% rate still held, 0 of 120 would happen about 1.8% of the time (0.967^120). The drop is real for what ran.
+- **Coverage gap:** every row comes from one tenant (BCMCH) and from the two harness agents. The realtime live lane wrote no `RAW_SUMMARY` after the fix: its flushes failed with `AGENT_VERSION_DRIFT` until the 2026-11-17 re-pin, and since then dev has had almost no traffic. In the baseline the live lane and the summary job queue also wrote mixed final notes, and neither has been exercised yet.
+
+**Verdict: not conclusive overall.** The harness lane in BCMCH is conclusive and clean: 0 of 120 mixed, against 3.3% before. The live lane and the other four tenants have no post-fix notes. **Re-run on or after 2026-11-25**, once there are at least 30 live-lane final notes. The same queries apply, plus a `Live summary flush` count in Loki to confirm which lane wrote each row.
 
 ### 2.2 Model and hyperparameters actually used (from `AiInferenceAttempt`, `Agent.parameters`, the `hope-lmstudio` Deployment)
 
@@ -399,3 +420,213 @@ Checks after deploy: the gateway reports `0.0.0-dev-2-3.0e6bd39c`, and later the
 - 2026-11-14: clone migration applied on dev (12 clones, verified idempotent and by hash); reseed and republish pending (§6).
 - 2026-11-14: reseed/republish planned (§6 Plan). Findings: there is no reseed path for a populated DB, five authored seeded rows still hold the old text (ArcaAI's own policy feeds 24 agents), and every agent pins v1. The republish count rises from 12 to 40. Steps A and B and OD-7 await the owner.
 - 2026-11-14: pushed dev-2.3 and the alert/panels (both synced, alert live); rig batch 4 run on e2b and, for OD-4, on e4b q8_0 on gpu1 (e2b unloaded first, restored after). With the v2 prompts both models write 0/30 mixed notes; 0/300 delivered mixed; keep e2b (§6).
+- 2026-11-16: **Step B regression found on dev.** Workflow publish freezes each `core.agent` pin into `compiledConfig`, and the realtime lane refuses a pin that is not the active version (`AGENT_VERSION_DRIFT`, `live-documentation.service.ts` `resolveRealtimeAgentView`). Step B republished agents but not the workflows that pin them, so since 2026-11-16 11:27 every live flush in tenant `01a17699-5b71…` failed before the LLM call (`LLM_CALL flush` ERROR 0 ms, `degradeReason=generation_failed`): gastro-new-visit v1→v6 (271), general-medicine-new-visit v1→v6 (29), general-medicine-revisit v1→v5 (56), gastro-revisit v1→v5 (2), counts from Loki over 3 days. Owner chose "re-pin graphs + script". The script gained phase 2 (`planWorkflow` + `repinWorkflows`): every ACTIVE PUBLISHED workflow whose frozen pins are behind the tenant's active agent version is republished (draft, explicit authored pins moved, publish + activate); SYSTEM rows are reported MANUAL (promote from Global). 4 new unit tests seen RED then GREEN (16/16); eslint clean. NOT yet run on dev: needs the owner's port-forward + super-admin token, as for Step B. Open question for later: the harness keeps serving a pinned PUBLISHED/DEPRECATED agent version, but the realtime lane refuses any non-active pin, so the two lanes disagree on what a pin means.
+- 2026-11-17: **Phase 2 applied on dev** (tenant `01a17699-5b71…`, owner "Yes, all 4"). Fix found on the way: `main()` disconnected the singleton Prisma client before phase 2 ("Connection terminated due to connection timeout"); the disconnect was removed. Republished and activated: `bcmch_gastro_consulatation` v3 `01a1e9a6-f5ef-77b1-a9ef-9e9b50026cac`, `bcmch_gen_consultation` v2 `01a1e9a6-fad2-7dfc-9f7c-381d58ca1378`, `bcmch_heme_consultation` v6 `01a1e9a6-fde1-73d0-8b33-0d2cb112d096`, `bcmch_rheum_consultation` v3 `01a1e9a7-018e-79c1-9f55-f1fe38f470b6`. Rollback = `POST /admin/workflow-definitions/<old id>/activate` on `01a1c38f-8268…`, `01a1bf08-b451…`, `01a1865d-4348…`, `01a1b0c1-6853…`. Verified: a fresh dry run reports `workflows: 0 to republish`, and every `Realtime lane node degraded` line in Loki predates the publish. A post-fix live consultation has not been observed yet. Script changes are uncommitted.
+- 2026-11-17: Phase 2 committed as `e4ad6e795` on `dev-2.3`, not yet pushed. The structural fix for the regression is TASK-1182 Phase A (`d7fe1559b`): the realtime lane now runs a pinned published or deprecated agent version, as the harness does, so a future agent republish no longer breaks live flushes. Phase 2 of this script stays useful for moving workflows onto the newly republished prompts. Still open here: the §2.1 audit once real notes exist, and BCMCH policy v6 with the 8 specialty agents (needs a BCMCH tenant admin).
+- 2026-11-18: **`rheumatology-revisit` v3 `prompt_variable_unresolved: context.dna_redaction_rules_text`: investigated, read-only. Root cause is tenant prompt content, not code.** No code change. No DB or cluster writes.
+  - **Evidence.** Loki `{k8s_container_name="api"} |= "Realtime lane node degraded"` (`LiveDocumentationService`, tenant BCMCH `01a17699-5b71…`): 4 lines in 2 days, 2 consultations. `rheumatology-revisit` (node `n_summary_revisit`, consultation `2212cc3125c2`) at 2026-11-17 ~16:04Z, build `dccc9954`. `general-medicine-new-visit` (`n_summary_new`, `2795f7f948e8`) at 2026-11-18 04:37Z, build `9bdf3af1`. The second is after LM Studio recovered at 04:04Z. The error is raised while rendering the prompt (`composeLiveMessages`, `live-documentation.service.ts:646-660`), before any model call, so it is not caused by the outage. Older lines for the same agents were `AGENT_VERSION_DRIFT` ("pinned to v1 but the active published version is v3"). The phase-2 workflow re-pin (2026-11-17) cleared that error and exposed this one.
+  - **Why it fails.** BCMCH's own `clinical_note` templates write `Clinician's redaction guidance: {{context.dna_redaction_rules_text}}` with **no `default("")`**, in every version of all 8 templates. The realtime lane never binds the DNA texts, by design: `packages/workflow-contract/src/platform-context-variables.ts:14-15,33-34`, and `realtimeRunContext` (`live-documentation.service.ts:6345`) builds only the nine pre-summary names. The durable handoff adds the variable only when the doctor has rules and the gate allows it (`live-documentation.service.ts:11299,11338`; "ABSENT, never `[]`"). The grammar fails an undefaulted miss by name (`packages/workflow-contract/src/template.ts:346,415`). OD-10's optional fill applies to bare names only, never to a `context.*` path (`prompt-scope.ts`). So on the realtime lane the binding fails on every flush, whatever rules the doctor has. On the durable lane it also fails whenever the doctor has no rules or the redaction gate is off. Seeded prompts use `{{context.dna_redaction_rules_text | default("")}}` (`seed/25-agents.ts:875`, pinned by `task-1034-finalizer-dna-rules.test.ts`). Publish accepted the binding and recorded it in `compiledConfig.requiredVariables`.
+  - **Affected.** Tenant BCMCH `01a17699-5b71…` only. No other tenant's active agent binds a DNA text without a default. 8 active agents: `gastro-new-visit` v6, `gastro-revisit` v5, `general-medicine-new-visit` v6, `general-medicine-revisit` v5, `hematology-new-visit-summary` v8, `hematology-revisit` v7, `rheumatology-new-visit` v4, `rheumatology-revisit` v3. They sit in 4 active workflows. Degrades seen so far: `rheumatology-revisit` and `general-medicine-new-visit`. The other 6 fail the same way on their first realtime flush. The other undefaulted `context.*` names in these prompts (`safe_*`, `formatted_*`, `current_department`, `language_name`, `visit_type`) are always bound on the realtime lane, so only this one fails.
+  - **Proposed fix (BCMCH tenant content; needs owner approval and a BCMCH tenant admin or super-admin token; `X-Tenant-Id: 01a17699-5b71-7087-83b1-2bb420751449` on every call).** For each row of the table:
+    1. `PATCH /admin/prompt-templates/<tpl>` with `If-Match: "<tpl _version>"` and body `{ "content": <current content with {{context.dna_redaction_rules_text}} replaced by {{context.dna_redaction_rules_text | default("")}}>, "changeReason": "TASK-1181: default the DNA redaction rules binding; the realtime lane never binds it" }`. This writes a new PromptVersion (max + 1).
+    2. `POST /admin/prompt-templates/<tpl>/approve` with `If-Match` set to the `_version` the PATCH returned.
+    3. `POST /admin/agents/<agent>/versions` with body `{}`, then `PATCH /admin/agents/<draft>` (`If-Match` = draft `version`) to set fragment `clinical_note.promptVersionNumber` to the approved version, then `POST /admin/agents/<draft>/publish` with body `{ "activate": true }`.
+    4. Then, once per workflow: `POST /admin/workflow-definitions/<wf>/draft` with body `{}`, `PATCH` the graph so each `agentRef.versionNumber` names the new agent version (`If-Match`), then `POST /admin/workflow-definitions/<draft>/publish` with body `{ "activate": true }`. Since TASK-1182 Phase A the realtime lane runs the PINNED version, so skipping this step leaves the degrade in place.
+    5. Check: no BCMCH active agent's `compiledConfig` contains `{{context.dna_redaction_rules_text}}` without the filter, and new `Realtime lane node degraded` lines stop. Rollback: `POST /admin/agents/<old agent id>/activate` and `POST /admin/workflow-definitions/<old wf id>/activate`.
+
+    | Agent (active id, `_version`) | Template `clinical_note` (id, `_version`, pinned v) | Workflow (id) |
+    |---|---|---|
+    | `gastro-new-visit` v6 `01a1d3f4-3862-73eb-823b-19c65ea8763e` (1) | `01a1c384-7ab0-7ced-9757-ad75640fe0a6` (6, v3) | `bcmch_gastro_consulatation` v3 `01a1e9a6-f5ef-77b1-a9ef-9e9b50026cac` |
+    | `gastro-revisit` v5 `01a1c9dd-1855-70c4-b4a2-313fb9c6aeda` (2) | `01a1c384-f793-765a-abb3-23dc95dce0b4` (5, v3) | same |
+    | `general-medicine-new-visit` v6 `01a1ca56-32f9-77a1-9944-c7c4d17dcfdf` (2) | `01a1a58b-b193-7457-a96b-d03456713562` (8, v5) | `bcmch_gen_consultation` v2 `01a1e9a6-fad2-7dfc-9f7c-381d58ca1378` |
+    | `general-medicine-revisit` v5 `01a1ca56-aaeb-7db4-9dfc-98d24fed324c` (2) | `01a1a58c-7580-70fb-a0eb-46820d152800` (8, v5) | same |
+    | `hematology-new-visit-summary` v8 `01a1c9db-a502-7961-9de2-ab2cf284b13c` (2) | `01a1a0e6-8ba4-711d-8882-d14b02eb9ec0` (7, v5) | `bcmch_heme_consultation` v6 `01a1e9a6-fde1-73d0-8b33-0d2cb112d096` |
+    | `hematology-revisit` v7 `01a1c9da-ff83-7b36-a423-5b9217cbcaea` (2) | `01a1a0e9-d428-77d3-842a-788c902c59b7` (6, v5) | same |
+    | `rheumatology-new-visit` v4 `01a1c9d9-6f28-7073-b184-b13da76cba23` (2) | `01a1a582-2fdd-755a-b9fc-750432151501` (7, v5) | `bcmch_rheum_consultation` v3 `01a1e9a7-018e-79c1-9f55-f1fe38f470b6` |
+    | `rheumatology-revisit` v3 `01a1c9da-796e-7651-89f7-275996b4385b` (2) | `01a1a583-e101-7ff6-b3ca-bf4e6ee44d17` (6, v5) | same |
+
+    The `_version` values were read on 2026-11-18 and must be re-read before writing. This can be combined with the BCMCH policy v6 and 8-specialty-agent track that is already open (§6 Step B, excluded rows), so each agent is republished once.
+  - **Not changed, for a later owner decision.** (a) Publish could warn when a prompt binds a platform variable that some lane never binds (`PLATFORM_CONTEXT_VARIABLES` knows which ones) and that binding has no `default("")`. That would have caught this at publish time. It changes the publish contract, so it needs an owner decision. (b) The realtime node's `dna: {enabled, style}` config is not read by the realtime lane, so even after this fix a live flush carries no redaction guidance. The deterministic `apply_redaction` at durable finalize still applies the rules.
+- 2026-11-18: **Addendum to the entry above: pinned version against active version.** The question was whether a stale pin (`bcmch_gen_consultation` v1 → `general-medicine-new-visit` v1) is what surfaced the degrade. It is not. The ACTIVE workflow is `bcmch_gen_consultation` v2 `01a1e9a6-fad2…`, published 2026-11-17 13:16Z. It pins `general-medicine-new-visit` v6 and `general-medicine-revisit` v5. v1 `01a1bf08-b451…`, which pinned both at v1, is no longer active. Every PUBLISHED version of the 8 BCMCH specialty agents binds `{{context.dna_redaction_rules_text}}` without a default: `gastro-new-visit` v1–v6, `gastro-revisit` v1–v5, `general-medicine-new-visit` v1, v3–v6 (there is no v2 with a compiled config), `general-medicine-revisit` v1–v5, `hematology-new-visit-summary` v1–v8, `hematology-revisit` v1–v7, `rheumatology-new-visit` v1–v4, `rheumatology-revisit` v1–v3. None of their published versions lacks it. The only other BCMCH agent that names the variable is `casenote-finalization` v1, and it carries the default. So the pinned version and the active version fail the same way. Phase A only made the failure visible: before it, a pin that was behind the active version was refused with `AGENT_VERSION_DRIFT`, which hid this error. The fix proposed above (default the template binding, republish, re-pin) is unchanged.
+- 2026-11-18: owner decision OD-13 (option 3): the realtime lane will supply the clinician's DNA texts. Plan in §8. No code yet; it awaits owner approval.
+- 2026-11-18: owner answered Q1–Q6 (OD-14…OD-19, §8 Approval). Q5 egress check passed. Implemented TDD on `agent/task-1181-rheum-dna-var-202e1f`: the realtime lane binds both DNA texts and both lanes bind `''` when absent. Gate ② green (§8 Implementation summary). Not merged, not pushed; gate ③ pending.
+- 2026-11-18: OD-20: the DNA load cap is now the governed setting `consultation.realtime.dnaLoadCapMs` (tenant → SYSTEM, default 2000, 1–10 000 ms), read once per consultation. Gate ② green. Not merged, not pushed.
+
+- 2026-11-18 — Realtime DNA texts (§8, OD-13…OD-20) merged into `dev-2.3` as `b6a6a0ced`; gate ③ green (30/30). Not pushed.
+
+- 2026-11-18: §2.1 audit on post-fix rows (read-only, no decrypt). 120 notes in 43 consultations, all BCMCH, from harness `case-notes-pre-summary` (90) and `casenote-finalization` (30): 0 mixed (≥1%) against 3.3% before, 1 borderline (WARNED, guard `unresolved`). `NoteLanguageUnresolved` fired once, 2026-11-16 17:34–18:30Z. LM Studio served throughout 11-16/17, so those rows count. Not conclusive overall: the live lane and the other tenants have no post-fix notes. Re-run on or after 2026-11-25 (§2.1 Audit 2026-11-18).
+
+## 8. Realtime DNA texts (owner decision 2026-11-18)
+
+### Summary
+The realtime lane will load the clinician's DNA texts once per consultation, through the same tier chain and gates the durable handoff uses, and publish them under `trigger.context` (`dna_style_text`, `dna_redaction_rules_text`). This is Major: it is a PHI flag and changes the documented lane contract. Status: **plan, awaiting owner approval**. One decision blocks it, Q1: what to publish when a text is absent. With "absent" as the handoff does today, the 8 BCMCH agents still degrade for every doctor who has no rules.
+
+### Decision
+- **OD-13 (2026-11-18, owner, relayed by session "LLM_CALL flush errors"):** the owner chose option 3. The realtime lane supplies the clinician's real DNA texts, gated the way the durable handoff gates them. Rejected: option 1, a `| default("")` fix to the BCMCH content alone; option 2, rendering the variable empty on the realtime lane. The content fix in §7 (2026-11-18) is not applied unless the owner asks for it separately.
+
+### Current state (file:line)
+- **Lane contract.** `packages/workflow-contract/src/platform-context-variables.ts:11-17,33-34` states the realtime lane binds the nine pre-summary names and "no DNA texts". The handoff overlays the DNA texts, each behind its own gate.
+- **Handoff entry.** `resolveHandoffContext` (`live-documentation.service.ts:11187-11190`) merges `handoffClinicalContext` with `resolveHandoffDnaContext` (`:11266`).
+- **Chain path (current).** Used when `writingStyles` is wired. `resolveHandoffDnaContextThroughChain` (`:11319-11350`) calls `resolveWritingStyleThroughChain` (`workflow-dispatch/refinalize-start-context.ts:69-84`). That resolves the gates with `writingStyleGatesOf` over tenant, department and doctor (`:76-80`), resolves the profile through the tier chain (doctor+department → doctor → department house style → tenant house style; `:81`), and loads that profile's rules (`:82`, `loadProfileRules`, fail-safe `[]`). It returns `dna_style_text` (+ `dna_style_id` for a doctor report only, `dnaStyleReportIdOf` `:87-90`), and `dna_redaction_rules` + `dna_redaction_rules_text` (`renderDnaRedactionRulesText`) only when rules exist (`:11338`). An error returns `{}` and logs `error.name` only (`:11340-11346`).
+- **Legacy path.** `:11268-11310`. Two gates, `resolveEffectiveDnaStyleEnabled` and `resolveEffectiveDnaRedactionEnabled` (`:11275-11280`); one report read and one decrypt (`:11283-11286`); rules validated by `readHandoffRedactionRules` (`:11362`). Absent, never `[]` (`:11295-11299`). An error returns `{}` but logs `error.message` (`:11301-11306`).
+- **Realtime run context.** `realtimeRunContext(session)` (`:6347-6400`) is built ONCE per flush (`:4990`; also `:3174` for branch handles). It returns `{ trigger: { ...context, context }, vars: {}, nodes: {} }` (`:6398`). Start-time memoisation exists: `session.carryContextPromise` (`:1651`) is set at start from the consultation row (`:3334`), awaited per flush (`:6351`), never rejects. `resolveClientContext` (`:6455`) is memoised per session the same way.
+- **Render.** `livePromptScope` (`:534-552`) unwraps the context and `composeLiveMessages` (`:646-672`) throws `prompt_variable_unresolved` by path.
+- **Already correct downstream.** Guardrail's medical judge already skips `context_dna_redaction_rules_text` and `trigger_context_dna_redaction_rules_text` (`apps/guardrail/src/guardrail/core/policy.py:111`; `test_task1047_medical_windows.py:343-345`). The context schema describes the value as "empty when the redaction gate is off or none are authored" (`seed/07e-consultation-note-context-schema.ts:177-181`).
+
+### Acceptance criteria
+- **AC-1.** Given a realtime session whose doctor resolves to a profile with style text and rules, and both gates on, when a flush builds its run context, then `trigger.context.dna_style_text` and `trigger.context.dna_redaction_rules_text` equal what the handoff would publish for the same consultation. Both are also present flat on `trigger`, per BUG-1149.
+- **AC-2.** Given the redaction gate off (tenant, department or doctor), when a flush runs, then no redaction text is published, and the style is still published if its own gate is on. The reverse also holds.
+- **AC-3.** Given N flushes in one consultation, then the DNA chain is resolved at most once: one gate read and one profile read per session, shared by racing flushes.
+- **AC-4.** Given the chain throws (gate read, decrypt, profile read), when a flush runs, then the flush proceeds with the absent-state behaviour chosen in Q1. The warning log carries ids and `error.name` only, never rule or style text.
+- **AC-5.** Given `rheumatology-revisit` v3 (prompt `{{context.dna_redaction_rules_text}}`, no default), when the doctor has rules, then the node renders and does not degrade. When the doctor has none, then the node follows the Q1 choice.
+- **AC-6.** Given a cloud candidate in the chain, then the DNA text reaches it under the same PHI egress handling as the other PHI context names (`safe_*`, `formatted_*`). This must be verified in Phase 2, not assumed.
+- **AC-7.** Given the platform registry, then `dna_style_text` and `dna_redaction_rules_text` are documented as bound on all lanes, and the admin console's template lint still reads them.
+
+### Gates (per text, identical to the handoff)
+- **Style:** `resolveEffectiveDnaStyleEnabled` over (tenant, department, doctor). On the chain path it is folded into `writingStyleGatesOf`.
+- **Redaction:** `resolveEffectiveDnaRedactionEnabled`, same subject.
+- Rule: call the SAME function the handoff calls (`resolveWritingStyleThroughChain`, or the legacy pair when `writingStyles` is unwired), so the two lanes cannot drift. Refactor: extract the body of `resolveHandoffDnaContext*` into one private `resolveDnaContext(consultation)` used by both the handoff and the realtime start.
+
+### PHI handling
+- `dna_redaction_rules_text` is `PHI` (`platform-context-variables.ts:43`); `dna_style_text` is `NON_PHI`.
+- Memory only, on the `LiveSession` object (a new `dnaContextPromise`, like `carryContextPromise`). It dies with the session. No Redis, no process-wide cache, so there is no key to get wrong: the session itself is the tenant + doctor + consultation key.
+- The run-context stats and degrade snapshots (`publishSessionStats`, `:11540-11570`) do not include run-context values. A test must keep it that way.
+- Logs carry ids and `error.name` only. The legacy path's `error.message` (`:11305`) is changed to `error.name` in the shared helper, since a decrypt or validation message can quote input.
+- Errors never quote the text. `prompt_variable_unresolved` names the path only (`template.ts:112-125`).
+
+### Latency budget
+- Load once per consultation, at session start, off the consultation row already read at `:3320-3334`, in parallel with `loadCarryContext`. Do not re-resolve per flush. A gate change mid-consultation then takes effect at the next consultation, as for carry context.
+- Per flush, after the first: +0 ms beyond awaiting a settled promise.
+- First flush: waits for the start-time promise. Budget p95 ≤ 300 ms for two gate reads, one profile read, one Transit decrypt and one rules read. If the promise is still pending at the first flush past 2 s, the flush proceeds as if absent and later flushes pick the value up (Q4).
+- Measure on dev with the existing `LLM_CALL flush` timing. No speculative tuning.
+
+### Failure behaviour (recommendation)
+- **Gate off or nothing authored:** not a failure. Publish per the Q1 decision.
+- **Load error:** render as absent (fail-safe), as the handoff does, with an ids-only warning and a counter. The deterministic `apply_redaction` at durable finalize stays the guarantee that rules are enforced in the signed note. The realtime text is only guidance for the live draft. Failing closed would remove the live note for a governance-read error that the final note survives anyway.
+
+### Test list (one per AC, lowest layer; seen RED first)
+- `live-documentation.realtime-dna.task1181.test.ts` (new; `@arcaai/applications`):
+  - T1 / AC-1: chain wired, both gates on → both keys present, flat and nested, equal to the handoff's output for the same fixture.
+  - T2 / AC-2: redaction gate off → no redaction key, style present; and the reverse.
+  - T3 / AC-3: three flushes, two racing → chain called once.
+  - T4 / AC-4: chain throws → flush proceeds; the log payload has no text (assert on the captured logger call).
+  - T5 / AC-5: compose an undefaulted `{{context.dna_redaction_rules_text}}` instruction against the run scope → renders when rules exist; Q1 behaviour when none.
+  - T6: the stats snapshot carries no DNA value.
+- `platform-context-variables.test.ts`: T7 / AC-7, the descriptions name all lanes.
+- AC-6 egress: an existing-path check in Phase 2 (find the realtime egress/pseudonymisation path and add a case beside its tests). The file is not known yet; open question Q5.
+
+### Test-impact map (grep of the changed symbols)
+- `realtimeRunContext`: `__tests__/live-documentation.trigger-context.task943.test.ts`, `.context-alias.bug1149.test.ts`, `.client-context.task951.test.ts` (`:397` asserts only the top-level keys, which stay the same), `.same-day-prequel.task1020.test.ts`, `realtime/__tests__/realtime-template-branch.task946.test.ts`. None pins the exact `trigger.context` key set (grepped 2026-11-18). Fixtures without a DNA repository stay unchanged because an unwired resolver means absent. Verify each one in gate ②.
+- `resolveHandoffDnaContext*` (extraction): `.live-handoff.task932.test.ts`, `.dna-chain.task1102.test.ts`, `.handoff-clinical-context.task946.test.ts`. The behaviour must be byte-identical. The legacy log change (`message` → `name`) may change one assertion; update it with the reason.
+- `PLATFORM_CONTEXT_VARIABLES` descriptions: `workflow-contract/src/__tests__/platform-context-variables.test.ts` (checks only that a description is non-empty), `consultation-read-schema.task1036.test.ts`, `agent/__tests__/agent.context-schema-inheritance.task1035.test.ts`, and `apps/admin-console/src/shared/template-editor/template-lint.ts` (consumer; no change expected).
+- Python: the harness has no realtime lane, so nothing changes there. Guardrail's skip list already covers both region spellings.
+
+### File order (layer chain; no DB, no API route, no migration)
+1. `packages/workflow-contract/src/platform-context-variables.ts`: lane descriptions and header (docs-level contract).
+2. `packages/applications/src/services/consultation/live-documentation/live-documentation.service.ts`: extract the shared `resolveDnaContext`; add the `LiveSession.dnaContextPromise` field (`:1651` area); start it beside `:3334`; spread the result into `realtimeRunContext` (`:6380-6398`).
+3. The new test file and the impact-map updates.
+4. `docs/operations/deprecation-register.md:203` if the flat-names row's lane text needs it.
+
+### Gates
+- Stage ② (lane): `pnpm exec dotenv -e .env.test -- vitest related <changed files> --run`, then `typecheck` and `lint` for `@arcaai/workflow-contract` and `@arcaai/applications`.
+- Stage ③ (once, after merge): `pnpm turbo run build lint typecheck test --filter=...[dev-2.3]`. No e2e, because no route or authz changes. No `pnpm guardrail:test` either, since guardrail is unchanged; run it only if Q5 finds the egress path there. Then, after deploy, a dev runtime check: a BCMCH realtime consultation with no `prompt_variable_unresolved` lines and a measured first-flush latency.
+
+### Open questions
+- **Q1 (blocks):** when a text is absent (gate off, none authored, or load error), publish nothing (as the handoff does) or `""`? **Recommend `""` for the two TEXT keys on both lanes**, matching the schema's "empty when … off or none" (`07e:177-181`) and prompt assembly's "empty when absent". Keep `dna_redaction_rules` (the objects) absent, so `apply_redaction` stays off. Without this, the 8 BCMCH agents still degrade for every doctor without rules, on both lanes.
+- **Q2:** should the realtime lane also carry `dna_redaction_rules` (the objects) or `dna_style_id`? **Recommend no.** Nothing on the realtime lane applies or persists them.
+- **Q3:** take effect mid-consultation when a gate is toggled? **Recommend no:** load once per consultation, the same posture as carry context.
+- **Q4:** first-flush wait cap of 2 s, then proceed as absent? **Recommend yes.**
+- **Q5:** confirm the realtime cloud egress path treats PHI context names (including this one) as the other PHI names. **Recommend a read-only check before code**, adding the AC-6 test beside it.
+- **Q6:** apply the §7 `| default("")` content fix to BCMCH as well, as defence in depth? **Recommend: only if Q1 is answered "absent".**
+
+### Approval (2026-11-18, owner, relayed by session "LLM_CALL flush errors")
+- **OD-14 (Q1):** when a text is absent (gate off, none authored), bind `""` for both text keys on BOTH lanes. The durable handoff changes from absent to `""` too. The rule objects (`dna_redaction_rules`) stay absent, so `apply_redaction` stays off.
+- **OD-15 (Q2):** only the two text strings reach the realtime lane: no rule objects and no `dna_style_id`.
+- **OD-16 (Q3):** load once per consultation, memoised on the session.
+- **OD-17 (Q4):** a 2 s cap on the first-flush load. A timeout or load error binds `""`. Durable `apply_redaction` stays the guarantee.
+- **OD-18 (Q5):** run the read-only egress check before code, and stop if the texts would reach a cloud provider unpseudonymized.
+- **OD-19 (Q6):** no content fix.
+- **Q5 result (2026-11-18): passes.** The realtime lane composes through `composeMessages` (`live-documentation.service.ts:763`). Every placeholder value, DNA texts included, travels as an `<<<EXTERNAL_DATA section="…">>>` block in the USER message, never in the governed system prompt (`packages/workflow-contract/src/compose-messages.ts:1-30`). Every call goes through `postTextGenerate` → `applyTenantProviderOverrides`/`applyEgressSafety` (`text-request-enrichment.service.ts:159-240`), which stamps `provider_locality` from the model row; an unknown locality is treated as cloud. apps/text then screens every untrusted region for PII spans whenever the provider is not LOCAL. If that screen is down before a cloud call, the call is refused (`EGRESS_REDACTION_UNAVAILABLE`). It pseudonymizes the spans and `known_phi` before the call and re-identifies after (`apps/text/src/text/services/egress.py:1-22,596-660,739-772`). The DNA texts therefore get the same cloud treatment as the other flat PHI names (`safe_*`, `formatted_*`): span detection, not `known_phi`. `known_phi` covers only context-schema kinds classed PHI (`known-phi.service.ts:24-60`), and the flat platform names are not kinds.
+
+### Implementation summary: realtime DNA texts (2026-11-18, on `agent/task-1181-rheum-dna-var-202e1f`, not merged, not pushed)
+- **Realtime lane.** `ensureSubstrateResolved` starts `session.dnaTextsPromise = loadRealtimeDnaTexts(consultation)` off the same consultation row it already reads (beside `carryContextPromise`). The load runs once per consultation and is shared by racing flushes (OD-16). `loadRealtimeDnaTexts` calls the handoff's own `resolveHandoffDnaContext`, so the gates, tier chain and rendering are identical, and keeps only the two strings (OD-15). `realtimeRunContext` adds them to `trigger.context` and to the flat `trigger` through `realtimeDnaTexts(session)`, which waits at most `REALTIME_DNA_LOAD_CAP_MS` = 2000 (OD-17). Past the cap that flush binds `''`, and a later flush gets the settled value without a second read. A load error binds `''` and logs ids and `error.name` only.
+- **Durable handoff.** `resolveHandoffDnaContext` now returns `{ dna_style_text: '', dna_redaction_rules_text: '' }` merged under whatever applies, whenever the consultation row is readable (OD-14). The old body moved unchanged to `resolveDnaContextParts`. `dna_redaction_rules` (the objects `apply_redaction` reads) and `dna_style_id` keep their absent-when-nothing posture. A missing row still answers `{}`.
+- **PHI.** Two catch blocks that logged `error.message` (the legacy report path and `readHandoffRedactionRules`) now log `error.name`, since a decrypt or validation message can quote input. The texts live only on the in-memory `LiveSession`, with no Redis and no process cache; T6 pins that the stats snapshot carries none. Cloud egress was checked before coding (Q5 above).
+- **Contract text.** `platform-context-variables.ts`: the header and both DNA descriptions now name the realtime lane, and absence is `''`. The `LiveHandoffResponse.context` description says the same. No generated OpenAPI artifact contains that text (grepped).
+- **Not changed.** No DB, migration, route, Python or seed changes. No content fix (OD-19).
+- **Deviation to flag.** The 2 s cap is a code constant, because the owner fixed the value. Rule 00 §Configuration says a threshold is configuration. Making it a `consultation.realtime.*` descriptor is a small follow-up if the owner wants it governed.
+
+**Files changed.** `packages/workflow-contract/src/platform-context-variables.ts`, `packages/workflow-contract/src/__tests__/platform-context-variables.test.ts`, `packages/applications/src/services/consultation/live-documentation/live-documentation.service.ts`, `…/live-documentation/dto/live-handoff.dto.ts`, new `…/__tests__/live-documentation.realtime-dna.task1181.test.ts`, and the impacted `…/__tests__/live-documentation.live-handoff.task932.test.ts`, `….handoff-clinical-context.task946.test.ts`, `….dna-chain.task1102.test.ts`.
+
+**RED → GREEN (each seen RED first).**
+
+| Test | RED | GREEN |
+|---|---|---|
+| T1 both texts flat + nested, equal to handoff, no objects or id | `expected undefined to be 'Terse. Abbreviates freely.'` | ✓ |
+| T2 / T2b per-text gates, gated-off text `''` | `expected "vi.fn()" to be called with arguments` / `expected undefined to be ''` | ✓ |
+| T3 once per consultation, racing flushes | `expected "vi.fn()" to be called 1 times, but got 0 times` | ✓ |
+| T4 load error → `''`, log without text | `expected undefined to be ''` | ✓ |
+| T4b 2 s cap → `''`, later flush gets value | `expected undefined to be 2000` | ✓ |
+| T5 undefaulted binding renders with and without rules | failed (`× T5 …`) | ✓ |
+| T6 stats snapshot carries no DNA text | **passed at RED**: a PHI guard that is true by construction (stats never carried run-context values); kept as a regression pin | ✓ |
+| T7 registry names all lanes, `''` absence | `× T7 …` (`Tests 1 failed \| 9 passed (10)`) | `Tests 10 passed (10)` |
+| T8 / T8b handoff: nothing resolved, or error → both `''` | `expected {} to deeply equal { dna_style_text: '', …(1) }` | ✓ |
+
+New file: RED `Tests 9 failed | 1 passed (10)`, GREEN `Tests 10 passed (10)`.
+
+**Test-impact updates (same change, outdated expectations, reason OD-14).** `live-handoff.task932`: 14 expectations moved from "absent" to `''` for the two texts through a `NO_DNA_TEXT` constant; the rule-object and style-id absence assertions are unchanged (26 passed). `handoff-clinical-context.task946`: the no-DNA case now expects `''` texts and still no id or objects. `dna-chain.task1102`: "nothing resolved ⇒ {}" became both `''`, and the doctor-profile case gains `dna_redaction_rules_text: ''` (946 + 1102: 10 passed).
+
+**Gate ② evidence.**
+- `pnpm exec dotenv -e .env.test -- vitest related <8 changed files> --run`: `Test Files 1523 passed (1523)`, `Tests 19331 passed | 3 skipped (19334)`, exit 0. An earlier run in the fresh worktree failed 153 files (136 `apps/api`, 14 `packages/stt`). The causes were `Failed to resolve entry for package "@arcaai/async-contract"` and `Failed to resolve import "@arcaai/room"`, unbuilt workspace packages and not regressions, plus the 3 impacted handoff files above. After `turbo build` of those dependencies and the impact updates, the run was fully green.
+- `pnpm --filter @arcaai/workflow-contract typecheck` and `pnpm --filter @arcaai/applications typecheck` (`tsc --noEmit`): clean.
+- `pnpm --filter @arcaai/workflow-contract lint`: 0 errors (1 warning, an ignored file). `pnpm --filter @arcaai/applications lint`: exit 0, `455 problems (0 errors, 455 warnings)`. None of the 9 warnings in `live-documentation.service.ts` falls on a changed line (hunks checked); the test files are lint-ignored.
+- Prettier: the new test file is formatted. `live-handoff.task932.test.ts` was already not Prettier-clean at HEAD and was left alone.
+- **Gate ③ NOT RUN** (the orchestrator runs it after the merge, with the owner's yes). Then a dev runtime check: a BCMCH realtime consultation with no `prompt_variable_unresolved` lines.
+
+### Follow-up: the DNA load cap is a governed setting (2026-11-18, owner, relayed by session "LLM_CALL flush errors")
+- **OD-20:** the 2 s cap becomes configuration before merge (rule 00 §Configuration Principles). This removes the "deviation to flag" above.
+- **Descriptor registered:** `consultation.realtime.dnaLoadCapMs` in `settings-registry/descriptors/consultation-realtime.descriptors.ts`, inside `CONSULTATION_REALTIME_SETTINGS`, which `registry.ts` already aggregates, so no other registration is needed. Settings: `global-kv`, `number`, `maxScope: 'tenant'`, `globalOnly: false`, `failMode: 'open-to-default'`, default 2000, a whole number in 1–10 000 ms. It is outside `CONSULTATION_REALTIME_DEFAULTS` (the per-flush batch), like `stopNerTimeoutMs`.
+- **Read path:** the same one `stopNerTimeoutMs` uses: `effectiveSettings.resolveEffective(key, { tenantId })`, which resolves tenant → SYSTEM, clamped. It is read ONCE per consultation in `ensureSubstrateResolved`, as `session.dnaLoadCapMsPromise`, beside `dnaTextsPromise`. An unwired facade, an absent row or a failed read gives 2000; the read logs `error.name` only. `REALTIME_DNA_LOAD_CAP_MS` is removed.
+- **Tests (RED then GREEN):**
+  - The descriptor's shape and its validation bounds. RED: `expected undefined to be 'consultation.realtime.dnaLoadCapMs'`, and `Cannot read properties of undefined (reading 'validate')`.
+  - T4b, with the setting absent, uses the 2000 default. RED: timed out, because the default export did not exist yet.
+  - T4c checks that a configured 5000 is honoured: still waiting at 2.5 s, `''` at 5 s, and read once with `{ tenantId }` across two flushes. RED: timed out.
+  - T4d checks that a failing read falls back to 2000. RED: timed out.
+  - Result: RED `Tests 5 failed | 9 passed (14)`, GREEN `Tests 14 passed (14)`.
+- **Reruns and artifacts:**
+  - `vault-seed` does not apply: `global-kv` is not `vault-kv`, and the script's key list is derived from `vault-kv` descriptors.
+  - `gen:*:check` does not apply: it covers Prisma models only, and nothing in the schema changed.
+  - `env:sync:check` does not apply: no env var was added.
+  - `docs:check` was run and FAILS on `the guides never mention telemetry:write`. That failure is pre-existing and unrelated: the branch diff from `7b3963e43` contains no `telemetry`. It was not fixed here.
+  - No migration and no seed: the setting is code-default until a row is written.
+- **Gate ② (rerun):**
+  - `vitest related` over the 3 changed code and test files: `Test Files 1645 passed (1645)`, `Tests 20498 passed | 3 skipped (20501)`, exit 0.
+  - `pnpm --filter @arcaai/applications typecheck`: clean, exit 0.
+  - `pnpm --filter @arcaai/applications lint`: `455 problems (0 errors, 455 warnings)`. That is unchanged from the previous run; the descriptor file is lint-clean.
+  - Prettier: clean on the 3 files.
+  - `@arcaai/workflow-contract` is untouched in this follow-up.
+  - Gate ③ was NOT RUN; the orchestrator runs it after the merge.
+- **Gate ③ (2026-11-18, after the merge `b6a6a0ced` into `dev-2.3`):** `pnpm turbo run build lint typecheck test --filter='...[HEAD^1]'`. Scope: `//`, `@arcaai/admin-console`, `@arcaai/api`, `@arcaai/applications`, `@arcaai/workflow-contract`. Result: `Tasks: 30 successful, 30 total`, `Time: 9m49.404s`, exit 0. Not pushed or deployed. After deploy, check that a BCMCH realtime consultation logs no `prompt_variable_unresolved`.
+- **Deployed to dev 2026-11-18:** pushed `05469a4cf` (pipeline #1718), promote `hope-v2-deployment@2428735`. Argo synced; every Deployment 1/1 updated and ready, including `hope-lmstudio` on the rebuilt `fa7bba0b…`. `hope-api` reports `0.0.0-dev-2-3.05469a4c`, and its first minute of logs has no errors. Still to see: the first BCMCH realtime consultation after deploy, with no `prompt_variable_unresolved`.
+- 2026-11-18: **BCMCH track runner written, not run.** `rig/bcmch-english-only.sh` implements §6 "BCMCH specialty agents", items 1–2, for the owner to run. It follows the shape of `TASK-1182…/rig/rebind-global-pre-summary.sh`: `-A curl/8.7.1`, a login prompt with an optional `tenantKey`, the token in a mode-600 header file, `x-tenant-id` on every call, `--dry-run` by default, and If-Match plus `expectedVersion` on every update and on approve. It prints only ids, slugs, versions, finding codes and HTTP codes.
+  - **Policy step.** The policy v6 text is v5 + `POLICY_ADDITION_SEPARATOR` + `POLICY_ADDITION`, read at run time from `seed/1181-english-only-wording.ts`, so it cannot drift from the seeded F1 wording. Then approve.
+  - **Agent step.** For each of the 8 agents: branch from the active version, set the policy fragment key to `output_language_policy` pinned to v6 (`promptVersionPolicy: pinned`), set `generation.temperature: 0` and `maxTokens: 8192` (other generation keys kept), validate, then publish and activate.
+  - **Workflow step.** TASK-1182 Phase C is live, so the runner waits (default 120 s) for the queued cascade on any `follow-active` node. It then re-pins every active workflow still pinned behind (draft, re-pin, validate, publish and activate, retrying a transient `OPEN_DRAFT_EXISTS`) and prints each workflow's path: cascade, runner or already-current.
+  - **Pre-read guards** abort before any write:
+    - the policy is not APPROVED at v5 with nothing newer, its content differs from v5, or v5 already carries F1;
+    - an agent's active version or id differs from the 2026-11-18 table;
+    - an agent lineage has an unknown open draft (the known `hematology-revisit` v8 and `rheumatology-new-visit` v5 drafts are left as they are);
+    - a policy fragment is `latest-approved`;
+    - one of the BCMCH workflows has an open draft.
+  - **Dev state read 2026-11-18 (read-only SQL).** All 8 nodes in `bcmch_{gastro_consulatation,gen,heme,rheum}_consultation` carry authored pins (`pinned`), so the cascade moves none of them and the runner re-pins all 4. Policy `templateLocked` is true; `update()` does not enforce it, but if a tenant-admin login is refused, use super_admin.
+  - **Expected new versions:** policy v6; `gastro-new-visit` v7, `gastro-revisit` v6, `general-medicine-new-visit` v7, `general-medicine-revisit` v6, `hematology-new-visit-summary` v9, `hematology-revisit` v9, `rheumatology-new-visit` v6, `rheumatology-revisit` v4; workflows gastro v4, gen v3, heme v7, rheum v4.
+  - **Tested only against a local mock.** `rig/bcmch-runner-mock.py` holds the same ids, versions and drafts as dev and enforces the user agent, tenant header, token, If-Match plus `expectedVersion`, confirmation reasons, `OPEN_DRAFT_EXISTS` and a queued `follow-active` cascade. `rig/bcmch-runner-mock-test.sh` reports **49 ok, 0 failed**, covering:
+    - a dev dry run: GETs only, two workflow pages, no prompt text;
+    - a dev apply with a tenant key: 8 branches and 8 publishes, 4 workflows re-pinned, path runner, verify passes;
+    - the `follow` scenario: the cascade moves the gen workflow and the runner re-pins 3;
+    - the `drift`, `applied`, `wfdraft` and `extradraft` scenarios: each aborts with no writes, in both modes.
+  - Branch `agent/task-1181-bcmch-runner`; not run against dev.
+- 2026-11-18 — BCMCH runner `rig/bcmch-english-only.sh` merged (`9401b32c9`, mock-tested 49/49): policy v6 + the 8 specialty agents + re-pin of the 4 BCMCH workflows; `--dry-run` by default. It needs a BCMCH admin login (`super_admin`, or a BCMCH tenant admin with tenantKey `bcmch-pilot`), which only the owner holds, so it has NOT run. The harness `policy` fix (`ff07a6ab4`, deployed `99a847d`) is live, so the workflows it publishes are loadable. Realtime DNA live check (no `prompt_variable_unresolved` on a BCMCH consultation) is also still open: it needs a BCMCH consultation.
+- 2026-11-18 (late) — **BCMCH track APPLIED on dev** with a dedicated test service account (`hope_svc_22d8d940…`, BCMCH-bound, created by the owner with the BCMCH account's 48 scopes plus `svc:admin:agent:manage`; credential in a mode-600 file outside the repo). Policy `01a17699-5d65…` approved **v6** (= v5 + F1). All 8 specialty agents have new active versions on `output_language_policy` v6, temperature 0, maxTokens 8192: gastro-new-visit v7, gastro-revisit v6, general-medicine-new-visit v7, general-medicine-revisit v6, hematology-new-visit-summary v9, hematology-revisit v9, rheumatology-new-visit v6, rheumatology-revisit v4. All 4 workflows re-pinned (runner path; every node had an authored pin): gastro v4, gen v3, heme v7, rheum v4. The open drafts hematology-revisit v8 and rheumatology-new-visit v5 were left alone. Rollback calls are in the runner output (one `activate` per lineage).
+  - Two defects found on the way, both fixed: (1) the gateway dropped a service account's CASL ability, so no service account could PATCH a tenant prompt template (403) — fixed in `8d287620c` and deployed; (2) the first approve hit `PROMPT_SCREENING_UNAVAILABLE` (NLP cold after the rollout), so the runner can now RESUME from a written-but-unapproved v6 after re-verifying it byte-for-byte.
+  - The realtime DNA live check through ALaaSv3 was NOT possible: ALaaSv3's broker is built against the UAT context schema (`patient` kind, doctor name fields) and does not compile against BCMCH's published schema; HOPE refuses its UAT-shaped context for BCMCH. A synthetic BCMCH test doctor `bcmch-dev-test-doctor` (GEN, no DNA rules) was created for it. The check stays open; unit tests cover the fix.

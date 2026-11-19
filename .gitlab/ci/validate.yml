@@ -360,6 +360,29 @@ lint-python:
     - !reference [.skip-on-dev-2-1, rules]
     - !reference [.rules-any-python, rules]
 
+# ── Promotion overlay edit is idempotent and touches only images: ───────────
+# 2026-11-18: every `kustomize edit set image` that promote.sh ran re-emitted
+# the `#` lines inside the overlay's `patch: |` bodies, so each promote grew
+# hope-v2-deployment overlays/dev by ~60 lines per service (97,639 lines).
+# promote.sh now pins through .gitlab/ci/lib/pin-images.sh; this job fails if
+# a pin grows the overlay, changes anything outside `images:`, is not
+# byte-identical when repeated, or renders differently from plain kustomize.
+# Same kustomize image + version the promote-* jobs extract their binary from.
+promote-pin-idempotence:
+  stage: validate
+  # Every runner refuses untagged jobs; untagged, this queued until it timed out and
+  # blocked the whole pipeline (pipeline #1720, 2026-11-18).
+  tags: [fast]
+  needs: []
+  image:
+    name: registry.k8s.io/kustomize/kustomize:v5.4.3
+    entrypoint: [""]
+  script:
+    - sh .gitlab/ci/tests/pin-images.test.sh
+  rules:
+    - !reference [.skip-on-dev-2-1, rules]
+    - !reference [.rules-promote-scripts, rules]
+
 # ── Release tag grammar gate ─────────────────────────────────────────────────
 # Rejects a `<SVC>-`/`ALL-` release tag that does not match the frozen SemVer
 # grammar in packages/utils/src/version-grammar.ts. Runs only on the `release`

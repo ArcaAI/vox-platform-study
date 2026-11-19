@@ -195,6 +195,8 @@ enum NotificationCategory {
   GATE_ABANDONED
   // TASK-1166 AC-E4: the platform acted on one of the tenant's own AI endpoints (suspend / restore / edit / delete).
   AI_PROVIDER
+  // TASK-1182 OD-11: a version cascade held a new agent version unactivated, or could not move a lineage.
+  VERSION_CASCADE_HELD
 
   @@schema("core")
 }

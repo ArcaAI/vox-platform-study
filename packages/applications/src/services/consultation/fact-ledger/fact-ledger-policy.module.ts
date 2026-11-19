@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { EffectiveSettingsModule } from '../../settings-registry/effective-settings.module';
 import { ExpectedNoteTemplateModule } from '../note-composition/expected-note-template.module';
+import { NoteAgentOpinionModule } from '../note-composition/note-agent-opinion.module';
 import { FactLedgerPolicyService } from './fact-ledger-policy';
 
 /**
@@ -9,7 +10,7 @@ import { FactLedgerPolicyService } from './fact-ledger-policy';
  * the producer (`FactLedgerServiceModule`) and the note composer (`NoteCompositionServiceModule`).
  */
 @Module({
-  imports: [CoreDatabaseModule, EffectiveSettingsModule, ExpectedNoteTemplateModule],
+  imports: [CoreDatabaseModule, EffectiveSettingsModule, ExpectedNoteTemplateModule, NoteAgentOpinionModule],
   providers: [FactLedgerPolicyService],
   exports: [FactLedgerPolicyService],
 })

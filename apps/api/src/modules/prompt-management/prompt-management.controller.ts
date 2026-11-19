@@ -255,6 +255,11 @@ export class PromptManagementController {
   @Authorize(['delete', 'PromptTemplate'])
   @ApiParam({ name: 'id', description: 'Prompt template ID', type: String })
   @ApiResponse({ status: 404, description: 'Template not found' })
+  @ApiResponse({
+    status: 409,
+    description:
+      '`PROMPT_TEMPLATE_IN_USE`: a published or deprecated agent version, or workflow version, pins this template (listed in `agents` / `workflows`).',
+  })
   async remove(@Param('id') id: string): Promise<PromptTemplateResponse> {
     return this.promptService.softDeletePromptTemplate(id);
   }

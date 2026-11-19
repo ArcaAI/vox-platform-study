@@ -91,7 +91,7 @@ def workflow_settings_problems(value: Any) -> list[str]:
         return ["/settings: must be an object"]
     problems: list[str] = []
     for key in obj:
-        if key not in ("connections", "sources", "contextSchema", "noteAddons", "factLedger"):
+        if key not in ("connections", "sources", "contextSchema", "noteAddons", "factLedger", "citations"):
             problems.append(f"/settings/{key}: is not a workflow setting")
     problems.extend(
         _enum_list_problems(obj.get("connections"), "/settings/connections", WORKFLOW_CONNECTIONS)
@@ -103,6 +103,23 @@ def workflow_settings_problems(value: Any) -> list[str]:
         problems.extend(_note_addons_problems(obj["noteAddons"], "/settings/noteAddons"))
     if "factLedger" in obj:
         problems.extend(_fact_ledger_problems(obj["factLedger"], "/settings/factLedger"))
+    if "citations" in obj:
+        problems.extend(_citations_problems(obj["citations"], "/settings/citations"))
+    return problems
+
+
+def _citations_problems(value: Any, pointer: str) -> list[str]:
+    """TASK-1183 — ``citations``: ``{ mode?: on|off|inherit }``; absent = inherit."""
+    obj = _obj(value)
+    if obj is None:
+        return [f"{pointer}: must be an object"]
+    problems: list[str] = []
+    for key, entry in obj.items():
+        if key != "mode":
+            problems.append(f"{pointer}/{key}: is not a citations setting")
+        elif not isinstance(entry, str) or entry not in WORKFLOW_FACT_LEDGER_MODES:
+            allowed = ", ".join(_js(name) for name in WORKFLOW_FACT_LEDGER_MODES)
+            problems.append(f"{pointer}/mode: must be one of {allowed}")
     return problems
 
 

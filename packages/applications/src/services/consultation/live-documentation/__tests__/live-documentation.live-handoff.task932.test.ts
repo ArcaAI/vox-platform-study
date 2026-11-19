@@ -57,6 +57,14 @@ const CLINICAL = {
   language: '',
   formatted_vitals: 'Not available',
 };
+/**
+ * TASK-1181 OD-14 (owner, 2026-11-18) — once the consultation row is readable, both DNA TEXT keys are
+ * always present and are `''` when they do not apply (gate off, nothing authored, a failed read). The
+ * rule OBJECTS and `dna_style_id` keep their absent-when-nothing posture, which is what these specs
+ * still prove: `apply_redaction` runs only when rules are carried.
+ */
+const NO_DNA_TEXT = { dna_style_text: '', dna_redaction_rules_text: '' };
+
 
 type Wiring = {
   status?: string;
@@ -282,7 +290,7 @@ describe('TASK-932 R-16a — the DNA writing style on the handoff', () => {
 
     const answer = await service.readLiveHandoff(CID, ['n_summary']);
 
-    expect(answer.context).toEqual({ ...CLINICAL, dna_style_text: 'Terse. Abbreviates freely.', dna_style_id: 'dna-report-1' });
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT, dna_style_text: 'Terse. Abbreviates freely.', dna_style_id: 'dna-report-1' });
     expect(dnaReportRepository!.findLatestForDoctor).toHaveBeenCalledWith(DOCTOR);
   });
 
@@ -291,7 +299,7 @@ describe('TASK-932 R-16a — the DNA writing style on the handoff', () => {
 
     const answer = await service.readLiveHandoff(CID);
 
-    expect(answer.context).toEqual(CLINICAL);
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT });
     expect(dnaReportRepository!.findLatestForDoctor).not.toHaveBeenCalled();
   });
 
@@ -300,7 +308,7 @@ describe('TASK-932 R-16a — the DNA writing style on the handoff', () => {
 
     const answer = await service.readLiveHandoff(CID);
 
-    expect(answer.context).toEqual(CLINICAL);
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT });
     expect(answer.outputs.n_summary).toEqual({ text: 'note' });
   });
 
@@ -311,7 +319,7 @@ describe('TASK-932 R-16a — the DNA writing style on the handoff', () => {
     // on an empty object matches anything, so it stopped proving the DNA half was absent the
     // moment the clinical half started travelling.
     await expect(service.readLiveHandoff(CID)).resolves.toMatchObject({ ended: true });
-    await expect(service.readLiveHandoff(CID).then((answer) => answer.context)).resolves.toEqual(CLINICAL);
+    await expect(service.readLiveHandoff(CID).then((answer) => answer.context)).resolves.toEqual({ ...CLINICAL, ...NO_DNA_TEXT });
   });
 });
 
@@ -372,9 +380,9 @@ describe('TASK-932 L-3 — the DNA redaction rules on the handoff', () => {
 
     const answer = await service.readLiveHandoff(CID);
 
-    expect(answer.context).toEqual({ ...CLINICAL, dna_style_text: 'Terse. Abbreviates freely.', dna_style_id: 'dna-report-1' });
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT, dna_style_text: 'Terse. Abbreviates freely.', dna_style_id: 'dna-report-1' });
     expect('dna_redaction_rules' in answer.context).toBe(false);
-    expect('dna_redaction_rules_text' in answer.context).toBe(false);
+    expect(answer.context.dna_redaction_rules_text).toBe(''); // TASK-1181 OD-14: '' rather than absent
   });
 
   it('omits the key for an EMPTY rule set — nothing to apply is the same as nothing authored', async () => {
@@ -399,7 +407,7 @@ describe('TASK-932 L-3 — the DNA redaction rules on the handoff', () => {
 
     const answer = await service.readLiveHandoff(CID);
 
-    expect(answer.context).toEqual(CLINICAL);
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT });
     expect(dnaReportRepository!.findLatestForDoctor).not.toHaveBeenCalled();
   });
 
@@ -412,7 +420,7 @@ describe('TASK-932 L-3 — the DNA redaction rules on the handoff', () => {
 
     const answer = await service.readLiveHandoff(CID);
 
-    expect(answer.context).toEqual({ ...CLINICAL, dna_style_text: 'Terse.', dna_style_id: 'dna-report-1' });
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT, dna_style_text: 'Terse.', dna_style_id: 'dna-report-1' });
   });
 });
 
@@ -450,7 +458,7 @@ describe('TASK-932 L2 F-2 — the style and redaction halves are gated independe
 
     // A tenant whose graph declares the writing style but NOT redaction must not have its notes
     // silently rewritten by rules it never enabled.
-    expect(answer.context).toEqual({ ...CLINICAL, dna_style_text: 'Terse. Abbreviates freely.', dna_style_id: 'dna-report-1' });
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT, dna_style_text: 'Terse. Abbreviates freely.', dna_style_id: 'dna-report-1' });
   });
 
   it('redaction gate ON, style gate OFF → the rules travel and the style does NOT', async () => {
@@ -460,8 +468,8 @@ describe('TASK-932 L2 F-2 — the style and redaction halves are gated independe
 
     // The clinically dangerous half: gating redaction on the STYLE switch means a doctor who
     // turned the writing style off — or a tenant that never declared one — loses redaction too.
-    expect(answer.context).toEqual({ ...CLINICAL, dna_redaction_rules: [{ id: 'r1', type: 'remove', match: 'literal', pattern: 'Ms. Ada Byron' }], dna_redaction_rules_text: '- Never write "Ms. Ada Byron".' });
-    expect('dna_style_text' in answer.context).toBe(false);
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT, dna_redaction_rules: [{ id: 'r1', type: 'remove', match: 'literal', pattern: 'Ms. Ada Byron' }], dna_redaction_rules_text: '- Never write "Ms. Ada Byron".' });
+    expect(answer.context.dna_style_text).toBe(''); // TASK-1181 OD-14: '' rather than absent
     // The style ID names the report that SHAPED the note; nothing shaped it, so it must not travel.
     expect('dna_style_id' in answer.context).toBe(false);
   });
@@ -477,7 +485,7 @@ describe('TASK-932 L2 F-2 — the style and redaction halves are gated independe
 
     // `if (!text) return {}` returned before the rules were ever read: a doctor who authored
     // redaction rules but never had a style generated got no redaction at all.
-    expect(answer.context).toEqual({ ...CLINICAL, dna_redaction_rules: [{ id: 'r1', type: 'remove', match: 'literal', pattern: 'Ms. Ada Byron' }], dna_redaction_rules_text: '- Never write "Ms. Ada Byron".' });
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT, dna_redaction_rules: [{ id: 'r1', type: 'remove', match: 'literal', pattern: 'Ms. Ada Byron' }], dna_redaction_rules_text: '- Never write "Ms. Ada Byron".' });
   });
 
   it('both gates OFF → nothing at all, and the report is never even read', async () => {
@@ -485,7 +493,7 @@ describe('TASK-932 L2 F-2 — the style and redaction halves are gated independe
 
     const answer = await service.readLiveHandoff(CID);
 
-    expect(answer.context).toEqual(CLINICAL);
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT });
     // No decrypt when neither half can be admitted — PHI is not read to be thrown away.
     expect(dnaReportRepository!.findLatestForDoctor).not.toHaveBeenCalled();
   });
@@ -512,7 +520,7 @@ describe('TASK-932 L2 F-2 — the style and redaction halves are gated independe
 
     // Neither half rides an unreadable gate: an unresolved redaction gate must not ship rules,
     // and an unresolved style gate must not ship a style. The note itself still hands over.
-    expect(answer.context).toEqual(CLINICAL);
+    expect(answer.context).toEqual({ ...CLINICAL, ...NO_DNA_TEXT });
     expect(answer.outputs.n_summary).toEqual({ text: 'note' });
   });
 });

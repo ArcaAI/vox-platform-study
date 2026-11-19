@@ -27,6 +27,7 @@
  *  - Both new fields are OMITTED when empty, so every artifact compiled before this ticket is
  *    byte-identical (and so its checksum still verifies).
  */
+import type { PromptVersionPolicy } from './version-policy';
 import { createHash } from 'node:crypto';
 import { compiledBindings, type CompiledBinding } from './bindings';
 import { canonicalJson } from './canonical-json';
@@ -116,7 +117,8 @@ export interface CompiledLoop {
 export interface CompiledPolicyBindings {
   guardrailProfile: CompiledGuardrailProfile;
   redactionRuleSetId: string | null;
-  promptTemplateRefs: Array<{ nodeId: string; templateId: string; versionNumber: number }>;
+  /** TASK-1182 P-10 — `policy` is set on an AGENT's prompt pin (the binding's mode); a workflow-level binding carries none. */
+  promptTemplateRefs: Array<{ nodeId: string; templateId: string; versionNumber: number; policy?: PromptVersionPolicy }>;
   /**
    * WHICH `DocumentTemplate` version each generation node decodes its output
    * into, pinned at publish. Structurally identical to `promptTemplateRefs` and a DIFFERENT

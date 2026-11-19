@@ -85,6 +85,8 @@ import {
   clientClinicalContextReaderFor,
   contextItemDecryptor,
 } from '../context/client-clinical-context';
+import { NoteCitationPolicyService } from '../note-composition/note-citation-policy.service';
+import { stripNoteCitations } from '../note-composition/note-switches';
 import { loadOpenVitals, loadRecordedFactsEncounters, renderRecordedFacts, withRecordedFacts } from './recorded-facts';
 import {
   conformanceLogFields,
@@ -538,6 +540,9 @@ export class HarnessInternalService extends BaseService {
     @Optional()
     @Inject(ConsultationLifecycleEventPublisher)
     private readonly liveEvents?: Pick<ConsultationLifecycleEventPublisher, 'publishGoverningRun'>,
+    // TASK-1183 (issue #104) — whether the stored note keeps its inline citations. Optional +
+    // trailing; unwired ⇒ the note is stored with them, as before.
+    @Optional() @Inject(NoteCitationPolicyService) private readonly citationPolicy?: Pick<NoteCitationPolicyService, 'resolve'>,
   ) {
     super(eventEmitter as EventEmitter2, cls, ResourceType.Consultation);
   }
@@ -2452,10 +2457,14 @@ export class HarnessInternalService extends BaseService {
         }
         // TASK-1092 w6d — the block is a per-workflow ADD-ON (`graph.settings.noteAddons.recordedFacts`,
         // absent = on). Off: none is appended and a copy the model wrote is not kept (`null` strips it).
-        const strippedContent = withRecordedFacts(
+        const withFacts = withRecordedFacts(
           templated.content,
           templated.recordedFacts ? await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq, consultation?.tenantId) : null,
         );
+        // TASK-1183 (OD-3) — citations off: the labels leave the STORED note only, after the block
+        // (which carries its own) is in place. The harness's checks ran on the cited draft, and the
+        // citations map below is still built from what it sent.
+        const strippedContent = (await this.keepsCitations(consultationId, tenantId)) ? withFacts : stripNoteCitations(withFacts);
         // TASK-1092 N3 — a note written before its encounter's final transcript has not seen all of
         // the encounter's speech: it never claims coverage `complete`, and the late final re-finalises it.
         const finalPending = consultation ? await this.transcriptFinalPending(consultation) : false;
@@ -3941,6 +3950,17 @@ export class HarnessInternalService extends BaseService {
    * note regardless of whether it can be validated. `citedSegmentIds` degrades to
    * empty in that case (best-effort, non-destructive to the content strip).
    */
+  /** TASK-1183 — whether this consultation's stored note keeps its inline citations; unwired or failing ⇒ yes. */
+  private async keepsCitations(consultationId: string, tenantId: string): Promise<boolean> {
+    if (!this.citationPolicy) return true;
+    try {
+      return (await this.citationPolicy.resolve({ tenantId, consultationId })).enabled;
+    } catch (error) {
+      this.logger.warn({ message: 'Note-citation policy unresolved — the note keeps its citations', consultationId, error: error instanceof Error ? error.message : String(error) });
+      return true;
+    }
+  }
+
   private async stripSegmentCitationMarkers(
     consultationId: string,
     tenantId: string,

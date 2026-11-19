@@ -1,4 +1,12 @@
-# HOPE — Vault HA on Self-Hosted k3s (TASK-312 Phase C)
+# HOPE — Vault HA on Self-Hosted k3s (TASK-312 Phase C) — RETIRED DESIGN RECORD
+
+## Summary
+
+- RETIRED design record (TASK-833): a 3-node Raft Vault with a Transit seal Vault and Vault Agent injection. Not deployed anywhere; kept for its reviewed design and for mechanism reference. Do not apply it.
+- Live replacement: single in-cluster `hope-vault` (file storage, Shamir seal, `vault-bootstrap` sidecar, AppRole with raw `secret_id_ttl=720h`/`num_uses=0` in Secret `hope-vault-approle`, no injector). Runbook: deployment repo `docs/vault-fresh-cluster-bootstrap.md`; model summary: [`docs/operations/vault/README.md`](../../../docs/operations/vault/README.md) §1.
+- The wrapped single-use `secret_id` / injector delivery described below is the TARGET hardened design, not what the cluster does today.
+- Last verified: 2026-11-19 against deployment repo 99a847d (live-model statements only). The retired design itself was not re-run (Not verified: needs the retired VMs / a kind cluster).
+
 
 > # RETIRED — SUPERSEDED, AND THE HARDWARE IS BEING DESTROYED (TASK-833, 2026-08-30)
 >
@@ -24,9 +32,9 @@
 >
 > | Still used | Where |
 > |---|---|
-> | `bootstrap/configure-app-auth.sh` | the reference for the KV-v2 + Transit + AppRole surface `hope-api` needs — the in-cluster rebuild re-provisions exactly this (runbook section 5) |
+> | `bootstrap/configure-app-auth.sh` | historical reference for the KV-v2 + Transit + AppRole surface `hope-api` needs. The live cluster no longer runs it: the `vault-bootstrap` sidecar in `deployment/k8s/base/vault.yaml` provisions the same surface (deployment repo `docs/vault-fresh-cluster-bootstrap.md` §3A) |
 > | the per-service Vault policies it binds | mirrored by `infrastructure/docker/configs/vault/policies/` |
-> | `monitoring/`, `manifests/service-monitor.yaml` | never applied; the in-cluster Vault still has **no** seal alerting, which is why the August outage ran for two days |
+> | `monitoring/`, `manifests/service-monitor.yaml` | never applied. (The August outage ran two days because nothing alerted on seal state. Since then the deployment repo's `prometheus/platform.rules.yml` carries `HopeVaultSealed` and `HopeVaultDown` for the in-cluster Vault, so this set is no longer the only seal alerting.) |
 >
 > **What is lost by retiring it**: HA. `hope-vault` is a single replica on a single node
 > with a single PVC — a node loss is an outage, and there is no quorum, no Raft snapshot
@@ -65,7 +73,7 @@ Verified against the tree; the `AC` column is the original acceptance-criteria i
 | `monitoring/grafana-dashboard.json` | Grafana dashboard ("HOPE — Vault HA") | E |
 | `test/kind-e2e.sh` | full local E2E on kind | C.9 |
 | `../../../scripts/chaos/vault-drill.sh` | chaos drill (leader kill, follower auto-unseal, transit outage) | E.2 |
-| `../../../docs/operations/vault/README.md` | **operator runbook** (day-2: rotate, fail over, recover, monitor) | E.1 |
+| `../../../docs/operations/vault/README.md` | live Vault model (§1) plus the retired-design reference (originally the Phase E operator runbook) | E.1 |
 
 ---
 
@@ -250,7 +258,11 @@ Bump deliberately: Raft on-disk format + seal migration are version-sensitive.
 
 ---
 
-### Credential delivery (how the HOPE app authenticates)
+### Credential delivery (how the HOPE app authenticates) — TARGET design, not live
+
+> Live today: the raw `role_id`/`secret_id` (`secret_id_ttl=720h`, `num_uses=0`) sit in Secret `hope-vault-approle` and
+> are injected as env vars; the sidecar rotates the secret_id hourly. Nothing below (wrapped, single-use, file-mounted)
+> is deployed.
 
 HOPE's API authenticates to Vault with **AppRole**, reading its `role_id` and a
 one-shot **wrapped `secret_id`** from **files** (`VAULT_ROLE_ID_FILE` /
@@ -344,5 +356,5 @@ root) that removes the generate-root dance from routine redeploys is tracked for
 - [../README.md](../README.md) -- the single-deployment directory map and retirement banner
 - [../../README.md](../../README.md) -- the `infrastructure/` directory map
 - [monitoring/README.md](monitoring/README.md) -- applying and interpreting the Vault monitoring rules
-- [../../../docs/operations/vault/README.md](../../../docs/operations/vault/README.md) -- day-2 operator runbook (rotate, fail over, recover, monitor)
+- [../../../docs/operations/vault/README.md](../../../docs/operations/vault/README.md) -- live Vault model + retired-design reference; operational runbook is the deployment repo's `docs/vault-fresh-cluster-bootstrap.md`
 - [../../../scripts/chaos/vault-drill.sh](../../../scripts/chaos/vault-drill.sh) -- chaos drill script

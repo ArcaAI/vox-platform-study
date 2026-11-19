@@ -1,3 +1,4 @@
+import { VersionCascadeQueueModule } from '../version-cascade/version-cascade.queue.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { HttpModule } from '@nestjs/axios';
@@ -33,6 +34,8 @@ import { AuditLogServiceModule } from '../auditLog/auditLog.service.module';
   imports: [
     CommonServiceModule,
     CoreDatabaseModule,
+    // TASK-1182 Phase C (P-21) — a new approved version enqueues the version cascade.
+    VersionCascadeQueueModule,
     DepartmentServiceModule,
     ConfigModule,
     HttpModule,

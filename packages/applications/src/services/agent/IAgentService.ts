@@ -1,3 +1,4 @@
+import type { VersionCascadeMoveOutcome, VersionCascadeProvenance, VersionCascadeWriteOptions } from '../version-cascade/IVersionCascadeQueue';
 import { AgentTask } from '@arcaai/domains';
 import {
   AgentBundleResponse,
@@ -48,8 +49,10 @@ export interface IAgentService {
   /** Runs every publish-time check without publishing; stores the report and advances to VALIDATED when nothing blocks. */
   validate(id: string): Promise<AgentResponse>;
   /** Fails closed (400 with findings, `code: MODEL_UNAVAILABLE` etc.) on any blocking finding. */
-  publish(id: string, dto: PublishAgentRequest): Promise<AgentResponse>;
-  newVersion(sourceId: string, dto: NewAgentVersionRequest): Promise<AgentResponse>;
+  publish(id: string, dto: PublishAgentRequest, options?: VersionCascadeWriteOptions): Promise<AgentResponse>;
+  newVersion(sourceId: string, dto: NewAgentVersionRequest, options?: VersionCascadeWriteOptions): Promise<AgentResponse>;
+  /** TASK-1182 Phase C — move one lineage for a prompt approval (internal; the cascade executor only). */
+  advancePromptPins(baseId: string, input: { provenance: VersionCascadeProvenance; activate: boolean }): Promise<VersionCascadeMoveOutcome>;
   /**
    * TASK-965 (OD-965-1) — rollback: elect an already-PUBLISHED version ACTIVE for its slug and
    * demote the sibling. 400 for any other status; the published bytes are never touched.

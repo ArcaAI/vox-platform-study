@@ -60,6 +60,8 @@ import {
   type WorkflowSettingsRuleId,
 } from './workflow-settings';
 
+import { agentRefPolicyConflict } from './version-policy';
+
 // =============================================================================================
 // The code vocabulary (§3.5) — shared with `AgentFindingCode` in the applications layer
 // =============================================================================================
@@ -99,6 +101,8 @@ export const WORKFLOW_PUBLISH_FINDING_CODES = Object.freeze([
   'SETTINGS_UPLOAD_REQUIRES_API',
   // TASK-1042 OD-7 — WF-SET-005: a streamed audio input no speech-to-text step reads.
   'SETTINGS_LIVE_AUDIO_UNREAD',
+  // TASK-1182 P-9 — an agentRef whose declared mode contradicts its version pin.
+  'AGENT_REF_POLICY_CONFLICT',
 ] as const);
 export type WorkflowPublishFindingCode = (typeof WORKFLOW_PUBLISH_FINDING_CODES)[number];
 
@@ -504,6 +508,24 @@ export function publishFindings(authored: WorkflowGraph, ctx: PublishContext): W
     const slug = typeof agentRef?.slug === 'string' ? agentRef.slug : null;
     const agent = slug === null ? undefined : ctx.agents?.[slug];
     const overrides = isPlainObject(config.overrides) ? config.overrides : undefined;
+
+    // TASK-1182 P-9 — a declared mode that contradicts the pin. `pinned` with nothing to pin would
+    // be frozen to whatever is active at publish; `follow-active` with a number would run that number.
+    const policyConflict = agentRefPolicyConflict(agentRef);
+    if (policyConflict !== null) {
+      findings.push(
+        finding(
+          'AGENT_REF_POLICY_CONFLICT',
+          'schema',
+          'ERROR',
+          node.id,
+          policyConflict === 'pinned-without-version'
+            ? `node \`${node.id}\`: \`agentRef.versionPolicy\` is \`pinned\` but no \`versionNumber\` is set — choose the version to keep, or follow the active version.`
+            : `node \`${node.id}\`: \`agentRef.versionPolicy\` is \`follow-active\` but \`versionNumber\` is set — remove the number, or pin it.`,
+          '/agentRef/versionPolicy',
+        ),
+      );
+    }
 
     // 4c — the per-node override must sit inside the agent's declared range. The node schema
     // already bounds each hyper-parameter globally; this is the AGENT's narrower promise.

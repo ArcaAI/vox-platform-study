@@ -36,6 +36,8 @@ const FIXES: Readonly<Record<string, string>> = {
   SETTINGS_LIVE_AUDIO_REQUIRES_SOCKET: 'In Settings, enable the socket connection for live audio.',
   SETTINGS_UPLOAD_REQUIRES_API: 'In Settings, enable the API connection for uploads.',
   SETTINGS_LIVE_AUDIO_UNREAD: 'Add a speech-to-text step that reads the live audio, or turn live audio off.',
+  // TASK-1182 P-9 — a step's version mode contradicts its version pin.
+  AGENT_REF_POLICY_CONFLICT: 'Open the step and either choose the agent version to keep, or set it to follow the active version and clear the pinned number.',
   // Agent-side codes the gateway shares with the workflow report (TASK-890 §3.5).
   MODEL_NOT_READY: 'Make the agent’s model available (Models) or pick another model for the agent.',
 };

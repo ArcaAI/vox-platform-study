@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 810 component schemas the generated surface transitively
+ * Only the 811 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -321,6 +321,8 @@ export interface AgentPromotionResponse {
 }
 
 export interface AgentResponse {
+  /** TASK-1182 — version cascade outcome: present only on a publish that activates, or an activate, in a customer tenant. Workflows whose `core.agent` node follows the active version move to it. */
+  cascade?: VersionCascadeOutcomeResponse;
   /** Server-stamped at publish; null until then. */
   compiledConfig?: Record<string, unknown> | null;
   compiledConfigChecksum?: string | null;
@@ -2088,7 +2090,7 @@ export interface CreateAgentRequest {
   fallbacks?: AgentFallbackEntryRequest[];
   /** Authorable JSON-Schema subset for the invocation input; defaults per task. */
   inputSchema?: Record<string, unknown>;
-  /** Task-specific instruction. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, variables?, evalGate? }` (a single approved template), `{ systemPrompt }` (an inline body), or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, when? }], variables?, evalGate? }` (composite — an ordered list of 1–16 fragments, each optionally guarded by a CEL `when` over the render scope; at least one fragment must be unconditional, and the selected ones are rendered separately and joined with a blank line). `{ initialPrompt?, hotwords? }` (SPEECH_TO_TEXT); none (TEXT_TO_SPEECH). */
+  /** Task-specific instruction. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, promptVersionPolicy?, variables?, evalGate? }` (a single approved template), `{ systemPrompt }` (an inline body), or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, promptVersionPolicy?, when? }], variables?, evalGate? }` (composite — an ordered list of 1–16 fragments, each optionally guarded by a CEL `when` over the render scope; at least one fragment must be unconditional, and the selected ones are rendered separately and joined with a blank line). A template binding may set `promptVersionPolicy`: `latest-approved` re-stamps `promptVersionNumber` to the template's approved version on every save; `pinned` keeps the number. Absent: `pinned` when a number is set, else a new binding, written as `latest-approved` (TASK-1182). `{ initialPrompt?, hotwords? }` (SPEECH_TO_TEXT); none (TEXT_TO_SPEECH). */
   instruction?: Record<string, unknown>;
   /** The registry `AiModel` id backing this agent; its `taskType` must match `task`. */
   modelId: string;
@@ -8120,6 +8122,8 @@ export interface PromptTagSuggestionResponse {
 export interface PromptTemplateResponse {
   /** PromptVersion number pinned at the last approval — what resolution actually serves. Null = never approved. */
   approvedVersionNumber?: number | null;
+  /** Version cascade outcome: present only on an approve that pinned a new version in a customer tenant. Agents bound `latest-approved` move to it. */
+  cascade?: VersionCascadeOutcomeResponse;
   /** Template category */
   category: string;
   /** Prompt content text */
@@ -10440,7 +10444,7 @@ export interface UpdateAgentRequest {
   /** Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`. */
   fallbacks?: AgentFallbackEntryRequest[];
   inputSchema?: Record<string, unknown>;
-  /** Task-specific instruction, REPLACED wholesale. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, variables?, evalGate? }`, `{ systemPrompt }`, or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, when? }], variables?, evalGate? }` (composite). */
+  /** Task-specific instruction, REPLACED wholesale. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, promptVersionPolicy?, variables?, evalGate? }`, `{ systemPrompt }`, or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, promptVersionPolicy?, when? }], variables?, evalGate? }` (composite). A template binding may set `promptVersionPolicy`: `latest-approved` re-stamps `promptVersionNumber` to the template's approved version on every save; `pinned` keeps the number. Absent: `pinned` when a number is set, else a new binding, written as `latest-approved` (TASK-1182). */
   instruction?: Record<string, unknown>;
   /** Re-bind the backing model (same task). */
   modelId?: string;
@@ -11692,6 +11696,13 @@ export interface UserSettingsResponse {
 export interface ValidatePolicyDto {
   /** Policy rules to validate */
   rules: PolicyRuleDto[];
+}
+
+export interface VersionCascadeOutcomeResponse {
+  /** The queued job id (the trigger key), when queued. */
+  jobId?: string;
+  /** Whether the version cascade was queued. */
+  queued: boolean;
 }
 
 export interface VersionDiffResponse {

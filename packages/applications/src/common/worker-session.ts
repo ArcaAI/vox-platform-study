@@ -40,6 +40,8 @@ export type WorkerSessionKind =
   | 'entitlements-lifecycle'
   // Gate-edit mining worker (derived learning-loop corpus).
   | 'gate-edit-mining'
+  // TASK-1182 Phase C: the version cascade worker (prompt approval / agent activation moves).
+  | 'version-cascade'
   // Admin-triggered tenant external-IdP directory pull (MS Graph / Google Directory).
   | 'directory-sync'
   // Tenant checkpoint export / verify / restore runners and the stuck-job sweeper.

@@ -2,6 +2,8 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConsultationRepository } from '@arcaai/domains';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
 import { ExpectedNoteTemplateService } from '../note-composition/expected-note-template.service';
+import { NoteAgentOpinionService } from '../note-composition/note-agent-opinion.service';
+import type { NoteAgentRef } from '../note-composition/note-switches';
 import { FACT_LEDGER_AGENT_SLUG } from './fact-ledger.schema';
 import { INHERIT_FACT_LEDGER, type FactLedgerOpinion } from './fact-ledger-opinion';
 
@@ -10,8 +12,8 @@ export { factLedgerOpinionOf, type FactLedgerOpinion, type FactLedgerMode } from
 /** TASK-1177 — the switch: tenant → SYSTEM → default on. Declared in `consultation-note-composition.descriptors.ts`. */
 export const FACT_LEDGER_ENABLED_KEY = 'consultation.factLedger.enabled';
 
-/** Who decided: the governing workflow, a tenant row, the SYSTEM row, or nobody (built-in default). */
-export type FactLedgerPolicySource = 'workflow' | 'tenant' | 'system' | 'default';
+/** Who decided: the governing workflow, its note-writing agent (TASK-1183), a tenant row, the SYSTEM row, or nobody (built-in default). */
+export type FactLedgerPolicySource = 'workflow' | 'agent' | 'tenant' | 'system' | 'default';
 
 export interface FactLedgerPolicy {
   /** Whether the encounters get a ledger when they stop (the note may still build one on demand). */
@@ -27,7 +29,8 @@ export interface FactLedgerPolicy {
  * TASK-1177 — whether a consultation's encounters get a fact ledger, and which agent extracts it.
  *
  * Order (owner decisions OD-1, OD-2, 2026-11-11): the consultation's governing workflow
- * (`graph.settings.factLedger.mode`: `on` / `off`; `inherit` defers) → the
+ * (`graph.settings.factLedger.mode`: `on` / `off`; `inherit` defers) → the workflow's note-writing
+ * agent (`parameters.note.factLedger`, TASK-1183 OD-1, issue #104) → the
  * `consultation.factLedger.enabled` setting for the consultation's tenant → the SYSTEM row → on.
  * Department control is the workflow assigned to the department. The workflow is tenant-owned
  * content, so its opinion is the most specific one the tenant holds; SYSTEM is only ever the
@@ -44,24 +47,48 @@ export class FactLedgerPolicyService {
     @Optional() @Inject(ConsultationRepository) private readonly consultations?: Pick<ConsultationRepository, 'findById'>,
     @Optional() @Inject(ExpectedNoteTemplateService) private readonly workflows?: Pick<ExpectedNoteTemplateService, 'factLedgerForConsultation'>,
     @Optional() @Inject(EffectiveSettingsService) private readonly settings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
+    // TASK-1183 — trailing + optional so every positional fixture keeps its arity; absent ⇒ no agent step.
+    @Optional() @Inject(NoteAgentOpinionService) private readonly noteAgents?: Pick<NoteAgentOpinionService, 'read'>,
   ) {}
 
   async resolve(input: { tenantId: string; consultationId: string }): Promise<FactLedgerPolicy> {
-    const { opinion, workflowDefinitionSlug } = await this.workflowOpinion(input.consultationId);
+    const { opinion, workflowDefinitionSlug, noteAgent } = await this.workflowOpinion(input.consultationId);
     const extractorAgentSlug = opinion.extractorAgentSlug ?? FACT_LEDGER_AGENT_SLUG;
     if (opinion.mode !== 'inherit') {
       return { enabled: opinion.mode === 'on', source: 'workflow', extractorAgentSlug, workflowDefinitionSlug };
     }
+    const agentSwitch = await this.agentOpinion(input.tenantId, noteAgent);
+    if (agentSwitch !== 'inherit') {
+      return { enabled: agentSwitch === 'on', source: 'agent', extractorAgentSlug, workflowDefinitionSlug };
+    }
     return { ...(await this.cascade(input.tenantId)), extractorAgentSlug, workflowDefinitionSlug };
   }
 
-  private async workflowOpinion(consultationId: string): Promise<{ opinion: FactLedgerOpinion; workflowDefinitionSlug: string | null }> {
-    const none = { opinion: { ...INHERIT_FACT_LEDGER }, workflowDefinitionSlug: null };
+  /** TASK-1183 — the note agent's `parameters.note.factLedger`; no agent, no reader or a failed read ⇒ `inherit`. */
+  private async agentOpinion(tenantId: string, noteAgent: NoteAgentRef | null): Promise<'on' | 'off' | 'inherit'> {
+    if (!noteAgent || !this.noteAgents) return 'inherit';
+    try {
+      return (await this.noteAgents.read(tenantId, noteAgent)).factLedger;
+    } catch (error) {
+      this.logger.warn({
+        message: "Fact-ledger agent opinion unresolved — the tenant's setting decides",
+        agentSlug: noteAgent.slug,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return 'inherit';
+    }
+  }
+
+  private async workflowOpinion(
+    consultationId: string,
+  ): Promise<{ opinion: FactLedgerOpinion; workflowDefinitionSlug: string | null; noteAgent: NoteAgentRef | null }> {
+    const none = { opinion: { ...INHERIT_FACT_LEDGER }, workflowDefinitionSlug: null, noteAgent: null };
     if (!this.consultations || !this.workflows) return none;
     try {
       const consultation = await this.consultations.findById(consultationId);
       if (!consultation) return none;
-      return await this.workflows.factLedgerForConsultation(consultation);
+      const read = await this.workflows.factLedgerForConsultation(consultation);
+      return { ...read, noteAgent: read.noteAgent ?? null };
     } catch (error) {
       this.logger.warn({
         message: "Fact-ledger workflow opinion unresolved — the tenant's setting decides",

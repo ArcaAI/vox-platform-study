@@ -92,9 +92,15 @@ const platformClone = (): ResolvedAgent =>
 const agents = { resolve: vi.fn() };
 const assignments = { resolve: vi.fn() };
 const credentials = { resolve: vi.fn() };
+const versions = { resolveVersion: vi.fn() };
+const OTHER_TENANT = '6a1d2c3b-0000-4000-8000-000000000002';
 
 const make = (withCredentials = true) =>
   new TextAgentResolverService(agents as never, assignments as never, withCredentials ? (credentials as never) : undefined);
+
+/** TASK-1182 — the production wiring: the pinned-version resolver is present. */
+const makePinned = () =>
+  new TextAgentResolverService(agents as never, assignments as never, credentials as never, undefined, undefined, versions as never);
 
 /** `agents.resolve` answering by slug: the tenant's own agent by default, the platform one for its slug. */
 function bySlug(map: Record<string, ResolvedAgent | Error>, unassigned?: ResolvedAgent) {
@@ -149,12 +155,34 @@ describe('TextAgentResolverService.resolve — the primary', () => {
     expect(spec.primary.model).toBe('gpt-5.4-mini');
   });
 
-  it('explicit slug + matching version pin passes; a drifted pin FAILS CLOSED (409), exactly as the Temporal lane refuses it', async () => {
+  // TASK-1182 AC-1 — a pin means "run exactly this version", in this lane as in the harness (OD-21).
+  it('a pin on a NON-ACTIVE published version resolves THAT version through the pinned-version resolver', async () => {
     bySlug({ 'clinic-summarizer': agent(), 'platform-summarization': platformClone() });
-    await expect(make().resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer', versionNumber: 3 })).resolves.toMatchObject({
-      primary: { agent: { versionNumber: 3 } },
+    versions.resolveVersion.mockResolvedValue({
+      ...agent({ agentVersionId: 'agent-v2', versionNumber: 2, models: [model({ slug: 'lms-older', sourceUri: 'older-model' })] }),
+      source: 'explicit',
     });
-    await expect(make().resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer', versionNumber: 2 })).rejects.toBeInstanceOf(ConflictException);
+    const spec = await makePinned().resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer', versionNumber: 2 });
+    expect(spec.primary.agent).toMatchObject({ versionId: 'agent-v2', versionNumber: 2 });
+    expect(spec.primary.modelSlug).toBe('lms-older');
+    expect(versions.resolveVersion).toHaveBeenCalledWith(
+      { tenantId: TENANT, slug: 'clinic-summarizer', versionNumber: 2 },
+      { task: AgentTask.TEXT_GENERATION, primaryBinding: 'mark' },
+    );
+    expect(agents.resolve).not.toHaveBeenCalledWith(expect.objectContaining({ agentSlug: 'clinic-summarizer' }));
+  });
+
+  it('a pin that names no runnable version is the pinned resolver`s 404 AGENT_VERSION_UNSERVABLE — never the active version, never cached', async () => {
+    bySlug({ 'clinic-summarizer': agent(), 'platform-summarization': platformClone() });
+    versions.resolveVersion.mockRejectedValueOnce(new NotFoundException({ code: 'AGENT_VERSION_UNSERVABLE', message: 'gone' }));
+    const service = makePinned();
+    const error = await service.resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer', versionNumber: 9 }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect((error as NotFoundException).getResponse()).toMatchObject({ code: 'AGENT_VERSION_UNSERVABLE' });
+    versions.resolveVersion.mockResolvedValueOnce({ ...agent({ versionNumber: 9 }), source: 'explicit' });
+    await expect(service.resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer', versionNumber: 9 })).resolves.toMatchObject({
+      primary: { agent: { versionNumber: 9 } },
+    });
   });
 
   it('foreign / unknown slug → the agent resolver’s one 404 propagates (404-over-403); nothing assigned → 404', async () => {
@@ -466,11 +494,24 @@ describe('TextAgentResolverService.resolve — the short-TTL, tenant-keyed spec 
     expect(second.primary.model).toBe('gemma-4-e2b-it-qat');
   });
 
-  it('enforces a version PIN against the CACHED spec — a shared entry still fails closed on drift', async () => {
+  it('pinned and active specs are SEPARATE cache entries, keyed by tenant first', async () => {
     bySlug({ 'clinic-summarizer': agent(), 'platform-summarization': platformClone() });
-    const service = make();
-    await service.resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer', versionNumber: 3 });
-    await expect(service.resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer', versionNumber: 2 })).rejects.toBeInstanceOf(ConflictException);
+    versions.resolveVersion.mockImplementation(async (input: { tenantId: string; versionNumber: number }) => ({
+      ...agent({ agentVersionId: `${input.tenantId}-v${input.versionNumber}`, versionNumber: input.versionNumber }),
+      source: 'explicit',
+    }));
+    const service = makePinned();
+    const active = await service.resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer' });
+    const pinned = await service.resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer', versionNumber: 2 });
+    const again = await service.resolve({ tenantId: TENANT, agentSlug: 'clinic-summarizer', versionNumber: 2 });
+    expect(active.primary.agent.versionNumber).toBe(3);
+    expect(pinned.primary.agent.versionNumber).toBe(2);
+    expect(again.primary.agent.versionNumber).toBe(2);
+    expect(versions.resolveVersion).toHaveBeenCalledTimes(1);
+
+    const other = await service.resolve({ tenantId: OTHER_TENANT, agentSlug: 'clinic-summarizer', versionNumber: 2 });
+    expect(other.primary.agent.versionId).toBe(`${OTHER_TENANT}-v2`);
+    expect(versions.resolveVersion).toHaveBeenCalledTimes(2);
   });
 
   it('never caches a failure', async () => {

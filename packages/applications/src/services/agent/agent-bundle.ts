@@ -26,7 +26,14 @@
  * `notes` records what the EXPORT dropped, so a round-trip is honest about being lossy rather
  * than looking complete and silently missing an eval gate.
  */
-import { AGENT_TASKS, agentTagProblems, boundTemplateRefs, type PortableBundleProblem } from '@arcaai/workflow-contract';
+import {
+  AGENT_TASKS,
+  PROMPT_VERSION_POLICY_KEY,
+  agentTagProblems,
+  boundTemplateRefs,
+  dropPromptVersionPin,
+  type PortableBundleProblem,
+} from '@arcaai/workflow-contract';
 
 /** How a bound prompt template travels: portable by id when SYSTEM's, by name when the tenant's own. */
 export interface AgentBundlePromptTemplateRef {
@@ -167,7 +174,9 @@ export function instructionForExport(
     delete target[PROMPT_TEMPLATE_ID_KEY];
     const template = templates.get(ref.templateId);
     if (!template) {
+      // The binding leaves with its template, so its number AND its mode go (TASK-1182: a mode is only valid beside a template).
       delete target[PROMPT_VERSION_NUMBER_KEY];
+      delete target[PROMPT_VERSION_POLICY_KEY];
       notes.push(
         `The prompt template bound at \`${ref.path}\` (${ref.templateId}) could not be read and was not exported; ` +
           'the imported agent will need one bound before it can be published.',
@@ -247,7 +256,8 @@ export function instructionForImport(
     const resolution = resolved.get(byIndex.get(site.fragmentIndex) ?? '');
     if (!resolution) return;
     target[PROMPT_TEMPLATE_ID_KEY] = resolution.templateId;
-    if (!resolution.keepVersionPin) delete target[PROMPT_VERSION_NUMBER_KEY];
+    // TASK-1182 B3 — the number goes (lineages are per tenant), the binding's mode stays.
+    if (!resolution.keepVersionPin) dropPromptVersionPin(target);
   });
 }
 

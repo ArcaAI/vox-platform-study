@@ -23,7 +23,7 @@ import {
   PipelinePolicyScope,
 } from '@arcaai/domains';
 import type { CorePrisma, JsonValue } from '@arcaai/domains';
-import { ArgumentInvalidException, QuotaExceededException } from '@arcaai/exceptions';
+import { ArgumentInvalidException, OptimisticConcurrencyException, QuotaExceededException } from '@arcaai/exceptions';
 import { jsonSchemaValueProblems } from '@arcaai/json-schema-subset';
 import {
   ACTION_CATALOGUE,
@@ -54,8 +54,19 @@ import type {
   WorkflowFinding,
   WorkflowGraph,
   WorkflowValidationReport,
+  PromptVersionPolicy,
 } from '@arcaai/workflow-contract';
 import { createHash } from 'node:crypto';
+import {
+  cascadeEventTag,
+  isVersionCascadeBaseMoved,
+  versionCascadeBaseMoved,
+  versionCascadeKeyOf,
+  withVersionCascadeProvenance,
+  type VersionCascadeMoveOutcome,
+  type VersionCascadeProvenance,
+  type VersionCascadeWriteOptions,
+} from '../version-cascade/IVersionCascadeQueue';
 import {
   assertEqualTenants,
   BaseService,
@@ -71,6 +82,7 @@ import { PolicyEngine } from '../../authorization/policy.engine';
 // Global -> SYSTEM path is the existing cross-tenant promotion plus a publish, not a second
 // implementation of promotion.
 import { IAgentService } from '../agent/IAgentService';
+import { compiledAgentPins } from '../agent/agent-usage.service';
 import { IAgentPromotionService } from '../agentPromotion/IAgentPromotionService';
 import type { IAgentPromotionService as IAgentPromotionServicePort } from '../agentPromotion/IAgentPromotionService';
 // TASK-889 — the membership-bounded cross-tenant step (the counterpart to that service's
@@ -681,6 +693,22 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
     const graph = this.parseGraphOrThrow(structuredClone(source.graph as unknown as Record<string, unknown>));
     const report = await this.validatedDraftReport(graph, source.paletteKey, tenantId, 'The source workflow graph is not valid.');
 
+    const saved = await this.mintDraftFrom(source, graph, report);
+    return WorkflowDefinitionDtoMapper.toResponse(saved);
+  }
+
+  /**
+   * A new DRAFT version `max + 1` of `source`'s lineage carrying `graph`, with `parentVersionId`
+   * = source. Shared by `createDraft` and the version cascade (`advanceAgentPins`), which differ only
+   * in what they check BEFORE minting.
+   */
+  private async mintDraftFrom(
+    source: WorkflowDefinitionEntity,
+    graph: WorkflowGraph,
+    report: WorkflowValidationReport,
+    options: { cascade?: VersionCascadeProvenance } = {},
+  ): Promise<WorkflowDefinitionEntity> {
+    const tenantId = source.tenantId;
     const saved = await this.databaseService.baseClient.$transaction(async (tx) => {
       const maxVersionNumber = await this.workflowDefinitionRepository.findMaxVersionNumber(tenantId, source.slug, tx);
       const entity = WorkflowDefinitionFactory.CreateDefinition({
@@ -704,10 +732,57 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
     this.broadcastSysEvent(SysEventType.ResourceCreated, {
       resourceId: saved.id,
       createdAt: saved.createdAt,
-      data: { slug: saved.slug, versionNumber: saved.versionNumber, paletteKey: saved.paletteKey, draftFromId: source.id },
+      data: {
+        slug: saved.slug,
+        versionNumber: saved.versionNumber,
+        paletteKey: saved.paletteKey,
+        draftFromId: source.id,
+        ...cascadeEventTag(options),
+      },
     });
+    return saved;
+  }
 
-    return WorkflowDefinitionDtoMapper.toResponse(saved);
+  /**
+   * TASK-1182 Phase C (AC-7, P-12, C-F6) — move ONE workflow lineage because an agent it follows was
+   * activated. The new version's AUTHORED graph is the active version's, unchanged: a
+   * `follow-active` node names no number, so the ordinary publish freezes whatever agent version is
+   * active now, and every publish gate runs. Never an in-place edit.
+   *
+   * - P-15: unlike `createDraft`, an open admin draft does not refuse the move and is not touched;
+   *   the cascade mints a PUBLISHED version, not a second draft to keep.
+   * - P-13b: a version already carrying this trigger key ⇒ `noop`.
+   * - P-13c (review C4): inside the publish transaction the base is demoted by compare-and-set on its
+   *   `_version`; a base that moved refuses the publish (`VERSION_CASCADE_BASE_MOVED`), nothing is written.
+   * - Any refusal withdraws the minted draft (a stray draft would block `createDraft` for the admin).
+   */
+  async advanceAgentPins(baseId: string, input: { provenance: VersionCascadeProvenance }): Promise<VersionCascadeMoveOutcome> {
+    const tenantId = this.tenantId;
+    if (!tenantId) throw new ArgumentInvalidException('Tenant context required');
+    const base = await this.workflowDefinitionRepository.findById(baseId);
+    assertEqualTenants(base, { tenantId });
+    if (base.status !== WorkflowDefinitionStatus.PUBLISHED || !base.isActive) return { outcome: 'base-moved' };
+
+    const lineage = await this.workflowDefinitionRepository.findAllVersionsBySlug(tenantId, base.slug);
+    const done = lineage.find((row) => versionCascadeKeyOf(row.metaData) === input.provenance.key);
+    if (done) return { outcome: 'noop', id: done.id, versionNumber: done.versionNumber };
+
+    this.assertKnownPaletteKey(base.paletteKey);
+    const graph = this.parseGraphOrThrow(structuredClone(base.graph as unknown as Record<string, unknown>));
+    const report = await this.validatedDraftReport(graph, base.paletteKey, tenantId, 'The active workflow graph is not valid.');
+    const draft = await this.mintDraftFrom(base, graph, report, { cascade: input.provenance });
+    try {
+      const published = await this.publishEntity(draft, { activate: true }, undefined, {
+        cascade: input.provenance,
+        expectedBase: { id: base.id, version: base.version },
+      });
+      return { outcome: 'moved', id: published.id, versionNumber: published.versionNumber };
+    } catch (error) {
+      // swallow-ok: withdrawing the draft is best effort; the refusal itself is reported below.
+      await this.deleteById(draft.id).catch(() => undefined);
+      if (isVersionCascadeBaseMoved(error)) return { outcome: 'base-moved' };
+      throw error;
+    }
   }
 
   /**
@@ -1450,7 +1525,13 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
     // so the audit trail shows whether a reason was required even when it was not.
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: published.id,
-      data: { action: 'promoteToSystem', promotionId: promotion.id, slug: published.slug, versionNumber: published.versionNumber, ...(confirmation ? { confirmation } : {}) },
+      data: {
+        action: 'promoteToSystem',
+        promotionId: promotion.id,
+        slug: published.slug,
+        versionNumber: published.versionNumber,
+        ...(confirmation ? { confirmation } : {}),
+      },
     });
 
     return {
@@ -1767,6 +1848,9 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
         `Only a PUBLISHED workflow version can be activated (this one is ${entity.status}). Publish the draft, or branch a new version from the deprecated one.`,
       );
     }
+    // TASK-1182 AC-3 (P-4) — activation (rollback included) re-activates a FROZEN artifact, so every
+    // agent version it pins must still be servable. Checked before anything is demoted.
+    await this.assertCompiledAgentPinsServable(entity.tenantId, entity.compiledConfig);
 
     // TASK-1036 (R18) — demote + set in ONE transaction. Two separate writes left a window with
     // zero (or, on a failed second write, no) active version while assignments kept resolving
@@ -1841,6 +1925,9 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
     // promotion's transaction against a row that is not visible outside it yet. A repository
     // caches its database context at construction, so `tx` has to be passed, not inherited.
     tx?: CorePrisma.TransactionClient,
+    // TASK-1182 Phase C — supplied ONLY by `advanceAgentPins`: the provenance to record (P-18) and the
+    // version that must still be active when the activation writes (P-13c).
+    options: VersionCascadeWriteOptions = {},
   ): Promise<WorkflowDefinitionResponse> {
     this.assertMutable(entity);
     await this.assertPaletteEntitled(entity);
@@ -1933,6 +2020,7 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
     // TASK-965 (G3, OD-965-5) — the publisher. Nothing stamped this before, so a PUBLISHED row
     // carried whoever last EDITED the draft (or nobody), and "published by" was unanswerable.
     entity.updatedBy = this.requestUserId ?? undefined;
+    if (options.cascade) entity.metaData = withVersionCascadeProvenance(entity.metaData, options.cascade, entity.publishedAt);
 
     const activate = dto.activate ?? true;
 
@@ -1944,7 +2032,13 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
     // assignments kept resolving the slug. A caller that already holds a transaction (the
     // promotion path) is reused rather than nested.
     const write = async (client?: CorePrisma.TransactionClient): Promise<WorkflowDefinitionEntity> => {
-      if (activate) {
+      if (activate && options.expectedBase) {
+        // TASK-1182 P-13c (review C4) — the cascade demotes ITS base by compare-and-set on the base's
+        // `_version`, on this transaction's client and before anything else is written. A base an
+        // admin demoted (re-versioned) meanwhile refuses the publish and the transaction rolls back.
+        await this.demoteCascadeBase(options.expectedBase, entity.slug, client);
+        entity.isActive = true;
+      } else if (activate) {
         entity.isActive = true;
         await this.demoteExistingActive(entity.tenantId, entity.slug, entity.id, client);
       }
@@ -1959,10 +2053,24 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
         versionNumber: updated.versionNumber,
         compiledConfigChecksum: updated.compiledConfigChecksum,
         activate,
+        ...cascadeEventTag(options),
       },
     });
 
     return WorkflowDefinitionDtoMapper.toResponse(updated);
+  }
+
+  /** TASK-1182 P-13c — demote the cascade's base only if it is unchanged since the cascade read it. */
+  private async demoteCascadeBase(expected: { id: string; version: number }, slug: string, client?: CorePrisma.TransactionClient): Promise<void> {
+    const base = await this.workflowDefinitionRepository.findById(expected.id);
+    base.isActive = false;
+    base.updatedBy = this.requestUserId ?? undefined;
+    try {
+      await this.workflowDefinitionRepository.updateWithVersion(base.id, base, expected.version, client);
+    } catch (error) {
+      if (error instanceof OptimisticConcurrencyException) throw versionCascadeBaseMoved(slug);
+      throw error;
+    }
   }
 
   // ============================================================
@@ -2821,7 +2929,7 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
     contextSchemaVersionId: string | null,
     triggerContextSchema?: TriggerContextSchemaResolution,
     agentViews?: Record<string, PublishAgentView>,
-    agentPromptRefs: ReadonlyArray<{ nodeId: string; templateId: string; versionNumber: number }> = [],
+    agentPromptRefs: ReadonlyArray<{ nodeId: string; templateId: string; versionNumber: number; policy?: PromptVersionPolicy }> = [],
   ): CompilerContext {
     // TASK-1036 W3 — the workflow's own bindings, then the prompt each PINNED agent version runs
     // (resolved at publish, in authored node order), so the artifact names every prompt it runs.
@@ -2847,7 +2955,7 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
         if (typeof pinned !== 'number' || !Number.isInteger(pinned) || pinned < 1) return null;
         return { nodeId: node.id, templateId, versionNumber: pinned };
       })
-      .filter((ref): ref is { nodeId: string; templateId: string; versionNumber: number } => ref !== null)
+      .filter((ref): ref is { nodeId: string; templateId: string; versionNumber: number; policy?: PromptVersionPolicy } => ref !== null)
       .sort((a, b) => a.nodeId.localeCompare(b.nodeId));
 
     // Distinct + SORTED: `compiledConfig` is checksummed over its canonical JSON, so an
@@ -2905,6 +3013,40 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
   }
 
   /**
+   * TASK-1182 P-4 — refuse (409 `AGENT_PIN_UNRESOLVED`) an artifact pinning an agent version that is
+   * no longer PUBLISHED or DEPRECATED in this tenant (OD-21: those two still run). Without the agent
+   * repository (unit fixtures) nothing is checked, which is the pre-TASK-1182 behaviour.
+   */
+  private async assertCompiledAgentPinsServable(tenantId: string, compiledConfig: unknown): Promise<void> {
+    if (!this.agentRepository) return;
+    const unresolved: Array<{ nodeId: string; slug: string; versionNumber: number }> = [];
+    const versionsBySlug = new Map<string, Array<{ versionNumber: number; status: unknown }>>();
+    for (const pin of compiledAgentPins(compiledConfig)) {
+      let versions = versionsBySlug.get(pin.slug);
+      if (!versions) {
+        versions = await this.agentRepository.findAllVersionsBySlug(tenantId, pin.slug).catch((error: unknown) => {
+          if (isNotFoundError(error)) return [];
+          throw error;
+        });
+        versionsBySlug.set(pin.slug, versions);
+      }
+      const servable = versions.some(
+        (row) =>
+          row.versionNumber === pin.versionNumber &&
+          (row.status === WorkflowDefinitionStatus.PUBLISHED || row.status === WorkflowDefinitionStatus.DEPRECATED),
+      );
+      if (!servable) unresolved.push(pin);
+    }
+    if (unresolved.length > 0) {
+      throw new ConflictException({
+        code: 'AGENT_PIN_UNRESOLVED',
+        message: `This workflow version pins ${unresolved.length} agent version(s) that are no longer published or deprecated — publish a new workflow version instead of re-activating this one.`,
+        pins: unresolved,
+      });
+    }
+  }
+
+  /**
    * TASK-1036 W3 (§8.5) — the agent and prompt versions a publish freezes, applied to a COPY of
    * the graph (see `publish-pins.ts`).
    *
@@ -2932,12 +3074,12 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
     tenantId: string,
   ): Promise<{
     graph: WorkflowGraph;
-    agentPromptRefs: Array<{ nodeId: string; templateId: string; versionNumber: number }>;
+    agentPromptRefs: Array<{ nodeId: string; templateId: string; versionNumber: number; policy?: PromptVersionPolicy }>;
     findings: WorkflowFinding[];
   }> {
     let pinned = graph;
     const findings: WorkflowFinding[] = [];
-    const agentPromptRefs: Array<{ nodeId: string; templateId: string; versionNumber: number }> = [];
+    const agentPromptRefs: Array<{ nodeId: string; templateId: string; versionNumber: number; policy?: PromptVersionPolicy }> = [];
 
     if (this.agentRepository) {
       const agentPins = new Map<string, ResolvedAgentPin>();
@@ -3003,7 +3145,7 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
     contextSchemaVersionId: string | null,
     triggerContextSchema?: TriggerContextSchemaResolution,
     agentViews?: Record<string, PublishAgentView>,
-    agentPromptRefs: ReadonlyArray<{ nodeId: string; templateId: string; versionNumber: number }> = [],
+    agentPromptRefs: ReadonlyArray<{ nodeId: string; templateId: string; versionNumber: number; policy?: PromptVersionPolicy }> = [],
   ): CompiledWorkflowConfig {
     const result = compile(
       graph,

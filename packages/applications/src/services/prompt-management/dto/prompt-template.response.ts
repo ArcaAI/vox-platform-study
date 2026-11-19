@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { VersionCascadeOutcomeResponse } from '../../version-cascade/dto/version-cascade-outcome.response';
 import { ResourceStatusType } from '@arcaai/domains';
 import { PromptVariableDeclarationDto } from './prompt-variable-declaration.dto';
 
@@ -75,6 +76,14 @@ export class PromptTemplateResponse {
   /** TASK-1131 AC-B1 — only on the approve that raised them, one per code. They did not hold the approval. */
   @ApiPropertyOptional({ description: 'Screening advisories raised by this approve, one per code. Present only on the approve response.', type: [PromptScreeningAdvisoryResponse] })
   screeningAdvisories?: PromptScreeningAdvisoryResponse[];
+
+  /** TASK-1182 Phase C (P-21) — only on an approve that pinned a new version in a customer tenant. */
+  @ApiPropertyOptional({
+    description:
+      'Version cascade outcome: present only on an approve that pinned a new version in a customer tenant. Agents bound `latest-approved` move to it.',
+    type: VersionCascadeOutcomeResponse,
+  })
+  cascade?: VersionCascadeOutcomeResponse;
 
   @ApiProperty({ description: 'Prompt content text' })
   content: string;

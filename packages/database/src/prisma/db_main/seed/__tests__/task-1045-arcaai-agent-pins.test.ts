@@ -2,9 +2,11 @@
  * TASK-1045 E2E-17 — a fresh seed must leave every ArcaAI workflow pinning the agent version that
  * is ACTIVE in the tenant.
  *
- * A published workflow freezes `agentRef.versionNumber` for every `core.agent` node (TASK-1036 W3),
- * and both runtimes refuse a pin that is not the active published version (the live lane's
- * `AGENT_VERSION_DRIFT`, the harness's `agent_version_mismatch`). The seeded workflows are
+ * A published workflow freezes `agentRef.versionNumber` for every `core.agent` node (TASK-1036 W3).
+ * Both runtimes now RUN a pinned published or deprecated version (TASK-1038 for the harness,
+ * TASK-1182 for the live lane), but a seed pinning anything other than the active version would
+ * still ship stale prompts on a fresh database. When this test was written both lanes refused such
+ * a pin instead (the live lane's `AGENT_VERSION_DRIFT`). The seeded workflows are
  * compiled against "every seeded agent row is version 1" (`regen-workflow-seeds.ts`). Phase 07g
  * then bound ArcaAI's `realtime-transcription` to its transcription schema by BRANCHING v2 off the
  * phase-26 clone, so on a fresh database all 11 `arcaai-*-consultation` workflows and the cloned
@@ -326,5 +328,38 @@ describe('seeded ArcaAI workflows pin the agent version that is active (E2E-17)'
 
     expect(rows('agent').length).toBe(before);
     expect(pinDrift(rows).drift).toEqual([]);
+  });
+});
+
+/**
+ * TASK-1182 Phase C — AC-12 (deploy moves nothing). Every pre-Phase-B prompt binding is `pinned`
+ * (OD-6), and every seeded `follow-active` node already pins the active agent version (above), so
+ * the version cascade's reconcile report finds NOTHING it should have moved on a fresh seed — in
+ * any tenant. A non-empty answer here would mean the first approval or activation after deploy
+ * moves rows nobody chose to move.
+ */
+describe('TASK-1182 Phase C — a fresh seed has no stale cascade moves (AC-12)', () => {
+  it('no follow-active node behind its active agent, no latest-approved binding behind its approved prompt', async () => {
+    // The report lives in `scripts/`, outside this package's `rootDir`; a non-literal specifier keeps
+    // tsc from pulling the script into the package build, and vitest resolves it as usual.
+    const reportPath = '../../../../../scripts/task-1182-prompt-policy-report';
+    const { planStaleFollowMoves, planStalePromptMoves } = (await import(/* @vite-ignore */ reportPath)) as {
+      planStaleFollowMoves: (workflows: unknown[], active: ReadonlyMap<string, number>) => unknown[];
+      planStalePromptMoves: (agents: unknown[], templates: ReadonlyMap<string, unknown>) => unknown[];
+    };
+    const { client, rows } = seededStore();
+    await runSeedPhases(client);
+
+    const live = (row: Row) => row.status === 'PUBLISHED' && row.isActive && (row.resourceStatus ?? 'ENABLED') === 'ENABLED';
+    const agents = rows('agent').filter(live);
+    const workflows = rows('workflowDefinition').filter(live);
+    const activeAgents = new Map(agents.map((agent) => [`${agent.tenantId}/${agent.slug}`, agent.versionNumber as number]));
+    const templates = new Map(
+      rows('promptTemplate').map((row) => [row.id as string, { approvedVersionNumber: row.approvedVersionNumber ?? null, name: row.name as string }]),
+    );
+
+    expect(workflows.length).toBeGreaterThan(ARCAAI_WORKFLOW_TARGETS.length);
+    expect(planStaleFollowMoves(workflows, activeAgents)).toEqual([]);
+    expect(planStalePromptMoves(agents, templates)).toEqual([]);
   });
 });

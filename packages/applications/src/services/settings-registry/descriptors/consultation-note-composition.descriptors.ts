@@ -63,6 +63,11 @@ export const NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY = 'consultation.note.ledger.chun
  * after the governing workflow's own opinion (`graph.settings.factLedger.mode`).
  */
 export const NOTE_FACT_LEDGER_ENABLED_KEY = 'consultation.factLedger.enabled';
+/**
+ * TASK-1183 (issue #104) — keep inline source citations ([S9 E1]) in the stored note, read by
+ * `NoteCitationPolicyService` after the governing workflow and its note-writing agent.
+ */
+export const NOTE_CITATIONS_ENABLED_KEY = 'consultation.note.citations.enabled';
 
 /**
  * TASK-1124 AC-8 — the words the side check reads (`services/note_plan/critical_term_flags.py`).
@@ -255,6 +260,7 @@ export const NOTE_COMPOSITION_DEFAULTS = {
   allowEstimate: true,
   ledgerChunkInputTokens: 12000,
   factLedgerEnabled: true,
+  citationsEnabled: true,
   parallelEnabled: false,
   parallelMaxGroups: 3,
   parallelMaxConcurrentNotes: 0,
@@ -457,6 +463,19 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
     description:
       "When on, each encounter's cited clinical facts are extracted as soon as it stops; the finalized note's coverage is checked against them and long multi-encounter notes are shortened with them. When off, no ledger is built at encounter stop and the note's coverage reports \"fact ledger off\"; a ledger is built only when a note does not fit the model's context window without one, for the earlier encounters, and the note waits for it. A workflow's own fact-ledger setting wins over this one. Default on.",
     default: NOTE_COMPOSITION_DEFAULTS.factLedgerEnabled,
+  },
+  {
+    ...PLATFORM,
+    // TASK-1183 — same shape as the fact-ledger switch: SYSTEM default, tenant override; the
+    // governing workflow, then its note-writing agent, win over both for their consultations.
+    maxScope: 'tenant',
+    globalOnly: false,
+    key: NOTE_CITATIONS_ENABLED_KEY,
+    dataType: 'boolean',
+    label: 'Keep source citations in the note',
+    description:
+      'When on, the stored note keeps its inline source citations such as [S9 E1] (transcript segment 9, encounter 1). When off, they are removed when the note is stored; the coverage and citation checks still run on the cited draft, and the note\'s sources stay available to reviewers. A workflow\'s or its note agent\'s own setting wins over this one. Default on.',
+    default: NOTE_COMPOSITION_DEFAULTS.citationsEnabled,
   },
   {
     ...PLATFORM,

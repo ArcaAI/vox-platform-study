@@ -59,6 +59,10 @@ export interface IWorkflowDefinitionEntity extends IBaseTenantEntity {
   deprecatedAt?: Date | null;
   isActive: boolean;
   tags?: string[];
+  // TASK-1182 Phase C (P-18) — `IBaseEntity.metaData` is declared but not wired on the abstract base;
+  // wired locally (the PromptTemplateEntity precedent) so the version cascade's provenance
+  // (`_metadata.versionCascade`) is read and written through the repository.
+  metaData?: Record<string, unknown> | null;
 }
 
 export class WorkflowDefinitionEntity extends BaseTenantEntity {
@@ -72,6 +76,7 @@ export class WorkflowDefinitionEntity extends BaseTenantEntity {
   private _sourceTemplateSlug?: IWorkflowDefinitionEntity['sourceTemplateSlug'];
   private _templateLocked?: IWorkflowDefinitionEntity['templateLocked'];
   private _graph: IWorkflowDefinitionEntity['graph'];
+  private _metaData?: IWorkflowDefinitionEntity['metaData'];
   private _graphChecksum: IWorkflowDefinitionEntity['graphChecksum'];
   private _compiledConfig?: IWorkflowDefinitionEntity['compiledConfig'];
   private _compiledConfigChecksum?: IWorkflowDefinitionEntity['compiledConfigChecksum'];
@@ -99,6 +104,7 @@ export class WorkflowDefinitionEntity extends BaseTenantEntity {
     this._sourceTemplateSlug = init.sourceTemplateSlug ?? null;
     this._templateLocked = init.templateLocked ?? false;
     this._graph = init.graph;
+    this._metaData = init.metaData ?? null;
     this._graphChecksum = init.graphChecksum;
     this._compiledConfig = init.compiledConfig;
     this._compiledConfigChecksum = init.compiledConfigChecksum;
@@ -185,6 +191,14 @@ export class WorkflowDefinitionEntity extends BaseTenantEntity {
 
   set templateLocked(value: IWorkflowDefinitionEntity['templateLocked']) {
     this.setProperty('templateLocked', value);
+  }
+
+  get metaData(): IWorkflowDefinitionEntity['metaData'] {
+    return this._metaData;
+  }
+
+  set metaData(value: IWorkflowDefinitionEntity['metaData']) {
+    this.setProperty('metaData', value);
   }
 
   get graph(): IWorkflowDefinitionEntity['graph'] {

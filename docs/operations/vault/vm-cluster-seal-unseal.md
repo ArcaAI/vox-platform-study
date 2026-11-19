@@ -1,11 +1,20 @@
 # HOPE Vault (VM cluster) — Seal, Unseal & Auto-Unseal Runbook
 
-> **This page covers the Vault that is actually running**: 3-node Raft on Proxmox VMs
-> 430-432 with a Transit seal-Vault on VM 434, all in Docker on Alpine.
->
-> ⚠️ **Do not use [`README.md`](./README.md) for this cluster.** That runbook targets the
-> k3s/Helm Vault (`kubectl exec`, pods `vault-0..2`, ns `vault-system`) — a design that was
-> built and never deployed. Its commands will not work here.
+> **HISTORY — RETIRED DESIGN, NOT THE CURRENT PROCEDURE.** This page records the 3-node Raft Vault on Proxmox VMs
+> 430-432 with a Transit seal-Vault on VM 434 (Docker on Alpine). It was live until VM 434 sealed itself on 2026-08-28
+> and the estate went down for two days (TASK-833). The platform now uses a single in-cluster `hope-vault`
+> StatefulSet unsealed by a sidecar. **For the live Vault follow the deployment repo's
+> `docs/vault-fresh-cluster-bootstrap.md` and `docs/vault-seal-migration.md`; the live model is summarised in
+> [`README.md`](./README.md) §1.** Keep this page only as mechanism reference (Transit auto-unseal, Raft snapshots,
+> measured restart timings). The VMs, addresses and hostnames below were not re-verified on 2026-11-19 (Not
+> verified: infrastructure is being decommissioned and was not inspected).
+
+## Summary
+
+- Seal/unseal and disaster-recovery playbook for the retired VM-based Vault (seal-Vault on VM 434 auto-unsealing Raft nodes on VMs 430-432).
+- Status: retired design. Content kept as written on 2026-08-07/08-30; timings are from a real restart drill on that date.
+- Applies only to those Proxmox VMs, never to the k3s `hope-vault`. The `README.md` here describes the live model.
+- Start at §4 S1 only if you are still operating that VM cluster.
 
 **If Proxmox just restarted and everything is down, go straight to [§4 S1](#s1--the-whole-proxmox-host-restarted).**
 Every timing on this page was measured during a real full-stack restart drill on 2026-08-07
@@ -373,4 +382,4 @@ certain. This path has **not** been rehearsed — see [§8](#8-known-gaps).
 ## Related
 
 - [Proxmox MCP setup](../proxmox-mcp/README.md) — the `cloudflared` hop this page's SSH depends on
-- [`README.md`](./README.md) — the **k3s** Vault runbook. Different deployment; not this cluster
+- [`README.md`](./README.md) — the live Vault model (single in-cluster `hope-vault`) and the retired HA design; different deployment from this one

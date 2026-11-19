@@ -86,7 +86,7 @@ describe('readPromptFragments', () => {
 describe('boundTemplateRefs — every template the instruction binds, with its path', () => {
   it('form 1: one ref at `instruction`', () => {
     expect(boundTemplateRefs({ promptTemplateId: T1, promptVersionNumber: 2 })).toEqual([
-      { path: 'instruction', templateId: T1, versionNumber: 2, fragmentIndex: null, fragmentKey: null },
+      { path: 'instruction', templateId: T1, versionNumber: 2, policy: 'pinned', fragmentIndex: null, fragmentKey: null },
     ]);
     expect(boundTemplateRefs({ promptTemplateId: T1 })[0]?.versionNumber).toBeNull();
   });
@@ -98,9 +98,9 @@ describe('boundTemplateRefs — every template the instruction binds, with its p
 
   it('form 3: one ref per TEMPLATE fragment, in order, indexed; inline fragments contribute none', () => {
     expect(boundTemplateRefs(composite)).toEqual([
-      { path: 'instruction.fragments[1]', templateId: T1, versionNumber: 3, fragmentIndex: 1, fragmentKey: 'base' },
-      { path: 'instruction.fragments[2]', templateId: T2, versionNumber: null, fragmentIndex: 2, fragmentKey: 'revisit' },
-      { path: 'instruction.fragments[3]', templateId: T3, versionNumber: null, fragmentIndex: 3, fragmentKey: 'closing' },
+      { path: 'instruction.fragments[1]', templateId: T1, versionNumber: 3, policy: 'pinned', fragmentIndex: 1, fragmentKey: 'base' },
+      { path: 'instruction.fragments[2]', templateId: T2, versionNumber: null, policy: 'latest-approved', fragmentIndex: 2, fragmentKey: 'revisit' },
+      { path: 'instruction.fragments[3]', templateId: T3, versionNumber: null, policy: 'latest-approved', fragmentIndex: 3, fragmentKey: 'closing' },
     ]);
   });
 });
@@ -155,8 +155,10 @@ describe('mapBoundTemplateRefs — the rewrite every portability site goes throu
   it('form 1: rewrites the id; `versionNumber: null` DELETES the pin, `undefined` keeps it', () => {
     const source = { promptTemplateId: T1, promptVersionNumber: 4, variables: { a: { value: 'x' } } };
     expect(mapBoundTemplateRefs(source, () => ({ templateId: T2 }))).toEqual({ ...source, promptTemplateId: T2 });
+    // TASK-1182 B3 — the number is dropped but the mode is kept: a number with no mode was `pinned` (OD-6).
     expect(mapBoundTemplateRefs(source, () => ({ templateId: T2, versionNumber: null }))).toEqual({
       promptTemplateId: T2,
+      promptVersionPolicy: 'pinned',
       variables: { a: { value: 'x' } },
     });
     expect(mapBoundTemplateRefs(source, () => ({ templateId: T2, versionNumber: 1 }))).toEqual({
@@ -172,7 +174,7 @@ describe('mapBoundTemplateRefs — the rewrite every portability site goes throu
     );
     expect(next?.fragments).toEqual([
       composite.fragments[0],
-      { key: 'base', promptTemplateId: `${T1}-x` },
+      { key: 'base', promptTemplateId: `${T1}-x`, promptVersionPolicy: 'pinned' }, // TASK-1182 B3: had v3, so it stays pinned
       { key: 'revisit', promptTemplateId: T3, promptVersionNumber: 7, when: "context.visit_type == 'revisit'" },
       { key: 'closing', promptTemplateId: `${T3}-x` },
     ]);

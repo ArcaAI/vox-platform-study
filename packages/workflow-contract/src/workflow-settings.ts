@@ -22,6 +22,9 @@
  *    `mode` is `on` / `off` / `inherit` (absent = `inherit`: the tenant → SYSTEM setting
  *    `consultation.factLedger.enabled` decides); `extractorAgentSlug` names the tenant agent that
  *    extracts the ledger (absent = `fact-ledger-extraction`). Routing never reads it.
+ *  - `citations` (TASK-1183) — whether the stored note keeps its inline source citations:
+ *    `{ mode?: on|off|inherit }` (absent = `inherit`: the note agent, then the tenant → SYSTEM
+ *    setting `consultation.note.citations.enabled` decide). Routing never reads it.
  *
  * ## One release of legacy (D-4)
  *
@@ -79,12 +82,20 @@ export interface WorkflowFactLedger {
   readonly extractorAgentSlug?: string;
 }
 
+/** TASK-1183 — the workflow's inline-citations opinion; same three values as the fact ledger. */
+export const WORKFLOW_CITATIONS_MODES = WORKFLOW_FACT_LEDGER_MODES;
+
+export interface WorkflowCitations {
+  readonly mode?: WorkflowFactLedgerMode;
+}
+
 export interface WorkflowSettings {
   readonly connections: readonly WorkflowConnection[];
   readonly sources: readonly WorkflowSource[];
   readonly contextSchema?: WorkflowContextSchemaSetting;
   readonly noteAddons?: WorkflowNoteAddons;
   readonly factLedger?: WorkflowFactLedger;
+  readonly citations?: WorkflowCitations;
 }
 
 export interface EffectiveWorkflowSettings {
@@ -153,7 +164,7 @@ export function workflowSettingsProblems(value: unknown): string[] {
   if (object === undefined) return ['/settings: must be an object'];
   const problems: string[] = [];
   for (const key of Object.keys(object)) {
-    if (key !== 'connections' && key !== 'sources' && key !== 'contextSchema' && key !== 'noteAddons' && key !== 'factLedger')
+    if (!SETTINGS_KEYS.has(key))
       problems.push(`/settings/${key}: is not a workflow setting`);
   }
   problems.push(...enumListProblems(object.connections, '/settings/connections', WORKFLOW_CONNECTIONS));
@@ -161,6 +172,22 @@ export function workflowSettingsProblems(value: unknown): string[] {
   if (object.contextSchema !== undefined) problems.push(...contextSchemaProblems(object.contextSchema, '/settings/contextSchema'));
   if (object.noteAddons !== undefined) problems.push(...noteAddonsProblems(object.noteAddons, '/settings/noteAddons'));
   if (object.factLedger !== undefined) problems.push(...factLedgerProblems(object.factLedger, '/settings/factLedger'));
+  if (object.citations !== undefined) problems.push(...citationsProblems(object.citations, '/settings/citations'));
+  return problems;
+}
+
+const SETTINGS_KEYS: ReadonlySet<string> = new Set(['connections', 'sources', 'contextSchema', 'noteAddons', 'factLedger', 'citations']);
+
+function citationsProblems(value: unknown, pointer: string): string[] {
+  const object = asObject(value);
+  if (object === undefined) return [`${pointer}: must be an object`];
+  const problems: string[] = [];
+  for (const [key, entry] of Object.entries(object)) {
+    if (key !== 'mode') problems.push(`${pointer}/${key}: is not a citations setting`);
+    else if (typeof entry !== 'string' || !(WORKFLOW_CITATIONS_MODES as readonly string[]).includes(entry)) {
+      problems.push(`${pointer}/mode: must be one of ${WORKFLOW_CITATIONS_MODES.map((name) => JSON.stringify(name)).join(', ')}`);
+    }
+  }
   return problems;
 }
 

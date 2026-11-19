@@ -90,6 +90,7 @@ import type { TextSelection } from '../../harness-policy/harness-policy.service'
 //  — the ONE reader of a node's `llmBinding`, shared with the durable
 // interpreter's Python mirror (`nodes/_shared.py`'s `read_model_slug`).
 import { AgentResolverService } from '../../agent/agent-resolver.service';
+import { AgentVersionResolverService } from '../../agent/agent-version-resolver.service';
 import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows, usageLegOfCandidate } from '../../agent/inference-policy';
 import { providerOverridesBody } from '../../agent/text-generation-spec';
 import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from '../../agent/platform-defaults-off.exception';
@@ -351,6 +352,10 @@ import {
   CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT,
   CONSULTATION_REALTIME_ENTITY_STOPLIST_KEY,
   CONSULTATION_REALTIME_GROUNDEDNESS_MAX_RETRIES_KEY,
+  CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_DEFAULT,
+  CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_KEY,
+  CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MAX,
+  CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MIN,
   CONSULTATION_REALTIME_GROUNDEDNESS_RETRY_BACKOFF_MS_KEY,
   CONSULTATION_REALTIME_GROUNDEDNESS_TIMEOUT_MS_KEY,
   CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_DEFAULT,
@@ -1649,6 +1654,17 @@ interface LiveSession {
    */
   carryContextPromise?: Promise<LiveCarryContext>;
   /**
+   * TASK-1181 OD-13/OD-16 — the clinician's two DNA TEXTS for the realtime lane, resolved ONCE at
+   * session start through the same chain and gates as the durable handoff (`resolveHandoffDnaContext`).
+   * Memoised so racing flushes share one read (it decrypts). Never rejects: a failure settles to `''`.
+   */
+  dnaTextsPromise?: Promise<RealtimeDnaTexts>;
+  /**
+   * TASK-1181 OD-17 — the governed `consultation.realtime.dnaLoadCapMs` for this session's tenant,
+   * resolved ONCE at session start beside {@link dnaTextsPromise}. Never rejects: the default on any failure.
+   */
+  dnaLoadCapMsPromise?: Promise<number>;
+  /**
    * TASK-932 R-16a — the live lane's LAST SUCCESSFUL output per node id, accumulated across
    * flushes and handed to the durable interpreter at `stop()`.
    *
@@ -1915,6 +1931,15 @@ export interface AgenticContextKnobs {
  * with no redeploy. `heartbeatMs` is the one whose consumer is a SUBSCRIPTION
  * rather than a flush — see its descriptor for the granularity that follows.
  */
+/** TASK-1181 OD-14/OD-15 — the realtime lane's DNA texts: the two strings, never the rule objects. */
+interface RealtimeDnaTexts {
+  readonly dna_style_text: string;
+  readonly dna_redaction_rules_text: string;
+}
+
+/** TASK-1181 OD-14 — the absence value of both DNA texts, on both lanes. */
+const EMPTY_DNA_TEXTS: RealtimeDnaTexts = Object.freeze({ dna_style_text: '', dna_redaction_rules_text: '' });
+
 export interface RealtimeBudgets {
   heartbeatMs: number;
   durableSnapshotMs: number;
@@ -2544,6 +2569,12 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     @Optional()
     @Inject(ISummaryTriggerService)
     private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual' | 'isReleased'>,
+    // TASK-1182 AC-1 — a PINNED slug-form `core.agent` describes its pinned version (PUBLISHED or
+    // DEPRECATED, OD-21), the same resolver the harness's by-version route uses. Optional + trailing;
+    // ABSENT ⇒ the pre-TASK-1182 refusal of any pin that is not the active version.
+    @Optional()
+    @Inject(AgentVersionResolverService)
+    private readonly agentVersions?: Pick<AgentVersionResolverService, 'resolveVersion'>,
   ) {
     this.nlpServiceUrl = this.configService.get<string>('NLP_URL') ?? 'http://localhost:8864';
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -3325,6 +3356,9 @@ return 0`;
       // is encounter 1 rather than the client's older record. Live only: the finalizer's plan
       // already carries every encounter of the consultation as its own blocks.
       session.carryContextPromise = this.loadCarryContext(session.consultationId, consultation, { withEarlierEncounters: true });
+      // TASK-1181 OD-13/OD-16 — the DNA texts, off this same row, once per consultation.
+      session.dnaTextsPromise = this.loadRealtimeDnaTexts(consultation ?? null);
+      session.dnaLoadCapMsPromise = this.resolveDnaLoadCapMs(session.tenantId);
     } catch (error) {
       this.logger.warn({
         message: 'Governing-engine marker could not be read — this engine keeps the consultation so it is still documented',
@@ -6386,9 +6420,77 @@ return 0`;
       // same_day_prequel`). ALWAYS a boolean on this lane — a first visit is `false`, never absent.
       same_day_prequel: carry.sameDayPrequel.hasSameDayPrequel,
       same_day_prequel_summary: carry.sameDayPrequel.summary,
+      // TASK-1181 OD-13…OD-17 — the clinician's DNA texts, the same values the durable handoff
+      // carries, ALWAYS strings on this lane (`''` when gated off, unauthored, failed or not yet
+      // loaded inside the cap). Only the two texts: no rule objects, no `dna_style_id` (OD-15).
+      ...(await this.realtimeDnaTexts(session)),
     };
 
     return { trigger: { ...context, context }, vars: {}, nodes: {} };
+  }
+
+  /**
+   * TASK-1181 OD-13 — the two DNA texts for one consultation row, through the handoff's own resolver
+   * so the two lanes cannot drift on gates, tier chain or rendering. Never rejects.
+   */
+  private async loadRealtimeDnaTexts(consultation: ConsultationEntity | null): Promise<RealtimeDnaTexts> {
+    try {
+      const resolved = await this.resolveHandoffDnaContext(consultation);
+      return {
+        dna_style_text: typeof resolved.dna_style_text === 'string' ? resolved.dna_style_text : '',
+        dna_redaction_rules_text: typeof resolved.dna_redaction_rules_text === 'string' ? resolved.dna_redaction_rules_text : '',
+      };
+    } catch (error) {
+      this.logger.warn({
+        message: 'DNA texts could not be resolved for the realtime lane — binding them empty',
+        consultationId: consultation?.id ?? null,
+        error: error instanceof Error ? error.name : 'UnknownError',
+      });
+      return EMPTY_DNA_TEXTS;
+    }
+  }
+
+  /**
+   * TASK-1181 OD-17 — the session's DNA texts, waiting at most the governed
+   * `consultation.realtime.dnaLoadCapMs` ({@link resolveDnaLoadCapMs}, read once at start) for the
+   * start-time load. A load still in flight past the cap binds `''` for THIS flush; the promise stays
+   * memoised, so a later flush gets the settled value without a second read.
+   */
+  private async realtimeDnaTexts(session: LiveSession): Promise<RealtimeDnaTexts> {
+    const pending = session.dnaTextsPromise;
+    if (!pending) return EMPTY_DNA_TEXTS;
+    const capMs = await (session.dnaLoadCapMsPromise ?? CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_DEFAULT);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cap = new Promise<RealtimeDnaTexts>((resolve) => {
+      timer = setTimeout(() => resolve(EMPTY_DNA_TEXTS), capMs);
+    });
+    try {
+      return await Promise.race([pending, cap]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * TASK-1181 OD-17 — the governed DNA-load cap for one tenant (tenant → SYSTEM through the effective
+   * settings facade, as `stopNerTimeoutMs`), clamped into the descriptor's bounds. Never throws: an
+   * unwired facade, an absent row or a failing read all mean the 2 s default — a settings outage must
+   * not slow or fail a flush.
+   */
+  private async resolveDnaLoadCapMs(tenantId: string | undefined): Promise<number> {
+    if (!this.effectiveSettings || !tenantId) return CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_DEFAULT;
+    try {
+      const stored = storedNumber(await this.effectiveSettings.resolveEffective(CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_KEY, { tenantId }));
+      if (stored === undefined) return CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_DEFAULT;
+      return Math.min(CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MAX, Math.max(CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MIN, stored));
+    } catch (error) {
+      this.logger.warn({
+        message: 'consultation.realtime.dnaLoadCapMs could not be resolved — using the default',
+        tenantId,
+        error: error instanceof Error ? error.name : 'UnknownError',
+      });
+      return CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_DEFAULT;
+    }
   }
 
   /**
@@ -8895,9 +8997,13 @@ return 0`;
     if (slug === undefined || !this.agentResolver) return null;
     // TASK-958 F11 — a read-out of what an agent IS (task, schemas, parameters); it
     // spends nothing, so an unusable credential binding must not hide the agent.
-    const resolved = await this.agentResolver.resolve({ tenantId, agentSlug: slug, primaryBinding: 'mark' });
-    // The resolver serves the ACTIVE published version and takes no pin, so honouring one means
-    // REFUSING a different version — a pin that ran whatever is active would be no pin at all.
+    // TASK-1182 AC-1 — a pin is SERVED: the pinned version's own row, or the resolver's named 404
+    // (`AGENT_VERSION_UNSERVABLE`), which the executor turns into a named degrade.
+    const resolved =
+      versionNumber !== undefined && this.agentVersions
+        ? await this.agentVersions.resolveVersion({ tenantId, slug, versionNumber }, { primaryBinding: 'mark' })
+        : await this.agentResolver.resolve({ tenantId, agentSlug: slug, primaryBinding: 'mark' });
+    // Unwired fallback only: without the pinned resolver, a pin the active version does not match is refused.
     if (versionNumber !== undefined && resolved.versionNumber !== versionNumber) {
       throw new ConflictException({
         code: 'AGENT_VERSION_DRIFT',
@@ -9226,7 +9332,9 @@ return 0`;
         // TEXT_GENERATION agent chose this model per flush (vs `agent` / `agent-fallback` for a
         // `core.agent` node that named its own). It read `task-default` until TASK-876, which was
         // the name of the retired `AiTaskDefault` tier and no longer describes anything.
-        stats: stats.stats ? { ...stats.stats, task_key: 'text.live', selection_source: selection?.candidateKind ? 'agent-fallback' : 'assigned-agent' } : null,
+        stats: stats.stats
+          ? { ...stats.stats, task_key: 'text.live', selection_source: selection?.candidateKind ? 'agent-fallback' : 'assigned-agent' }
+          : null,
         structured: includeResponseFormat,
       };
     });
@@ -9237,12 +9345,17 @@ return 0`;
    * chain under the LIVE budget if it fails. `null` when no resolver is wired: TEXT applies its own
    * default, with no chain to walk. When every candidate loses, the selected model's failure stands.
    */
-  private async onLiveTextSelection<T>(tenantId: string, signal: AbortSignal | undefined, attempt: (selection: TextSelection | null) => Promise<T>): Promise<T> {
+  private async onLiveTextSelection<T>(
+    tenantId: string,
+    signal: AbortSignal | undefined,
+    attempt: (selection: TextSelection | null) => Promise<T>,
+  ): Promise<T> {
     if (!this.harnessPolicyService) return attempt(null);
     const selection = await this.harnessPolicyService.resolveTextSelection(tenantId, 'live');
     const startedAtMs = Date.now();
     // A context refusal is about THIS model's window, and arrives wrapped: another model may have room.
-    const mayWalk = (error: unknown) => mayWalkPastTextFailure(error instanceof LiveContextWindowError ? (error as { cause?: unknown }).cause : error, signal);
+    const mayWalk = (error: unknown) =>
+      mayWalkPastTextFailure(error instanceof LiveContextWindowError ? (error as { cause?: unknown }).cause : error, signal);
     try {
       return await attempt(selection);
     } catch (primaryError) {
@@ -9974,7 +10087,14 @@ return 0`;
         },
       ],
     });
-    const { response, provider, model } = await this.postLiveDataCall(composed, tenantId, signal, consultationId, await this.transcriptRegionItems(consultationId), consultationId);
+    const { response, provider, model } = await this.postLiveDataCall(
+      composed,
+      tenantId,
+      signal,
+      consultationId,
+      await this.transcriptRegionItems(consultationId),
+      consultationId,
+    );
 
     const { proposals, rejectedProposals } = verifyCorrectionProposals(mapTextGenerateResponse(response.data).summary, sourceText, {
       provider,
@@ -10121,7 +10241,14 @@ return 0`;
     // TASK-890 §3.13 — Lane N's mining call is a generation too. Its usage row stays attributed to
     // the tenant alone (threading the consultation into the ledger is a follow-up); the id now only
     // rides the TASK-1050 correlation headers.
-    const { response } = await this.postLiveDataCall(composed, tenantId, signal, consultationId, await this.transcriptRegionItems(consultationId), null);
+    const { response } = await this.postLiveDataCall(
+      composed,
+      tenantId,
+      signal,
+      consultationId,
+      await this.transcriptRegionItems(consultationId),
+      null,
+    );
 
     const maxFindings = typeof config.maxFindings === 'number' && config.maxFindings > 0 ? Math.floor(config.maxFindings) : DEFAULT_MAX_FINDINGS;
     return { findings: parseImportantFindings(mapTextGenerateResponse(response.data).summary, maxFindings, hygiene) };
@@ -11230,8 +11357,23 @@ return 0`;
     };
   }
 
-  /** The DNA half — `{}` on every non-applying state. */
+  /**
+   * The DNA half. `{}` only when there is no consultation row at all.
+   *
+   * TASK-1181 OD-14 (owner, 2026-11-18) — once the row is readable, BOTH text keys are always
+   * present: `dna_style_text` and `dna_redaction_rules_text` bind `''` when a gate is off, nothing is
+   * authored, or the read fails, instead of being omitted. An agent instruction binding either with
+   * no `default("")` therefore renders rather than degrading with `prompt_variable_unresolved`. The
+   * rule OBJECTS (`dna_redaction_rules`) and `dna_style_id` keep their absent-when-nothing posture:
+   * `apply_redaction` runs only when rules are carried, and the id names a report that shaped the note.
+   */
   private async resolveHandoffDnaContext(consultation: ConsultationEntity | null): Promise<Record<string, unknown>> {
+    if (!consultation) return {};
+    return { ...EMPTY_DNA_TEXTS, ...(await this.resolveDnaContextParts(consultation)) };
+  }
+
+  /** The DNA keys that apply for this consultation — none on every non-applying state. */
+  private async resolveDnaContextParts(consultation: ConsultationEntity | null): Promise<Record<string, unknown>> {
     if (consultation && this.writingStyles) return this.resolveHandoffDnaContextThroughChain(consultation);
     const doctorId = consultation?.doctorId;
     if (!consultation || !doctorId || !this.dnaReportRepository || !this.secretsService) return {};
@@ -11270,7 +11412,8 @@ return 0`;
       this.logger.warn({
         message: 'Effective DNA style/redaction could not be resolved for the live handoff — finalizing without either',
         consultationId: consultation.id,
-        error: error instanceof Error ? error.message : String(error),
+        // TASK-1181 — the error NAME only: a decrypt or validation message can quote the input.
+        error: error instanceof Error ? error.name : 'UnknownError',
       });
       return {};
     }
@@ -11335,7 +11478,8 @@ return 0`;
       this.logger.warn({
         message: 'DNA redaction rules could not be read for the live handoff — finalizing without them (the writing style is unaffected)',
         consultationId,
-        error: error instanceof Error ? error.message : String(error),
+        // TASK-1181 — the error NAME only: a validation message can quote the rule being rejected.
+        error: error instanceof Error ? error.name : 'UnknownError',
       });
       return [];
     }

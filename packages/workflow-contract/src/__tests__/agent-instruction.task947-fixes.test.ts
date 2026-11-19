@@ -26,6 +26,7 @@ describe('primaryTemplateRef — the pointer fragment WITH its pin', () => {
       path: 'instruction.fragments[1]',
       templateId: T1,
       versionNumber: 3,
+      policy: 'pinned',
       fragmentIndex: 1,
       fragmentKey: 'base',
     });
@@ -39,6 +40,7 @@ describe('primaryTemplateRef — the pointer fragment WITH its pin', () => {
       path: 'instruction',
       templateId: T1,
       versionNumber: 2,
+      policy: 'pinned',
       fragmentIndex: null,
       fragmentKey: null,
     });

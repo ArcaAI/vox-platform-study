@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { HarnessInternalService } from './harness-internal.service';
+import { NoteCitationPolicyModule } from '../note-composition/note-citation-policy.module';
 import { HarnessAssuranceServiceModule } from './harness-assurance.service.module';
 import { HarnessProgressServiceModule } from './harness-progress.service.module';
 import { HarnessAuditServiceModule } from '../../harness-audit';
@@ -38,6 +39,8 @@ import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module'
     // Composes the note plan (inputs + budget) the harness executes. Re-exports
     // ExpectedNoteTemplateModule (TASK-1092 lane DT): persistDraft stores the note in its template.
     NoteCompositionServiceModule,
+    // TASK-1183 — persistDraft stores the note without inline citations when the policy is off.
+    NoteCitationPolicyModule,
     // The processing axis (summarizing / awaiting review) and the content lock.
     ConsultationLifecycleGateModule,
     TenantLockModule,

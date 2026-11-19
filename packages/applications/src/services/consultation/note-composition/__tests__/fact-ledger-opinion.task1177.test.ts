@@ -39,17 +39,19 @@ describe('ExpectedNoteTemplateService.factLedgerForConsultation', () => {
     await expect(service.factLedgerForConsultation(consultation)).resolves.toEqual({
       opinion: { mode: 'off', extractorAgentSlug: 'long-ledger' },
       workflowDefinitionSlug: 'dept-workflow',
+      // TASK-1183 — the reader also names the note-writing agent; this graph has none compiled.
+      noteAgent: null,
     });
     expect(assignments.resolve).toHaveBeenCalledWith(TENANT, expect.any(String), 'dept-1', expect.any(Array));
   });
 
   it('no assigned workflow, an unpublished slug or no block ⇒ inherit', async () => {
-    const inherit = { opinion: { mode: 'inherit', extractorAgentSlug: null }, workflowDefinitionSlug: null };
+    const inherit = { opinion: { mode: 'inherit', extractorAgentSlug: null }, workflowDefinitionSlug: null, noteAgent: null };
     await expect(build({ assignmentSlug: null }).service.factLedgerForConsultation(consultation)).resolves.toEqual(inherit);
     await expect(build({ definitions: {} }).service.factLedgerForConsultation(consultation)).resolves.toEqual(inherit);
     await expect(
       build({ definitions: { 'dept-workflow': { graph: graph() } } }).service.factLedgerForConsultation(consultation),
-    ).resolves.toEqual({ opinion: { mode: 'inherit', extractorAgentSlug: null }, workflowDefinitionSlug: 'dept-workflow' });
+    ).resolves.toEqual({ opinion: { mode: 'inherit', extractorAgentSlug: null }, workflowDefinitionSlug: 'dept-workflow', noteAgent: null });
   });
 
   it('a failed lookup throws (the policy service decides what that means)', async () => {

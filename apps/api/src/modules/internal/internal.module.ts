@@ -1,6 +1,5 @@
 import {
   AgentServiceModule,
-  AgentVersionResolverService,
   AiInferenceAttemptServiceModule,
   AiProviderConnectionServiceModule,
   AsrAgentResolverServiceModule,
@@ -77,6 +76,6 @@ import { HarnessServiceTokenGuard } from '../consultation/harness-service-token.
   ],
   // Applied via `@UseGuards` on the controller, but provided here so Nest can
   // inject SecretsService into it.
-  providers: [InternalServiceTokenGuard, HarnessServiceTokenGuard, AgentVersionResolverService],
+  providers: [InternalServiceTokenGuard, HarnessServiceTokenGuard],
 })
 export class InternalModule {}

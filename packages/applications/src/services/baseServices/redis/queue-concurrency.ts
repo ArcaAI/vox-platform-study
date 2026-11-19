@@ -108,6 +108,8 @@ export const DB_BOUND_QUEUES = [
   JobQueue.MineGateEditExemplar,
   JobQueue.SyncTenantDirectoryUsers,
   JobQueue.AiUsageOutboxDrain,
+  // TASK-1182 — a cascade is version reads and publish writes, all Postgres.
+  JobQueue.VersionCascade,
 ] as const;
 
 /**
@@ -193,6 +195,13 @@ export const QUEUE_CONCURRENCY: Record<string, number> = {
    * not a faster download.
    */
   [JobQueue.DownloadAiModel]: 1,
+
+  /**
+   * MUST stay 1 (TASK-1182 P-13d). Each job creates and activates agent and workflow VERSIONS through
+   * the ordinary publish paths; two cascades running at once could both build on the same active
+   * version of one lineage. Triggers are admin approvals and activations: rare, so serial costs nothing.
+   */
+  [JobQueue.VersionCascade]: 1,
 
   /**
    * MUST stay 1. Not a work queue: a periodic scheduler TICK

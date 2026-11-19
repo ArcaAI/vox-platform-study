@@ -1,5 +1,13 @@
 # Day-1 Deployment Runbook — Bootstrap Credentials & Endpoint Correction
 
+## Summary
+
+- Covers the one-time human steps after the FIRST seed of a new cluster: the first logins, the optional
+  day-1 machine credential, correcting seeded provider/storage endpoints, and verifying the governed-prompt registry.
+- Applies to every environment seeded with `RUN_SEED=safe` (staging, prod, any new cluster). `hope-v2-dev` is seeded `all` and already has demo accounts.
+- Last verified: 2026-11-19 against the monorepo `dev-2.3` seed code and deployment repo 99a847d (+ live dev snapshot).
+- Start at §2.0 (how the seed runs on a cluster), then §2 -> §3 -> §4 checklist. Vault/secrets bootstrap is NOT here: see deployment repo `docs/vault-fresh-cluster-bootstrap.md`.
+
 | | |
 |---|---|
 | **Audience** | Whoever brings up a fresh cluster (a namespace that has never been seeded before). |
@@ -30,6 +38,28 @@ why. This page is the fix: the concrete, one-time operator sequence.
 
 ## 2. Bootstrap credentials (first login, human and tenant)
 
+### 2.0 How the seed runs on a cluster (read this first)
+
+`pnpm db:seed` in this document is the seed entry point (`package.json` `db:seed` ->
+`pnpm --filter @arcaai/database seed`). **On a Kubernetes cluster nobody types it**: the seed is run by the
+`hope-db-seed` Job (`deployment/k8s/out-of-band/hope-db-seed.yaml` in the deployment repo, procedure in its
+`docs/database-fresh-init.md`). `hope-db-migrate` (the Argo PreSync hook) runs with `RUN_SEED=none` and creates
+schema only. The Job is non-destructive and exits 0 without writing if the SYSTEM tenant already exists, so
+the CREATE-ONLY phases below get exactly one chance: set their values BEFORE the first run.
+
+Environment mapping for the Job (state at deployment repo 99a847d):
+
+| Variable | How it reaches the seed on a cluster |
+|---|---|
+| `RUN_SEED` | The Job's `SEED_MODE` placeholder (`safe` for anything except dev; `all` is refused unless `NODE_ENV` is `development`/`test`). |
+| `BOOTSTRAP_SUPER_ADMIN_USERNAME` / `_EMAIL` / `_PASSWORD` | Optional keys of Secret `hope-secrets` (`optional: true`). Add them to the hand-made `hope-secrets` BEFORE the first seed. |
+| `BOOTSTRAP_TENANT_ADMIN_*`, `BOOTSTRAP_SERVICE_ACCOUNT_SECRET` | **Not wired into the Job** (the manifest reads only the three super-admin keys). To use them on a cluster the Job manifest must be extended, or provision those identities after the seed through the API (§2.2 step 3 / `rotate`). |
+| `MINIO_ENDPOINT`, `MINIO_USE_SSL` | Passed by the Job from its own ConfigMap (`hope-db-seed`: `hope-minio:9000`, SSL on), so on a cluster seeded by that Job the platform storage row (§3.2) already points at in-cluster MinIO. Change the ConfigMap if the object store lives elsewhere. |
+| `SEED_LMSTUDIO_BASE_URL`, `SEED_VLLM_ASR_BASE_URL` | Not passed by the Job; the seed defaults to the in-cluster Service names (`http://hope-lmstudio:1234/v1`, `http://hope-vllm-asr:8867/v1`). |
+
+> Security: when creating or updating `hope-secrets` use `kubectl apply --server-side -f ...`. A client-side
+> `kubectl apply -f` copies the full Secret values into the `last-applied-configuration` annotation.
+
 ### 2.1 What gets provisioned and by which variables
 
 Two seed phases are **env-driven** and **CREATE-ONLY** (a re-seed never rewrites the row, so a
@@ -49,8 +79,8 @@ is deliberate: a `RUN_SEED="safe"` production deploy is exactly the case with no
 first login (see §1). `94-service-account.ts` itself also always runs; only whether it produces a
 *working* secret depends on `BOOTSTRAP_SERVICE_ACCOUNT_SECRET`.
 
-**Set these as host environment variables on the machine/job that runs `pnpm db:seed`, never in a
-tracked file.** They are deliberately absent from `turbo.json#globalEnv`, from every
+**Set these as host environment variables on the machine/job that runs the seed (on a cluster: keys in
+`hope-secrets`, §2.0), never in a tracked file.** They are deliberately absent from `turbo.json#globalEnv`, from every
 `.env.sample`, and from any `SettingDescriptor` — registering a descriptor makes a key *governed
 and writable through the settings plane*, which a bootstrap credential must never become. This page
 is the only tracked place that names them; do not add them anywhere else (TASK-766 §5 OD-3).
@@ -58,7 +88,8 @@ is the only tracked place that names them; do not add them anywhere else (TASK-7
 ### 2.2 The first-login flow, end to end
 
 ```bash
-# One-time, against a fresh (never-seeded) database.
+# One-time, against a fresh (never-seeded) database, from a trusted shell that can reach it
+# (on a cluster use the hope-db-seed Job instead, see §2.0).
 BOOTSTRAP_SUPER_ADMIN_EMAIL='ops@yourcompany.example' \
 BOOTSTRAP_SUPER_ADMIN_PASSWORD='<a real passphrase, >= 12 chars, not a well-known weak value>' \
 BOOTSTRAP_TENANT_ADMIN_EMAIL='arcaai-ops@yourcompany.example' \
@@ -151,24 +182,27 @@ before this change.
 
 ## 3. Correcting the seeded endpoints (provider connections + storage)
 
-Two config-plane tables are seeded **CREATE-ONLY** with values that are only ever right on a
-developer laptop. A fresh cluster must correct them once, after first seed and before relying on
-the affected capability. Both corrections take effect immediately (no redeploy, no restart) —
+Two config-plane tables are seeded **CREATE-ONLY**. Some seeded values are only right on a developer laptop
+or are in-cluster Service names that may not exist in your cluster. Check them once after the first seed and
+before relying on the affected capability. Both corrections take effect immediately (no redeploy, no restart) —
 each write busts the relevant process-wide cache.
 
 ### 3.1 Local LLM engine endpoints (TASK-763 §5 OD-4)
 
-`17-ai-provider-connection.ts` seeds two SYSTEM-tenant rows `enabled: true` (so they serve
-Day-1 with no other configuration):
+`17-ai-provider-connection.ts` seeds SYSTEM-tenant `llm` rows `enabled: true` (so they serve Day-1 with no
+other configuration). Seeded `baseUrl` values (seed code at monorepo `dev-2.3`):
 
-| Row (`service`/`provider`) | Seeded `baseUrl` | Correct value on... |
+| Row (`service`/`provider`) | Seeded `baseUrl` | Check on a cluster |
 |---|---|---|
-| `llm` / `ollama` | `http://localhost:11434` | a k3s cluster: the in-cluster Service DNS for wherever Ollama actually runs (there is no cluster-run Ollama Service today — either point this at a reachable engine or disable the row, see below) |
-| `llm` / `lm-studio` | `http://localhost:1234/v1` | LM Studio is a desktop app; it typically has no cluster equivalent — disable this row on a cluster unless you run an OpenAI-compatible engine at that path |
+| `llm` / `ollama` | `http://localhost:11434` (literal) | Always wrong in a cluster: no cluster-run Ollama exists (`hope-ollama` was removed). Point it at a reachable engine or disable the row. |
+| `llm` / `lm-studio` | `http://hope-lmstudio:1234/v1` (override at seed time with `SEED_LMSTUDIO_BASE_URL`) | Correct if the `hope-lmstudio` Service exists in the namespace (dev: yes). Otherwise disable the row. |
+| `llm` / `vllm` | `http://hope-vllm:8000/v1` | Only if a Service of that name exists. Dev has none (its pool Service is `hope-vllm-asr`, used by the `stt`/`vllm` row below). |
+| `llm` / `llama-cpp` | `http://hope-llama-cpp:8080` | Only if that Service exists. Dev has none. |
+| `stt` / `vllm` | `http://hope-vllm-asr:8867/v1` (override: `SEED_VLLM_ASR_BASE_URL`) | Correct if the vLLM ASR pool Service exists. |
 
-The `vllm` and `llama-cpp` rows already seed cluster Service DNS (`http://hope-vllm:8000/v1`,
-`http://hope-llama-cpp:8080`) and need no correction if those Services exist in the target
-cluster.
+Dev state per the 2026-11-19 live snapshot: `hope-lmstudio` and `hope-vllm-asr-gpu0` run; there is no
+`hope-vllm`, `hope-llama-cpp` or Ollama Service. Whether the seeded rows on dev were later edited is Not
+verified (database not read).
 
 **When to do this:** before the first live consultation on a fresh cluster, if a model the tenant
 actually runs is served by one of these local engines: the models of the tenant's assigned live /
@@ -197,7 +231,7 @@ If-Match: "<version from step 1>"
 { "enabled": false, "expectedVersion": <version> }
 ```
 
-Repeat for `llm`/`lm-studio`. `PUT` requires `If-Match` (RFC 7232 — missing → `428`, drift →
+Repeat for any other row from the table that does not resolve. `PUT` requires `If-Match` (RFC 7232 — missing → `428`, drift →
 `412`); use `expectedVersion: 0` only if the row somehow does not exist yet (it does, from the
 seed, so this is normally a real version).
 
@@ -205,12 +239,14 @@ seed, so this is normally a real version).
 
 `05c-platform-storage-config.ts` seeds ONE SYSTEM-tenant row (`bucketId = null`, the platform
 fallback tier of `bucket row → tenant default → SYSTEM default → env`) from `MINIO_*` env at seed
-time. If `MINIO_ENDPOINT` is unset when the seed runs — which it will be on a cluster that has not
-set it yet — the row persists `http://localhost:9000`, and because the row is CREATE-ONLY it will
+time (`platformStorageEndpoint()`, default `localhost:9000`). If `MINIO_ENDPOINT` is unset or blank when the
+seed runs, the row persists `http://localhost:9000`. The `hope-db-seed` Job passes `hope-minio:9000` with SSL
+on (§2.0), so on that path the row is normally already correct; this correction is for a seed run without
+those variables, or an object store outside the cluster. Because the row is CREATE-ONLY it will
 **never self-correct**; the seed logs "already present — left untouched" on every future re-seed.
 
-**When to do this:** once, on any cluster where object storage is not literally reachable at
-`localhost:9000` from the API pod — i.e., every real deployment.
+**When to do this:** once, whenever `GET .../storage/config/platform` shows an endpoint the API pod cannot
+reach (for example `http://localhost:9000`), or the object store is not the in-cluster `hope-minio`.
 
 **How, as SUPER_ADMIN:**
 
@@ -231,8 +267,11 @@ If-Match: "<version from step 1>"
 }
 ```
 
-Credentials are never accepted in this body — `credentialsRef` is a Vault kv-v2 path; write the
-actual `{ "accessKeyId": ..., "secretAccessKey": ... }` JSON to that path directly in Vault. Until
+Credentials are never accepted in this body — `credentialsRef` is a Vault kv-v2 path (logical path
+`platform/storage/minio`, stored at `secret/hope/platform/storage/minio`, JSON in field `value`); write the
+actual `{ "accessKeyId": ..., "secretAccessKey": ... }` JSON there directly in Vault. In a cluster
+`scripts/vault-seed-secrets.sh` / the Vault runbook (deployment repo `docs/vault-fresh-cluster-bootstrap.md`) is
+the supported way to write it. Until
 that Vault path is populated, the runtime falls back to the legacy `S3_ACCESS_KEY` /
 `S3_SECRET_KEY` secrets, which is what keeps a dev box working with zero extra setup — do not
 treat that fallback as acceptable on a production cluster.
@@ -273,7 +312,8 @@ To heal at once instead of waiting, restart `hope-api` (the boot pass runs after
 
 ## 4. Checklist
 
-- [ ] `BOOTSTRAP_SUPER_ADMIN_EMAIL` / `_PASSWORD` set as host env on the seed job; seed run once
+- [ ] Vault/secrets bootstrap done first (deployment repo `docs/vault-fresh-cluster-bootstrap.md`)
+- [ ] `BOOTSTRAP_SUPER_ADMIN_EMAIL` / `_PASSWORD` set (cluster: keys in `hope-secrets`, applied server-side); seed run once
 - [ ] `BOOTSTRAP_TENANT_ADMIN_EMAIL` / `_PASSWORD` (and `_TENANT_KEY` if not ArcaAI) set; seed run
 - [ ] `BOOTSTRAP_SERVICE_ACCOUNT_SECRET` set (≥ 32 chars) if CI/automation needs the ArcaAI
       `ARCAAI_ADMIN` service account's secret from day 1, with no human login (§2.4)
@@ -281,10 +321,10 @@ To heal at once instead of waiting, restart `hope-api` (the boot pass runs after
 - [ ] First TENANT_ADMIN login verified for each customer tenant that needs one
 - [ ] If §2.4 was used, the day-1 service-account token exchange verified
       (`POST /api/v1/auth/service-token` with the ArcaAI `clientId` + the same secret)
-- [ ] `GET /api/v1/admin/providers/llm/ollama` and `.../llm/lm-studio` reviewed; corrected or
-      disabled if this cluster does not run those engines at `localhost`
+- [ ] `GET /api/v1/admin/providers/llm/ollama`, `.../llm/lm-studio`, `.../llm/vllm`, `.../llm/llama-cpp` reviewed;
+      corrected or disabled if the Service they name does not exist in this cluster
 - [ ] `GET /api/v1/admin/tenants/storage/config/platform` reviewed; `endpoint`/`region` corrected
-      if this cluster's object store is not `localhost:9000`
+      if it is not the object store this cluster actually uses
 - [ ] Vault path `platform/storage/minio` (or whatever `credentialsRef` names) populated with real
       credentials before relying on platform-default storage
 

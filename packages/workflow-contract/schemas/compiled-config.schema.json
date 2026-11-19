@@ -354,6 +354,14 @@
               "versionNumber": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "policy": {
+                "type": "string",
+                "enum": [
+                  "pinned",
+                  "latest-approved"
+                ],
+                "description": "TASK-1182 P-10: the version mode of an agent's prompt binding. Absent on a workflow-level binding."
               }
             }
           }

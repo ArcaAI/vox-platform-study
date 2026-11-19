@@ -261,6 +261,45 @@ function fallbackProperty(task: AgentTask): NodeConfigSchema {
   });
 }
 
+/**
+ * TASK-1183 — a note-writing agent's opinion on its note's fact ledger and inline citations.
+ * Each switch is three-valued: `on` / `off` decide, `inherit` (or absent) defers to the next
+ * layer. Order (OD-1, OD-4): governing workflow → THIS agent → tenant → SYSTEM → on. Read only on
+ * the consultation's finalizer (the `core.agent` node at `execution.cadence: onEnd`, OD-2).
+ */
+export type AgentNoteSwitch = 'on' | 'off' | 'inherit';
+
+export interface AgentNoteOutput {
+  readonly factLedger: AgentNoteSwitch;
+  readonly citations: AgentNoteSwitch;
+}
+
+export const AGENT_NOTE_SWITCHES: readonly AgentNoteSwitch[] = Object.freeze(['inherit', 'on', 'off']);
+
+const noteSwitchProperty = (description: string): NodeConfigSchema =>
+  Object.freeze({ type: 'string', enum: AGENT_NOTE_SWITCHES, default: 'inherit', description });
+
+const NOTE_OUTPUT_PROPERTY: NodeConfigSchema = Object.freeze({
+  type: 'object',
+  additionalProperties: false,
+  properties: Object.freeze({
+    factLedger: noteSwitchProperty(
+      'TASK-1183 — build a fact ledger for the consultations whose note this agent writes. `inherit` defers to the tenant / platform setting; a workflow`s own `factLedger.mode` still wins.',
+    ),
+    citations: noteSwitchProperty(
+      'TASK-1183 — keep inline source citations such as [S9 E1] in the stored note. `off` removes them when the note is stored; the checks still run on the cited draft. `inherit` defers to the tenant / platform setting.',
+    ),
+  }),
+  description: 'TASK-1183 — note output switches, read only when this agent writes the consultation note (its `onEnd` step).',
+});
+
+/** The `parameters.note` block, tolerant: anything unreadable is `inherit` (the schema refuses bad shapes on write). */
+export function readAgentNoteOutput(parameters: unknown): AgentNoteOutput {
+  const block = isPlainObject(parameters) && isPlainObject(parameters.note) ? parameters.note : {};
+  const read = (value: unknown): AgentNoteSwitch => (value === 'on' || value === 'off' ? value : 'inherit');
+  return { factLedger: read(block.factLedger), citations: read(block.citations) };
+}
+
 // =============================================================================================
 // Parameter schemas per task (§3.2)
 // =============================================================================================
@@ -300,6 +339,7 @@ const TEXT_GENERATION_PARAMETERS: NodeConfigSchema = Object.freeze({
       }),
       description: "TASK-1036 OD-7 — the agent-level DNA switch. Resolves the clinician's latest DNA report at run time; never pinned.",
     }),
+    note: NOTE_OUTPUT_PROPERTY,
   }),
 });
 
@@ -775,6 +815,9 @@ export const TENANT_EDITABLE_PARAMETER_PATHS: Readonly<Record<AgentTask, readonl
     'responseFormat',
     'responseSchema',
     'dna.enabled',
+    // TASK-1183 (issue #104) — the agent's own fact-ledger and citation switches are the tenant admin's.
+    'note.factLedger',
+    'note.citations',
   ]),
   TEXT_TO_SPEECH: Object.freeze(['voice', 'speed']),
   NAMED_ENTITY_RECOGNITION: Object.freeze([] as string[]),
@@ -957,6 +1000,8 @@ const PROMPT_FRAGMENT_SCHEMA: NodeConfigSchema = Object.freeze({
     }),
     promptTemplateId: ROW_ID_PROPERTY,
     promptVersionNumber: Object.freeze({ type: 'integer', minimum: 1 }),
+    // TASK-1182 Phase B — how this binding's version moves (`version-policy.ts`).
+    promptVersionPolicy: Object.freeze({ type: 'string', enum: Object.freeze(['pinned', 'latest-approved']) }),
     systemPrompt: Object.freeze({ type: 'string', minLength: 1, maxLength: 50000 }),
     when: Object.freeze({
       type: 'string',
@@ -1007,6 +1052,8 @@ const TEXT_GENERATION_INSTRUCTION: NodeConfigSchema = Object.freeze({
   properties: Object.freeze({
     promptTemplateId: ROW_ID_PROPERTY,
     promptVersionNumber: Object.freeze({ type: 'integer', minimum: 1 }),
+    // TASK-1182 Phase B — how this binding's version moves (`version-policy.ts`).
+    promptVersionPolicy: Object.freeze({ type: 'string', enum: Object.freeze(['pinned', 'latest-approved']) }),
     variables: PROMPT_VARIABLE_BINDINGS_PROPERTY,
     systemPrompt: Object.freeze({ type: 'string', minLength: 1, maxLength: 50000 }),
     fragments: PROMPT_FRAGMENTS_PROPERTY,
@@ -1563,6 +1610,21 @@ function textGenerationInstructionProblems(instruction: Record<string, unknown>,
   ) {
     out.push({ severity: 'ERROR', path: 'instruction.promptVersionNumber', message: '`promptVersionNumber` must be a positive integer when set.' });
   }
+  if (!hasTemplate && !hasFragments && instruction.promptVersionPolicy !== undefined) {
+    out.push({
+      severity: 'ERROR',
+      path: 'instruction.promptVersionPolicy',
+      message: '`promptVersionPolicy` only applies to a template-bound instruction.',
+    });
+  }
+  if (hasFragments && instruction.promptVersionPolicy !== undefined) {
+    out.push({
+      severity: 'ERROR',
+      path: 'instruction.promptVersionPolicy',
+      message:
+        'A composite instruction sets the version mode on the fragment that binds a template (`fragments[i].promptVersionPolicy`), not at the top level.',
+    });
+  }
   if (!hasTemplate && !hasFragments && (instruction.promptVersionNumber !== undefined || instruction.variables !== undefined)) {
     out.push({ severity: 'ERROR', path: 'instruction', message: '`promptVersionNumber` / `variables` only apply to a template-bound instruction.' });
   }
@@ -1680,6 +1742,9 @@ function fragmentProblems(fragments: unknown[], out: AgentConfigProblem[]): void
           ? `\`${at}\` binds exactly one of \`promptTemplateId\` or \`systemPrompt\`, not both.`
           : `\`${at}\` must bind exactly one of \`promptTemplateId\` (an approved template) or \`systemPrompt\` (an inline body).`,
       );
+    }
+    if (raw.promptVersionPolicy !== undefined && !hasTemplate) {
+      shape(`${at}.promptVersionPolicy`, `\`${at}.promptVersionPolicy\` sets a template version mode; this fragment binds none.`);
     }
     if (raw.promptVersionNumber !== undefined) {
       if (!hasTemplate) shape(`${at}.promptVersionNumber`, `\`${at}.promptVersionNumber\` pins a template version; this fragment binds none.`);

@@ -310,4 +310,30 @@ describe('TASK-930 G-1 — the seeded consultation graph dispatches on the AGENT
     expect(calls.classify).toBe(0);
     expect(calls.generate).toBeLessThanOrEqual(1);
   });
+
+  // TASK-1182 AC-1 — the agent was republished (active v2) after the workflow pinned v1. The pin
+  // is SERVED, exactly as the harness serves it (OD-21); it is never refused as drift.
+  it('a node pinned BEHIND the active version runs its pinned version — no degrade, same dispatch', async () => {
+    const { service, post, cache, agentResolver } = buildService();
+    agentResolver.resolve.mockImplementation(async ({ agentSlug }: { tenantId: string; agentSlug?: string | null }) => ({
+      slug: agentSlug,
+      versionNumber: 2,
+      task: TASK_BY_SLUG.get(agentSlug ?? ''),
+      compiledConfig: { outputSchema: {}, parameters: {} },
+    }));
+    const versions = {
+      resolveVersion: vi.fn(async ({ tenantId, slug, versionNumber }: { tenantId: string; slug: string; versionNumber: number }) => {
+        if (tenantId !== TENANT) throw new NotFoundException({ code: 'AGENT_VERSION_UNSERVABLE' });
+        return { slug, versionNumber, task: TASK_BY_SLUG.get(slug), compiledConfig: { outputSchema: {}, parameters: {} } };
+      }),
+    };
+    // The pinned-version resolver is a trailing optional injection; set it as Nest would.
+    Object.assign(service as object, { agentVersions: versions });
+
+    const { calls } = await runOneFlush(service, post);
+
+    expect(cache.stats.at(-1)?.nodeDegrades ?? []).toEqual([]);
+    expect(calls).toEqual({ classify: 1, generate: 1 });
+    expect(versions.resolveVersion).toHaveBeenCalledWith(expect.objectContaining({ tenantId: TENANT, versionNumber: 1 }), { primaryBinding: 'mark' });
+  });
 });

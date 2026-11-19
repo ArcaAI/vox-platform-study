@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { API_KEY_FORBIDDEN, REQUIRED_PERMISSIONS_KEY } from '@arcaai/applications';
 import { Reflector } from '@nestjs/core';
@@ -126,9 +126,7 @@ describe('PromptManagementController', () => {
 
       await controller.list({ tags: 'pre-summary,dept-free' } as any);
 
-      expect(mockService.listPromptTemplatesPaginated).toHaveBeenCalledWith(
-        expect.objectContaining({ tags: ['pre-summary', 'dept-free'] }),
-      );
+      expect(mockService.listPromptTemplatesPaginated).toHaveBeenCalledWith(expect.objectContaining({ tags: ['pre-summary', 'dept-free'] }));
     });
 
     it('should forward a repeated tags query param as an array', async () => {
@@ -136,9 +134,7 @@ describe('PromptManagementController', () => {
 
       await controller.list({ tags: ['pre-summary', 'dept-free'] } as any);
 
-      expect(mockService.listPromptTemplatesPaginated).toHaveBeenCalledWith(
-        expect.objectContaining({ tags: ['pre-summary', 'dept-free'] }),
-      );
+      expect(mockService.listPromptTemplatesPaginated).toHaveBeenCalledWith(expect.objectContaining({ tags: ['pre-summary', 'dept-free'] }));
     });
 
     // An empty / whitespace-only chip is "no filter", not "match a row with no
@@ -281,6 +277,17 @@ describe('PromptManagementController', () => {
 
       expect(mockService.softDeletePromptTemplate).toHaveBeenCalledWith('tpl-1');
       expect(mockService.softDeletePromptTemplate).toHaveBeenCalledTimes(1);
+    });
+
+    // TASK-1182 AC-2 — the service's pinned-template refusal reaches the caller unchanged.
+    it('passes the 409 PROMPT_TEMPLATE_IN_USE through unchanged', async () => {
+      const refusal = new ConflictException({
+        code: 'PROMPT_TEMPLATE_IN_USE',
+        agents: [{ slug: 'gastro-new-visit', versionNumber: 6 }],
+        workflows: [],
+      });
+      mockService.softDeletePromptTemplate.mockRejectedValueOnce(refusal);
+      await expect(controller.remove('tpl-1')).rejects.toBe(refusal);
     });
   });
 

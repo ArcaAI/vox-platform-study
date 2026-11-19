@@ -23,6 +23,15 @@
 #   below is a `vault-kv` descriptor in the settings registry and appears in the
 #   per-service table of deployment/vault-agent/README.md.
 #
+# WHAT IT DELIBERATELY DOES NOT GENERATE  (minted by the platform, not by a script)
+#   * API_GATEWAY_KEY — it must be the RAW value of an ACTIVE SERVICE_ACCOUNT
+#     row in core."ApiKey" (scope internal:stt:worker): UnifiedAuthGuard
+#     validates it as an API key, and the STT internal controller ALSO compares
+#     it to this kv secret. A random value passes neither. Mint it through the
+#     admin API AFTER hope-db-seed, then write the same value to kv and to the
+#     STT pods' hope-secrets (deployment repo:
+#     docs/vault-fresh-cluster-bootstrap.md §4.4).
+#
 # WHAT IT DOES NOT GENERATE  (operator-supplied pass-throughs)
 #   * External provider keys (Azure / OpenAI / Anthropic / Sarvam / vLLM / OIDC)
 #     — real third-party credentials; no value can be synthesized.
@@ -138,7 +147,10 @@ GENERATE_KEYS=(
   GUARDRAIL_SERVICE_TOKEN
   HARNESS_SERVICE_TOKEN
   HARNESS_INTERNAL_SERVICE_TOKEN
-  API_GATEWAY_KEY
+  # THE shared X-Service-Token for every internal hop (api <-> text/nlp/guardrail/
+  # stt/tts/harness). The same value must also go into the deployment's
+  # hope-secrets, which the Python services read; empty there = auth bypass.
+  INTERNAL_ACCESS_TOKEN
 )
 
 # Operator-supplied pass-throughs — folded in only if already in the environment.

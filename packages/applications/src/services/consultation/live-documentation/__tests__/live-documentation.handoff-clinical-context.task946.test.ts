@@ -16,7 +16,8 @@
  *     present once the consultation row is readable — DNA present or absent;
  *  2. `visit_type` is spelled with the SCHEMA ENUM the seeded CEL compares (`new-visit` /
  *     `revisit`), never a label and never a third spelling;
- *  3. the DNA half is layered on top EXACTLY as before — absent keys stay absent;
+ *  3. the DNA half is layered on top EXACTLY as before — absent keys stay absent, except the two DNA
+ *     TEXTS, which TASK-1181 OD-14 binds as `''` when they do not apply;
  *  4. PARITY with the realtime lane: every key `realtimeRunContext(session).trigger.context`
  *     publishes is also published on the handoff, minus the two prompt-only extras named below.
  */
@@ -133,8 +134,10 @@ describe('TASK-946 OD-3 — the live handoff carries the clinical context', () =
     const answer = await service.readLiveHandoff(CID);
 
     expect(answer.context).toMatchObject({ visit_type: 'new-visit', current_department: 'Breast Oncology' });
-    expect(answer.context).not.toHaveProperty('dna_style_text');
+    // TASK-1181 OD-14 — the two DNA texts are `''` when DNA does not apply; the style id stays absent.
+    expect(answer.context).toMatchObject({ dna_style_text: '', dna_redaction_rules_text: '' });
     expect(answer.context).not.toHaveProperty('dna_style_id');
+    expect(answer.context).not.toHaveProperty('dna_redaction_rules');
   });
 
   it('spells visit_type with the SCHEMA ENUM the seeded CEL compares', async () => {

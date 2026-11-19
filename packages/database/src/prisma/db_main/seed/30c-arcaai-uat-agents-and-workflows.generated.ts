@@ -600,7 +600,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -669,7 +670,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -762,7 +764,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-bren-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -817,7 +820,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-bren-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -876,7 +880,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -1033,17 +1038,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-7479-7276-b4b7-d6631053d960",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-756a-721f-bd21-43368e5bd952",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -1073,7 +1081,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "a5e692227dd2071e07c7bfa88dcec6c9198db23d465c7089efc6342872416890"
+      "checksum": "3c5cacc2a5944e2af51e73699c01a27340e8edb13be81b8a99a0ec345fcb9c40"
     }
   },
   "ARCAAI_UAT:uat-derm-consultation": {
@@ -1663,7 +1671,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1732,7 +1741,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1825,7 +1835,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-derm-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1880,7 +1891,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-derm-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -1939,7 +1951,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -2096,17 +2109,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-7758-7e71-a4da-4bdff242230e",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-7834-75bb-bf5d-a69163fdae20",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -2136,7 +2152,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "5e7e29b8fbf91a865cdc62924a6a0ba9ad76bdd74f053d6df12ab1cc5d2ef4c1"
+      "checksum": "c4059e08db2902c15aef652a8529fdad8c41d213a79ad0b67194f93bfc8ca85f"
     }
   },
   "ARCAAI_UAT:uat-diet-consultation": {
@@ -2726,7 +2742,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -2795,7 +2812,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -2888,7 +2906,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-diet-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -2943,7 +2962,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-diet-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -3002,7 +3022,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -3159,17 +3180,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-7a08-70ef-834c-cf022827d3ee",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-7af6-7fab-977a-e512f588db73",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -3199,7 +3223,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "c2e8e9fea5019a4ba6e078ce579cae2eea65d2d66cc793b09404ecd58f10dd0a"
+      "checksum": "610ac4da3b4d0bbf27c2a92e670fb7821e3febe8f6b5e0e7ab8319fe52eeded8"
     }
   },
   "ARCAAI_UAT:uat-gen-consultation": {
@@ -3789,7 +3813,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -3858,7 +3883,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -3951,7 +3977,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-gen-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -4006,7 +4033,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-gen-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -4065,7 +4093,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -4222,17 +4251,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-623d-7a03-870a-a22711152ed2",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-6326-7873-ba2b-15305c5a35cf",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -4262,7 +4294,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "aa7fd3c6b05016bac1a5142179a85b06f19bc201c6578ac38698f5557d4d406b"
+      "checksum": "e7fe7de5d1ea1bcde5a9cfa15beb28d6bd7ad2795867dc35b22d61b0f30b85bc"
     }
   },
   "ARCAAI_UAT:uat-heme-consultation": {
@@ -4852,7 +4884,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -4921,7 +4954,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -5014,7 +5048,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-heme-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -5069,7 +5104,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-heme-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -5128,7 +5164,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -5285,17 +5322,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-71a8-7c87-b154-d4b73e9d8c45",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-7297-7e03-bbf3-8d6fd7fe4a1c",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -5325,7 +5365,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "f1831520dccfd46806e1529e39237afd6b683381f4973abf8088d3f497195a2f"
+      "checksum": "2c23302989c2c826067e6f7b9b19eb5811634470044b55a644eb60bcaeb9c025"
     }
   },
   "ARCAAI_UAT:uat-neph-consultation": {
@@ -5915,7 +5955,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -5984,7 +6025,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -6077,7 +6119,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-neph-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -6132,7 +6175,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-neph-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -6191,7 +6235,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -6348,17 +6393,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-7cf1-7be4-82d5-afc6e650fa23",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-7ddc-7a85-8b0b-ffc301f016fa",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -6388,7 +6436,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "4b06b85db77e9f7be5e5f971c7f5544498a312571bb13897ba34671bcf101c8f"
+      "checksum": "24e296f9e9e0496982f84d008f567fb37efa72305b8cb15aece2a0a9deb672c0"
     }
   },
   "ARCAAI_UAT:uat-neur-consultation": {
@@ -6978,7 +7026,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -7047,7 +7096,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -7140,7 +7190,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-neur-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -7195,7 +7246,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-neur-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -7254,7 +7306,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -7411,17 +7464,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-6b01-7d33-8ab5-9445ee7294d1",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-6c24-7e6e-b05a-22f467aaaf2b",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -7451,7 +7507,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "cb2ded4a205ad5bfd42b1958acbd3f7e02ba2affb95dcbb545a8d2f3e4983790"
+      "checksum": "48c7a6e0fc25171cbe0410f922bf6ecf80949f3673e260bf11c762a1aa8ab198"
     }
   },
   "ARCAAI_UAT:uat-orth-consultation": {
@@ -8041,7 +8097,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -8110,7 +8167,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -8203,7 +8261,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-orth-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -8258,7 +8317,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-orth-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -8317,7 +8377,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -8474,17 +8535,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-6e4c-7d31-8420-8802fa006d8d",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-6fa6-7cdd-9ea5-906a1c12c617",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -8514,7 +8578,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "3279cb3737888a55d5a1d96a19262f3606f34be7643097c17d07f27db14af2e2"
+      "checksum": "246643461048a546f2705a2bc19f89eeaabc10e1e9f5caeccdbcd58bc410105c"
     }
   },
   "ARCAAI_UAT:uat-rheum-consultation": {
@@ -9104,7 +9168,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -9173,7 +9238,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -9266,7 +9332,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-rheum-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -9321,7 +9388,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-rheum-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -9380,7 +9448,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -9537,17 +9606,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-6810-7154-8492-462692a34f9f",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-6902-7193-9406-b28738dadb8b",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -9577,7 +9649,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "23d5e39c2cc16f3c796d719a5953bc51ca5213177931771afe70f727c87669a2"
+      "checksum": "2774190243973c8c7a79ed5d8025854d5a178e0d4a51a7863c6a5ed1304a1b72"
     }
   },
   "ARCAAI_UAT:uat-sonc-consultation": {
@@ -10167,7 +10239,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -10236,7 +10309,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -10329,7 +10403,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-sonc-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -10384,7 +10459,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-sonc-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -10443,7 +10519,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -10600,17 +10677,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-7fba-72c4-965d-6b987b9df352",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-80be-73f1-b92b-67ad538d9d75",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -10640,7 +10720,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "c4946cb77be7447797a1178a58d7c2117506dd9db1c9209f902c699956c50ed0"
+      "checksum": "9d659adcbee07619752870d0da2a6b8425fd34a5db3ab5f1abeab7591426c352"
     }
   },
   "ARCAAI_UAT:uat-surg-consultation": {
@@ -11230,7 +11310,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "uat-realtime-scribe",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -11299,7 +11380,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-medical-ner",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -11392,7 +11474,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-surg-summary-new-visit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -11447,7 +11530,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "degrade",
                 "agentRef": {
                   "slug": "uat-surg-summary-revisit",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "realtime",
@@ -11506,7 +11590,8 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
                 "onError": "fail",
                 "agentRef": {
                   "slug": "casenote-finalization",
-                  "versionNumber": 1
+                  "versionNumber": 1,
+                  "versionPolicy": "follow-active"
                 },
                 "execution": {
                   "lane": "durable",
@@ -11663,17 +11748,20 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           {
             "nodeId": "n_summary_new",
             "templateId": "01a19883-6534-7c01-b3bd-431cce660ebd",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_summary_revisit",
             "templateId": "01a19883-662e-79c9-9e95-8c398d4e1d82",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           },
           {
             "nodeId": "n_finalize",
             "templateId": "46c8d6d4-a5a5-8d89-8e14-93bcb05525e5",
-            "versionNumber": 1
+            "versionNumber": 1,
+            "policy": "pinned"
           }
         ],
         "documentTemplateRefs": [],
@@ -11703,7 +11791,7 @@ export const ARCAAI_UAT_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob
           "consultation"
         ]
       },
-      "checksum": "f4e9994cddcd85927b2fdc440fb0403f71ef91a8f9d23af8f261783434ddddce"
+      "checksum": "c0fd32dff1e62f616770b899b811e73c7809676fed8daea78c9bda26dc44b639"
     }
   }
 };

@@ -40,7 +40,8 @@ export class UpdateAgentRequest {
   contextSchemaVersionNumber?: number | null;
 
   @ApiPropertyOptional({
-    description: 'Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`.',
+    description:
+      'Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`.',
     type: () => [AgentFallbackEntryRequest],
   })
   @IsOptional()
@@ -51,7 +52,8 @@ export class UpdateAgentRequest {
   fallbacks?: AgentFallbackEntryRequest[];
 
   @ApiPropertyOptional({
-    description: 'DEPRECATED (removed next release) — use `fallbacks`. Replaces the whole fallback chain. Every entry is enabled. Mutually exclusive with `fallbacks`.',
+    description:
+      'DEPRECATED (removed next release) — use `fallbacks`. Replaces the whole fallback chain. Every entry is enabled. Mutually exclusive with `fallbacks`.',
     deprecated: true,
     type: [String],
   })
@@ -64,8 +66,9 @@ export class UpdateAgentRequest {
   @ApiPropertyOptional({
     description:
       'Task-specific instruction, REPLACED wholesale. TEXT_GENERATION binds exactly ONE of three forms: ' +
-      '`{ promptTemplateId, promptVersionNumber?, variables?, evalGate? }`, `{ systemPrompt }`, or ' +
-      '`{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, when? }], variables?, evalGate? }` (composite).',
+      '`{ promptTemplateId, promptVersionNumber?, promptVersionPolicy?, variables?, evalGate? }`, `{ systemPrompt }`, or ' +
+      '`{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, promptVersionPolicy?, when? }], variables?, evalGate? }` (composite). ' +
+      "A template binding may set `promptVersionPolicy`: `latest-approved` re-stamps `promptVersionNumber` to the template's approved version on every save; `pinned` keeps the number. Absent: `pinned` when a number is set, else a new binding, written as `latest-approved` (TASK-1182).",
     type: 'object',
     additionalProperties: true,
   })

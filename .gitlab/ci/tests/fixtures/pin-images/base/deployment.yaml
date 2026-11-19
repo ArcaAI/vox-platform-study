@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hope-api
+spec:
+  selector:
+    matchLabels: {app: hope-api}
+  template:
+    metadata:
+      labels: {app: hope-api}
+    spec:
+      containers:
+        - name: api
+          image: hope-v2/api:dev
+        - name: lmstudio
+          image: hope-v2/lmstudio:dev

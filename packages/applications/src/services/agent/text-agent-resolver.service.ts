@@ -13,6 +13,7 @@ import { ProviderVetoedException } from '../ai-provider-connection/provider-veto
 import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
 import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
+import { AgentVersionResolverService } from './agent-version-resolver.service';
 import { AgentResolverService } from './agent-resolver.service';
 import {
   admitFallbackModel,
@@ -143,6 +144,10 @@ export class TextAgentResolverService {
     @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: RoutingReader,
     // TASK-1150 — the `inference.retry.*` settings. Unwired, the spec states no retry policy.
     @Optional() private readonly effectiveSettings?: EffectiveSettingsService,
+    // TASK-1182 AC-1 — a pinned `agentSlug` + `versionNumber` resolves THAT version (PUBLISHED or
+    // DEPRECATED, OD-21) through the one pinned-version resolver the harness route also uses.
+    // Unwired (positional test construction only), a pin keeps the pre-TASK-1182 drift refusal.
+    @Optional() private readonly versions?: AgentVersionResolverService,
   ) {}
 
   /** A restore rewrote this tenant's agents/assignments from another process; drop its cached specs. */
@@ -153,7 +158,6 @@ export class TextAgentResolverService {
     for (const key of [...this.inFlight.keys()]) if (key.startsWith(prefix)) this.inFlight.delete(key);
   }
 
-
   async resolve(input: ResolveTextSpecInput): Promise<ResolvedTextGenerationSpec> {
     const { tenantId } = input;
     // TASK-891 — the SELECTOR is part of the key. Without it the 15 s window would let the
@@ -161,19 +165,33 @@ export class TextAgentResolverService {
     // the phase tag exists to remove. Canonicalised so `{a,b}` and `{b,a}` share one entry.
     const selector = canonicalAgentTags([...(input.selectorTags ?? [])]).join(',');
     const key = `${tenantId}::${input.departmentId ?? ''}::${input.agentSlug ?? ''}::${selector}`;
+    const pinned = this.pinnedVersion(input);
+    // TASK-1182 AC-1 — a pin is SERVED, not compared: its own entry (tenant still leads the key),
+    // resolved from the pinned row. A version that cannot be served is the resolver's named 404.
+    if (pinned !== null && this.versions) return this.cached(`${key}@v${pinned}`, tenantId, input, pinned);
     const spec = await this.cached(key, tenantId, input);
-    // Enforced on the CACHED spec, so a pinned call shares the entry and still fails CLOSED.
-    if (typeof input.versionNumber === 'number' && spec.agent.versionNumber !== input.versionNumber) {
+    // Unwired fallback only (see the constructor): refuse a pin the active version does not match.
+    if (pinned !== null && spec.agent.versionNumber !== pinned) {
       throw new ConflictException({
         code: 'AGENT_VERSION_DRIFT',
-        message: `Agent '${spec.agent.slug}' is pinned to v${input.versionNumber} but the active published version is v${spec.agent.versionNumber}.`,
+        message: `Agent '${spec.agent.slug}' is pinned to v${pinned} but the active published version is v${spec.agent.versionNumber}.`,
       });
     }
     return spec;
   }
 
+  /** The pinned version of an explicit-slug request, or `null` (no pin, or no slug to pin). */
+  private pinnedVersion(input: ResolveTextSpecInput): number | null {
+    return typeof input.versionNumber === 'number' && typeof input.agentSlug === 'string' && input.agentSlug.length > 0 ? input.versionNumber : null;
+  }
+
   /** The cache + single-flight wrapper around one full resolution. Errors are never cached. */
-  private async cached(key: string, tenantId: string, input: ResolveTextSpecInput): Promise<ResolvedTextGenerationSpec> {
+  private async cached(
+    key: string,
+    tenantId: string,
+    input: ResolveTextSpecInput,
+    pinned: number | null = null,
+  ): Promise<ResolvedTextGenerationSpec> {
     const now = Date.now();
     const hit = this.specCache.get(key);
     if (hit && hit.expiresAt > now) return structuredClone(hit.spec);
@@ -183,18 +201,24 @@ export class TextAgentResolverService {
     if (pending) return structuredClone(await pending);
 
     const work = (async () => {
-      const agent = await this.agents.resolve({
-        tenantId,
-        task: AgentTask.TEXT_GENERATION,
-        agentSlug: input.agentSlug ?? null,
-        departmentId: input.departmentId ?? null,
-        // TASK-958 F11 — this plane walks its OWN chain, so a primary whose named
-        // connection cannot serve is a candidate to skip (`fundingFor` returns `null`
-        // for it below), not a 409 out of the agent resolver.
-        primaryBinding: 'mark',
-        // Absent, not empty, when there is nothing to say — see `ResolveAgentInput.selectorTags`.
-        ...(input.selectorTags?.length ? { selectorTags: input.selectorTags } : {}),
-      });
+      const agent =
+        pinned !== null && this.versions
+          ? await this.versions.resolveVersion(
+              { tenantId, slug: input.agentSlug as string, versionNumber: pinned },
+              { task: AgentTask.TEXT_GENERATION, primaryBinding: 'mark' },
+            )
+          : await this.agents.resolve({
+              tenantId,
+              task: AgentTask.TEXT_GENERATION,
+              agentSlug: input.agentSlug ?? null,
+              departmentId: input.departmentId ?? null,
+              // TASK-958 F11 — this plane walks its OWN chain, so a primary whose named
+              // connection cannot serve is a candidate to skip (`fundingFor` returns `null`
+              // for it below), not a 409 out of the agent resolver.
+              primaryBinding: 'mark',
+              // Absent, not empty, when there is nothing to say — see `ResolveAgentInput.selectorTags`.
+              ...(input.selectorTags?.length ? { selectorTags: input.selectorTags } : {}),
+            });
       return this.resolveFromAgent(agent, tenantId);
     })();
     this.inFlight.set(key, work);
@@ -258,7 +282,11 @@ export class TextAgentResolverService {
     let platformDefaultsOff = false;
     if (autoSwitch) {
       const followPlatformDefaults = await readFollowPlatformDefaults(this.effectiveSettings, tenantId, 'text.generation', this.logger);
-      const elected = await resolveTaskDefaults(this.routing, tenantId, 'text.generation', this.logger, { gate, service: 'llm', followPlatformDefaults });
+      const elected = await resolveTaskDefaults(this.routing, tenantId, 'text.generation', this.logger, {
+        gate,
+        service: 'llm',
+        followPlatformDefaults,
+      });
       platformDefaultsOff = elected.platformDefaultsDropped;
       for (const { kind, model } of elected.defaults) {
         push(await this.candidate(agent, model, kind, tenantId));
@@ -350,13 +378,23 @@ export class TextAgentResolverService {
   ): Promise<ResolvedTextCandidate | null> {
     // TASK-1166 — an agent fallback the tenant may not use. (The selected model and the task
     // defaults are gated where they are chosen.)
-    if ((kind === 'fallback-model' || kind === 'fallback-agent') && !(await admitFallbackModel(gate, model, 'llm', { tenantId, agentSlug: agent.slug, kind }, this.logger))) {
+    if (
+      (kind === 'fallback-model' || kind === 'fallback-agent') &&
+      !(await admitFallbackModel(gate, model, 'llm', { tenantId, agentSlug: agent.slug, kind }, this.logger))
+    ) {
       return null;
     }
     if (kind !== 'primary') {
       const reason = unmetNeed(model, this.needOf(agent));
       if (reason) {
-        this.logger.warn({ message: 'Text candidate skipped: it cannot serve this request', tenantId, agentSlug: agent.slug, modelSlug: model.slug, kind, reason });
+        this.logger.warn({
+          message: 'Text candidate skipped: it cannot serve this request',
+          tenantId,
+          agentSlug: agent.slug,
+          modelSlug: model.slug,
+          kind,
+          reason,
+        });
         return null;
       }
     }

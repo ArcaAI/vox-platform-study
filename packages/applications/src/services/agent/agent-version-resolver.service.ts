@@ -1,13 +1,23 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { AgentEntity, AgentRepository, WorkflowDefinitionStatus } from '@arcaai/domains';
 import type { ResolvedAgent } from '@arcaai/types';
-import { AgentResolverService } from './agent-resolver.service';
+import { AgentResolverService, type ResolveAgentInput } from './agent-resolver.service';
 
 export interface ResolveAgentVersionInput {
   tenantId: string;
   slug: string;
   versionNumber: number;
 }
+
+/**
+ * TASK-1182 A2 — what a pinned resolve may pass through to the shared resolver: the realtime text
+ * plane resolves `TEXT_GENERATION` with `primaryBinding: 'mark'`, exactly as it does for the active
+ * version, so pinning changes WHICH row is served and nothing else.
+ */
+export type ResolveAgentVersionOptions = Pick<ResolveAgentInput, 'task' | 'primaryBinding'>;
+
+/** TASK-1182 P-1 — a pin that names no runnable version (draft, deleted, unknown, foreign). */
+export const AGENT_VERSION_UNSERVABLE = 'AGENT_VERSION_UNSERVABLE';
 
 /** A pinned version still RUNS while published or deprecated (owner decision OD-21). */
 const RUNNABLE_PINNED_STATUSES: ReadonlySet<string> = new Set([WorkflowDefinitionStatus.PUBLISHED, WorkflowDefinitionStatus.DEPRECATED]);
@@ -38,11 +48,16 @@ export class AgentVersionResolverService {
     private readonly resolver: AgentResolverService,
   ) {}
 
-  async resolveVersion(input: ResolveAgentVersionInput): Promise<ResolvedAgent> {
+  async resolveVersion(input: ResolveAgentVersionInput, options: ResolveAgentVersionOptions = {}): Promise<ResolvedAgent> {
     const versions = await this.agentRepository.findAllVersionsBySlug(input.tenantId, input.slug);
     const pinned = versions.find((row) => row.versionNumber === input.versionNumber && RUNNABLE_PINNED_STATUSES.has(String(row.status)));
-    if (!pinned) throw new NotFoundException('Agent version not found');
-    return this.resolverFor(input.tenantId, pinned).resolve({ tenantId: input.tenantId, agentSlug: pinned.slug });
+    if (!pinned) {
+      throw new NotFoundException({
+        code: AGENT_VERSION_UNSERVABLE,
+        message: `Agent '${input.slug}' v${input.versionNumber} is not a published or deprecated version of this tenant.`,
+      });
+    }
+    return this.resolverFor(input.tenantId, pinned).resolve({ tenantId: input.tenantId, agentSlug: pinned.slug, ...options });
   }
 
   /** The shared resolver, with its by-slug row lookup answering with `pinned` and nothing else. */

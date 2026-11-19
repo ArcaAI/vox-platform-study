@@ -1,5 +1,12 @@
 # Release runbook — scripts, Changesets, and cutting a version
 
+## Summary
+
+- Hands-on procedure for cutting a version: npm SDK packages (Changesets, published locally) and service images (git tag).
+- Last verified: 2026-11-19 against `.changeset/config.json`, `package.json` scripts, `.gitlab/ci/publish.yml`, `.gitlab/ci/deploy.yml`, `.gitlab/ci/promote.sh` and `versioning.md` at monorepo `dev-2.3`.
+- Applies to all environments: a tag builds images, it never deploys. Cluster deploy/rollback lives in the deployment repo (`arca/hope-v2-deployment`, `docs/deployment-runbook.md`).
+- Start at §1, then §3 (SDK) or §4 (service) or §5 (full `ALL-*` train).
+
 | | |
 |---|---|
 | **Companion to** | [versioning.md](./versioning.md) — that document owns the tag grammar and what CI does with a tag. This one is the hands-on procedure: which command to run, in which order, and what will bite you. |
@@ -14,7 +21,7 @@ comes from applying one system's rules to the other's artifact.
 
 | | npm packages | Services and apps |
 |---|---|---|
-| **What** | `@arcaai/vox`, `vox-node`, `vox-codegen`, `room`, `stt`, `pipeline`, `types` (the client-AI packages `vad` / `noise-filter` / `med-ner` were deleted in 4.0.0, TASK-1006) | `apps/api`, the Python services, `admin-console` |
+| **What** | `@arcaai/vox`, `vox-node`, `vox-codegen`, `room`, `stt`, `pipeline`, `types`, plus `json-schema-subset` (a `workspace:*` runtime dependency of `vox`, built and published with the family but not in the `fixed` group) (the client-AI packages `vad` / `noise-filter` / `med-ner` were deleted in 4.0.0, TASK-1006) | `apps/api`, the Python services, `admin-console` |
 | **Ships as** | a tarball in GitHub Packages (`npm.pkg.github.com`) | a container image |
 | **Versioned by** | **Changesets** → the version in `package.json` | **the git tag** → baked into `/app/build-info.json` at build time |
 | **You bump it by** | `pnpm changeset`, then `pnpm changeset:version` and a LOCAL publish ([vox-sdk-release](./vox-sdk-release/README.md)) | pushing a tag |
@@ -31,7 +38,7 @@ comes from applying one system's rules to the other's artifact.
 
 ```bash
 pnpm changeset             # describe a change — run this WITH your PR, not at release time
-pnpm changeset:status      # what would be released, and what has no changeset yet
+pnpm changeset:status      # what would be released, and what has no changeset yet (diffs against origin/dev)
 pnpm changeset:version     # consume changesets → bump package.json + write CHANGELOGs   [operator, at release time]
 pnpm changeset:publish     # push tarballs to the registry                                [the CI job; no-op after a local publish]
 ```
@@ -71,7 +78,7 @@ unexpected breaking change costs them a production incident.
 **The eight SDK packages move together.** `fixed` in `.changeset/config.json` groups `vox`,
 `vox-node`, `vox-codegen`, `room`, `stt`, `pipeline`, `types` and the private
 `vox-node-codegen`, so a changeset touching any one of them bumps **all eight** to the same
-version. This is deliberate (`08-vox-sdk.md`): a consumer pairing `vox@4` with `room@3` is a
+version (the private one is versioned but never published). This is deliberate (`08-vox-sdk.md`): a consumer pairing `vox@4` with `room@3` is a
 support problem nobody wants. Do not try to release one of them alone.
 
 ### At release time
@@ -115,19 +122,26 @@ This is the only flow that touches both systems.
 2. **Check the ledger is clean.**
    ```bash
    pnpm changeset:status
-   pnpm verify              # lint + typecheck + test
+   pnpm verify              # lint:all + typecheck:all + docs:check + test
    ```
 3. **Write the human release note.** CI generates a *technical* changelog from commits and, on
    an `ALL-` tag only, a **draft** `ChangelogEntry`. The draft is pre-filled from `feat` and
    breaking-change commits and is **not publishable as-is** — a global admin edits it into plain
    language in the admin console. Draft it in the repo first, under
    [`docs/operations/release-notes/`](./release-notes/), so it is reviewable in the PR rather
-   than typed into a web form at the last minute. [`ALL-2.2.0.md`](./release-notes/ALL-2.2.0.md)
+   than typed into a web form at the last minute. Existing notes: `ALL-2.2.0.md`, `ALL-3.0.0.md`,
+   `ALL-4.0.0.md` (the latest) in the same directory; [`ALL-2.2.0.md`](./release-notes/ALL-2.2.0.md)
    is the worked example.
 4. **Push the tag.** `git tag ALL-3.1.0 && git push origin ALL-3.1.0`.
-5. **Let CI run.** Images built and scanned, digests captured, release rows registered, SDK
-   packages versioned and published, and the `changelog-draft` job (`.gitlab/ci/publish.yml`)
-   renders the draft payload as a pipeline artifact.
+5. **Let CI run.** Images built and scanned, digests captured, release rows registered, and the
+   `changelog-draft` job (`.gitlab/ci/publish.yml`) renders the draft payload as a pipeline artifact.
+
+   > **The `publish-sdk` job also runs on every `ALL-*` and `SDK-*` tag** (`.gitlab/ci/publish.yml`
+   > rules). It runs `changeset version` + `changeset publish`; after a local publish (§3) both are
+   > no-ops. It fails immediately if the masked, protected CI variable `GITHUB_PACKAGES_TOKEN`
+   > (GitHub PAT, `write:packages`) is unset, so a red `publish-sdk` on an `ALL-*` tag usually means
+   > the token is missing, not that the release is broken. When it does publish, it pushes the
+   > version-bump commit to the `release-sdk` branch using `NPM_PUBLISH_TOKEN`.
 
    > **The draft reaches a gateway only if you point it at one.** `changelog-draft` POSTs to
    > `/admin/changelog` when `HOPE_GATEWAY_URL` is set, using the service account in
@@ -144,7 +158,10 @@ This is the only flow that touches both systems.
    > console's What's New screen held zero rows across 1,257 commits (TASK-953).
 6. **Publish the release note** from the admin console. Until a global admin publishes it, it is
    invisible to every tenant.
-7. **Promote to an environment** — a separate manual step, digest only (versioning.md §4).
+7. **Promote to an environment** — a separate step, digest only (versioning.md §4). Dev and staging
+   promote automatically from `dev-*` / `staging-*` branch pipelines (`promote-dev`, `promote-staging`);
+   prod is the manual `promote-prod` job on a `vX.Y.Z` tag, which pins the prod overlay in the
+   deployment repo (`.gitlab/ci/promote.sh`). Argo CD, not CI, applies it to the cluster.
 
 ---
 
@@ -154,9 +171,10 @@ This is the only flow that touches both systems.
 family and stayed there unnoticed. If you find yourself typing a version number into a
 `package.json`, stop — that is `pnpm changeset`'s job.
 
-**A public-but-unpublished package must be in `ignore`.** `.changeset/config.json` lists
-`async-contract`, `vox-codegen` and `workflow-contract`. Miss one and `changeset publish` will
-try to push it to the registry.
+**A public-but-unpublished package must be in `ignore`.** `.changeset/config.json` `ignore` currently
+lists `admin-console`, `async-contract`, `workflow-contract`, `api`, `applications`, `database`,
+`domains` and `utils`. Miss one and `changeset publish` will try to push it to the registry.
+(`vox-codegen` was removed from `ignore` in TASK-931: it is published with the family.)
 
 **But an ignored package may not be a dependency of a published one.** Changesets validates this
 and refuses to run. `@arcaai/json-schema-subset` is a `workspace:*` runtime dependency of
@@ -184,4 +202,5 @@ design (versioning.md §5).
 | *"Invalid tree: X depends on the skipped package Y"* | An `ignore` entry is a dependency of a published package | Remove Y from `ignore` and add it to the publish job's build list |
 | Publish half-succeeded | Some tarballs are in the registry, some are not | Re-running `changeset publish` is safe — it skips versions already present. Only if that fails, use `pnpm sdk:publish:dry` to inspect, then the break-glass script |
 | Published `@arcaai/vox` fails to install | A `workspace:*` dependency was not published alongside it | Check the publish job's build list against `dependencies` |
+| `publish-sdk` fails at once with *"GITHUB_PACKAGES_TOKEN is not set"* | The CI variable for GitHub Packages is missing | Set it (masked + protected), or ignore the job when the SDK was already published locally |
 | A service reports version `0.0.0-…` | It was built from an untagged commit | Expected. Tag it and rebuild; do not edit `package.json` |

@@ -69,6 +69,11 @@ set -eu
 # deployment-repo clone under /tmp/deploy.
 SOURCE_DIR="${CI_PROJECT_DIR:-$(pwd)}"
 
+# pin_images: edits ONLY the overlay's `images:` block (see the header of that
+# file for why a plain `kustomize edit set image` on the overlay is not safe).
+# shellcheck source=lib/pin-images.sh
+. "${SOURCE_DIR}/.gitlab/ci/lib/pin-images.sh"
+
 # The username half of the HTTPS basic-auth pair. GitLab accepts ANY non-empty
 # username alongside a personal or project access token, which is why the
 # `gitlab-ci-token` default works for those. A DEPLOY TOKEN is different: its
@@ -385,15 +390,38 @@ PUBLIC_REGISTRY_HOST="${PUBLIC_REGISTRY_HOST:-registry.taphuynh.dev}"
 
 # Re-applying the pins is a pure function of $PROMOTED, so it can be replayed
 # on a moved tip — that is what makes the push retry below safe.
+#
+# pin_images (lib/pin-images.sh), NOT `kustomize edit set image` run on the
+# overlay itself: kustomize's comment preserver re-emits every `#` line it
+# finds inside a `patch: |` block scalar on every call, so each promote used
+# to add ~60 lines × the number of services to overlays/dev (97,639 lines by
+# 2026-11-18). pin_images runs the same kustomize command on a scratch copy of
+# the `images:` list only, splices the result back, and fails if anything
+# outside `images:` would change — so a promote of unchanged digests is a
+# byte-for-byte no-op and the short-circuit below sees a clean tree.
 apply_image_pins() {
-  cd "${DEPLOY_WORKDIR}/${OVERLAY_PATH}"
+  kfile=""
+  for name in kustomization.yaml kustomization.yml Kustomization; do
+    if [ -f "${DEPLOY_WORKDIR}/${OVERLAY_PATH}/${name}" ]; then kfile="${DEPLOY_WORKDIR}/${OVERLAY_PATH}/${name}"; break; fi
+  done
+  if [ -z "$kfile" ]; then
+    echo "No kustomization file in ${OVERLAY_PATH} of the deployment repo." >&2
+    exit 1
+  fi
+
+  set --
   for pair in $PROMOTED; do
     svc="${pair%%=*}"
     digest="${pair#*=}"
-    kustomize edit set image \
-      "${KUSTOMIZE_IMAGE_PREFIX}/${svc}=${PUBLIC_REGISTRY_HOST}/${CI_PROJECT_PATH}/${svc}@${digest}"
+    set -- "$@" "${KUSTOMIZE_IMAGE_PREFIX}/${svc}=${PUBLIC_REGISTRY_HOST}/${CI_PROJECT_PATH}/${svc}@${digest}"
   done
-  cd "$DEPLOY_WORKDIR"
+
+  lines_before="$(wc -l < "$kfile")"
+  if ! pin_images "$kfile" "$@"; then
+    echo "Pinning ${OVERLAY_PATH} failed — nothing was committed or pushed. The registry tags for ${ENV_TAG} ARE already promoted." >&2
+    exit 1
+  fi
+  echo "  pinned ${#} image(s) in ${OVERLAY_PATH} (${lines_before} → $(wc -l < "$kfile") lines; only images: changed)"
 }
 
 # Written in the SAME commit as the pins, so the stamp and the digests can

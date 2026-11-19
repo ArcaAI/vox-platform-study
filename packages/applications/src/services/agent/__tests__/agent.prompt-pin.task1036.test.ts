@@ -13,6 +13,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentTask, ResourceStatusType, SYSTEM_TENANT_ID, WorkflowDefinitionStatus } from '@arcaai/domains';
+import { OptimisticConcurrencyException } from '@arcaai/exceptions';
 import { AgentService } from '../agent.service';
 
 const TENANT = '50000000-0000-0000-0000-000000000000';
@@ -199,7 +200,7 @@ describe('binding a library prompt stamps the approved version (W3)', () => {
   it('create: stamps `promptVersionNumber` from the template’s approved version', async () => {
     putTemplate('tpl-1', 'Summarise.', { approvedVersionNumber: 4, currentVersionNumber: 5 });
     await makeService().create({ ...CREATE, instruction: { promptTemplateId: 'tpl-1' } } as never);
-    expect(createdInstruction()).toEqual({ promptTemplateId: 'tpl-1', promptVersionNumber: 4 });
+    expect(createdInstruction()).toEqual({ promptTemplateId: 'tpl-1', promptVersionNumber: 4, promptVersionPolicy: 'latest-approved' });
   });
 
   it('create: keeps a pin the author chose', async () => {
@@ -224,8 +225,8 @@ describe('binding a library prompt stamps the approved version (W3)', () => {
     } as never);
     expect(createdInstruction()).toEqual({
       fragments: [
-        { key: 'base', promptTemplateId: 'tpl-1', promptVersionNumber: 3 },
-        { key: 'revisit', promptTemplateId: 'tpl-2', when: 'true', promptVersionNumber: 7 },
+        { key: 'base', promptTemplateId: 'tpl-1', promptVersionNumber: 3, promptVersionPolicy: 'latest-approved' },
+        { key: 'revisit', promptTemplateId: 'tpl-2', when: 'true', promptVersionNumber: 7, promptVersionPolicy: 'latest-approved' },
         { key: 'tail', systemPrompt: 'Be brief.' },
       ],
     });
@@ -241,7 +242,37 @@ describe('binding a library prompt stamps the approved version (W3)', () => {
     putTemplate('tpl-9', 'New.', { approvedVersionNumber: 6 });
     mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ systemPrompt: 'Inline.' }, { hasChanges: true }));
     await makeService().update('agent-1', { instruction: { promptTemplateId: 'tpl-9' } } as never);
-    expect(updatedInstruction()).toEqual({ promptTemplateId: 'tpl-9', promptVersionNumber: 6 });
+    expect(updatedInstruction()).toEqual({ promptTemplateId: 'tpl-9', promptVersionNumber: 6, promptVersionPolicy: 'latest-approved' });
+  });
+
+  // TASK-1182 P-8 — the binding's MODE decides what a save does to its number.
+  it('a latest-approved binding is RE-STAMPED to the current approved version on every save', async () => {
+    putTemplate('tpl-1', 'Summarise v6.', { approvedVersionNumber: 6 });
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ systemPrompt: 'Inline.' }, { hasChanges: true }));
+    await makeService().update('agent-1', {
+      instruction: { promptTemplateId: 'tpl-1', promptVersionNumber: 4, promptVersionPolicy: 'latest-approved' },
+    } as never);
+    expect(updatedInstruction()).toEqual({ promptTemplateId: 'tpl-1', promptVersionNumber: 6, promptVersionPolicy: 'latest-approved' });
+  });
+
+  it('a pinned binding keeps its number; an explicit pinned binding with no number is stamped once and stays pinned', async () => {
+    putTemplate('tpl-1', 'Summarise v6.', { approvedVersionNumber: 6 });
+    putVersion('tpl-1', 4, 'Older.');
+    await makeService().create({
+      ...CREATE,
+      instruction: { promptTemplateId: 'tpl-1', promptVersionNumber: 4, promptVersionPolicy: 'pinned' },
+    } as never);
+    expect(createdInstruction()).toEqual({ promptTemplateId: 'tpl-1', promptVersionNumber: 4, promptVersionPolicy: 'pinned' });
+    mockAgentRepository.create.mockClear();
+    await makeService().create({ ...CREATE, instruction: { promptTemplateId: 'tpl-1', promptVersionPolicy: 'pinned' } } as never);
+    expect(createdInstruction()).toEqual({ promptTemplateId: 'tpl-1', promptVersionNumber: 6, promptVersionPolicy: 'pinned' });
+  });
+
+  it('OD-6: a binding with a number and NO mode (every row before Phase B) is kept as is — no key is added, nothing moves', async () => {
+    putTemplate('tpl-1', 'Summarise v6.', { approvedVersionNumber: 6 });
+    putVersion('tpl-1', 4, 'Older.');
+    await makeService().create({ ...CREATE, instruction: { promptTemplateId: 'tpl-1', promptVersionNumber: 4 } } as never);
+    expect(createdInstruction()).toEqual({ promptTemplateId: 'tpl-1', promptVersionNumber: 4 });
   });
 
   it('the stamped agent then publishes without PROMPT_VERSION_UNPINNED', async () => {
@@ -250,5 +281,158 @@ describe('binding a library prompt stamps the approved version (W3)', () => {
     mockAgentRepository.findByIdVisible.mockResolvedValue(agent(createdInstruction()));
     const published = await makeService().publish('agent-1', { activate: false });
     expect(published.status).toBe(WorkflowDefinitionStatus.PUBLISHED);
+  });
+});
+
+describe('TASK-1182 Phase C — publish freezes latest-approved at publish time (P-14, AC-C2)', () => {
+  it('AC-C2: a draft saved while T was v6 publishes T v7 once v7 is approved', async () => {
+    putTemplate('tpl-1', 'v7 text', { approvedVersionNumber: 7 });
+    putVersion('tpl-1', 6, 'v6 text');
+    mockAgentRepository.findByIdVisible.mockResolvedValue(
+      agent({ promptTemplateId: 'tpl-1', promptVersionNumber: 6, promptVersionPolicy: 'latest-approved' }),
+    );
+    await makeService().publish('agent-1', { activate: false });
+    const written = mockAgentRepository.update.mock.calls.at(-1) as unknown as [string, { instruction: Record<string, unknown> }];
+    expect(written[1].instruction).toEqual({ promptTemplateId: 'tpl-1', promptVersionNumber: 7, promptVersionPolicy: 'latest-approved' });
+  });
+
+  it('a pinned binding (declared, or legacy without a mode) publishes its own number', async () => {
+    putTemplate('tpl-1', 'v7 text', { approvedVersionNumber: 7 });
+    putVersion('tpl-1', 6, 'v6 text');
+    for (const binding of [{ promptVersionPolicy: 'pinned' }, {}]) {
+      mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ promptTemplateId: 'tpl-1', promptVersionNumber: 6, ...binding }));
+      await makeService().publish('agent-1', { activate: false });
+      const written = mockAgentRepository.update.mock.calls.at(-1) as unknown as [string, { instruction: Record<string, unknown> }];
+      expect(written[1].instruction.promptVersionNumber).toBe(6);
+    }
+  });
+
+  it('an unpinned binding is still refused at publish (PROMPT_VERSION_UNPINNED is not papered over)', async () => {
+    putTemplate('tpl-1', 'Summarise.');
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ promptTemplateId: 'tpl-1', promptVersionPolicy: 'latest-approved' }));
+    await expect(makeService().publish('agent-1', { activate: false })).rejects.toMatchObject({ response: { code: 'PROMPT_VERSION_UNPINNED' } });
+  });
+
+  it('P-18: a cascade publish records its provenance on _metadata and tags the sys-event', async () => {
+    putTemplate('tpl-1', 'v7 text', { approvedVersionNumber: 7 });
+    mockAgentRepository.findByIdVisible.mockResolvedValue(
+      agent({ promptTemplateId: 'tpl-1', promptVersionNumber: 7, promptVersionPolicy: 'latest-approved' }, { metaData: { kept: true } }),
+    );
+    const provenance = {
+      key: 'prompt__t__tpl-1__v7',
+      cause: 'prompt-approved' as const,
+      templateId: 'tpl-1',
+      versionNumber: 7,
+      triggeredBy: 'user-9',
+      jobId: 'prompt__t__tpl-1__v7',
+    };
+    await makeService().publish('agent-1', { activate: false }, { cascade: provenance });
+    const written = mockAgentRepository.update.mock.calls.at(-1) as unknown as [string, { metaData: Record<string, unknown> }];
+    expect(written[1].metaData).toEqual({ kept: true, versionCascade: expect.objectContaining({ ...provenance, at: expect.any(String) }) });
+    expect(mockEventEmitter.emit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ data: expect.objectContaining({ action: 'publish', cascade: { key: provenance.key, cause: 'prompt-approved' } }) }),
+    );
+  });
+});
+
+describe('TASK-1182 Phase C — publish-with-activate starts the follow-active cascade (P-16, P-21)', () => {
+  const cascade = { enqueue: vi.fn() };
+  const service = () => {
+    const built = makeService();
+    Reflect.set(built, 'versionCascade', cascade);
+    return built;
+  };
+  beforeEach(() => {
+    cascade.enqueue.mockReset().mockResolvedValue({ queued: true, jobId: 'agent__j' });
+    putTemplate('tpl-1', 'Summarise.', { approvedVersionNumber: 2 });
+  });
+
+  it('enqueues an agent trigger when the publish activates', async () => {
+    mockAgentRepository.findByIdVisible.mockResolvedValue(
+      agent({ promptTemplateId: 'tpl-1', promptVersionNumber: 2 }, { versionNumber: 3, version: 5 }),
+    );
+    const published = await service().publish('agent-1', { activate: true });
+    expect(cascade.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'agent-activated', slug: 'clinic-summarizer', versionNumber: 3, activationRevision: 5 }),
+    );
+    expect(published).toEqual(expect.objectContaining({ cascade: { queued: true, jobId: 'agent__j' } }));
+  });
+
+  it('enqueues nothing when the publish does not activate', async () => {
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ promptTemplateId: 'tpl-1', promptVersionNumber: 2 }));
+    await service().publish('agent-1', { activate: false });
+    expect(cascade.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('P-16: an activation made BY a prompt cascade enqueues nothing (that job runs the workflow step itself)', async () => {
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ promptTemplateId: 'tpl-1', promptVersionNumber: 2 }));
+    const provenance = {
+      key: 'prompt__k',
+      cause: 'prompt-approved' as const,
+      templateId: 'tpl-1',
+      versionNumber: 2,
+      triggeredBy: null,
+      jobId: 'prompt__k',
+    };
+    await service().publish('agent-1', { activate: true }, { cascade: provenance });
+    expect(cascade.enqueue).not.toHaveBeenCalled();
+  });
+});
+
+describe('TASK-1182 review C2 — the cascade base check sits INSIDE the publish write', () => {
+  const provenance = {
+    key: 'prompt__k2',
+    cause: 'prompt-approved' as const,
+    templateId: 'tpl-1',
+    versionNumber: 2,
+    triggeredBy: null,
+    jobId: 'prompt__k2',
+  };
+  const base = () =>
+    agent(
+      { promptTemplateId: 'tpl-1', promptVersionNumber: 1 },
+      { id: 'base-1', status: WorkflowDefinitionStatus.PUBLISHED, isActive: true, version: 3 },
+    );
+  let baseRow: ReturnType<typeof base>;
+
+  beforeEach(() => {
+    putTemplate('tpl-1', 'v2', { approvedVersionNumber: 2 });
+    baseRow = base();
+    const draft = agent({ promptTemplateId: 'tpl-1', promptVersionNumber: 2, promptVersionPolicy: 'latest-approved' });
+    mockAgentRepository.findByIdVisible.mockImplementation(async (id: string) => (id === 'base-1' ? baseRow : draft));
+  });
+
+  it('an admin activation that landed while the gates ran (base _version moved) refuses the publish; nothing is demoted or activated', async () => {
+    mockAgentRepository.updateWithVersion.mockImplementation(async (id: string) => {
+      if (id === 'base-1') throw new OptimisticConcurrencyException('Agent', 'base-1', { expectedVersion: 3 } as never);
+      return undefined;
+    });
+    await expect(
+      makeService().publish('agent-1', { activate: true }, { cascade: provenance, expectedBase: { id: 'base-1', version: 3 } }),
+    ).rejects.toMatchObject({
+      response: { code: 'VERSION_CASCADE_BASE_MOVED' },
+    });
+    expect(mockAgentRepository.update.mock.calls.some(([id]) => id === 'agent-1')).toBe(false);
+    expect(mockAgentRepository.findOwnActiveBySlug).not.toHaveBeenCalled();
+  });
+
+  it('when the base is still the active version, it is demoted by compare-and-set and the new version activated, in ONE transaction', async () => {
+    const TX = { __tx: 'publish' };
+    mockDatabaseService.baseClient.$transaction.mockImplementation((cb: (tx: unknown) => unknown) => cb(TX));
+    await makeService().publish('agent-1', { activate: true }, { cascade: provenance, expectedBase: { id: 'base-1', version: 3 } });
+    const cas = mockAgentRepository.updateWithVersion.mock.calls.find(([id]) => id === 'base-1') as unknown as [
+      string,
+      { isActive: boolean },
+      number,
+      unknown,
+    ];
+    expect(cas[1].isActive).toBe(false);
+    expect(cas[2]).toBe(3);
+    expect(cas[3]).toBe(TX);
+    const write = mockAgentRepository.update.mock.calls.find(([id]) => id === 'agent-1') as unknown as [string, { isActive: boolean }, unknown];
+    expect(write[1].isActive).toBe(true);
+    expect(write[2]).toBe(TX);
+    expect(mockAgentRepository.findOwnActiveBySlug).not.toHaveBeenCalled();
   });
 });

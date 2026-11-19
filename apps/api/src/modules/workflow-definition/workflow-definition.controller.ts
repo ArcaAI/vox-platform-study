@@ -465,6 +465,10 @@ export class WorkflowDefinitionController {
   @ApiResponse({ status: 200, type: WorkflowDefinitionResponse })
   @ApiResponse({ status: 400, description: 'The row is not PUBLISHED (a DRAFT must be published; a DEPRECATED version must be branched).' })
   @ApiResponse({ status: 404, description: 'Not found (or cross-tenant).' })
+  @ApiResponse({
+    status: 409,
+    description: '`AGENT_PIN_UNRESOLVED`: the version pins an agent version that is no longer published or deprecated (listed in `pins`).',
+  })
   async activate(@Param('id') id: string): Promise<WorkflowDefinitionResponse> {
     return this.workflowDefinitionService.activate(id);
   }

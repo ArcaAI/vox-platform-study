@@ -59,4 +59,8 @@ export enum JobQueue {
   // Per-encounter fact ledger (and its rendered recap), built after the
   // encounter's final transcript lands.
   ExtractFactLedger = 'ExtractFactLedger',
+
+  // TASK-1182 Phase C — the version cascade: a prompt approval moves `latest-approved` agents, an
+  // agent activation moves `follow-active` workflows. One job per trigger; single flight.
+  VersionCascade = 'VersionCascade',
 }

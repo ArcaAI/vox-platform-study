@@ -71,13 +71,14 @@ describe('live handoff DNA context through the tier chain (W4 A1)', () => {
 
     const context = await service(f).resolveHandoffDnaContext(consultation);
 
-    expect(context).toEqual({ dna_style_text: 'Dept voice', dna_style_id: 'rep-surg' });
+    // TASK-1181 OD-14 — no rules authored ⇒ the rules TEXT is '' (the rule objects stay absent).
+    expect(context).toEqual({ dna_style_text: 'Dept voice', dna_style_id: 'rep-surg', dna_redaction_rules_text: '' });
   });
 
-  it('nothing resolved ⇒ {}', async () => {
+  it("nothing resolved ⇒ both DNA texts '' and nothing else (TASK-1181 OD-14)", async () => {
     const f = fixture({ resolvedFrom: 'none', profileKind: null, profileId: null, styleText: null, rulesText: null, rulesOnly: false });
 
-    await expect(service(f).resolveHandoffDnaContext(consultation)).resolves.toEqual({});
+    await expect(service(f).resolveHandoffDnaContext(consultation)).resolves.toEqual({ dna_style_text: '', dna_redaction_rules_text: '' });
   });
 
   it('resolver unwired ⇒ the pre-1102 path (the latest report)', async () => {

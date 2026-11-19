@@ -36,6 +36,12 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<Exclude<NotificationCategor
     body: 'A platform administrator changed one of your AI provider endpoints. Open it to see what changed, why, and who acted.',
     type: NotificationType.ACTION,
   },
+  // TASK-1182 OD-11 — the lineages, versions and refusal codes travel in `data` (ids and codes only).
+  [NotificationCategory.VERSION_CASCADE_HELD]: {
+    title: 'Some agents or workflows were not updated',
+    body: 'Your approval or activation created new versions, but some were held for review or could not be published. Open the details to see which ones and why.',
+    type: NotificationType.ACTION,
+  },
 };
 
 /** The catalogue entry of a system category, or `null` for GENERAL (whose title is the caller's). */

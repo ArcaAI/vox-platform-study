@@ -301,6 +301,29 @@
         - scripts/tsconfig.env-sync.json
         - turbo.json
 
+# ── Promotion script (promote.sh + the overlay pin library) ─────────────────
+# Seconds to run, so every pipeline that can promote (dev, staging, prod
+# tags) runs it unconditionally; elsewhere only when the promotion code moves.
+.rules-promote-scripts:
+  rules:
+    - !reference [.rules-always, rules]
+    - !reference [.rules-cicd-always, rules]
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        paths:
+          - .gitlab/ci/promote.sh
+          - .gitlab/ci/deploy.yml
+          - .gitlab/ci/lib/**/*
+          - .gitlab/ci/tests/**/*
+        compare_to: refs/heads/main
+    - if: $PIPELINE_TYPE == "dev" || $PIPELINE_TYPE == "staging"
+    - if: $PIPELINE_TYPE == "main" || $PIPELINE_TYPE == "feature"
+      changes:
+        - .gitlab/ci/promote.sh
+        - .gitlab/ci/deploy.yml
+        - .gitlab/ci/lib/**/*
+        - .gitlab/ci/tests/**/*
+
 # ── Any TypeScript change ───────────────────────────────────────────────────
 
 .rules-any-ts:

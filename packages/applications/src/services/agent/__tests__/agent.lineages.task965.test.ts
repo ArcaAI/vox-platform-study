@@ -295,3 +295,72 @@ describe('activate', () => {
     expect(mockAgentRepository.update).not.toHaveBeenCalled();
   });
 });
+
+describe('TASK-1182 Phase C — an activation starts the version cascade (OD-9, P-21)', () => {
+  const cascade = { enqueue: vi.fn() };
+  const withCascade = () => {
+    const service = makeService();
+    Reflect.set(service, 'versionCascade', cascade);
+    return service;
+  };
+
+  beforeEach(() => {
+    cascade.enqueue.mockReset().mockResolvedValue({ queued: true, jobId: 'agent__x' });
+  });
+
+  it('AC-C5: a rollback activation enqueues the agent trigger AFTER the write, with the row revision', async () => {
+    const target = agent({ id: 'a-v1', versionNumber: 1, isActive: false, version: 4 });
+    mockAgentRepository.findByIdVisible.mockResolvedValue(target);
+    mockAgentRepository.findOwnActiveBySlug.mockResolvedValue(agent({ id: 'a-v2', versionNumber: 2, isActive: true }));
+    mockAgentRepository.update.mockImplementation(async (id: string, entity: unknown) => {
+      if (id === 'a-v1') expect(cascade.enqueue).not.toHaveBeenCalled();
+      return entity;
+    });
+
+    const response = await withCascade().activate('a-v1');
+
+    expect(cascade.enqueue).toHaveBeenCalledWith({
+      kind: 'agent-activated',
+      tenantId: TENANT,
+      slug: 'realtime-transcription',
+      versionNumber: 1,
+      activationRevision: 4,
+      triggeredBy: 'user-1',
+      actor: { type: 'user', id: 'user-1' },
+    });
+    expect(response).toEqual(expect.objectContaining({ cascade: { queued: true, jobId: 'agent__x' } }));
+  });
+
+  it('AC-C5: deprecating the active version enqueues nothing', async () => {
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ id: 'a-v2', versionNumber: 2, isActive: true }));
+
+    await withCascade().deprecate('a-v2');
+
+    expect(cascade.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('OD-12: an API-key activation stamps the KEY as the actor (its bound human stays the attribution)', async () => {
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ id: 'a-v1', versionNumber: 1, isActive: false, version: 4 }));
+    mockAgentRepository.findOwnActiveBySlug.mockResolvedValue(null);
+    clsStore.apiKey = { id: 'key-7', scopes: ['admin:agent:manage'] };
+    try {
+      await withCascade().activate('a-v1');
+    } finally {
+      delete clsStore.apiKey;
+    }
+    expect(cascade.enqueue).toHaveBeenCalledWith(expect.objectContaining({ actor: { type: 'apiKey', id: 'key-7' }, triggeredBy: 'user-1' }));
+  });
+
+  it('OD-10: an activation in SYSTEM enqueues nothing', async () => {
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ tenantId: SYSTEM }));
+    clsStore.tenantId = SYSTEM;
+    try {
+      await withCascade()
+        .activate('a-v1')
+        .catch(() => undefined);
+    } finally {
+      clsStore.tenantId = TENANT;
+    }
+    expect(cascade.enqueue).not.toHaveBeenCalled();
+  });
+});

@@ -10,7 +10,7 @@
  * the call switches to the resolved chain when the tenant's per-agent `autoSwitch` is on.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConflictException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { LiveDocumentationService } from '../live-documentation.service';
 import { CONSULTATION_REALTIME_GRAPH_EXECUTOR_KEY } from '../../consultation-gates.constants';
 import { DEFAULT_LIVE_TOOL_PLAN, type FrozenLiveAgentSnapshot } from '../live-agent.port';
@@ -313,8 +313,12 @@ describe('core.agent on the realtime lane resolves its agentRef and generates th
     expect(payload?.textFailed).toBe(true);
   });
 
-  it('a version pin the resolver refuses (drift) FAILS CLOSED: no TEXT call, the node is degraded, nothing substituted', async () => {
-    textAgents.resolve.mockRejectedValue(new ConflictException({ code: 'AGENT_VERSION_DRIFT', message: 'pinned to v3, active is v4' }));
+  // TASK-1182 P-1 — a pin behind the active version now RUNS; only a pin that names no runnable
+  // version (draft, deleted, unknown) is refused, and it still fails closed.
+  it('an UNSERVABLE version pin FAILS CLOSED: no TEXT call, the node is degraded, nothing substituted', async () => {
+    textAgents.resolve.mockRejectedValue(
+      new NotFoundException({ code: 'AGENT_VERSION_UNSERVABLE', message: 'v3 is not a published or deprecated version' }),
+    );
     const { service, post } = buildService({ generate: () => NOTE });
     const { payload, calls } = await runOneFlush(service, post);
 

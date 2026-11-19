@@ -3,7 +3,7 @@
  * default), on, or off, saved into `graph.settings.factLedger` with the rest of the settings and
  * written only when it differs from the default; read-only on a published version.
  */
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { useEffect, type ReactNode } from 'react';
@@ -45,7 +45,8 @@ function mount(settings: Record<string, unknown>, readOnly = false) {
   return { onOpenChange };
 }
 
-const radio = (name: RegExp) => screen.getByRole('radio', { name });
+// TASK-1183 added a second On / Off group (source citations): scope to this section's group.
+const radio = (name: RegExp) => within(screen.getByRole('radiogroup', { name: 'Fact ledger for this workflow' })).getByRole('radio', { name });
 const save = () => fireEvent.click(screen.getByRole('button', { name: /save settings/i }));
 
 describe('SettingsDialog — the fact ledger', () => {

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AgentTask } from '@arcaai/domains';
 import { LanguageCapabilityWarningResponse } from '../../stt/language-capability/language-capability-warning.response';
+import { VersionCascadeOutcomeResponse } from '../../version-cascade/dto/version-cascade-outcome.response';
 
 export class AgentFallbackResponse {
   @ApiProperty() priority!: number;
@@ -129,4 +130,12 @@ export class AgentResponse {
       'TASK-1004 — advisory: spoken-language modes the SPEECH_TO_TEXT agent’s primary engine serves only partially (`degraded`) or not at all. Never blocks; nothing is re-routed. Absent when there is nothing to report.',
   })
   warnings?: LanguageCapabilityWarningResponse[];
+
+  /** TASK-1182 Phase C (P-21) — only on a publish-with-activate or an activate in a customer tenant. */
+  @ApiPropertyOptional({
+    type: () => VersionCascadeOutcomeResponse,
+    description:
+      'TASK-1182 — version cascade outcome: present only on a publish that activates, or an activate, in a customer tenant. Workflows whose `core.agent` node follows the active version move to it.',
+  })
+  cascade?: VersionCascadeOutcomeResponse;
 }

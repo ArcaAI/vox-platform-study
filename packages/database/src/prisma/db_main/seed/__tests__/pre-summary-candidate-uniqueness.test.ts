@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CUSTOMER_PROMPT_TEMPLATES, DEFAULT_PROMPT_TEMPLATES } from '../07-prompt-template';
+import { CUSTOMER_PROMPT_TEMPLATES, DEFAULT_PROMPT_TEMPLATES, GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATES } from '../07-prompt-template';
 import { ARCAAI_CLINICAL_TEMPLATES } from '../07b-arcaai-clinical-templates';
 
 /**
@@ -52,6 +52,7 @@ interface SeedTemplateLike {
 const ALL_SEEDED_TEMPLATES: SeedTemplateLike[] = [
   ...(DEFAULT_PROMPT_TEMPLATES as unknown as SeedTemplateLike[]),
   ...(CUSTOMER_PROMPT_TEMPLATES as unknown as SeedTemplateLike[]),
+  ...(GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATES as unknown as SeedTemplateLike[]),
   ...(ARCAAI_CLINICAL_TEMPLATES as unknown as SeedTemplateLike[]),
 ];
 
@@ -101,12 +102,15 @@ describe('pre-summary convention candidate uniqueness (/ OD-4b)', () => {
     expect(matchesPreSummaryConvention(systemDefault!)).toBe(true);
   });
 
-  it('leaves the Global customer tenant with no pre-summary candidate of its own', () => {
+  it('gives the Global customer tenant exactly one pre-summary candidate, its own (TASK-1182 follow-up)', () => {
     const globalCandidates = ALL_SEEDED_TEMPLATES.filter(
       (t) => t.tenantId === '50000000-0000-0000-0000-000000000000' && matchesPreSummaryConvention(t),
     );
-    // Global now resolves the SYSTEM row through the shared-read widening, the
-    // same path every other tenant takes — one code path, not two.
-    expect(globalCandidates).toEqual([]);
+    // DELIBERATE EXPECTATION SHIFT: this used to be `[]`, on the premise that Global reads the
+    // SYSTEM row through the shared-read widening. PromptTemplate is no longer shared-read (OD-M:
+    // content is cloned per tenant), so Global's `case-notes-pre-summary` agent needs a row Global
+    // owns. Phase 26 would otherwise have cloned …040 into Global anyway, so the database ends with
+    // the same single candidate either way.
+    expect(globalCandidates.map((t) => t.id)).toEqual(['71000000-0000-0000-0000-000000000053']);
   });
 });

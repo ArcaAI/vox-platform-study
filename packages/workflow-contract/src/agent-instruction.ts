@@ -25,6 +25,8 @@
  */
 
 /** Upper bound on `fragments.length` — the `core.condition` branch limit, for the same reason. */
+import { dropPromptVersionPin, effectivePromptVersionPolicy, type PromptVersionPolicy } from './version-policy';
+
 export const AGENT_PROMPT_FRAGMENT_MAX = 16;
 
 /** Fragment keys use the branch-handle grammar (`KEY_PATTERN` in `node-config-schemas.ts`). */
@@ -65,6 +67,8 @@ export interface BoundTemplateRef {
   readonly templateId: string;
   /** The authored pin, or `null` for "follow the template's approved version". */
   readonly versionNumber: number | null;
+  /** TASK-1182 Phase B — the binding's effective mode (declared, else derived; see `version-policy.ts`). */
+  readonly policy: PromptVersionPolicy;
   readonly fragmentIndex: number | null;
   readonly fragmentKey: string | null;
 }
@@ -152,6 +156,7 @@ export function boundTemplateRefs(instruction: unknown): BoundTemplateRef[] {
         path: 'instruction',
         templateId: record.promptTemplateId as string,
         versionNumber: positiveInteger(record.promptVersionNumber) ? record.promptVersionNumber : null,
+        policy: effectivePromptVersionPolicy(record),
         fragmentIndex: null,
         fragmentKey: null,
       },
@@ -166,6 +171,7 @@ export function boundTemplateRefs(instruction: unknown): BoundTemplateRef[] {
       path: `instruction.fragments[${index}]`,
       templateId: raw.promptTemplateId,
       versionNumber: positiveInteger(raw.promptVersionNumber) ? raw.promptVersionNumber : null,
+      policy: effectivePromptVersionPolicy(raw),
       fragmentIndex: index,
       fragmentKey: typeof raw.key === 'string' ? raw.key : null,
     });
@@ -239,6 +245,6 @@ export function mapBoundTemplateRefs(
 
 function applyRewrite(target: Record<string, unknown>, rewritten: BoundTemplateRewrite): void {
   target.promptTemplateId = rewritten.templateId;
-  if (rewritten.versionNumber === null) delete target.promptVersionNumber;
+  if (rewritten.versionNumber === null) dropPromptVersionPin(target);
   else if (rewritten.versionNumber !== undefined) target.promptVersionNumber = rewritten.versionNumber;
 }

@@ -1611,6 +1611,14 @@
       },
       "AgentResponse": {
         "properties": {
+          "cascade": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VersionCascadeOutcomeResponse"
+              }
+            ],
+            "description": "TASK-1182 — version cascade outcome: present only on a publish that activates, or an activate, in a customer tenant. Workflows whose `core.agent` node follows the active version move to it."
+          },
           "compiledConfig": {
             "additionalProperties": true,
             "description": "Server-stamped at publish; null until then.",
@@ -9265,7 +9273,7 @@
           },
           "instruction": {
             "additionalProperties": true,
-            "description": "Task-specific instruction. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, variables?, evalGate? }` (a single approved template), `{ systemPrompt }` (an inline body), or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, when? }], variables?, evalGate? }` (composite — an ordered list of 1–16 fragments, each optionally guarded by a CEL `when` over the render scope; at least one fragment must be unconditional, and the selected ones are rendered separately and joined with a blank line). `{ initialPrompt?, hotwords? }` (SPEECH_TO_TEXT); none (TEXT_TO_SPEECH).",
+            "description": "Task-specific instruction. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, promptVersionPolicy?, variables?, evalGate? }` (a single approved template), `{ systemPrompt }` (an inline body), or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, promptVersionPolicy?, when? }], variables?, evalGate? }` (composite — an ordered list of 1–16 fragments, each optionally guarded by a CEL `when` over the render scope; at least one fragment must be unconditional, and the selected ones are rendered separately and joined with a blank line). A template binding may set `promptVersionPolicy`: `latest-approved` re-stamps `promptVersionNumber` to the template's approved version on every save; `pinned` keeps the number. Absent: `pinned` when a number is set, else a new binding, written as `latest-approved` (TASK-1182). `{ initialPrompt?, hotwords? }` (SPEECH_TO_TEXT); none (TEXT_TO_SPEECH).",
             "type": "object"
           },
           "modelId": {
@@ -28625,7 +28633,8 @@
               "NOTE_READY",
               "NOTE_FAILED",
               "GATE_ABANDONED",
-              "AI_PROVIDER"
+              "AI_PROVIDER",
+              "VERSION_CASCADE_HELD"
             ],
             "type": "string"
           },
@@ -31615,6 +31624,14 @@
             "nullable": true,
             "type": "number"
           },
+          "cascade": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VersionCascadeOutcomeResponse"
+              }
+            ],
+            "description": "Version cascade outcome: present only on an approve that pinned a new version in a customer tenant. Agents bound `latest-approved` move to it."
+          },
           "category": {
             "description": "Template category",
             "type": "string"
@@ -32896,7 +32913,8 @@
               "NOTE_READY",
               "NOTE_FAILED",
               "GATE_ABANDONED",
-              "AI_PROVIDER"
+              "AI_PROVIDER",
+              "VERSION_CASCADE_HELD"
             ],
             "type": "string"
           },
@@ -40365,7 +40383,7 @@
           },
           "instruction": {
             "additionalProperties": true,
-            "description": "Task-specific instruction, REPLACED wholesale. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, variables?, evalGate? }`, `{ systemPrompt }`, or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, when? }], variables?, evalGate? }` (composite).",
+            "description": "Task-specific instruction, REPLACED wholesale. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, promptVersionPolicy?, variables?, evalGate? }`, `{ systemPrompt }`, or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, promptVersionPolicy?, when? }], variables?, evalGate? }` (composite). A template binding may set `promptVersionPolicy`: `latest-approved` re-stamps `promptVersionNumber` to the template's approved version on every save; `pinned` keeps the number. Absent: `pinned` when a number is set, else a new binding, written as `latest-approved` (TASK-1182).",
             "type": "object"
           },
           "modelId": {
@@ -44073,6 +44091,22 @@
         },
         "required": [
           "rules"
+        ],
+        "type": "object"
+      },
+      "VersionCascadeOutcomeResponse": {
+        "properties": {
+          "jobId": {
+            "description": "The queued job id (the trigger key), when queued.",
+            "type": "string"
+          },
+          "queued": {
+            "description": "Whether the version cascade was queued.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "queued"
         ],
         "type": "object"
       },
@@ -48845,7 +48879,7 @@
             "description": "Not found (or cross-tenant)."
           },
           "409": {
-            "description": "The row is the ACTIVE published version of its slug."
+            "description": "The row is the ACTIVE published version of its slug, or `AGENT_VERSION_IN_USE`: a published or deprecated workflow version pins it (listed in `workflows`)."
           }
         },
         "security": [
@@ -71887,6 +71921,9 @@
           },
           "404": {
             "description": "Template not found"
+          },
+          "409": {
+            "description": "`PROMPT_TEMPLATE_IN_USE`: a published or deprecated agent version, or workflow version, pins this template (listed in `agents` / `workflows`)."
           }
         },
         "security": [
@@ -89669,6 +89706,9 @@
           },
           "404": {
             "description": "Not found (or cross-tenant)."
+          },
+          "409": {
+            "description": "`AGENT_PIN_UNRESOLVED`: the version pins an agent version that is no longer published or deprecated (listed in `pins`)."
           }
         },
         "security": [
@@ -102676,7 +102716,8 @@
                 "NOTE_READY",
                 "NOTE_FAILED",
                 "GATE_ABANDONED",
-                "AI_PROVIDER"
+                "AI_PROVIDER",
+                "VERSION_CASCADE_HELD"
               ],
               "type": "string"
             }
@@ -103301,6 +103342,9 @@
           },
           "404": {
             "description": "Template not found"
+          },
+          "409": {
+            "description": "`PROMPT_TEMPLATE_IN_USE`: a published or deprecated agent version, or workflow version, pins this template (listed in `agents` / `workflows`)."
           }
         },
         "security": [

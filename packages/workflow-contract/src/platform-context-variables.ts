@@ -12,9 +12,12 @@
  *  - PROMPT ASSEMBLY (`PromptAssemblyService`, also behind the harness `assemble` call and the live
  *    warm-start pre-summary) binds every name flat under `context`, rendering an absent one empty.
  *  - the REALTIME live lane binds the nine pre-summary names under `trigger.context` (and so under
- *    `context` only when the agent's frozen schema is a single `context` kind); no DNA texts.
+ *    `context` only when the agent's frozen schema is a single `context` kind), and since TASK-1181
+ *    OD-13 the two DNA texts too, resolved once per consultation through the handoff's own gates.
  *  - the live HANDOFF to the durable lane overlays the nine names plus the DNA texts (each behind
  *    its own gate) onto the run's `trigger.context`.
+ *  - TASK-1181 OD-14: on both live lanes a DNA text that does not apply (gate off, none authored, or
+ *    a failed read) is `''`, never absent.
  *
  * Every value is a string. `phiClass` uses the context-schema kind vocabulary (`PHI` / `NON_PHI`).
  */
@@ -30,8 +33,8 @@ export interface PlatformContextVariable {
 }
 
 const ALL_LANES = 'Bound by prompt assembly (flat `context`), and under `trigger.context` by the realtime live lane and the durable handoff.';
-const ASSEMBLY_AND_HANDOFF =
-  'Bound by prompt assembly (flat `context`, empty when absent) and by the durable handoff under `trigger.context` when its gate applies; NOT by the realtime live lane.';
+const DNA_ALL_LANES =
+  "Bound by prompt assembly (flat `context`), and under `trigger.context` by the realtime live lane and the durable handoff, each behind its own DNA gate; '' when the gate is off, none is authored or the read fails.";
 
 function variable(name: string, phiClass: PlatformContextVariable['phiClass'], description: string): PlatformContextVariable {
   return Object.freeze({ path: `context.${name}`, type: 'string', required: false, phiClass, description, deprecated: false, source: 'platform' });
@@ -40,8 +43,8 @@ function variable(name: string, phiClass: PlatformContextVariable['phiClass'], d
 /** Sorted by path in code-unit order. */
 export const PLATFORM_CONTEXT_VARIABLES: readonly PlatformContextVariable[] = Object.freeze([
   variable('current_department', 'NON_PHI', `The consultation's department name ("General" when unknown). ${ALL_LANES}`),
-  variable('dna_redaction_rules_text', 'PHI', `The clinician's DNA redaction/rewrite rules as a bullet list. ${ASSEMBLY_AND_HANDOFF}`),
-  variable('dna_style_text', 'NON_PHI', `The clinician's effective DNA writing style (style guidance, not patient data). ${ASSEMBLY_AND_HANDOFF}`),
+  variable('dna_redaction_rules_text', 'PHI', `The clinician's DNA redaction/rewrite rules as a bullet list. ${DNA_ALL_LANES}`),
+  variable('dna_style_text', 'NON_PHI', `The clinician's effective DNA writing style (style guidance, not patient data). ${DNA_ALL_LANES}`),
   variable('formatted_previous_visits', 'PHI', `The client-supplied prior-visit history, newest first ('' when none). ${ALL_LANES}`),
   variable('formatted_test_results', 'PHI', `The client-supplied investigations, one line per result ('' when none). ${ALL_LANES}`),
   variable('language_name', 'NON_PHI', `The name of the language the note is written in ("English" by default). ${ALL_LANES}`),

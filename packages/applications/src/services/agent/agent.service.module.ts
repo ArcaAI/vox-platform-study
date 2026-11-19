@@ -24,7 +24,9 @@ import { AgentResolverService } from './agent-resolver.service';
 import { AgentService } from './agent.service';
 import { AgentUsageService } from './agent-usage.service';
 import { TextAgentResolverService } from './text-agent-resolver.service';
+import { AgentVersionResolverService } from './agent-version-resolver.service';
 import { IAgentService } from './IAgentService';
+import { VersionCascadeQueueModule } from '../version-cascade/version-cascade.queue.module';
 
 /**
  * Agent DI module (TASK-863): authoring (`AgentService`), the one resolution
@@ -80,6 +82,8 @@ import { IAgentService } from './IAgentService';
     RunMetricsServiceModule,
     // TASK-1150 — tiers 2 and 3 of the text chain: `TextAgentResolverService` reads the task election.
     AiRoutingPolicyServiceModule,
+    // TASK-1182 Phase C (P-21) — an activation enqueues the version cascade. Enqueue half only: no cycle.
+    VersionCascadeQueueModule,
   ],
   providers: [
     AgentService,
@@ -87,11 +91,22 @@ import { IAgentService } from './IAgentService';
     // `AgentService` decides what to run; this runs it.
     AgentDraftTestService,
     AgentResolverService,
+    // TASK-1182 P-5 — the ONE pinned-version resolver, shared by the harness route and the realtime lane.
+    AgentVersionResolverService,
     TextAgentResolverService,
     AgentInvocationService,
     AgentUsageService,
     { provide: IAgentService, useExisting: AgentService },
   ],
-  exports: [IAgentService, AgentService, AgentDraftTestService, AgentResolverService, TextAgentResolverService, AgentInvocationService, AgentUsageService],
+  exports: [
+    IAgentService,
+    AgentService,
+    AgentDraftTestService,
+    AgentResolverService,
+    AgentVersionResolverService,
+    TextAgentResolverService,
+    AgentInvocationService,
+    AgentUsageService,
+  ],
 })
 export class AgentServiceModule {}

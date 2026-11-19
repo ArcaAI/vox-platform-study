@@ -127,4 +127,29 @@ describe('AgentVersionResolverService.resolveVersion', () => {
     await service.resolveVersion({ tenantId: TENANT, slug: 'clinic-summarizer', versionNumber: 3 });
     expect(agentRepository.findPublishedActiveBySlug).not.toHaveBeenCalled();
   });
+
+  // TASK-1182 A2 — the realtime text plane asks for its own resolve options on the pinned version.
+  it('forwards task and primaryBinding to the shared resolver; the default call is unchanged', async () => {
+    const { service, resolver } = make();
+    const spy = vi.spyOn(resolver, 'resolve');
+    await service.resolveVersion({ tenantId: TENANT, slug: 'clinic-summarizer', versionNumber: 3 });
+    expect(spy).toHaveBeenLastCalledWith({ tenantId: TENANT, agentSlug: 'clinic-summarizer' });
+    await service.resolveVersion(
+      { tenantId: TENANT, slug: 'clinic-summarizer', versionNumber: 3 },
+      { task: AgentTask.TEXT_GENERATION, primaryBinding: 'mark' },
+    );
+    expect(spy).toHaveBeenLastCalledWith({
+      tenantId: TENANT,
+      agentSlug: 'clinic-summarizer',
+      task: AgentTask.TEXT_GENERATION,
+      primaryBinding: 'mark',
+    });
+  });
+
+  it('names the miss: 404 AGENT_VERSION_UNSERVABLE (TASK-1182 P-1)', async () => {
+    const { service } = make();
+    const error = await service.resolveVersion({ tenantId: TENANT, slug: 'clinic-summarizer', versionNumber: 5 }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect((error as NotFoundException).getResponse()).toMatchObject({ code: 'AGENT_VERSION_UNSERVABLE' });
+  });
 });

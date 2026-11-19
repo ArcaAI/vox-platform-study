@@ -575,15 +575,25 @@ def _valid_fact_ledger(value: Any) -> bool:
     return mode_ok and slug_ok
 
 
+def _valid_citations(value: Any) -> bool:
+    """TASK-1183 — ``citations``: ``{ mode?: on|off|inherit }``."""
+    return (
+        isinstance(value, Mapping)
+        and set(value) <= {"mode"}
+        and ("mode" not in value or value["mode"] in WORKFLOW_FACT_LEDGER_MODES)
+    )
+
+
 def _valid_settings(raw: Any) -> bool:
     return (
         isinstance(raw, Mapping)
-        and set(raw) <= {"connections", "sources", "contextSchema", "noteAddons", "factLedger"}
+        and set(raw) <= {"connections", "sources", "contextSchema", "noteAddons", "factLedger", "citations"}
         and _valid_enum_list(raw.get("connections"), WORKFLOW_CONNECTIONS)
         and _valid_enum_list(raw.get("sources"), WORKFLOW_SOURCES)
         and ("contextSchema" not in raw or _valid_context_schema(raw["contextSchema"]))
         and ("noteAddons" not in raw or _valid_note_addons(raw["noteAddons"]))
         and ("factLedger" not in raw or _valid_fact_ledger(raw["factLedger"]))
+        and ("citations" not in raw or _valid_citations(raw["citations"]))
     )
 
 

@@ -288,6 +288,22 @@ export { schemaCompatWarnings, workflowEdgeSchemaWarnings } from './schema-compa
 export type { SchemaCompatFinding } from './schema-compat';
 
 export { compile } from './compiler';
+// TASK-1182 Phase B — the version mode of a prompt binding / agent reference.
+export {
+  AGENT_REF_VERSION_POLICIES,
+  PROMPT_VERSION_POLICIES,
+  PROMPT_VERSION_POLICY_KEY,
+  agentRefPolicyConflict,
+  declaredAgentRefPolicy,
+  declaredPromptVersionPolicy,
+  dropPromptVersionPin,
+  effectiveAgentRefPolicy,
+  effectivePromptVersionPolicy,
+} from './version-policy';
+export type { AgentRefPolicyConflict, AgentRefVersionPolicy, PromptVersionPolicy } from './version-policy';
+// TASK-1182 Phase C — the pure version-cascade planner.
+export { VERSION_CASCADE_CYCLE, compiledAgentRefFacts, planAgentFollowCascade, planPromptCascade } from './version-cascade';
+export type { AgentFollowCascadePlan, CascadeAgentFact, CascadeAgentRef, CascadeWorkflowFact, PromptCascadePlan } from './version-cascade';
 export type {
   CompiledWorkflowConfig,
   CompiledStage,
@@ -347,10 +363,14 @@ export {
   outputSchemaResponseFormat,
   parseAgentTag,
   readAgentFallbackGovernance,
+  readAgentNoteOutput,
+  AGENT_NOTE_SWITCHES,
 } from './agent-schemas';
 export type {
   AgentConfigContext,
   AgentFallbackGovernance,
+  AgentNoteOutput,
+  AgentNoteSwitch,
   AgentConfigProblem,
   AgentConfigView,
   AgentIoDefaults,
@@ -447,6 +467,7 @@ export type {
 export {
   WORKFLOW_CONNECTIONS,
   WORKFLOW_SOURCES,
+  WORKFLOW_CITATIONS_MODES,
   WORKFLOW_FACT_LEDGER_MODES,
   graphSettingsOf,
   workflowSettingsProblems,
@@ -458,6 +479,7 @@ export type {
   WorkflowSource,
   WorkflowContextSchemaSetting,
   WorkflowSettings,
+  WorkflowCitations,
   WorkflowFactLedger,
   WorkflowFactLedgerMode,
   EffectiveWorkflowSettings,

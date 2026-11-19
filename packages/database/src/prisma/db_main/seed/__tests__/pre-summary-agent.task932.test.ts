@@ -21,7 +21,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { SEED_CUSTOMER_TENANT_IDS, SEED_TENANT_ID, SYSTEM_TENANT_ID } from '../00-constants';
-import { DEFAULT_PROMPT_TEMPLATES, TEMPLATE_IDS } from '../07-prompt-template';
+import { DEFAULT_PROMPT_TEMPLATES, GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATE_ID, TEMPLATE_IDS } from '../07-prompt-template';
 import { ARCAAI_CLINICAL_APPROVED_VERSION, ARCAAI_CLINICAL_TEMPLATES, ARCAAI_CLINICAL_TEMPLATE_IDS } from '../07b-arcaai-clinical-templates';
 import { NOTE_CONTEXT_SCHEMA_DEFINITION } from '../07e-consultation-note-context-schema';
 import {
@@ -53,10 +53,10 @@ const systemPreSummaryBody = String(DEFAULT_PROMPT_TEMPLATES.find((template) => 
 const arcaaiPreSummaryBody = String(ARCAAI_CLINICAL_TEMPLATES.find((template) => template.id === ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY)!.content);
 
 describe('TASK-932 D-9 — the `case-notes-pre-summary` warm-start agent', () => {
-  it('Global authors it and SYSTEM carries the promoted copy, both PUBLISHED and bound to the platform pre-summary template', () => {
-    for (const [specs, tenantId] of [
-      [GLOBAL_AGENT_SPECS, SEED_TENANT_ID],
-      [PLATFORM_AGENT_SPECS, SYSTEM_TENANT_ID],
+  it('Global authors it and SYSTEM carries the promoted copy, both PUBLISHED and each bound to its OWN tenant`s pre-summary template', () => {
+    for (const [specs, tenantId, templateId] of [
+      [GLOBAL_AGENT_SPECS, SEED_TENANT_ID, GLOBAL_PRE_SUMMARY_DEFAULT_TEMPLATE_ID],
+      [PLATFORM_AGENT_SPECS, SYSTEM_TENANT_ID, TEMPLATE_IDS.PRE_SUMMARY_DEFAULT],
     ] as const) {
       const spec = specs.find((candidate) => candidate.slug === PRE_SUMMARY_AGENT_SLUG);
       expect(spec, `${tenantId} has no ${PRE_SUMMARY_AGENT_SLUG}`).toBeDefined();
@@ -68,12 +68,11 @@ describe('TASK-932 D-9 — the `case-notes-pre-summary` warm-start agent', () =>
         isActive: true,
         parameters: PRE_SUMMARY_PARAMETERS,
       });
-      // …040 is SYSTEM-owned and in `SYSTEM_SHARED_READ_MODELS`, which is precisely what
-      // `07-prompt-template.ts` records as the reason it was re-owned to SYSTEM: a Global-owned
-      // row "was invisible to every other tenant". Binding both authoring tiers to it is therefore
-      // a read the platform already sanctions — and phase 26 re-points a CLONED agent at the
-      // tenant's own copy (`copyAgents`), so a provisioned tenant never reads across the boundary.
-      expect((spec!.instruction as { promptTemplateId: string }).promptTemplateId).toBe(TEMPLATE_IDS.PRE_SUMMARY_DEFAULT);
+      // TASK-1182 follow-up (expectation changed on purpose): Global used to bind SYSTEM's …040,
+      // on the premise that PromptTemplate is SYSTEM-shared-read. It is not (OD-M: content is
+      // cloned, never read across tenants), so Global could not branch or republish its own agent
+      // (`TEMPLATE_NOT_FOUND`). Each tier now binds the row its own tenant owns.
+      expect((spec!.instruction as { promptTemplateId: string }).promptTemplateId).toBe(templateId);
       expect((spec!.instruction as { promptVersionNumber: number }).promptVersionNumber).toBe(1);
       expect(spec!.tags).toContain('phase:pre-summary');
     }

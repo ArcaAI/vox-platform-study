@@ -141,14 +141,14 @@ const FEATURES: FeatureSpec[] = [
     key: CONSOLE_FEATURE_KEYS.agenticPolicy,
     label: 'Agentic policy (console)',
     description:
-      'Offers the Agentic policy screen (nav entry + route), the authoritative editor for `harness/policy/global` + `harness/live/config`. VISIBILITY ONLY — the harness policy routes stay ability-gated. Defaults OFF.',
+      'Offers the policy-editing tabs of the Agentic policy screen, the authoritative editor for `harness/policy/global` + `harness/live/config`. The screen itself (nav entry + route) and its Instructions tab are always shown (TASK-1168 OD-14); only the policy tabs sit behind this key. VISIBILITY ONLY — the harness policy routes stay ability-gated. Defaults OFF.',
     default: false,
   },
   {
     key: CONSOLE_FEATURE_KEYS.workflowHarness,
     label: 'Workflow & Harness (console)',
     description:
-      'Offers the whole Workflow & Harness domain in the admin console — harness policy, harness observability, harness workflows and workflow runs (nav domain + routes). VISIBILITY ONLY — every route behind it stays ability-gated, and workflow EXECUTION is unaffected. Defaults OFF.',
+      'Offers the whole Workflow & Harness domain in the admin console — harness policy, harness observability and harness workflows (nav domain + routes). Workflow runs are NOT behind it: the run history stays visible whatever this says (TASK-1080 F-05). VISIBILITY ONLY — every route behind it stays ability-gated, and workflow EXECUTION is unaffected. Defaults OFF.',
     default: false,
   },
 

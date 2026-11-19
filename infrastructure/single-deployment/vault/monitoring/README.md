@@ -1,8 +1,18 @@
 # Vault monitoring — Prometheus rules and Grafana dashboard for the retired HA Vault
 
+> **RETIRED DESIGN RECORD (TASK-833).** These rules target the 3-node Raft HA blueprint and were never applied.
+> The live in-cluster `hope-vault` is monitored by `HopeVaultSealed` / `HopeVaultDown` in the deployment repo's
+> `deployment/k8s/base/prometheus/platform.rules.yml`.
+
+## Summary
+
+- Prometheus rules + Grafana dashboard for the retired HA Vault blueprint (leader, quorum, autopilot, audit device); kept as a design record, not for use against `hope-vault`.
+- Last verified: 2026-11-19 (pointers only, against deployment repo 99a847d). The rules themselves were not re-run (Not verified: no HA cluster exists).
+- `alerts-app.yaml` depends on `arca_vault_*` metrics that the API still does not export (grep of `apps/` and `packages/` on `dev-2.3`: no matches).
+
 Prometheus rules and a Grafana dashboard for the retired HA Vault cluster blueprint (see
 [../README.md](../README.md) — never applied to the in-cluster Vault, which still has no seal
-alerting). Scraping itself is wired by the blueprint's **ServiceMonitor**
+alerting at the time of writing; see the banner above for what replaced it). Scraping itself is wired by the blueprint's **ServiceMonitor**
 (`../manifests/service-monitor.yaml`), which scrapes every node (active + standby) at
 `/v1/sys/metrics?format=prometheus`.
 
@@ -43,7 +53,7 @@ seal & leader timelines, leases & tokens, audit failure rates, and PVC free-spac
 
 The API already serves `prom-client` at `GET /metrics` (`apps/api/src/observability/metrics.ts`).
 Exporting these is a small, additive follow-up (a gauge with a `collect()` hook reading the live
-`SecretsService`). See `docs/operations/vault/README.md#app-side-vault-metrics-future`.
+`SecretsService`). (The earlier pointer to an "app-side Vault metrics" section in `docs/operations/vault/README.md` no longer resolves; that section never existed in the live-model rewrite.)
 
 ## Gotchas
 
@@ -55,4 +65,4 @@ Exporting these is a small, additive follow-up (a gauge with a `collect()` hook 
 ## Related
 
 - [../README.md](../README.md) — the retired Vault HA blueprint this monitoring set belongs to
-- [../../../../docs/operations/vault/README.md](../../../../docs/operations/vault/README.md) — day-2 operator runbook, including the app-side metrics follow-up
+- [../../../../docs/operations/vault/README.md](../../../../docs/operations/vault/README.md) — live Vault model + retired-design reference

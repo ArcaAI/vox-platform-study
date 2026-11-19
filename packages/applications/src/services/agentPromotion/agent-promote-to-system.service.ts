@@ -449,6 +449,8 @@ export class AgentPromoteToSystemService extends BaseService implements IAgentPr
     if (refs.length === 0) {
       // A version pin with no template is half a reference; it would number a version of nothing.
       if (PROMPT_VERSION_NUMBER_KEY in withoutGate) delete withoutGate[PROMPT_VERSION_NUMBER_KEY];
+      // TASK-1182 — a version mode is only valid beside a template, like the number.
+      if ('promptVersionPolicy' in withoutGate) delete withoutGate.promptVersionPolicy;
       return { instruction: withoutGate, copied: 0 };
     }
 

@@ -188,4 +188,36 @@ describe('UnifiedAuthGuard — service-account branch', () => {
     await guard.canActivate(withToken());
     expect(clsService.set).toHaveBeenCalledWith('tenantId', TENANT_A);
   });
+
+  // TASK-1182 follow-up (found on dev 2026-11-18): services that re-check a privilege inside the
+  // handler read the CLS `userAbility` (PromptManagementService.assertCanMutate, ApiKeyService,
+  // ServiceAccountService). The JWT path publishes it; this path built the account's ability and
+  // dropped it, so a service account holding svc:admin:prompt-template:manage got 403 "Caller cannot
+  // mutate default prompt templates" on every tenant template PATCH.
+  describe('publishes the account ability for in-handler checks', () => {
+    it('sets CLS userAbility (and request.ability) to the ability built from the account scopes', async () => {
+      const ability = createMockAbility({ 'manage:Department': true });
+      policyEngine.buildAbilityFromRules.mockReturnValue(ability);
+      const context = withToken();
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(clsService.set).toHaveBeenCalledWith('userAbility', ability);
+      expect((context.switchToHttp().getRequest() as { ability?: unknown }).ability).toBe(ability);
+    });
+
+    it('publishes it also on a route that declares svc scopes but no @CanManage permission', async () => {
+      delete metadata[REQUIRED_PERMISSIONS_KEY];
+      const ability = createMockAbility({ 'manage:PromptTemplate': true });
+      policyEngine.buildAbilityFromRules.mockReturnValue(ability);
+      await expect(guard.canActivate(withToken())).resolves.toBe(true);
+      expect(clsService.set).toHaveBeenCalledWith('userAbility', ability);
+    });
+
+    it('the published ability is the ACCOUNT ability, so an unheld subject still answers false', async () => {
+      const ability = createMockAbility({ 'manage:Department': true });
+      policyEngine.buildAbilityFromRules.mockReturnValue(ability);
+      await guard.canActivate(withToken());
+      const published = clsService.set.mock.calls.find(([key]: [string]) => key === 'userAbility')?.[1] as AppAbility;
+      expect(published.can('manage', 'PromptTemplate')).toBe(false);
+    });
+  });
 });

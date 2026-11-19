@@ -138,6 +138,21 @@ export const CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MIN = 1_000;
 export const CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MAX = 20_000;
 
 /**
+ * TASK-1181 OD-17 (owner, 2026-11-18) — how long a realtime flush waits for the start-time load of the
+ * clinician's DNA texts before binding them `''`. Was the code constant `REALTIME_DNA_LOAD_CAP_MS = 2000`;
+ * the owner asked for it governed (rule 00 §Configuration Principles: a threshold is configuration).
+ * Past the cap only THAT flush goes without the texts — the load stays memoised and a later flush gets
+ * the settled value — so a low value costs early guidance, never a note. Bounded 1–10 000 ms: a positive
+ * whole number, and no flush should wait longer than 10 s on a settings-tier read. Tenant → SYSTEM like
+ * `stopNerTimeoutMs`; read ONCE per consultation, at session start. Deliberately NOT in
+ * {@link CONSULTATION_REALTIME_DEFAULTS} (the per-flush budget batch).
+ */
+export const CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_KEY = 'consultation.realtime.dnaLoadCapMs';
+export const CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_DEFAULT = 2_000;
+export const CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MIN = 1;
+export const CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MAX = 10_000;
+
+/**
  * Code defaults for the `consultation.realtime.*` runtime budgets — the single source
  * of truth shared by the descriptors below and the live-documentation consumer.
  */
@@ -380,6 +395,31 @@ export const CONSULTATION_REALTIME_SETTINGS: SettingDescriptor[] = [
         value > CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MAX
       ) {
         return `${CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_KEY} must be a whole number of milliseconds between ${CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MIN} and ${CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MAX}.`;
+      }
+    },
+  },
+  {
+    key: CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    // A tenant may run its own (slower) secrets or DB path; absent ⇒ the platform value.
+    maxScope: 'tenant',
+    editableBy: 'GlobalSetting',
+    globalOnly: false,
+    failMode: 'open-to-default',
+    category: 'Agentic Context',
+    label: 'Live note: DNA texts load cap (ms)',
+    description: `How long a live-note update waits for the clinician's DNA writing style and redaction rules to load at the start of a consultation. Past this, that update is written without them and a later update uses them once loaded. Bounded to ${CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MIN}–${CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MAX} ms. Read once per consultation, when it starts.`,
+    default: CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_DEFAULT,
+    validate: (value: unknown): string | void => {
+      if (
+        typeof value !== 'number' ||
+        !Number.isInteger(value) ||
+        value < CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MIN ||
+        value > CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MAX
+      ) {
+        return `${CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_KEY} must be a whole number of milliseconds between ${CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MIN} and ${CONSULTATION_REALTIME_DNA_LOAD_CAP_MS_MAX}.`;
       }
     },
   },

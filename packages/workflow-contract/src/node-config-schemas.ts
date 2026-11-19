@@ -1048,6 +1048,13 @@ const CORE_AGENT_SCHEMA: NodeConfigSchema = Object.freeze({
           summary: 'Pin one version of the agent instead of using the latest.',
           description: 'Pin one published version. Absent means the agent`s ACTIVE version.',
         }),
+        versionPolicy: Object.freeze({
+          type: 'string',
+          enum: Object.freeze(['pinned', 'follow-active']),
+          summary: "Keep this version, or follow the agent's active version.",
+          description:
+            'TASK-1182 — `pinned` needs `versionNumber`; `follow-active` must not name one. Absent: `pinned` when `versionNumber` is set, else `follow-active`. What runs is always the version publish froze.',
+        }),
       }),
     }),
     overrides: Object.freeze({
