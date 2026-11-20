@@ -70,6 +70,7 @@ import {
   useNamedEntities,
   useNoteCoverage,
   useNoteCriticalTermFlags,
+  getContextSchemaDefinition,
   useScopingDepartments,
   useStartRecording,
   useSummaryJobProgress,
@@ -96,6 +97,7 @@ import { ConsultationsColumn, type ConsultationListRow } from './scribe/consulta
 import { NotePersonalizationPanel } from './scribe/note-personalization-panel';
 import type { OpenConsultationOptions } from './scribe/consultations-column';
 import { cancelGenerationErrorMessage } from '../lib/cancel-generation-error';
+import { buildPlaygroundOpenContext, localDay } from '../lib/open-context';
 import { deriveSummaryLanguages } from '../lib/summary-languages';
 import { GoverningWorkflowMeta } from './scribe/governing-workflow-meta';
 import { LiveSessionColumn, type SdkTranscriptSegment, type TranscriptReviewHighlight } from './scribe/live-session-column';
@@ -326,6 +328,8 @@ function ScribeWorkspace() {
 
   const departments = useScopingDepartments();
   const departmentList = departments.data ?? [];
+  // BUG-441 — the acting clinician, for the structured context a governed open carries.
+  const sessionQuery = useSession();
   // TASK-1102 OD-11 — the department the consultation opens in: the clinician's pick, else their
   // default department, else the only one they have. With several departments and no default it stays
   // empty and the column asks (DEPARTMENT_REQUIRED).
@@ -588,8 +592,22 @@ function ScribeWorkspace() {
       // how a REVISIT is declared: the platform derives the visit type from it, and the
       // department workflows branch on that (`n_visit`), so there is no separate visit-type field
       // to send.
+      // BUG-441 — the structured context the tenant's governing workflow requires (UAT: `encounter`).
+      // Without it the run's trigger rejects an empty payload and neither the pre-summary nor a
+      // later Generate can run. `undefined` (no required kind, no schema, a value the console cannot
+      // name) leaves the open exactly as it was.
+      const effectiveDepartment = departmentList.find((department) => department.id === (options.departmentId ?? effectiveDepartmentId));
+      const openContext = buildPlaygroundOpenContext({
+        definition: await getContextSchemaDefinition(options.departmentId ?? (effectiveDepartmentId || undefined)),
+        departmentCode: effectiveDepartment?.code ?? null,
+        doctorId: sessionQuery.data?.effectiveUser.id ?? null,
+        patientId,
+        parentConsultationId: options.parentConsultationId ?? options.previousConsultationIds?.[0] ?? null,
+        today: localDay(),
+      });
       const opened = await sdkSession.open({
         patientId,
+        ...(openContext ? { context: openContext } : {}),
         ...(options.departmentId ? { departmentId: options.departmentId } : {}),
         ...(options.workflowDefinitionSlug ? { workflowDefinitionSlug: options.workflowDefinitionSlug } : {}),
         ...(options.language ? { language: options.language } : {}),

@@ -68,15 +68,34 @@ interface UserDepartmentAssignment {
   isPrimary?: boolean;
 }
 
-export async function listScopingDepartments(): Promise<Array<{ id: string; name: string; isPrimary: boolean }>> {
+export async function listScopingDepartments(): Promise<Array<{ id: string; name: string; code?: string; isPrimary: boolean }>> {
   const assignments = await getJson<UserDepartmentAssignment[]>('users/me/departments');
   return assignments.map((assignment) => ({
     // The consultation is opened with the DEPARTMENT id, never the assignment
     // row id — the gateway would not recognise the latter.
     id: assignment.departmentId,
     name: assignment.departmentName ?? assignment.departmentCode ?? assignment.departmentId,
+    // BUG-441 — the code a tenant's context schema names its department by.
+    ...(assignment.departmentCode ? { code: assignment.departmentCode } : {}),
     isPrimary: assignment.isPrimary === true,
   }));
+}
+
+/**
+ * BUG-441 — the `definition` of the tenant's pinned context schema (department-scoped when one is
+ * named), the document `buildPlaygroundOpenContext` reads its required kinds from. Best-effort by
+ * contract: a read that fails answers `undefined` and the open goes out without a context, exactly
+ * as before — a discovery read must never stop a consultation.
+ */
+export async function getContextSchemaDefinition(departmentId?: string): Promise<unknown> {
+  try {
+    const bundle = await getJson<{ definition?: unknown }>(
+      departmentId ? `tenants/me/context-schema?departmentId=${encodeURIComponent(departmentId)}` : 'tenants/me/context-schema',
+    );
+    return bundle?.definition;
+  } catch {
+    return undefined;
+  }
 }
 
 /** One row of `GET dna-writing-styles/mine` (`DnaReportResponse`). */

@@ -155,6 +155,8 @@ export interface OpenConsultationOptions {
 export interface DepartmentOption {
   id: string;
   name: string;
+  /** BUG-441 — the department code a context schema names the department by. */
+  code?: string;
   /** The doctor's default department (TASK-1102 OD-11). */
   isPrimary?: boolean;
 }
