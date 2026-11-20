@@ -1,0 +1,93 @@
+{
+  "label": "on",
+  "tag": "t1183-on-1795145623109",
+  "dept": "RAD",
+  "data": "GEN",
+  "tenantId": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+  "steps": {
+    "open": {
+      "status": 201,
+      "id": "01a1f704-68ec-755e-a801-e7b8a168d8d0"
+    },
+    "start": {
+      "status": 200
+    },
+    "declare": {
+      "status": 201,
+      "body": {
+        "uploadUrl": true
+      }
+    },
+    "upload": {
+      "status": 202
+    },
+    "complete": {
+      "status": 202
+    },
+    "transcript": {
+      "waitedMs": 55446,
+      "found": true,
+      "itemId": "01a1f705-81e3-7b2d-89bf-e2a5edeaac1c"
+    },
+    "stop": {
+      "status": 200
+    },
+    "summaryEnqueue": {
+      "status": 201
+    },
+    "note": {
+      "waitedMs": 59830,
+      "found": true,
+      "noteId": "01a1f707-77c4-7810-b8e1-4820e2965007"
+    }
+  },
+  "noteCitationMarkers": 33,
+  "noteMarkerSample": [
+    "[A1]",
+    "[A1]",
+    "[A1]",
+    "[A1]",
+    "[A1]"
+  ],
+  "noteChars": 4059,
+  "contextTypes": [
+    "ENCOUNTER_RECAP",
+    "FACT_LEDGER",
+    "RAW_SUMMARY",
+    "STRUCTURED",
+    "STRUCTURED",
+    "STRUCTURED",
+    "STRUCTURED",
+    "TRANSCRIPT"
+  ],
+  "factLedgerItems": 1,
+  "activity": {
+    "status": 200,
+    "kinds": [
+      "undefined:",
+      "STRUCTURED:",
+      "STRUCTURED:",
+      "STRUCTURED:",
+      "STRUCTURED:",
+      "undefined:",
+      "undefined:RECORDING",
+      "ATTACHMENT:",
+      "undefined:RECORDING",
+      "undefined:",
+      "FACT_LEDGER:",
+      "ENCOUNTER_RECAP:",
+      "NOTE:",
+      "undefined:STOPPED"
+    ]
+  },
+  "coverage": {
+    "status": 200,
+    "coverageStatus": "gaps",
+    "gapKinds": [
+      "missing_fact",
+      "missing_fact",
+      "unstated_fact"
+    ]
+  },
+  "consultationId": "01a1f704-68ec-755e-a801-e7b8a168d8d0"
+}

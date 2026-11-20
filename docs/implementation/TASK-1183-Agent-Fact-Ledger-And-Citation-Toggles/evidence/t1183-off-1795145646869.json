@@ -1,0 +1,81 @@
+{
+  "label": "off",
+  "tag": "t1183-off-1795145646869",
+  "dept": "LAB",
+  "data": "GEN",
+  "tenantId": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+  "steps": {
+    "open": {
+      "status": 201,
+      "id": "01a1f704-c692-7b37-85f7-ed20a0f6a271"
+    },
+    "start": {
+      "status": 200
+    },
+    "declare": {
+      "status": 201,
+      "body": {
+        "uploadUrl": true
+      }
+    },
+    "upload": {
+      "status": 202
+    },
+    "complete": {
+      "status": 202
+    },
+    "transcript": {
+      "waitedMs": 54267,
+      "found": true,
+      "itemId": "01a1f705-c29a-7cfc-9895-810b0ec5fd0a"
+    },
+    "stop": {
+      "status": 200
+    },
+    "summaryEnqueue": {
+      "status": 201
+    },
+    "note": {
+      "waitedMs": 42453,
+      "found": true,
+      "noteId": "01a1f707-605b-729e-9eb8-22a787a4a155"
+    }
+  },
+  "noteCitationMarkers": 0,
+  "noteMarkerSample": [],
+  "noteChars": 3411,
+  "contextTypes": [
+    "RAW_SUMMARY",
+    "STRUCTURED",
+    "STRUCTURED",
+    "STRUCTURED",
+    "STRUCTURED",
+    "TRANSCRIPT"
+  ],
+  "factLedgerItems": 0,
+  "activity": {
+    "status": 200,
+    "kinds": [
+      "undefined:",
+      "STRUCTURED:",
+      "STRUCTURED:",
+      "STRUCTURED:",
+      "STRUCTURED:",
+      "undefined:",
+      "undefined:RECORDING",
+      "ATTACHMENT:",
+      "undefined:RECORDING",
+      "undefined:",
+      "NOTE:",
+      "undefined:STOPPED"
+    ]
+  },
+  "coverage": {
+    "status": 200,
+    "coverageStatus": "unchecked",
+    "gapKinds": [
+      "ledger_disabled"
+    ]
+  },
+  "consultationId": "01a1f704-c692-7b37-85f7-ed20a0f6a271"
+}

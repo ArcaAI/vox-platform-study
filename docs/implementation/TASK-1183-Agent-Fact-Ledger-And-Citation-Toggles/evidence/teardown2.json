@@ -1,0 +1,17 @@
+{
+  "on": {
+    "found": true,
+    "slug": "uat-gen-t1183-on",
+    "delete": 200
+  },
+  "off": {
+    "found": true,
+    "slug": "uat-gen-t1183-off",
+    "delete": 200
+  },
+  "verify": {
+    "total": 12,
+    "t1183Left": 0,
+    "tenantDefault": "uat-gen-consultation"
+  }
+}

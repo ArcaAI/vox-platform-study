@@ -1,0 +1,40 @@
+{
+  "on": {
+    "assignmentDelete": 428,
+    "workflowDeprecate": {
+      "status": 200
+    },
+    "agentArchive": {
+      "status": 200
+    }
+  },
+  "off": {
+    "assignmentDelete": 428,
+    "workflowDeprecate": {
+      "status": 200
+    },
+    "agentArchive": {
+      "status": 200
+    }
+  },
+  "verify": {
+    "assignmentsLeft": 2,
+    "totalAssignments": 14,
+    "radLabAssignments": 2,
+    "tenantDefault": "uat-gen-consultation",
+    "casenoteFinalization": {
+      "status": "PUBLISHED",
+      "active": true,
+      "versionNumber": 2,
+      "parameters": {
+        "generation": {
+          "maxTokens": 4096,
+          "reasoning": {
+            "enabled": false
+          },
+          "temperature": 0
+        }
+      }
+    }
+  }
+}

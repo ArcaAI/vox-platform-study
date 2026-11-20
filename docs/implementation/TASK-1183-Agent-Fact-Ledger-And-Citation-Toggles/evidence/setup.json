@@ -1,0 +1,74 @@
+{
+  "on": {
+    "agentId": "01a1f703-fc96-7c43-bac6-89c16265c3ab",
+    "agentSlug": "casenote-finalization-t1183-on",
+    "agentValidate": {
+      "status": 200
+    },
+    "agentPublished": {
+      "status": "PUBLISHED",
+      "versionNumber": 1,
+      "parameters": {
+        "note": {
+          "citations": "on",
+          "factLedger": "on"
+        },
+        "generation": {
+          "maxTokens": 4096,
+          "reasoning": {
+            "enabled": false
+          },
+          "temperature": 0
+        }
+      }
+    },
+    "workflowId": "01a1f704-1739-7ab9-a5d3-c08588148eda",
+    "workflowSlug": "uat-gen-t1183-on",
+    "workflowValidate": {
+      "status": 200
+    },
+    "workflowPublished": {
+      "status": "PUBLISHED",
+      "finalizer": "\"agentRef\":{\"slug\":\"casenote-finalization-t1183-on\",\"versionNumber\":1,\"versionPolicy\":\"follow-active\"}"
+    },
+    "assignmentId": "01a1f704-1d6c-7f34-a135-4a12aeb93d6f",
+    "dept": "RAD",
+    "deptId": "01a19875-bf6b-7a79-9dcb-e6c345196eb1"
+  },
+  "off": {
+    "agentId": "01a1f704-1e48-7788-a813-c09e3e8d823a",
+    "agentSlug": "casenote-finalization-t1183-off",
+    "agentValidate": {
+      "status": 200
+    },
+    "agentPublished": {
+      "status": "PUBLISHED",
+      "versionNumber": 1,
+      "parameters": {
+        "note": {
+          "citations": "off",
+          "factLedger": "off"
+        },
+        "generation": {
+          "maxTokens": 4096,
+          "reasoning": {
+            "enabled": false
+          },
+          "temperature": 0
+        }
+      }
+    },
+    "workflowId": "01a1f704-227a-7d1b-87d7-9dc11e407d61",
+    "workflowSlug": "uat-gen-t1183-off",
+    "workflowValidate": {
+      "status": 200
+    },
+    "workflowPublished": {
+      "status": "PUBLISHED",
+      "finalizer": "\"agentRef\":{\"slug\":\"casenote-finalization-t1183-off\",\"versionNumber\":1,\"versionPolicy\":\"follow-active\"}"
+    },
+    "assignmentId": "01a1f704-269e-7dc4-ba3d-b3faa8b1262e",
+    "dept": "LAB",
+    "deptId": "01a19875-bf52-7b44-9a07-4d087186bcb5"
+  }
+}

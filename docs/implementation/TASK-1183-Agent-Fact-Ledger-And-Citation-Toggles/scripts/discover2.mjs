@@ -1,0 +1,16 @@
+import { call, unwrap } from '../../TASK-1118-ArcaAI-UAT-Tenant-E2E/scripts/lib.mjs';
+import { taToken } from '../../TASK-1118-ArcaAI-UAT-Tenant-E2E/scripts/ta.mjs';
+const token = await taToken();
+const d = unwrap(await call('GET', '/admin/workflow-definitions/01a19b3f-cd0b-7ba7-a006-a94771fa2cf0', { token }));
+const cc = d.compiledConfig;
+console.log('cc keys', Object.keys(cc).join(','));
+console.log('settings', JSON.stringify(d.graph?.settings));
+const s = JSON.stringify(cc);
+const i = s.indexOf('casenote-finalization');
+console.log(s.slice(Math.max(0, i - 300), i + 300));
+const al = unwrap(await call('GET', '/admin/agents?limit=300', { token }));
+const a = (Array.isArray(al) ? al : al.items).find((x) => x.slug === 'casenote-finalization');
+console.log('agent', a.id);
+const g = await call('GET', `/admin/agents/${a.id}`, { token });
+const ad = unwrap(g);
+console.log(ad.status, ad.isActive, ad.versionNumber, 'etag', g.headers.etag, JSON.stringify(ad.parameters));
