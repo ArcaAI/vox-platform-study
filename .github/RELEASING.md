@@ -46,7 +46,9 @@ The tag run then:
 2. checks every selected image's `src-<hash>` is in the registry (builds any that
    are missing), and tags it `2.5.0` and `ALL-2.5.0` on the same digest;
 3. creates the GitHub Release with each image's digest reference;
-4. deploys to `staging`, then waits for a reviewer on `production`.
+4. deploys to `staging`, then waits for a reviewer on `production`; each deploy
+   ends with the verify step. `deploy.yml` refuses production for a run that is
+   not for a tag.
 
 Protect release tags (Settings → Rules → Rulesets, target tags `*-*`): restrict
 creation to maintainers and block updates and deletions. A release tag must never
@@ -68,6 +70,12 @@ override. For production, re-run on the previous release tag.
    (`x-access-token` for GitHub, `oauth2` for GitLab), and add required reviewers to
    `production`. Restrict `production` to release tags (deployment branches and
    tags: `*-*`).
-3. List the environments to switch on: `DEPLOY_ENVIRONMENTS=dev,staging,production`.
+3. Verify: give each Environment `VERIFY_API_URL`, `VERIFY_CONSOLE_URL` and
+   `EXPECTED_GATEWAY_ORIGIN` (the overlay's `CONSOLE_GATEWAY_ORIGIN`, or `same-origin`).
+   After each promotion `deploy.yml` waits for the gateway to report the commit and
+   checks the console sends the browser to that environment's gateway (issue #101).
+   An unset value skips its check with a warning; production fails without
+   `VERIFY_API_URL`. All variables: `docs/operations/ci-cd-variables/README.md`.
+4. List the environments to switch on: `DEPLOY_ENVIRONMENTS=dev,staging,production`.
    An environment listed here with a missing setting fails loudly; one not listed
    is skipped.

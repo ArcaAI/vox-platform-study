@@ -34,7 +34,7 @@
 # ── Pre-pull base images ─────────────────────────────────────────────────────
 
 warm-up-base-images:
-  stage: build
+  stage: base
   tags: [build]
   image: docker:28
   timeout: 60m
@@ -137,6 +137,7 @@ warm-up-base-images:
 
 build-python-base:
   extends: .build-template
+  stage: base
   needs:
     - job: warm-up-base-images
       optional: true

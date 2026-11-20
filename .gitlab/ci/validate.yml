@@ -383,6 +383,20 @@ promote-pin-idempotence:
     - !reference [.skip-on-dev-2-1, rules]
     - !reference [.rules-promote-scripts, rules]
 
+# ── Post-deploy verify script (TASK-1184) ───────────────────────────────────
+# verify-deploy.sh decides whether a deploy "arrived" in every environment of
+# both CIs; its tests use a fake curl, so this job touches no network.
+verify-deploy-script:
+  stage: validate
+  tags: [fast]
+  needs: []
+  image: alpine:3.21
+  script:
+    - sh .gitlab/ci/tests/verify-deploy.test.sh
+  rules:
+    - !reference [.skip-on-dev-2-1, rules]
+    - !reference [.rules-promote-scripts, rules]
+
 # ── Release tag grammar gate ─────────────────────────────────────────────────
 # Rejects a `<SVC>-`/`ALL-` release tag that does not match the frozen SemVer
 # grammar in packages/utils/src/version-grammar.ts. Runs only on the `release`

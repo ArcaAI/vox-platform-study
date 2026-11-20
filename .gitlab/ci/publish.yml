@@ -126,8 +126,8 @@ publish-sdk:
     - pnpm changeset publish
 
     - echo "Committing version bumps..."
-    - git config user.email "ci@arcaai.com"
-    - git config user.name "GitLab CI"
+    - git config user.email "$CI_GIT_AUTHOR_EMAIL"
+    - git config user.name "$CI_GIT_AUTHOR_NAME"
     - git add -A
     - |
       if ! git diff --cached --quiet; then

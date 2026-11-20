@@ -8,7 +8,7 @@ services contract test still reference them, and the GitLab mirror is still fed.
 |---|---|---|
 | `ci.yml` | the whole pipeline: install, validate, test, then build, release and deploy | PRs, merge queue, pushes to `main`/`maintenance/**`, release tags, nightly, manual |
 | `build.yml` | build, image scan, sbom/sign | called by `ci.yml` after `CI OK` |
-| `deploy.yml` | deploy (`promote.sh` digest promotion) | called by `ci.yml` after the images |
+| `deploy.yml` | deploy (`promote.sh` digest promotion) + verify (`verify-deploy.sh`) | called by `ci.yml` after the images |
 | `release-sdk.yml` | `publish-sdk`, `changelog-draft` | called by `ci.yml` on `SDK-*`/`ALL-*` tags after `CI OK`; manual (dry run) |
 | `security.yml` | `scan-gitleaks`, `scan-source` (+ zizmor workflow audit) | PRs, merge queue, `main`, weekly |
 | `mirror-images.yml` | `mirror-images` | weekly, manual |
@@ -84,6 +84,8 @@ Rekor transparency log). A manual run can force images with `images: all` or a l
 | `DEPLOY_ENVIRONMENTS`, e.g. `dev,staging,production` | repository variable | deploys to those environments |
 | `DEPLOY_REPO_URL`, `DEPLOY_TOKEN_USERNAME`, `DEPLOY_OVERLAY_PATH`, `IMAGE_PULL_REGISTRY` | environment variables | where and how each environment deploys |
 | `DEPLOY_TOKEN` | environment secret | write access to the deployment repo |
+| `VERIFY_API_URL`, `VERIFY_CONSOLE_URL`, `EXPECTED_GATEWAY_ORIGIN` | environment variables | post-deploy verify (`.gitlab/ci/verify-deploy.sh`) |
+| `DEPLOY_GIT_AUTHOR_NAME`, `DEPLOY_GIT_AUTHOR_EMAIL` | environment variables | author of deployment-repo commits |
 | required reviewers on `production` | environment protection | approval before production |
 
 **Optional configuration:**

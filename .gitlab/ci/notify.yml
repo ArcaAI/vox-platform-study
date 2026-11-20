@@ -39,13 +39,13 @@ github-backup:
     - apk add --no-cache git git-lfs curl
     - !reference [.vault-oidc, before_script]
     - git lfs install --force
-    - git config --global user.name "GitLab CI"
-    - git config --global user.email "ci@gitlab.com"
+    - git config --global user.name "$CI_GIT_AUTHOR_NAME"
+    - git config --global user.email "$CI_GIT_AUTHOR_EMAIL"
   script:
     - |
       set -eu
 
-      GITHUB_AUTH_URL="https://${GITHUB_BACKUP_USER}:${GITHUB_BACKUP_TOKEN}@github.com/4bits-vn/project-hope-v2.git"
+      GITHUB_AUTH_URL="https://${GITHUB_BACKUP_USER}:${GITHUB_BACKUP_TOKEN}@${GITHUB_BACKUP_REPO}"
       git remote add github $GITHUB_AUTH_URL
 
       # Fetch LFS objects referenced by HEAD so they can be pushed. Bounded

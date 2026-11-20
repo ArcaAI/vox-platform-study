@@ -121,11 +121,13 @@ stages:
   - validate
   - prepare
   - test
+  - base      # base images other builds start FROM (TASK-1184)
   - build
   - scan
   - publish
-  - deploy
-  - notify
+  - deploy    # promote: pin digests in the GitOps deployment repo
+  - verify    # the environment serves the build, wired to its own gateway
+  - notify    # GitHub backup
 
 default:
   interruptible: true
@@ -139,6 +141,23 @@ variables:
   # GITHUB_REPO_URL removed: nothing read it. The
   # github-backup job builds its remote URL from a literal in .gitlab/ci/notify.yml.
   GITHUB_BACKUP_BRANCH: "back-up"
+  # ── Deployment identity (TASK-1184) ────────────────────────────────────────
+  # Defaults only. A project/group CI/CD variable of the same name overrides
+  # every value below without a YAML edit (GitLab variable precedence), and an
+  # environment-scoped one overrides it for that environment alone. Reference:
+  # docs/operations/ci-cd-variables/README.md.
+  #
+  # GitHub repository (host/owner/name, no scheme, no credentials) that
+  # github-backup force-pushes $GITHUB_BACKUP_BRANCH to.
+  GITHUB_BACKUP_REPO: "github.com/4bits-vn/project-hope-v2.git"
+  # Registry host the CLUSTER pulls from, pinned into the overlays by
+  # promote.sh. It can differ from $REGISTRY, which is where CI pushes.
+  PUBLIC_REGISTRY_HOST: "registry.taphuynh.dev"
+  # GitOps deployment repository promote-* commits digest pins to.
+  DEPLOY_REPO_URL: "https://git.taphuynh.dev/arca/hope-v2-deployment.git"
+  # Author of the commits CI makes (deployment repo pins, SDK version bumps).
+  CI_GIT_AUTHOR_NAME: "GitLab CI"
+  CI_GIT_AUTHOR_EMAIL: "ci@arcaai.com"
   RUN_NOTIFY_ONLY: ""
   #
   # ── Git LFS ────────────────────────────────────────────────────────────────

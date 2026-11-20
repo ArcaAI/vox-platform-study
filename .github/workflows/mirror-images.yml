@@ -77,10 +77,12 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Mirror
         env:
-          REGISTRY: ghcr.io
-          CI_PROJECT_PATH: ${{ github.repository }}
-          CI_REGISTRY_USER: ${{ github.actor }}
-          CI_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          # Same registry and namespace the image builds push to (CI.md);
+          # ghcr.io and this repository when they are not set.
+          REGISTRY: ${{ vars.IMAGE_REGISTRY || 'ghcr.io' }}
+          CI_PROJECT_PATH: ${{ vars.IMAGE_NAMESPACE || github.repository }}
+          CI_REGISTRY_USER: ${{ (vars.IMAGE_REGISTRY || 'ghcr.io') == 'ghcr.io' && github.actor || secrets.REGISTRY_USERNAME }}
+          CI_REGISTRY_PASSWORD: ${{ (vars.IMAGE_REGISTRY || 'ghcr.io') == 'ghcr.io' && secrets.GITHUB_TOKEN || secrets.REGISTRY_PASSWORD }}
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: |
           export CI_PROJECT_PATH="${CI_PROJECT_PATH,,}"

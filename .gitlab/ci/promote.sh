@@ -386,7 +386,9 @@ IMAGES_RETAGGED="yes"
 # independent of CI_PROJECT_PATH, which is the *build-side* registry path.
 KUSTOMIZE_IMAGE_PREFIX="hope-v2"
 # The host the CLUSTER pulls from; it can differ from the push REGISTRY.
-PUBLIC_REGISTRY_HOST="${PUBLIC_REGISTRY_HOST:-registry.taphuynh.dev}"
+# Set by the caller: .gitlab-ci.yml `variables:` (overridable CI/CD variable)
+# or GitHub's vars.IMAGE_PULL_REGISTRY. No host is assumed here (TASK-1184).
+: "${PUBLIC_REGISTRY_HOST:?PUBLIC_REGISTRY_HOST is not set: the registry host the cluster pulls from}"
 
 # Re-applying the pins is a pure function of $PROMOTED, so it can be replayed
 # on a moved tip — that is what makes the push retry below safe.

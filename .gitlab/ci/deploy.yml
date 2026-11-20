@@ -58,7 +58,7 @@
   id_tokens: !reference [.vault-oidc-id-token, id_tokens]
   variables:
     VAULT_SECRETS: !reference [.vault-secret-sets, deploy]
-    DEPLOY_REPO_URL: "https://git.taphuynh.dev/arca/hope-v2-deployment.git"
+    # DEPLOY_REPO_URL: global default in .gitlab-ci.yml, overridable per project/environment.
     # promote.sh's freshness guard asks whether the commit the deployment repo
     # is currently promoted FROM is an ancestor of this one. That is a question
     # about real history, and GitLab's default shallow clone (20 commits) cannot
@@ -71,8 +71,8 @@
     - apk add --no-cache git curl bash
     - !reference [.vault-oidc, before_script]
     - !reference [.buildx-registry-login, before_script]
-    - git config --global user.email "ci@arcaai.com"
-    - git config --global user.name "GitLab CI"
+    - git config --global user.email "$CI_GIT_AUTHOR_EMAIL"
+    - git config --global user.name "$CI_GIT_AUTHOR_NAME"
     - |
       set -eu
       # ── KUSTOMIZE COMES OUT OF A REGISTRY IMAGE, NOT OFF GITHUB ─────────────
@@ -117,7 +117,7 @@
     - sh .gitlab/ci/promote.sh
 
 promote-dev:
-  extends: .promote-base
+  extends: [.promote-base, .dev-endpoints]
   # Only one promotion into dev at a time, across every pipeline and every
   # branch. This does NOT stop an older pipeline promoting later — a lock
   # orders writers, it does not order their payloads — so it is the cheap half
@@ -135,7 +135,7 @@ promote-dev:
     - if: $PIPELINE_TYPE == "dev"
   environment:
     name: dev
-    url: $DEV_HEALTH_URL
+    url: $VERIFY_CONSOLE_URL
 
 promote-staging:
   extends: .promote-base
@@ -155,7 +155,7 @@ promote-staging:
     - if: $PIPELINE_TYPE == "staging"
   environment:
     name: staging
-    url: https://staging.hope.arcaai.com
+    url: $VERIFY_CONSOLE_URL
 
 promote-prod:
   extends: .promote-base
@@ -185,6 +185,7 @@ promote-prod:
       when: manual
   environment:
     name: production
+    url: $VERIFY_CONSOLE_URL
 
 # ══════════════════════════════════════════════════════════════════════════════
 # verify-dev — close the loop between CI and the cluster
@@ -218,65 +219,75 @@ promote-prod:
 # the same "gate that proves nothing" this ticket exists to remove. Note that a
 # red verify-dev does not block the deploy — `promote-dev` has already
 # committed — it reports that the deploy did not arrive, which is the point.
-verify-dev:
-  stage: deploy
-  needs: [promote-dev]
+# One script for every environment and both CIs: .gitlab/ci/verify-deploy.sh
+# (tests: .gitlab/ci/tests/verify-deploy.test.sh). Since TASK-1184 it also reads
+# the console's runtime gateway origin, so a console that would send the
+# browser's streams to another environment's gateway (issue #101) fails here.
+#
+# Inputs are CI/CD variables, environment-scoped in Settings → CI/CD →
+# Variables (scope = dev / staging / production); see
+# docs/operations/ci-cd-variables/README.md:
+#   VERIFY_API_URL           gateway base URL (DEV_HEALTH_URL still honoured on dev)
+#   VERIFY_CONSOLE_URL       console base URL (also the environment's URL)
+#   EXPECTED_GATEWAY_ORIGIN  what the console must tell the browser, or same-origin
+# Only dev carries defaults below; staging and prod verify nothing they were
+# not told about, and say so in the job log.
+.verify-base:
+  stage: verify
   tags: [deploy]
   image: alpine:3.21
   interruptible: false
   variables:
-    # Topology, not application config (09-infrastructure-devops.md
-    # §Configuration Tiers): override with a project CI variable if the dev
-    # gateway ever moves. `api-dev.taphuynh.dev` is the equivalent hostname.
-    DEV_HEALTH_URL: "https://api.taphuynh.dev"
-    # Argo polls its repo on an interval and the gateway carries
-    # minReadySeconds 15 plus a startup probe, so a correct deploy is minutes,
-    # not seconds. 15 minutes is generous for the API specifically — it is NOT
-    # sized for the GPU services, which this job does not wait on.
     VERIFY_TIMEOUT_S: "900"
     VERIFY_INTERVAL_S: "15"
-  rules:
-    - if: $PIPELINE_TYPE == "dev"
   before_script:
     - apk add --no-cache curl
   script:
-    - |
-      set -u
-      want="$(printf '%s' "$CI_COMMIT_SHA" | cut -c1-8 | tr 'A-Z' 'a-z')"
-      url="${DEV_HEALTH_URL}/api/v1/health"
-      echo "── waiting for $url to report build .$want (timeout ${VERIFY_TIMEOUT_S}s) ──"
-      deadline=$(( $(date +%s) + VERIFY_TIMEOUT_S ))
-      body=""; reached=0
-      while [ "$(date +%s)" -lt "$deadline" ]; do
-        if body="$(curl -fsS --max-time 10 "$url" 2>/dev/null)"; then
-          reached=1
-          if printf '%s' "$body" | grep -q "\"version\":\"[^\"]*\.${want}\""; then
-            echo "$body"
-            echo "✓ dev is serving build .$want"
-            exit 0
-          fi
-          echo "  serving: $(printf '%s' "$body" | sed -n 's/.*\"version\":\"\([^\"]*\)\".*/\1/p') — waiting for .$want"
-        else
-          echo "  $url not answering yet"
-        fi
-        sleep "$VERIFY_INTERVAL_S"
-      done
-      echo ""
-      echo "✗ dev did not report build .$want within ${VERIFY_TIMEOUT_S}s." >&2
-      if [ "$reached" = "0" ]; then
-        echo "  The endpoint never answered at all. Before assuming the deploy failed," >&2
-        echo "  check that this runner can reach $DEV_HEALTH_URL — it is published" >&2
-        echo "  through the Cloudflare tunnel, and runner egress/DNS is the first" >&2
-        echo "  suspect on a FIRST run of this job. Override DEV_HEALTH_URL if the" >&2
-        echo "  hostname moved." >&2
-      else
-        echo "  The gateway answered but kept reporting: $(printf '%s' "$body" | sed -n 's/.*\"version\":\"\([^\"]*\)\".*/\1/p')" >&2
-        echo "  So the promotion did not reach the cluster, or Argo has not applied it." >&2
-        echo "  Look at the Argo Application hope-v2-dev (sync status + last operation)" >&2
-        echo "  and at the hope-smoke-test PostSync hook, which fails the sync when a" >&2
-        echo "  service's readiness endpoint does not come up." >&2
-      fi
-      exit 1
+    - sh .gitlab/ci/verify-deploy.sh
+
+# Dev's endpoints, shared by promote-dev (environment URL) and verify-dev.
+# Defaults only: a dev-scoped CI/CD variable of the same name wins.
+.dev-endpoints:
+  variables:
+    DEV_HEALTH_URL: "https://api.taphuynh.dev"
+    VERIFY_API_URL: "${DEV_HEALTH_URL}"
+    VERIFY_CONSOLE_URL: "https://admin.taphuynh.dev"
+    EXPECTED_GATEWAY_ORIGIN: "https://api-dev.taphuynh.dev"
+
+verify-dev:
+  extends: [.verify-base, .dev-endpoints]
+  needs: [promote-dev]
+  variables:
+    DEPLOY_ENV: "dev"
+  rules:
+    - if: $PIPELINE_TYPE == "dev"
+  environment:
+    name: dev
+    action: verify
+
+verify-staging:
+  extends: .verify-base
+  needs: [promote-staging]
+  variables:
+    DEPLOY_ENV: "staging"
+  rules:
+    - if: $PIPELINE_TYPE == "staging"
+  environment:
+    name: staging
+    action: verify
+
+verify-prod:
+  extends: .verify-base
+  needs: [promote-prod]
+  variables:
+    DEPLOY_ENV: "prod"
+    # Production must prove itself: no gateway URL is a failure, not a skip.
+    VERIFY_REQUIRED: "true"
+  rules:
+    - if: $PIPELINE_TYPE == "tag_release"
+  environment:
+    name: production
+    action: verify
 
 # ══════════════════════════════════════════════════════════════════════════════
 # PgBouncer smoke test
@@ -347,4 +358,4 @@ smoke-pgbouncer-staging:
       allow_failure: false
   environment:
     name: staging
-    url: https://staging.hope.arcaai.com
+    url: $VERIFY_CONSOLE_URL

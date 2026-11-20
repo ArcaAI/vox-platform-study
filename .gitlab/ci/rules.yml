@@ -312,6 +312,7 @@
       changes:
         paths:
           - .gitlab/ci/promote.sh
+          - .gitlab/ci/verify-deploy.sh
           - .gitlab/ci/deploy.yml
           - .gitlab/ci/lib/**/*
           - .gitlab/ci/tests/**/*
@@ -320,6 +321,7 @@
     - if: $PIPELINE_TYPE == "main" || $PIPELINE_TYPE == "feature"
       changes:
         - .gitlab/ci/promote.sh
+        - .gitlab/ci/verify-deploy.sh
         - .gitlab/ci/deploy.yml
         - .gitlab/ci/lib/**/*
         - .gitlab/ci/tests/**/*
