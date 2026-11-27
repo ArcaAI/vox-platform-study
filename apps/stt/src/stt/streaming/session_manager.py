@@ -23,9 +23,10 @@ import os
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import lru_cache
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -4846,19 +4847,20 @@ class SessionManager:
         index = self._duplex_utterance_indices.get(session_id, 0)
         span_start = self._duplex_span_starts.get(session_id, 0.0)
         clock = self._duplex_audio_seconds.get(session_id, 0.0)
-        text = event.text
-        apply_lexicon = getattr(inference_worker, "apply_lexicon_text", None)
+        apply_lexicon = getattr(inference_worker, "_apply_lexicon", None)
         if callable(apply_lexicon):
-            text = apply_lexicon(
-                text,
-                session_id,
-                is_final=event.is_final,
-                utterance_index=index,
+            event = replace(
+                event,
+                text=apply_lexicon(
+                    event.text,
+                    session_id,
+                    SimpleNamespace(is_final=event.is_final, utterance_index=index),
+                ),
             )
         flag_terms = getattr(inference_worker, "_flag_critical_terms", None)
 
         result = SegmentResult(
-            text=text,
+            text=event.text,
             language=event.language,
             start_time=event.start_time if event.start_time is not None else span_start,
             end_time=event.end_time if event.end_time is not None else clock,
@@ -4870,7 +4872,7 @@ class SessionManager:
             # stamp, and an engine switch rewrites it there.
             pipeline_id=getattr(inference_worker, "_active_pipeline_id", None),
             critical_term_flags=(
-                flag_terms(text) if event.is_final and flag_terms is not None else []
+                flag_terms(event.text) if event.is_final and flag_terms is not None else []
             ),
         )
 

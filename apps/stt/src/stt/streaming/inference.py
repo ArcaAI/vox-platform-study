@@ -547,22 +547,6 @@ class StreamingInferenceWorker:
         await self._report_degraded("lexicon_unavailable", utterance.utterance_index)
 
     def _apply_lexicon(self, text: str, session_id: str, utterance: AudioUtterance) -> str:
-        """Snap configured clinical terms in *text*; log every change."""
-        return self.apply_lexicon_text(
-            text,
-            session_id,
-            is_final=utterance.is_final,
-            utterance_index=utterance.utterance_index,
-        )
-
-    def apply_lexicon_text(
-        self,
-        text: str,
-        session_id: str,
-        *,
-        is_final: bool,
-        utterance_index: int,
-    ) -> str:
         """Snap configured clinical terms in *text*; log every change.
 
         The stage returns its corrections rather than logging them (it has no session
@@ -572,7 +556,9 @@ class StreamingInferenceWorker:
 
         Partials use the width-1 corrector (D5-N7); finals use the full one.
         """
-        corrector = self._lexicon_corrector if is_final else self._partial_lexicon_corrector
+        corrector = (
+            self._lexicon_corrector if utterance.is_final else self._partial_lexicon_corrector
+        )
         if corrector is None or not text.strip():
             return text
         try:
@@ -590,13 +576,13 @@ class StreamingInferenceWorker:
             return text
         self.lexicon_correction_count += len(corrections)
         if _record_lexicon_correction is not None:
-            _record_lexicon_correction(count=len(corrections), is_final=is_final)
+            _record_lexicon_correction(count=len(corrections), is_final=utterance.is_final)
         for correction in corrections:
             logger.debug(
                 "stt.postprocessing.lexicon.correction",
                 session_id=session_id,
-                utterance_index=utterance_index,
-                is_final=is_final,
+                utterance_index=utterance.utterance_index,
+                is_final=utterance.is_final,
                 original=correction.original,
                 replacement=correction.replacement,
                 score=round(correction.score, 4),
