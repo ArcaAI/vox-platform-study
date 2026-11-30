@@ -293,14 +293,16 @@ def ensure_invalidation_listener(app_state: Any) -> None:
         return
 
     try:
-        import redis.asyncio as redis_asyncio
+        from hope_env.redis_connection import create_redis, redis_spec_from_env
 
         # Bounded and non-retrying ON PURPOSE. This connection exists only to
         # receive invalidation messages and the TTL covers everything it does,
         # so a Redis that is slow or absent must surface as a fast, logged
         # degradation — never as a synthesis request waiting on a subscribe.
-        invalidation_redis = redis_asyncio.from_url(
-            settings.redis_url,
+        # TASK-1184 W1 — the `pubsub` role of the shared connection spec.
+        invalidation_redis = create_redis(
+            redis_spec_from_env(settings.redis_url),
+            "pubsub",
             socket_connect_timeout=2.0,
             socket_timeout=5.0,
             retry_on_timeout=False,

@@ -101,6 +101,19 @@ export interface NerUsageEventParams {
    * whole point is that a wrong value forks silently instead of failing.
    */
   trigger?: UsageTrigger | null;
+  /**
+   * TASK-1188 J6 — `AiModel.deploymentKind` of the row that served this call, as the text chain
+   * takes locality from its resolved row. Omitted ⇒ `SELF_HOSTED`: the platform's in-process
+   * weights, which is what every row written before this field said.
+   */
+  deployment?: AiDeploymentKind | null;
+  /**
+   * TASK-1188 H1 — the gateway ↔ nlp hop, the only platform network an in-process NER call spends
+   * (the engine itself calls nothing): the JSON body the gateway SENT (EGRESS) and RECEIVED
+   * (INGRESS), measured in the application (`byteSource: app`). Omitted ⇒ no byte rows.
+   */
+  hopRequestBytes?: number | null;
+  hopResponseBytes?: number | null;
 }
 
 /**
@@ -136,7 +149,8 @@ export function buildNerUsageEvent(params: NerUsageEventParams): UsageEventBatch
   // is what BUILDS the batch (see `usageLedger/compute-units.ts`). A NER row can only ever be
   // SELF_HOSTED + INTERNAL (apps/nlp runs the platform's own weights, and there is no
   // AiProviderConnection plane for NER at all), so `platformBatch` is unreachable for it and the
-  // compute row always rides this batch. Bytes are not applicable: no vendor is called.
+  // compute row always rides this batch. No vendor is called; the bytes (TASK-1188) are the
+  // gateway ↔ nlp hop, when the caller measured it.
   const batch: UsageEventBatchInput = {
     common: {
       tenantId,
@@ -149,7 +163,7 @@ export function buildNerUsageEvent(params: NerUsageEventParams): UsageEventBatch
       // 'built-in'` for the medical-ner / symps-disease-bert catalog rows).
       provider: 'built-in',
       model,
-      deployment: AiDeploymentKind.SELF_HOSTED,
+      deployment: params.deployment ?? AiDeploymentKind.SELF_HOSTED,
       // Attribution only — never folded into the idempotency key.
       consultationId: consultationId ?? null,
       doctorId: doctorId ?? null,
@@ -171,5 +185,23 @@ export function buildNerUsageEvent(params: NerUsageEventParams): UsageEventBatch
   // ALSO pass its own wall clock, so a duration lands on the row even when `apps/nlp` reported
   // none — which is the whole gap: the clinical `extractEntities` hop passed no timing at all,
   // so its `ner.extract` rows carried characters and no seconds.
-  return appendComputeAndByteUnits(batch, { device: params.device, engineMs: params.inferenceMs, totalMs: params.totalMs }).batch;
+  return appendComputeAndByteUnits(batch, {
+    device: params.device,
+    engineMs: params.inferenceMs,
+    totalMs: params.totalMs,
+    requestBytes: params.hopRequestBytes,
+    responseBytes: params.hopResponseBytes,
+    byteSource: 'app',
+  }).batch;
+}
+
+/** TASK-1188 H1 — the JSON size of a body crossing the gateway ↔ service hop, in bytes; `null` when unserialisable. */
+export function jsonBodyBytes(body: unknown): number | null {
+  try {
+    const json = JSON.stringify(body);
+    return json === undefined ? null : Buffer.byteLength(json, 'utf8');
+  } catch {
+    // swallow-ok: an unserialisable body has no measurable size; the hop records no byte rows rather than a guess.
+    return null;
+  }
 }

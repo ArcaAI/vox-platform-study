@@ -12,6 +12,7 @@ import type { ResolvedAgent } from '@arcaai/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderVetoedException } from '../../../ai-provider-connection/provider-vetoed.exception';
 import { AsrAgentResolverService } from '../asr-agent-resolver.service';
+import { permissiveAvailabilityFor } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const FIXTURE_PATH = resolve(__dirname, '../../../../../../../tests/contracts/resolved-asr-spec.fixture.json');
 const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf-8')) as Record<
@@ -24,7 +25,7 @@ const cloudFallbackAgent = fixture.cloudWithAgentFallback.input.fallbackAgent as
 
 const TENANT = '50000000-0000-0000-0000-000000000000';
 const agents = { resolve: vi.fn() };
-const credentials = { resolve: vi.fn() };
+const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn() };
 
 const make = (withCredentials = true) => new AsrAgentResolverService(agents as never, withCredentials ? (credentials as never) : undefined);
 
@@ -224,11 +225,14 @@ describe('AsrAgentResolverService.resolve — cloud credentials (TASK-862 Provid
     expect(result.fundingTier).toBe('tenant');
   });
 
-  it('without the credential resolver wired, the agent resolver’s own providerOverride is used', async () => {
+  // TASK-1188 Phase 2 follow-up — this used to fall back to the agent resolver's own providerOverride.
+  // With no credential resolver there is no eligibility gate either, and an unwired gate fails closed.
+  it('without the credential resolver wired, nothing is served: 503 ELIGIBILITY_GATE_UNAVAILABLE', async () => {
     agents.resolve.mockResolvedValueOnce(cloudAgent).mockResolvedValueOnce(cloudFallbackAgent);
-    const result = await make(false).resolve({ tenantId: TENANT, agentSlug: 'clinic-azure-transcription' });
-    expect(result.providerOverrides).toEqual({ 'azure-speech': { api_key: 'REDACTED-NEVER-IN-SPEC', funding: 'tenant', region: 'eastus' } });
-    expect(result.fundingTier).toBe('tenant');
+    await expect(make(false).resolve({ tenantId: TENANT, agentSlug: 'clinic-azure-transcription' })).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'ELIGIBILITY_GATE_UNAVAILABLE' },
+    });
   });
 });
 

@@ -23,7 +23,6 @@ import pytest
 from harness.core.effective_config import EffectiveConfigSnapshot
 from harness.models.source_resolver import (
     ATOMIC_FACT_MODEL_SLUG,
-    ModelSourceConfig,
     resolve_atomic_fact_model_path,
 )
 
@@ -36,10 +35,6 @@ class _Client:
 
     async def get(self) -> EffectiveConfigSnapshot:
         return self._snapshot
-
-
-def _config(tmp_path: Path) -> ModelSourceConfig:
-    return ModelSourceConfig(cache_dir=str(tmp_path / "cache"))
 
 
 def _wire(**entry: object) -> dict:
@@ -95,9 +90,7 @@ async def test_resolved_weight_beats_the_env_path(tmp_path: Path) -> None:
 
     client = _Client(_wire(sourceUri="", localPath=str(staged), checksum=None))
 
-    result = await resolve_atomic_fact_model_path(
-        client, env_path=str(env_path), config=_config(tmp_path)
-    )
+    result = await resolve_atomic_fact_model_path(client, env_path=str(env_path))
 
     assert result == str(staged)
     assert result != str(env_path)
@@ -109,8 +102,6 @@ async def test_env_still_wins_when_the_control_plane_has_no_opinion(tmp_path: Pa
     env_path.mkdir()
     client = _Client({"service": "harness", "generatedAt": "2026-08-23T00:00:00Z"})
 
-    result = await resolve_atomic_fact_model_path(
-        client, env_path=str(env_path), config=_config(tmp_path)
-    )
+    result = await resolve_atomic_fact_model_path(client, env_path=str(env_path))
 
     assert result == str(env_path)

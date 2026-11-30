@@ -114,7 +114,7 @@ describe('transcribe — a HUMAN caller is untouched', () => {
     expect(realtimeService.dispatchDramatiqJob).toHaveBeenCalledWith(expect.objectContaining({ userId: CLINICIAN }));
     // The in-flight cap is still counted against the CALLER, and naming nobody costs no identity
     // read at all — the ordinary path must not pay for the machine rule.
-    expect(jobService.getStatusCountsForOwner).toHaveBeenCalledWith(CLINICIAN);
+    expect(jobService.getStatusCountsForOwner).toHaveBeenCalledWith(CLINICIAN, 'BATCH');
     expect(roleAssignments.findActiveAssignmentForUserInTenant).not.toHaveBeenCalled();
     expect(roleAssignments.fetchAllByUserId).not.toHaveBeenCalled();
   });
@@ -148,7 +148,7 @@ describe('transcribe — a HUMAN caller is untouched', () => {
     await expect(controller.transcribeFile(wavFixture(60), body(OTHER_CLINICIAN))).resolves.toMatchObject({ id: 'job-1' });
 
     expect(realtimeService.dispatchDramatiqJob).toHaveBeenCalledWith(expect.objectContaining({ userId: OTHER_CLINICIAN }));
-    expect(jobService.getStatusCountsForOwner).toHaveBeenCalledWith(OTHER_CLINICIAN);
+    expect(jobService.getStatusCountsForOwner).toHaveBeenCalledWith(OTHER_CLINICIAN, 'BATCH');
   });
 });
 
@@ -185,7 +185,7 @@ describe('transcribe — a SERVICE ACCOUNT names the clinician it acts for', () 
     // makes diarization work for a machine-submitted recording.
     expect(realtimeService.dispatchDramatiqJob).toHaveBeenCalledWith(expect.objectContaining({ userId: CLINICIAN }));
     // The `maxActiveJobsPerUser` cap is counted against the NAMED clinician, never the credential.
-    expect(jobService.getStatusCountsForOwner).toHaveBeenCalledWith(CLINICIAN);
+    expect(jobService.getStatusCountsForOwner).toHaveBeenCalledWith(CLINICIAN, 'BATCH');
   });
 
   it('naming a user of ANOTHER tenant is 404, never 403 — the user id space is not the caller`s to probe', async () => {

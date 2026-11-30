@@ -74,6 +74,7 @@ import {
   emptyTenantAvailability,
   isModelAvailableToTenant,
   type ModelUnavailableReason,
+  type PublishScope,
   type TenantAvailabilityContext,
 } from './model-availability';
 // ONE readiness port, ONE symbol, ONE type set (TASK-890 wave-1 close): the
@@ -135,6 +136,10 @@ import { assertPlatformRegistryAdmin } from './lifecycle/platform-admin';
 import { IActiveUserContext } from '../../interfaces';
 import { ModelLifecycleService } from './lifecycle/model-lifecycle.service';
 import type { ModelLifecycleStatus } from './lifecycle/model-lifecycle.types';
+// The files, not the inference-engine barrel (its module imports the connection module this one imports too).
+import { InferenceEngineRegistrationGuard } from '../inference-engine/inference-engine-registration.guard';
+import { ProviderSpendMeter } from '../provider-spend-cap/provider-spend-meter';
+import { INFERENCE_ENGINE_ERROR_CODES } from '../inference-engine/inference-engine.constants';
 
 /**
  * How a `filters` token coerces on the ADMIN registry grid (TASK-983 R1/R4).
@@ -228,11 +233,53 @@ const USABLE: Usability = { usable: true, reason: null };
 
 /** TASK-1166 — the catalogue's `unusableReason` token for each availability refusal. */
 const UNAVAILABLE_REASON: Record<ModelUnavailableReason, string> = {
+  // TASK-1188 C-3 — never rendered: a tenant catalogue omits a model not published to it (J3).
+  NOT_PUBLISHED: 'not-published',
   NOT_IN_PLAN: 'not-in-plan',
   MODEL_OPTED_OUT: 'model-opted-out',
   PROVIDER_OPTED_OUT: 'provider-opted-out',
   CONNECTION_SUSPENDED: 'connection-suspended',
+  // TASK-1188 C-5 — the catalogue context carries no engine states today, so these never fire here.
+  ENGINE_NOT_REGISTERED: 'engine-not-registered',
+  ENGINE_UNHEALTHY: 'engine-unhealthy',
+  // TASK-1188 C-4 — greyed, never hidden: a capped model is listed and not bindable while the cap holds.
+  SPEND_CAP_REACHED: 'spend-cap-reached',
 };
+
+/**
+ * TASK-1188 C-3 — the Prisma clauses that keep a SYSTEM-pinned registry query to the rows published to
+ * `publish.tenantId` (the `isUnpublished` rule of `model-availability.ts`, as a `where`). Empty for the
+ * platform itself.
+ */
+function publishedOnlyWhere(publish: PublishScope | null): Record<string, unknown>[] {
+  const tenantId = publish?.tenantId;
+  if (!publish || !tenantId || tenantId === SYSTEM_TENANT_ID) return [];
+  const clauses: Record<string, unknown>[] = [{ OR: [{ limitedToTenants: { isEmpty: true } }, { limitedToTenants: { has: tenantId } }] }];
+  if (publish.unpublishedConnectionIds.size > 0) {
+    clauses.push({ OR: [{ sourceConnectionId: null }, { sourceConnectionId: { notIn: [...publish.unpublishedConnectionIds] } }] });
+  }
+  for (const key of publish.unpublishedProviderKeys) {
+    const [service, ...rest] = key.split('|');
+    const taskTypes = Object.entries(MODEL_TASK_TYPE_SERVICE)
+      .filter(([, s]) => s === service)
+      .map(([taskType]) => taskType);
+    if (taskTypes.length > 0) clauses.push({ NOT: { sourceConnectionId: null, provider: rest.join('|'), taskType: { in: taskTypes } } });
+  }
+  return clauses;
+}
+
+/** What the availability decision reads off a catalogue row. */
+function availabilitySubject(entity: AiModelEntity, service: ProviderService | null) {
+  return {
+    id: entity.id,
+    tenantId: entity.tenantId,
+    provider: entity.provider ?? null,
+    service,
+    sourceConnectionId: entity.sourceConnectionId ?? null,
+    limitedToPlans: entity.limitedToPlans ?? [],
+    limitedToTenants: entity.limitedToTenants ?? [],
+  };
+}
 
 /** A platform connection a built-in row is declared on (TASK-1166, OD-1), by id. */
 type PlatformConnectionIndex = Map<string, { enabled: boolean; resourceStatus: string }>;
@@ -355,6 +402,13 @@ export class AiModelService extends BaseService implements IAiModelService {
     // election writes the SYSTEM routing row, and `isPlatformDefaultFor` is derived from those rows.
     // `@Optional()` and TRAILING; absent, the election route answers 503 and the field reads `[]`.
     @Optional() private readonly routingRepository?: AiRoutingPolicyRepository,
+    // TASK-1188 B1/B2 — the engine a registration names, and the formats it loads. `@Optional()` and
+    // TRAILING like the eight above; absent, an `engineSlug` answers 503 and no engine check runs.
+    @Optional() private readonly engines?: InferenceEngineRegistrationGuard,
+    // TASK-1188 C-4 — the tenant's reached provider spend caps, so a capped model is GREYED in the
+    // catalogue (`spend-cap-reached`). `@Optional()` and TRAILING; absent, no row is greyed for a cap
+    // (the inference gate still refuses it: its opener fails closed without a meter).
+    @Optional() private readonly spendMeter?: ProviderSpendMeter,
   ) {
     super(eventEmitter, clsService, ResourceType.AiModel);
   }
@@ -425,6 +479,10 @@ export class AiModelService extends BaseService implements IAiModelService {
       // account's model — a plan tier never hides what the tenant already pays
       // a vendor for.
       if (entity.tenantId === SYSTEM_TENANT_ID && !modelAllowedForTier(entity.tags, tier)) continue;
+      // TASK-1188 C-3 / J3 — a built-in model not PUBLISHED to this tenant (its own list, or its
+      // SYSTEM connection's) is hidden, not greyed: the tenant never learns it exists. The SYSTEM
+      // (platform) view is bound by nothing, so it lists everything.
+      if (availabilityIn(availability, availabilitySubject(entity, service)).reason === 'NOT_PUBLISHED') continue;
 
       const providerId =
         isTenantConnectionClass(providerClass) ? byoProviderId(service, connectionSlugOf(entity, connectionIndex) ?? entity.provider) : PROVIDER_GROUP_HOPE;
@@ -445,7 +503,7 @@ export class AiModelService extends BaseService implements IAiModelService {
       const verdict = modelReadinessFrom(snapshot, entity.id);
       const usability = await this.usabilityOf(providerClass, service, entity, tenantId, facts, verdict.readiness, connectionIndex, platformConnections);
       // TASK-1166 AC-C2/C3 — outside the plan, or switched off: listed, flagged, not bindable.
-      const subject = { id: entity.id, tenantId: entity.tenantId, provider: entity.provider ?? null, service, sourceConnectionId: entity.sourceConnectionId ?? null, limitedToPlans: entity.limitedToPlans ?? [] };
+      const subject = availabilitySubject(entity, service);
       const allowed = availabilityIn(availability, subject);
       // The switch-off is reported on its own, so a row both outside the plan and switched off says both.
       const optOut = isModelAvailableToTenant(subject, null, availability.optOuts, { suspendedConnectionIds: new Set() });
@@ -552,7 +610,12 @@ export class AiModelService extends BaseService implements IAiModelService {
   /**
    * Register a catalogue row. SYSTEM tenant, super admin only.
    */
-  async create(dto: CreateModelRequest): Promise<ModelResponse> {
+  /**
+   * `options.sourceConnectionId` (TASK-1188 B1) binds the row to the connection that serves it. It is
+   * NOT a request field: only the registration routes set it, from the engine they resolved and
+   * format-checked (`InferenceEngineRegistrationGuard`).
+   */
+  async create(dto: CreateModelRequest, options: { sourceConnectionId?: string } = {}): Promise<ModelResponse> {
     assertPlatformRegistryAdmin(this.requestUser, this.tenantId, 'register a model');
     const userId = this.requestUserId;
     const tx = this.writeLane();
@@ -600,6 +663,7 @@ export class AiModelService extends BaseService implements IAiModelService {
       computeType: dto.computeType,
       metaData,
       tags: dto.tags,
+      ...(options.sourceConnectionId ? { sourceConnectionId: options.sourceConnectionId } : {}),
       createdBy: userId ?? undefined,
     });
     model.validate();
@@ -633,14 +697,33 @@ export class AiModelService extends BaseService implements IAiModelService {
       throw new ServiceUnavailableException('The provider connections are unavailable; models cannot be registered right now.');
     }
     const tx = this.writeLane();
-    const connection = (await this.connectionRepository.findByTenantId(SYSTEM_TENANT_ID, tx)).find((row) => row.id === dto.connectionId);
-    if (!connection) {
-      throw new NotFoundException({
-        code: REGISTER_FROM_PROVIDER_ERROR_CODES.CONNECTION_NOT_FOUND,
-        message: `No platform provider connection '${dto.connectionId}'.`,
+    // TASK-1188 B1 — `engineSlug` names the engine, and with it the connection.
+    const named = dto.engineSlug ? await this.requireEngines().targetForSlug(dto.engineSlug) : null;
+    if (named && dto.connectionId && dto.connectionId !== named.connectionId) {
+      throw new BadRequestException({
+        code: INFERENCE_ENGINE_ERROR_CODES.CONNECTION_MISMATCH,
+        message: `Engine '${named.engineSlug}' is served by connection '${named.connectionId}', not '${dto.connectionId}'. Send one or the other.`,
+        engineSlug: named.engineSlug,
         connectionId: dto.connectionId,
       });
     }
+    const connectionId = named?.connectionId ?? dto.connectionId;
+    if (!connectionId) {
+      throw new BadRequestException({
+        code: INFERENCE_ENGINE_ERROR_CODES.CONNECTION_REQUIRED,
+        message: 'Name the provider the models are served by: send `connectionId` or `engineSlug`.',
+      });
+    }
+    const connection = (await this.connectionRepository.findByTenantId(SYSTEM_TENANT_ID, tx)).find((row) => row.id === connectionId);
+    if (!connection) {
+      throw new NotFoundException({
+        code: REGISTER_FROM_PROVIDER_ERROR_CODES.CONNECTION_NOT_FOUND,
+        message: `No platform provider connection '${connectionId}'.`,
+        connectionId,
+      });
+    }
+    // TASK-1188 B2 — an engine-owned connection is judged by its engine even when no engineSlug was sent.
+    const engineTarget = named ?? (this.engines ? await this.engines.targetForConnection(connection.id) : null);
     const service = this.registrableServiceOf(connection);
     const providerType = isProviderTypeId(connection.providerType)
       ? connection.providerType
@@ -717,6 +800,7 @@ export class AiModelService extends BaseService implements IAiModelService {
         limitedToPlans: entry.limitedToPlans,
       });
       model.validate();
+      if (engineTarget) this.engines!.assertFormatServed(engineTarget, model.format);
       return model;
     });
 
@@ -1173,19 +1257,27 @@ export class AiModelService extends BaseService implements IAiModelService {
     this.assertRegistryViewQuery(findProps);
     const page = findProps.page ?? DEFAULT_PAGE;
     const limit = findProps.limit ?? DEFAULT_PAGE_SIZE;
+    // TASK-1188 C-3 / J3 — a tenant admin never sees a built-in model not published to its tenant. In
+    // the query, so the page and its total agree; the platform (SYSTEM) view is bound by nothing.
+    const tenantId = this.tenantId ?? SYSTEM_TENANT_ID;
+    const published = publishedOnlyWhere(tenantId === SYSTEM_TENANT_ID ? null : (await this.availabilityContext(tenantId)).publish);
+    const scoped = (filters: Record<string, unknown> | undefined) => {
+      const and = [...((filters?.AND as unknown[] | undefined) ?? []), ...published];
+      return { ...(filters ?? {}), tenantId: SYSTEM_TENANT_ID, ...(and.length > 0 ? { AND: and } : {}) };
+    };
 
     const models = await this.aiModelRepository.findAll({
       ...findProps,
       page,
       limit,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the repository filter type is narrower than the Prisma `where` it forwards
-      filters: { ...(findProps.filters ?? {}), tenantId: SYSTEM_TENANT_ID } as any,
+      filters: scoped(findProps.filters as Record<string, unknown> | undefined) as any,
       sort: findProps.sort ?? [{ name: 'asc' }],
     });
     const total = await this.aiModelRepository.count({
       ...countProps,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the repository filter type is narrower than the Prisma `where` it forwards
-      filters: { ...(countProps.filters ?? {}), tenantId: SYSTEM_TENANT_ID } as any,
+      filters: scoped(countProps.filters as Record<string, unknown> | undefined) as any,
     });
 
     const statuses = await this.statusesFor(models);
@@ -1226,8 +1318,12 @@ export class AiModelService extends BaseService implements IAiModelService {
     }
 
     const rows = await this.aiModelRepository.findByTaskTypeSharedRead(taskType);
+    // TASK-1188 C-3 / J3 — a picker never offers a built-in model not published to the caller.
+    const availability = await this.availabilityContext(tenantId);
+    const service = MODEL_TASK_TYPE_SERVICE[taskType] ?? null;
     const bySlug = new Map<string, AiModelEntity>();
     for (const row of rows) {
+      if (availabilityIn(availability, availabilitySubject(row, service)).reason === 'NOT_PUBLISHED') continue;
       const existing = bySlug.get(row.slug);
       if (!existing || (existing.tenantId !== tenantId && row.tenantId === tenantId)) {
         bySlug.set(row.slug, row);
@@ -1267,6 +1363,10 @@ export class AiModelService extends BaseService implements IAiModelService {
    */
   private async withLifecycle(models: AiModelEntity[]): Promise<ModelResponse[]> {
     const responses = await this.toResponses(models);
+    // TASK-1188 C-3 — the publish list names OTHER tenants, so only these platform-admin registry reads
+    // (every caller asserts `assertPlatformRegistryAdmin`) carry it; `toResponses` never does.
+    const lists = new Map(models.map((model) => [model.id, [...(model.limitedToTenants ?? [])]]));
+    for (const response of responses) response.limitedToTenants = lists.get(response.id) ?? [];
     if (!this.lifecycle || models.length === 0) return responses;
     try {
       const byId = await this.lifecycle.forRows(models);
@@ -1335,6 +1435,7 @@ export class AiModelService extends BaseService implements IAiModelService {
       optOuts: this.optOutRepository as never,
       connections: this.connectionRepository as never,
       models: this.aiModelRepository as never,
+      ...(this.spendMeter ? { spendCaps: this.spendMeter } : {}),
     }).load(tenantId);
   }
 
@@ -1683,6 +1784,12 @@ export class AiModelService extends BaseService implements IAiModelService {
    */
   private writeLane(): CoreDatabaseService['baseClient'] {
     return this.databaseService.baseClient;
+  }
+
+  /** TASK-1188 — the engine registry, or 503 when this composition did not wire it (never a guess). */
+  private requireEngines(): InferenceEngineRegistrationGuard {
+    if (!this.engines) throw new ServiceUnavailableException('The inference engine registry is unavailable; an engine cannot be named right now.');
+    return this.engines;
   }
 
   /** A registry row by id, or 404. Reads stay on the extended client (shared-read widening). */

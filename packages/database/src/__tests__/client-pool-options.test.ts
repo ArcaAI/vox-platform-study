@@ -6,8 +6,10 @@
  *
  *   max:                      from PRISMA_PG_MAX env (default 5)
  *   connectionTimeoutMillis:  5_000 (5s)
- *   idleTimeoutMillis:        300_000 (5min — long enough to survive the
- *                             keep-alive on PgBouncer + Patroni)
+ *   idleTimeoutMillis:        30_000 (was 300_000; TASK-1184 W11a F-E14-1 — a dead
+ *                             idle socket must not survive five minutes)
+ *   keepAlive / keepAliveInitialDelayMillis, query_timeout, Client:
+ *                             the dead-peer bounds from `pool-resilience.ts`
  *
  * These tests mock the PrismaPg constructor and assert the second argument's
  * shape. Real-database behavior is covered by `pool-exhaustion.integration.test.ts`
@@ -56,11 +58,15 @@ afterEach(() => {
 });
 
 describe('PrismaPg adapter pool options (Stream C Phase 0)', () => {
-  it('passes connectionString, max=5 (default), connectionTimeoutMillis=5000, idleTimeoutMillis=300000', async () => {
+  // TASK-1184 W11a (F-E14-1): the shape gained the dead-peer bounds and the idle timeout dropped
+  // 300 s → 30 s — an intended contract change (OD-W7-54), not a regression.
+  it('passes connectionString, max=5 (default), connectionTimeoutMillis=5000, idleTimeoutMillis=30000 and the dead-peer bounds', async () => {
     delete process.env.PRISMA_PG_MAX;
+    delete process.env.PRISMA_PG_QUERY_TIMEOUT_MS;
     process.env.DATABASE_URL = 'postgresql://user:pw@localhost:5432/db';
 
     const clientModule = await import('../client');
+    const { DeadPeerAwareClient } = await import('../pool-resilience');
     clientModule.createNewPrismaClient();
 
     expect(prismaPgMock).toHaveBeenCalledTimes(1);
@@ -68,7 +74,11 @@ describe('PrismaPg adapter pool options (Stream C Phase 0)', () => {
       connectionString: 'postgresql://user:pw@localhost:5432/db',
       max: 5,
       connectionTimeoutMillis: 5_000,
-      idleTimeoutMillis: 300_000,
+      idleTimeoutMillis: 30_000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
+      query_timeout: 30_000,
+      Client: DeadPeerAwareClient,
     });
   });
 

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import asyncio
 import math
-import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -23,6 +22,7 @@ import structlog
 from stt.core.metrics import STREAMING_MODULE_UP
 from stt.streaming.execution_profile import ExecutionProfile
 from stt.streaming.session_manager import SessionManager
+from stt.streaming.worker_lease import stable_worker_id
 
 logger = structlog.get_logger(__name__)
 
@@ -148,7 +148,7 @@ async def _initialize_streaming_locked() -> None:
     # 1. Create a dedicated redis.asyncio client for the streaming module.
     #    This is separate from the Dramatiq broker (which uses sync redis).
     try:
-        import redis.asyncio as aioredis
+        from hope_env.redis_connection import create_redis, redis_spec_from_env
 
         # NOTE on timeouts: the blocking XREADGROUP/XREAD readers in
         # redis_streams.py use BLOCK windows (default 5s). We deliberately do
@@ -159,8 +159,11 @@ async def _initialize_streaming_locked() -> None:
         # config is respected without breaking the blocking reads.
         # health_check_interval lets redis-py detect a silently-dropped
         # connection on the next idle command rather than hanging indefinitely.
-        _redis_client = aioredis.from_url(
-            settings.redis_url,
+        # TASK-1184 W1 — the `blocking-reader` role of the shared connection spec carries
+        # exactly that posture (no forced socket_timeout, health_check_interval=30).
+        _redis_client = create_redis(
+            redis_spec_from_env(settings.redis_url),
+            "blocking-reader",
             decode_responses=False,  # Streams use binary data
             health_check_interval=30,
         )
@@ -255,14 +258,20 @@ async def _build_session_manager() -> SessionManager:
     # redis-py caps a pool at 100 by default and raises when it is full. Sized from the
     # final capacity, so it runs after the control-plane override above. Only ever raised:
     # non-session work shares this client, so a small capacity keeps the default.
-    pool = _redis_client.connection_pool
-    pool.max_connections = max(
-        pool.max_connections,
-        _execution_profile.max_concurrent_streams * _REDIS_CONNECTIONS_PER_SESSION,
-    )
+    # TASK-1184 W1 — standalone and Sentinel clients have ONE pool (a SentinelConnectionPool
+    # is one too). A Cluster client (REDIS_MODE=cluster, lab-only per OD-22) has a pool per
+    # node and no `connection_pool`; its per-node cap is a construction argument (W5b).
+    pool = getattr(_redis_client, "connection_pool", None)
+    if pool is not None:
+        pool.max_connections = max(
+            pool.max_connections,
+            _execution_profile.max_concurrent_streams * _REDIS_CONNECTIONS_PER_SESSION,
+        )
 
     # 3. Create and start SessionManager
-    worker_id = f"stt-{uuid.uuid4().hex[:8]}"
+    # TASK-1184 W3 (G-1) — the POD NAME, not a random id per start: a container restarting in the
+    # same pod recognises the sessions it was serving instead of waiting out its old heartbeat.
+    worker_id = stable_worker_id()
     mgr = SessionManager(
         redis=_redis_client,
         profile=_execution_profile,
@@ -277,7 +286,27 @@ async def _build_session_manager() -> SessionManager:
         except Exception as stop_exc:
             logger.warning("stt.streaming.failed_start_cleanup_error", error=str(stop_exc))
         raise
+    _wire_vllm_live_worker_counter(_redis_client)
     return mgr
+
+
+def _wire_vllm_live_worker_counter(redis: Any) -> None:
+    """TASK-1184 W8 — the vLLM ASR in-flight cap divides by the live STT workers.
+
+    The counter reads ``{stt:admission}:workers`` through the streaming client, which is bound to
+    this event loop, so it is built here. Guarded: a ``vllm_asr`` without the hook keeps the
+    undivided cap.
+    """
+    from stt.streaming import vllm_asr
+
+    configure = getattr(vllm_asr, "configure_live_worker_counter", None)
+    build_counter = getattr(vllm_asr, "redis_live_worker_counter", None)
+    if configure is None or build_counter is None:
+        return
+    try:
+        configure(build_counter(redis))
+    except Exception as exc:  # noqa: BLE001 — an undivided cap is the safe fallback
+        logger.warning("stt.streaming.vllm_worker_counter_unwired", error=str(exc))
 
 
 def _retry_timing() -> tuple[float, float]:

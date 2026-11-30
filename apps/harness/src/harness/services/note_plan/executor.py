@@ -56,6 +56,7 @@ from harness.services.note_plan.critical_term_flags import with_laterality_flags
 from harness.services.note_plan.denial_polarity import denied_findings_out
 from harness.services.note_plan.indications import guard_indications
 from harness.services.note_plan.key_changes import key_change_gaps
+from harness.services.note_plan.ledger_first import apply_ledger_first
 from harness.services.note_plan.merge import (
     NOT_DISCUSSED_MARKER,
     merge_sections,
@@ -361,6 +362,8 @@ class NotePlanExecution:
     #: TASK-1069 P-5 — sections whose group failed and that the repair did not write either: each
     #: is stored as :data:`SECTION_NOT_GENERATED_MARKER` with a coverage gap. Empty on a whole note.
     failed_section_keys: tuple[str, ...] = ()
+    #: TASK-1095 Exp B — what the experiment-only ledger-first pass did; ``None`` when it was off.
+    ledger_first: dict[str, Any] | None = None
 
 
 class NotePlanCallFailed(RuntimeError):
@@ -646,6 +649,7 @@ async def execute_plan(
     prime_shared_prefix: bool = False,
     remaining_seconds: Callable[[], float | None] | None = None,
     previous_sections: Mapping[str, str] | None = None,
+    ledger_first: bool = False,
 ) -> NotePlanExecution:
     """Run ``plan.calls`` (bounded parallel), merge, check coverage, repair the gaps ONCE.
 
@@ -669,6 +673,10 @@ async def execute_plan(
     regression gap (``regen_guard.py``): the one repair is asked to restore it, and what it still
     leaves out stays a gap on the stored note. ``None`` (a first run) changes nothing. The platform
     kill switch ``notePlan.regenerate.regressionGuard`` (default ON) turns the comparison off.
+
+    ``ledger_first`` — TASK-1095 Exp B, EXPERIMENT ONLY (default ``False``; no production caller
+    sets it): the current encounter's medications, denials and allergies are written from the fact
+    ledger (``ledger_first.py``) on the note as stored, before its coverage is settled.
     """
     preserved = dict(preserved_sections or {})
     previous = dict(previous_sections or {})
@@ -929,6 +937,12 @@ async def execute_plan(
     # encounter; the interval names its date) on the note as it is stored, before it is checked.
     ruled = enforce_template_rules(plan, {**preserved, **generated}, written, template, dates=False)
     generated.update({key: ruled[key] for key in written})
+    ledger_report: dict[str, Any] | None = None
+    ledger_gaps: list[CoverageGap] = []
+    if ledger_first:
+        rendered = apply_ledger_first(plan, {**preserved, **generated}, written)
+        generated.update({key: rendered.sections[key] for key in written})
+        ledger_report, ledger_gaps = rendered.report(), rendered.gaps
     coverage = settle_coverage(
         plan,
         coverage,
@@ -949,6 +963,8 @@ async def execute_plan(
     # TASK-1079 N2-C — the regressions of the note as it is stored (the repair and the post-pass
     # may have restored what the first pass lost).
     coverage = settle_regressions(coverage, _regressions({**preserved, **generated}))
+    if ledger_gaps:
+        coverage = coverage.model_copy(update={"gaps": [*coverage.gaps, *ledger_gaps]})
 
     # TASK-1092 w6a — "Every value carries its date": dated after the checks, which read the values
     # as this visit's (a dated sentence reads as an earlier record's to the coverage check).
@@ -995,6 +1011,7 @@ async def execute_plan(
         regenerated_keys=regenerated,
         repair_skipped=repair_skipped,
         failed_section_keys=unwritten,
+        ledger_first=ledger_report,
     )
 
 

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Redis } from 'ioredis';
+import { escapeGlob, scanKeys } from '../redis/connection/redis-scan';
 
 /**
  * Rate limit configuration.
@@ -29,6 +30,15 @@ export interface RateLimitResult {
 /**
  * Rate limiting service using Redis sliding window algorithm
  */
+/**
+ * TASK-1184 W5b (OD-6) — one sliding-window counter. The limit key is the Cluster hash tag, so the
+ * current and previous windows (read together in one pipeline) share a slot. Counters are
+ * ephemeral (two windows), so the rename at deploy only restarts the windows once.
+ */
+export function rateLimitWindowKey(key: string, window: number): string {
+  return `rate_limit:{${key}}:${window}`;
+}
+
 @Injectable()
 export class RateLimitingService {
   private readonly logger = new Logger(RateLimitingService.name);
@@ -53,8 +63,8 @@ export class RateLimitingService {
    * @returns Rate limit result
    */
   async checkRateLimit(key: string, options: RateLimitOptions): Promise<RateLimitResult> {
-    const windowKey = `rate_limit:${key}:${Math.floor(Date.now() / options.windowMs)}`;
-    const previousWindowKey = `rate_limit:${key}:${Math.floor(Date.now() / options.windowMs) - 1}`;
+    const windowKey = rateLimitWindowKey(key, Math.floor(Date.now() / options.windowMs));
+    const previousWindowKey = rateLimitWindowKey(key, Math.floor(Date.now() / options.windowMs) - 1);
 
     try {
       // Use Redis pipeline for atomic operations
@@ -206,11 +216,18 @@ export class RateLimitingService {
    */
   async resetRateLimit(key: string): Promise<boolean> {
     try {
-      const pattern = `rate_limit:${key}:*`;
-      const keys = await this.redis.keys(pattern);
+      // TASK-1184 OD-29 — SCAN (on every master of a Cluster), never KEYS; and one key per
+      // UNLINK, never a multi-key DEL (the window keys hash to different slots). The key is
+      // glob-escaped so "user:*" resets that one limit, not every user's.
+      // TASK-1184 W5b — the W5b `rate_limit:{<key>}:*` windows, plus W5B-LEGACY-KEYS: the pre-W5b
+      // untagged windows, which age out within two windows of the deploy (drop that pattern then).
+      const keys = [
+        ...(await scanKeys(this.redis, `rate_limit:{${escapeGlob(key)}}:*`)),
+        ...(await scanKeys(this.redis, `rate_limit:${escapeGlob(key)}:*`)),
+      ];
 
       if (keys.length > 0) {
-        await this.redis.del(...keys);
+        await Promise.all(keys.map((windowKey) => this.redis.unlink(windowKey)));
         this.logger.log({
           message: 'Rate limit reset',
           key,
@@ -236,8 +253,8 @@ export class RateLimitingService {
    * @returns Current status
    */
   async getRateLimitStatus(key: string, options: RateLimitOptions): Promise<RateLimitResult> {
-    const windowKey = `rate_limit:${key}:${Math.floor(Date.now() / options.windowMs)}`;
-    const previousWindowKey = `rate_limit:${key}:${Math.floor(Date.now() / options.windowMs) - 1}`;
+    const windowKey = rateLimitWindowKey(key, Math.floor(Date.now() / options.windowMs));
+    const previousWindowKey = rateLimitWindowKey(key, Math.floor(Date.now() / options.windowMs) - 1);
 
     try {
       const pipeline = this.redis.pipeline();

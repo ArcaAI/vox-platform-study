@@ -20,12 +20,13 @@ import { LiveDocumentationService } from '../live-documentation.service';
 import { GOVERNING_ENGINE_METADATA_KEY, TENANT_WORKFLOW_GOVERNS_MARKER } from '../../governing-engine';
 import { CONSULTATION_REALTIME_GRAPH_EXECUTOR_KEY } from '../../consultation-gates.constants';
 import { DEFAULT_LIVE_TOOL_PLAN, type FrozenLiveAgentSnapshot, type ILiveAgentResolver } from '../live-agent.port';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const CID = 'consultation-gate-001';
 const TENANT = 'tenant-gate-001';
 const NOTE = 'Subjective: patient reports cough and takes aspirin\nObjective:\nAssessment:\nPlan:';
 
-const nerRoutingElectionDouble = () => ({ resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) });
+const nerRoutingElectionDouble = () => ({ openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) });
 const nerClsDouble = () => ({ run: vi.fn((cb: () => unknown) => cb()), set: vi.fn(), get: vi.fn() });
 
 function httpMock() {

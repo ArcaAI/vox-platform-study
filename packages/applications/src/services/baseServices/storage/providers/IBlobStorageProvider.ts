@@ -19,13 +19,40 @@ export interface BlobObjectLocation {
   key: string;
 }
 
-export interface PutObjectParams extends BlobObjectLocation {
-  /** Raw bytes to store. */
-  body: Buffer | Uint8Array;
+interface PutObjectCommonParams extends BlobObjectLocation {
   /** Optional MIME type stored as Content-Type / blobContentType. */
   contentType?: string;
   /** Optional user metadata stored alongside the object. */
   metadata?: Record<string, string>;
+}
+
+/** A body already in memory. */
+export interface PutObjectBufferParams extends PutObjectCommonParams {
+  /** Raw bytes to store. */
+  body: Buffer | Uint8Array;
+}
+
+/**
+ * A body streamed from elsewhere (e.g. an upload spooled to disk), so the caller never holds the
+ * whole object in memory. `contentLength` is REQUIRED: a stream has no length of its own, and it is
+ * what the quota gate accounts and what S3 needs to send a stream as one PutObject.
+ */
+export interface PutObjectStreamBodyParams extends PutObjectCommonParams {
+  body: Readable;
+  /** Exact byte length of the stream. */
+  contentLength: number;
+}
+
+export type PutObjectParams = PutObjectBufferParams | PutObjectStreamBodyParams;
+
+/** Whether `params` carries a streamed body (as opposed to bytes in memory). */
+export function isStreamPutObjectParams(params: PutObjectParams): params is PutObjectStreamBodyParams {
+  return params.body instanceof Readable;
+}
+
+/** The byte length of a put: the stream's declared `contentLength`, or the buffer's own length. */
+export function putObjectByteLength(params: PutObjectParams): number {
+  return isStreamPutObjectParams(params) ? params.contentLength : params.body.byteLength;
 }
 
 export type GetObjectParams = BlobObjectLocation;

@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy, Optional, Inject, MessageEvent } from '@nestjs/common';
 import { Observable, Subject, finalize } from 'rxjs';
 import Redis from 'ioredis';
+import { createRedisClient } from '../../baseServices/redis/connection/redis-client.factory';
+import { finiteBlockMs } from '../../baseServices/redis/connection/redis-blocking';
 import { IConfigService } from '../../baseServices/_meta/config';
 
 export interface TextStreamChunk {
@@ -43,14 +45,10 @@ export class TextStreamConsumerService implements OnModuleDestroy {
       return;
     }
 
-    const config = this.configService.getRedisConfig();
-
-    this.readerRedis = new Redis({
-      host: config.host,
-      port: config.port,
-      password: config.password,
-      maxRetriesPerRequest: null,
-      lazyConnect: false,
+    // TASK-1184 W1 — the `blocking-reader` role (finite BLOCK + client-side blockingTimeout).
+    this.readerRedis = createRedisClient(this.configService.getRedisConnectionSpec(), 'blocking-reader', {
+      connectionName: 'hope-text-stream-reader',
+      overrides: { lazyConnect: false },
     });
 
     this.connected = true;
@@ -121,7 +119,7 @@ export class TextStreamConsumerService implements OnModuleDestroy {
 
     while (!ctrl.abort) {
       try {
-        const result = await this.readerRedis.xread('COUNT', 100, 'BLOCK', 5000, 'STREAMS', streamKey, lastId);
+        const result = await this.readerRedis.xread('COUNT', 100, 'BLOCK', finiteBlockMs(5000), 'STREAMS', streamKey, lastId);
 
         if (!result || ctrl.abort) continue;
 

@@ -195,21 +195,38 @@ describe('EGRESS_BYTE / INGRESS_BYTE — zero is a real rate, recorded per calli
     }
   });
 
-  it('declares no byte row for NLP or guardrail traffic — there is none to count', () => {
+  // TASK-1188 H1 superseded the "no NLP byte row" pin: internal self-hosted calls now count their
+  // network per call (P3-OD-1), so the gateway ↔ nlp hop is real traffic and its rows must RATE at 0
+  // like the four above (`task-1188-byo-overhead-price-rows.test.ts` pins them).
+  it('rates NLP bytes at 0 too, now that internal-engine network is counted (TASK-1188 H1)', () => {
     for (const unit of [AiUsageUnit.EGRESS_BYTE, AiUsageUnit.INGRESS_BYTE]) {
-      expect(costRowsFor(unit).filter((row) => row.capability === AiCapability.NLP)).toHaveLength(0);
+      const rows = costRowsFor(unit).filter((row) => row.capability === AiCapability.NLP);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.unitPriceMicros).toBe(0n);
     }
   });
 });
 
 describe('the SELL gate stays closed until wave 4 (§2.3)', () => {
-  it.each(NEW_UNITS)('seeds NO SELL row for %s', (unit) => {
-    const offenders = sellRows.filter((row) => row.unit === unit);
+  // TASK-1188 OD-19 opened the gate for CPU and bytes, but ONLY as BYO OVERHEAD rates: those rows
+  // price the OVERHEAD line (which never fails closed and never touches an allowance), and the
+  // units stay out of `BILLABLE_UNITS`, so no OVERAGE line can use them. Storage stays closed.
+  it('seeds NO SELL row for STORAGE_GB_DAY', () => {
+    const offenders = sellRows.filter((row) => row.unit === AiUsageUnit.STORAGE_GB_DAY);
     expect(
       offenders.map((row) => row.id),
-      `a SELL row for ${unit} without its allowance column and BILLABLE_UNITS entry makes every invoice draft throw`,
+      'a STORAGE_GB_DAY SELL row ships with its allowance column (wave 4), never before',
     ).toEqual([]);
   });
+
+  it.each([AiUsageUnit.CPU_SECOND, AiUsageUnit.EGRESS_BYTE, AiUsageUnit.INGRESS_BYTE])(
+    'sells %s only on the BYO-overhead placeholder book (TASK-1188 OD-19)',
+    (unit) => {
+      for (const row of sellRows.filter((candidate) => candidate.unit === unit)) {
+        expect(row.bookVersion, row.id).toBe('2026-11-23-byo-overhead-placeholder-v1');
+      }
+    },
+  );
 
   it('seeds no SELL row for GPU_SECOND either — it is the cost-truth unit, never sold (D4)', () => {
     expect(sellRows.filter((row) => row.unit === AiUsageUnit.GPU_SECOND)).toEqual([]);

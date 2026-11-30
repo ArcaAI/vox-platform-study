@@ -1199,18 +1199,75 @@ export function parseSseFrame(frame: string): ParsedSseFrame {
 // =============================================================================================
 
 /**
- * Every run's events live under three keys that share the `wf:run:<runId>:` prefix. The events key
- * is the literal the gateway (`runEventStreamKey`) and the harness (`run_event_stream_key`) already
- * use. Not Redis-Cluster-safe as spelled (no `{hash tag}`): HOPE runs one Redis; a cluster move is a
- * new protocol version, never a silent respelling.
+ * Every run's events live under three keys that share the `wf:run:{<runId>}:` prefix. The braces
+ * are a Redis Cluster hash tag (TASK-1184 W5b, OD-6): the sequencer touches all three keys in one
+ * script, so they must share a slot. Hash tags are inert on a standalone or Sentinel Redis, so one
+ * layout serves every topology.
+ *
+ * W5B-LEGACY-KEYS: the pre-W5b layout `wf:run:<runId>:…` ({@link LEGACY_RUN_STREAM_KEYS}) is still
+ * honoured for a run that already has its legacy `seq` key — it keeps appending and being read
+ * there until it expires (`workflowRuns.eventRetentionHours` after its end). A NEW run is always
+ * tagged. {@link resolveRunStreamLayout} is the one rule both languages apply. Delete the legacy
+ * layout one release after W5b has been deployed for longer than the retention.
  */
 export const RUN_STREAM_KEY_PREFIX = 'wf:run:';
 /** `INCR` counter — the last `seq` assigned. Never written except by {@link RUN_APPEND_LUA}. */
-export const RUN_SEQ_KEY = (runId: string): string => `${RUN_STREAM_KEY_PREFIX}${runId}:seq`;
+export const RUN_SEQ_KEY = (runId: string): string => `${RUN_STREAM_KEY_PREFIX}{${runId}}:seq`;
 /** The Redis Stream of stored events. Never `XADD`ed except by {@link RUN_APPEND_LUA}. */
-export const RUN_EVENTS_KEY = (runId: string): string => `${RUN_STREAM_KEY_PREFIX}${runId}:events`;
+export const RUN_EVENTS_KEY = (runId: string): string => `${RUN_STREAM_KEY_PREFIX}{${runId}}:events`;
 /** Hash `dedupeKey → "<seq> <streamId>"`: a retried append returns the first append's position. */
-export const RUN_DEDUPE_KEY = (runId: string): string => `${RUN_STREAM_KEY_PREFIX}${runId}:dedupe`;
+export const RUN_DEDUPE_KEY = (runId: string): string => `${RUN_STREAM_KEY_PREFIX}{${runId}}:dedupe`;
+
+/** The three keys of one run. */
+export interface RunStreamKeys {
+  readonly seq: string;
+  readonly events: string;
+  readonly dedupe: string;
+}
+
+/** `tagged` = W5b (`wf:run:{<runId>}:…`); `legacy` = W5B-LEGACY-KEYS (`wf:run:<runId>:…`). */
+export type RunStreamLayout = 'tagged' | 'legacy';
+
+/** W5B-LEGACY-KEYS — the pre-W5b untagged layout. Read, and appended to only for a run that already lives there. */
+export const LEGACY_RUN_STREAM_KEYS = Object.freeze({
+  seq: (runId: string): string => `${RUN_STREAM_KEY_PREFIX}${runId}:seq`,
+  events: (runId: string): string => `${RUN_STREAM_KEY_PREFIX}${runId}:events`,
+  dedupe: (runId: string): string => `${RUN_STREAM_KEY_PREFIX}${runId}:dedupe`,
+});
+
+/** The keys of one run in one layout. */
+export function runStreamKeys(runId: string, layout: RunStreamLayout = 'tagged'): RunStreamKeys {
+  if (layout === 'legacy') {
+    return { seq: LEGACY_RUN_STREAM_KEYS.seq(runId), events: LEGACY_RUN_STREAM_KEYS.events(runId), dedupe: LEGACY_RUN_STREAM_KEYS.dedupe(runId) };
+  }
+  return { seq: RUN_SEQ_KEY(runId), events: RUN_EVENTS_KEY(runId), dedupe: RUN_DEDUPE_KEY(runId) };
+}
+
+/**
+ * The layout of one run (W5b). `settled` = the answer cannot change any more and may be cached:
+ * - the tagged `seq` exists → `tagged` (settled);
+ * - else the legacy `seq` exists → `legacy` (settled): a run started before W5b stays where it is;
+ * - else nothing was appended yet → `tagged`, NOT settled: re-resolve on the next call, because a
+ *   producer still on the old release may yet start it under the legacy layout.
+ */
+export async function resolveRunStreamLayout(
+  runId: string,
+  exists: (key: string) => Promise<boolean>,
+): Promise<{ readonly layout: RunStreamLayout; readonly settled: boolean }> {
+  if (await exists(RUN_SEQ_KEY(runId))) return { layout: 'tagged', settled: true };
+  if (await exists(LEGACY_RUN_STREAM_KEYS.seq(runId))) return { layout: 'legacy', settled: true };
+  return { layout: 'tagged', settled: false };
+}
+
+/** The run id of an events key in either layout, or `null` when the key is not one. */
+export function runIdOfEventsKey(key: string): string | null {
+  const suffix = ':events';
+  if (!key.startsWith(RUN_STREAM_KEY_PREFIX) || !key.endsWith(suffix)) return null;
+  const middle = key.slice(RUN_STREAM_KEY_PREFIX.length, key.length - suffix.length);
+  const tagged = /^\{([^{}]+)\}$/.exec(middle);
+  const runId = tagged ? tagged[1] : middle;
+  return runId.length > 0 && !runId.includes(':') ? runId : null;
+}
 
 /** `XADD … MAXLEN ~` bound — the harness' existing `RUN_EVENT_STREAM_MAX_LEN`. Trimming past a cursor is a `gap` resync. */
 export const RUN_STREAM_MAX_LEN = 10_000;
@@ -1245,7 +1302,7 @@ export const TERMINAL_RUN_EVENT_TYPES = Object.freeze(['run.completed', 'run.fai
  */
 export const RUN_APPEND_LUA = [
   '-- HOPE run protocol v2: the ONE run-event sequencer (TASK-1038).',
-  '-- KEYS: [1] wf:run:<runId>:seq  [2] wf:run:<runId>:events  [3] wf:run:<runId>:dedupe',
+  '-- KEYS: [1] wf:run:{<runId>}:seq  [2] wf:run:{<runId>}:events  [3] wf:run:{<runId>}:dedupe',
   "-- ARGV: [1] maxLen  [2] retention seconds ('0' = not terminal)  [3] dedupe key ('' = none)",
   '--       [4..] field/value pairs after seq: type, ts, [nodeId], vis, body',
   'local dedupe = ARGV[3]',
@@ -1289,6 +1346,8 @@ export interface RunAppendInput {
   readonly retentionSeconds?: number;
   /** Defaults to {@link RUN_STREAM_MAX_LEN}. */
   readonly maxLen?: number;
+  /** TASK-1184 W5b — the run's key layout ({@link resolveRunStreamLayout}); `tagged` when omitted. */
+  readonly layout?: RunStreamLayout;
 }
 
 /** `EVALSHA`/`EVAL` arguments for one append: `keys` and `args` exactly as the script reads them. */
@@ -1344,7 +1403,7 @@ export function buildRunAppend(input: RunAppendInput): RunAppendCommand {
   if (input.nodeId !== undefined) fields.push('nodeId', input.nodeId);
   fields.push('vis', runEventAudience(candidate as unknown as RunEventV2), 'body', JSON.stringify(input.data));
   return {
-    keys: [RUN_SEQ_KEY(input.runId), RUN_EVENTS_KEY(input.runId), RUN_DEDUPE_KEY(input.runId)],
+    keys: (({ seq, events, dedupe }) => [seq, events, dedupe])(runStreamKeys(input.runId, input.layout)),
     args: [String(maxLen), String(retention ?? 0), input.dedupeKey ?? '', ...fields],
   };
 }

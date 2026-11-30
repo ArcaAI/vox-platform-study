@@ -10,7 +10,7 @@
 #
 # Build targets:
 #   - runtime: Lightweight API server (no ML dependencies, CPU only) → workspace lock
-#   - ml-runtime: Full ML inference stack (CUDA GPU with CPU fallback) → GPU override install
+#   - ml-runtime: Full ML inference stack (CUDA GPU with CPU fallback) → on hope-torch-cu128
 #   - worker: Dramatiq worker extending ml-runtime
 #
 # Requires hope-python-base first (for CPU stages):
@@ -19,19 +19,21 @@
 # CPU vs GPU dependency sourcing:
 #   - CPU `runtime` installs stt's BASE deps from the unified workspace lock,
 #     so it stays version-consistent with every other HOPE Python service.
-#   - GPU `ml-runtime`/`worker` install stt[ml-gpu] with a Dockerfile
-#     override that skips redundant nvidia-* wheels (the CUDA libs come from the
-#     nvidia/cuda base image). This GPU path is NOT covered by `uv sync --frozen`
-#     and must be validated on a GPU CI runner. `[nemo]` is deliberately NOT in
-#     this venv — the root pyproject declares it as conflicting with `[ml]`/
-#     `[ml-gpu]` (TASK-944); see the note in the ml-builder stage.
-#   - GPU `ml-runtime`/`worker` additionally COMPILE pywhispercpp from source
-#     (GGML_CUDA=1, pinned CUDA arch) because no CUDA wheel is published; the
-#     ml-builder stage therefore needs the CUDA -devel base for nvcc.
+#   - GPU `ml-runtime`/`worker` (TASK-1190) build FROM hope-torch-cu128
+#     (infrastructure/docker/torch-cu128/): torch 2.8.0 + the nvidia-*-cu12
+#     wheels from the lock, in one layer shared with nlp-gpu. stt[ml-gpu] is
+#     resolved on top, constrained to those pins (not `--frozen`: see ml-builder). `[nemo]` is deliberately
+#     NOT in this venv — the root pyproject declares it as conflicting with
+#     `[ml]`/`[ml-gpu]` (TASK-944); see the note in the ml-builder stage.
+#   - pywhispercpp is COMPILED with CUDA (GGML_CUDA=1, pinned CUDA arch) because
+#     no CUDA wheel is published; the whisper-wheel stage builds it as a wheel on
+#     the CUDA -devel image (nvcc), and ml-builder installs that wheel.
 
 # Base image is parameterized so CI can inject the registry-qualified tag while
 # local builds default to the locally-built `hope-python-base:latest`.
 ARG BASE_IMAGE=hope-python-base:latest
+# GPU stages (ml-builder, ml-runtime, worker). CI injects the registry tag.
+ARG TORCH_BASE_IMAGE=hope-torch-cu128:latest
 
 # CUDA architectures whisper.cpp's kernels are compiled for, and the value baked
 # into the runtime image so the load-time preflight can check it against the card
@@ -90,215 +92,29 @@ RUN find /app/.venv/lib -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/nul
     && find /app/.venv/lib \( -name "*.pyc" -o -name "*.pyo" \) -type f -delete 2>/dev/null || true
 
 # =============================================================================
-# Stage 2: ML Builder — unified ML packages (CUDA-capable, CPU fallback)
+# Stage 2a: whisper-wheel — pywhispercpp compiled with CUDA, as a wheel
 # =============================================================================
-# Uses the CUDA *devel* base (not -runtime) because whisper.cpp's CUDA backend
-# is compiled from source here and needs nvcc, which only ships in -devel. This
-# is builder-only: the shipped ml-runtime stage stays on -runtime, whose CUDA
-# math libs (libcudart/libcublas) are what ggml-cuda links against.
-# Installs stt[ml-gpu] directly (fresh resolve) with an override that skips
-# nvidia-* wheels already provided by the base image. transformers/optimum are
-# pinned by stt's pyproject ([ml]) so they match the workspace lock — and nothing
-# below may override them back down (TASK-944).
-# =============================================================================
-FROM nvidia/cuda:12.8.1-cudnn-devel-ubuntu22.04 AS ml-builder
+# The only stage that needs nvcc, so the only one on a CUDA *devel* image. It is
+# never shipped; plain devel (no cuDNN: nvcc does not need it). Ubuntu 24.04's
+# glibc 2.39 is older than hope-python-base's (Debian trixie, 2.41), so the
+# extension it builds loads there. The interpreter is uv's python-build-standalone
+# 3.11.15, ABI-identical (cp311) to hope-python-base's CPython 3.11.
+FROM nvidia/cuda:12.8.1-devel-ubuntu24.04@sha256:520292dbb4f755fd360766059e62956e9379485d9e073bbd2f6e3c20c270ed66 AS whisper-wheel
 
-WORKDIR /build
-
-# Build toolchain only — deliberately NO apt python. Ubuntu 22.04's `python3.11`
-# package is 3.11.0rc1, a RELEASE CANDIDATE, and this image used to both build and
-# ship against it while every CPU service got a real 3.11.x from
-# python:3.11-slim-trixie. The interpreter now comes from uv
-# (python-build-standalone) so both halves of the fleet run a stable, pinned 3.11.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update \
     && apt-get install -y --no-install-recommends \
-        build-essential \
-        cmake git
+        build-essential cmake git ca-certificates unzip
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.33 /uv /uvx /bin/
-
-ENV UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
-    UV_NO_INSTALLER_METADATA=1 \
-    UV_PYTHON_INSTALL_DIR=/opt/python \
+ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_HTTP_TIMEOUT=900
-# UV_HTTP_TIMEOUT is uv's per-read deadline and it defaults to 30s. `torch` is a
-# 846.9 MiB wheel: on a build runner whose link stalls for longer than that, uv
-# aborts and RESTARTS THE DOWNLOAD FROM ZERO, so it can never finish and the job
-# dies at the 30-minute wall having made no progress. Measured on pipeline #1135
-# (2026-09-07): two runs, both cancelled mid-`torch`, the trace showing
-# `Downloading torch (846.9MiB)` printed twice in one job — the restart. The
-# smaller `torchaudio` (3.8 MiB) succeeded both times because it fits between
-# stalls. Raising the JOB timeout alone does not help; it only buys more restarts.
+RUN uv python install 3.11.15
 
-# The venv holds a SYMLINK to this interpreter, so ml-runtime must copy /opt/python
-# alongside /opt/venv at the identical path or the link dangles.
-# Patch pinned per 09-infrastructure-devops (pin tags, no floating refs). This runs
-# before any expensive layer, so if uv 0.11.7's manifest predates this patch the
-# build fails in seconds — drop to `3.11` or bump uv.
-# `-VV` prints the resolved build to the log as evidence it is not an RC.
-RUN uv python install 3.11.15 \
-    && uv venv --python 3.11.15 /opt/venv \
-    && /opt/venv/bin/python -VV
-
-ENV PATH="/opt/venv/bin:$PATH"
-
-# Workspace scaffolding: stt's pyproject declares hope-runtime-models / hope-env
-# as `workspace = true` sources, so even this fresh (non-frozen) GPU resolve needs
-# the workspace root (root pyproject.toml + uv.lock) and those path members on
-# disk — the same set the CPU `builder` stage and the text/harness Dockerfiles copy.
-# Without it, `uv pip install` fails: "hope-runtime-models references a workspace
-# in tool.uv.sources, but is not a workspace member".
-COPY pyproject.toml uv.lock ./
-COPY apps/stt/pyproject.toml apps/stt/README.md ./apps/stt/
-COPY apps/guardrail/pyproject.toml ./apps/guardrail/
-COPY apps/nlp/pyproject.toml ./apps/nlp/
-COPY apps/text/pyproject.toml ./apps/text/
-COPY apps/harness/pyproject.toml ./apps/harness/
-COPY apps/tts/pyproject.toml ./apps/tts/
-COPY packages/py-runtime-models ./packages/py-runtime-models
-COPY packages/py-env ./packages/py-env
-COPY packages/py-otel ./packages/py-otel
-COPY packages/py-obs ./packages/py-obs
-# Generate overrides that tell uv to skip most nvidia-* pip packages and triton.
-#
-# Why this is safe (verified by codebase audit of apps/stt/src/):
-#   - Zero direct imports of any nvidia.* Python package
-#   - Zero torch.compile() calls → triton not needed
-#   - Most CUDA libs (cublas, cudnn, cufft, curand, nvrtc, cusparse, cusolver)
-#     are already provided as system libraries by the nvidia/cuda base image
-#   - The codebase is 100% inference-only: torch.no_grad(), model.generate(),
-#     .to(device), torch.cuda.is_available() — no training, no autograd
-#
-# EXCEPTIONS — packages NOT skipped (must come from pip):
-#   - nvidia-cusparselt-cu12: torch >=2.8.0 unconditionally loads
-#     libcusparseLt.so.0 at import time (via torch._C), and the runtime
-#     base image does NOT bundle cuSPARSELt (~287 MB).
-#   - nvidia-cuda-cupti-cu12: torch >=2.8.0 unconditionally loads
-#     libcupti.so.12 at import time (via torch._C). CUPTI is only shipped
-#     in nvidia/cuda *devel* images, not the runtime variant (~15 MB).
-#   - nvidia-nccl-cu12: torch >=2.8.0 unconditionally loads libnccl.so.2
-#     at import time (via libtorch_cuda.so). Not shipped in the runtime
-#     base image (~300 MB).
-#
-# This prevents ~2.6 GB of redundant downloads that the old approach
-# (install-then-uninstall) was wasting on every uncached build.
-RUN printf '%s\n' \
-        'nvidia-cublas-cu12 ; sys_platform == "never"' \
-        'nvidia-cuda-nvrtc-cu12 ; sys_platform == "never"' \
-        'nvidia-cuda-runtime-cu12 ; sys_platform == "never"' \
-        'nvidia-cudnn-cu12 ; sys_platform == "never"' \
-        'nvidia-cufft-cu12 ; sys_platform == "never"' \
-        'nvidia-curand-cu12 ; sys_platform == "never"' \
-        'nvidia-cusolver-cu12 ; sys_platform == "never"' \
-        'nvidia-cusparse-cu12 ; sys_platform == "never"' \
-        'nvidia-nvjitlink-cu12 ; sys_platform == "never"' \
-        'nvidia-cufile-cu12 ; sys_platform == "never"' \
-        'nvidia-nvtx-cu12 ; sys_platform == "never"' \
-        'triton ; sys_platform == "never"' \
-        'flash-attn ; sys_platform == "never"' \
-    > /tmp/cuda-overrides.txt
-
-# Install torch + torchaudio first (--no-deps) to avoid pulling their
-# nvidia-* transitive deps. Then install remaining ML-GPU deps with
-# --override to skip nvidia-*/triton entirely during resolution.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python /opt/venv/bin/python --no-deps \
-        "torch>=2.8.0,<2.9.0" \
-        "torchaudio>=2.8.0,<2.9.0"
-
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python /opt/venv/bin/python --only-binary flash-attn \
-        "flash-attn>=2.8.3" \
-    || echo "WARNING: flash-attn prebuilt wheel not available, skipping (attention will use default PyTorch SDPA path)"
-
-# LAYER ORDER IS LOAD-BEARING: the source is copied HERE, below the 846.9 MiB
-# `torch` install above, not above it. `torch` is pinned and changes only when
-# uv.lock does; the source changes on every commit. With the COPY above the
-# install, ANY edit under apps/stt/src invalidated the registry layer cache for
-# torch and forced a fresh 846.9 MiB pull — which is exactly what took pipeline
-# #1135 down on 2026-09-07 (13 lanes of STT source changes -> cache miss -> the
-# download could not finish inside the job wall). The non-ML `builder` stage in
-# this same file already gets this right (deps via --no-install-project, source
-# after); this stage now matches it. Only the local-package install below needs
-# the source, so nothing above it does.
-COPY apps/stt/src ./apps/stt/src
-
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python /opt/venv/bin/python \
-        --override /tmp/cuda-overrides.txt \
-        "./apps/stt[ml-gpu]"
-
-# TASK-1030 — DeepFilterNet3, the second denoise engine. Upstream is frozen at 0.5.6
-# (2023-08-31) and `deepfilternet` hard-pins numpy<2 / packaging<24, so it CANNOT go
-# through the `[ml-gpu]` resolve above. The pins are stale, not real: 0.5.6 was proven
-# on numpy 2.4.6 + torch 2.8 (SNR 1.4 → 16.5 dB on a 2 s sample). So the Rust core
-# `deepfilterlib` (which only asks numpy>=1.22) installs normally, its two genuinely
-# missing runtime deps are named, and `deepfilternet` itself goes in --no-deps.
-# The gate below is what makes that safe: if a future numpy/torch breaks it, the
-# build fails here — never a session at runtime.
-# Weights are NOT in this image: the `deepfilternet3` AiModel row publishes them to
-# the models bucket and stt loads them from `local_path` (never `init_df`'s download).
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python /opt/venv/bin/python \
-        "deepfilterlib==0.5.6" "loguru>=0.5,<1" "appdirs>=1.4,<2" \
-    && uv pip install --python /opt/venv/bin/python --no-deps "deepfilternet==0.5.6"
-
-# TASK-1030 build gate — BOTH denoise engines must actually process audio in this
-# venv. RNNoise denoises 1 s of noise end to end; DeepFilterNet3 runs its Rust STFT
-# analysis/synthesis (libdf) and imports the torch-side enhance module. The DFN3
-# network itself needs the bucket checkpoint, which the cluster verification covers.
-RUN /opt/venv/bin/python - <<'PY'
-import numpy as np
-import pyrnnoise
-noise = (np.random.default_rng(0).standard_normal((1, 48000)) * 3000).astype(np.int16)
-frames = list(pyrnnoise.RNNoise(sample_rate=48000).denoise_chunk(noise))
-assert frames, "pyrnnoise produced no frames"
-from libdf import DF
-import df.enhance  # noqa: F401 — the module stt imports at session start
-state = DF(sr=48000, fft_size=960, hop_size=480, nb_bands=32, min_nb_erb_freqs=2)
-spec = state.analysis(np.random.default_rng(1).standard_normal((1, 48000)).astype(np.float32))
-out = state.synthesis(spec)
-assert out.shape[-1] == 48000, out.shape
-print(f"denoise build gate OK: rnnoise frames={len(frames)}, libdf roundtrip={out.shape}, numpy={np.__version__}")
-PY
-
-# `./apps/stt[nemo]` USED TO BE INSTALLED HERE, into this same venv, with an
-# additional `transformers==5.5.4` override. Both are gone — TASK-944.
-#
-# The repo root `pyproject.toml` `[tool.uv].conflicts` DECLARES `stt[ml]` ⇄ `stt[nemo]`
-# and `stt[ml-gpu]` ⇄ `stt[nemo]` as conflicting extras, and `uv.lock` resolves them
-# apart: `ml`/`ml-gpu` on **torch 2.8.0** with torchvision, `nemo` on **torch 2.12.1**
-# with none. Installing both into one venv is not "two extras, both available" — the
-# second install re-resolves the shared pins of the first. torch went 2.8 -> 2.12 while
-# the torchvision 0.23.x wheel `[ml]` had pinned FOR torch 2.8 stayed behind, and an
-# ABI-mismatched torchvision raises `RuntimeError` on import.
-#
-# That is what produced the production symptom (measured on hope-v2-dev 2026-09-10,
-# every cold streaming session): transformers reaches torchvision through
-# `video_processing_utils` -> `models.auto.processing_auto`, `_LazyModule.__getattr__`
-# catches exactly `(ModuleNotFoundError, RuntimeError)`, and the speaker-embedding warm
-# died on
-#     Missing required package for HuggingFace loader: Could not import module
-#     'AutoProcessor'. Are this object's requirements defined correctly?
-# after burning 9.33 s of torch + transformers cold import — with diarization / voice
-# profiles silently disabled for the rest of the session. `[ml]`'s own comment
-# ("pyannote.audio 4.x hard-pins torch==2.8.0 ... Do NOT upgrade torch past 2.8.x") was
-# correct; this step was quietly violating it at build time.
-#
-# The `nemo` extra is NOT deleted from `apps/stt/pyproject.toml`. Its consumer —
-# `models/nemo_loader.py` (the NeMo ASR engine) — lazy-imports and fails CLOSED with a
-# named error, so the `nemo` engine now degrades honestly instead of appearing installed
-# on a venv whose torch had been swapped under pyannote. (Its other former consumer, the
-# Sortformer diarizer, was retired by TASK-980.) A nemo-capable image is a SEPARATE build
-# target on its own venv, which is exactly what the declared conflict means; it must never
-# be layered onto this one.
-# `apps/stt/tests/unit/test_task944_ml_runtime_extra_conflicts.py` keeps it that way.
-
-# whisper.cpp WITH CUDA — must run AFTER [ml-gpu] so it does not resolve the
-# CPU wheel back over it.
+# whisper.cpp WITH CUDA, built as a WHEEL in this stage (TASK-1190). ml-builder
+# installs it over the lock's CPU pywhispercpp, after the [ml-gpu] sync, so the
+# sync cannot resolve the CPU wheel back over it.
 #
 # The PyPI `pywhispercpp` wheels are prebuilt CPU-only ggml (Metal on macOS, plain
 # CPU on manylinux). whisper.cpp does NOT error when asked for a GPU it wasn't
@@ -346,9 +162,9 @@ PY
 #                            cibuildwheel runs `auditwheel repair` to vendor it; a
 #                            source install gets no such repair. Static-linking whisper
 #                            + ggml into the extension removes the dangling reference
-#                            entirely and keeps everything inside /opt/venv, which is
-#                            all the ml-runtime stage copies. CUDA itself stays
-#                            dynamic (libcudart/libcublas from the -runtime base).
+#                            entirely and keeps everything inside the extension, which is
+#                            all ml-runtime copies. CUDA itself stays dynamic
+#                            (libcudart/libcublas from hope-torch-cu128's nvidia wheels).
 #   CMAKE_POSITION_INDEPENDENT_CODE static archives must be -fPIC to link into a
 #                            shared Python extension; not guaranteed by default and
 #                            the failure is a link-time relocation error.
@@ -379,18 +195,19 @@ PY
 # a cache that cannot see CMAKE_ARGS must never be the thing deciding whether to
 # rebuild.
 ARG CUDA_ARCHITECTURES
-RUN CMAKE_ARGS="-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES} -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON" \
-    uv pip install --python /opt/venv/bin/python \
-        --no-cache \
-        --reinstall-package pywhispercpp \
-        "pywhispercpp @ git+https://github.com/absadiki/pywhispercpp@v1.5.0"
+RUN git clone --depth 1 --branch v1.5.0 --recurse-submodules --shallow-submodules \
+        https://github.com/absadiki/pywhispercpp /src/pywhispercpp \
+    && CMAKE_ARGS="-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES} -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON" \
+       uv build --no-cache --wheel --python 3.11.15 --out-dir /wheels /src/pywhispercpp \
+    && ls -l /wheels
 
 # Build-time gate, in two halves that prove different things.
 #
 # `ldd` proves LINKAGE: the extension resolves libcudart/libcublas and carries no
 # dangling libwhisper. It cannot be an import test — the CUDA driver library
 # (libcuda.so.1) is injected by the NVIDIA container runtime on a GPU node and is
-# intentionally absent from this driverless devel builder.
+# intentionally absent from this driverless devel builder. ml-builder repeats the
+# linkage half against the wheels' libraries, which is what the image runs with.
 #
 # `cuobjdump` proves the KERNELS: which GPU architectures the compiled device
 # code can actually run on. That is a different question, and it is the one that
@@ -404,14 +221,15 @@ RUN CMAKE_ARGS="-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES} 
 # docker/cuda-preflight.py re-checks the same property at container start on the
 # node that actually holds the card.
 RUN set -eu; \
-    ext=$(find /opt/venv/lib/python3.11/site-packages -type f -name '_pywhispercpp*.so' -print -quit); \
+    mkdir -p /tmp/whl && unzip -q /wheels/pywhispercpp-*.whl -d /tmp/whl; \
+    ext=$(find /tmp/whl -type f -name '_pywhispercpp*.so' -print -quit); \
     test -n "$ext" \
       || { echo "FATAL: pywhispercpp extension was not installed"; exit 1; }; \
     echo "pywhispercpp extension: $ext"; \
     ldd_output=$(ldd "$ext"); \
     printf '%s\n' "$ldd_output"; \
     if printf '%s\n' "$ldd_output" | grep -q 'libwhisper.so'; then \
-      echo "FATAL: pywhispercpp retains a libwhisper shared-library dependency; the runtime image copies only /opt/venv"; \
+      echo "FATAL: pywhispercpp retains a libwhisper shared-library dependency; the extension must be self-contained"; \
       exit 1; \
     fi; \
     printf '%s\n' "$ldd_output" | grep -qiE "libcudart|libcublas" \
@@ -435,11 +253,154 @@ RUN set -eu; \
       fi; \
     fi
 
+# =============================================================================
+# Stage 2b: ML Builder — stt[ml-gpu] on hope-torch-cu128
+# =============================================================================
+# TASK-1190: was a fresh, unlocked resolve on nvidia/cuda:12.8.1-cudnn-devel with
+# the nvidia-* wheels skipped in favour of the base image's system libraries.
+# Now: FROM hope-torch-cu128, whose /app/.venv already holds the locked torch
+# 2.8.0 + triton + nvidia-*-cu12 set (shared, one layer, with nlp-gpu); this
+# stage resolves the rest of stt[ml-gpu] into the same venv (constrained to
+# those pins), then strips the base packages so ml-runtime copies only stt's own.
+# transformers/optimum are pinned by stt's pyproject ([ml]) and the lock (TASK-944).
+# =============================================================================
+FROM ${TORCH_BASE_IMAGE} AS ml-builder
+
+WORKDIR /build
+
+# Compilers for any lock entry that ships only an sdist on this platform.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update \
+    && apt-get install -y --no-install-recommends build-essential
+
+ENV UV_HTTP_TIMEOUT=900
+
+# Workspace scaffolding: stt's pyproject declares hope-runtime-models / hope-env
+# as `workspace = true` sources, so even this fresh (non-frozen) GPU resolve needs
+# the workspace root (root pyproject.toml + uv.lock) and those path members on
+# disk — the same set the CPU `builder` stage and the text/harness Dockerfiles copy.
+# Without it, `uv pip install` fails: "hope-runtime-models references a workspace
+# in tool.uv.sources, but is not a workspace member".
+COPY pyproject.toml uv.lock ./
+COPY apps/stt/pyproject.toml apps/stt/README.md ./apps/stt/
+COPY apps/guardrail/pyproject.toml ./apps/guardrail/
+COPY apps/nlp/pyproject.toml ./apps/nlp/
+COPY apps/text/pyproject.toml ./apps/text/
+COPY apps/harness/pyproject.toml ./apps/harness/
+COPY apps/tts/pyproject.toml ./apps/tts/
+COPY packages/py-runtime-models ./packages/py-runtime-models
+COPY packages/py-env ./packages/py-env
+COPY packages/py-otel ./packages/py-otel
+COPY packages/py-obs ./packages/py-obs
+# stt[ml-gpu] into the base's venv. Deliberately NOT `uv sync --frozen`: the
+# image has always resolved [ml-gpu] fresh, and uv.lock is behind what runs in
+# production (2026-11-24: audiolab 0.5.1 in the lock still imports `av.option`,
+# gone in the locked PyAV 18; production runs audiolab 0.5.2, onnxruntime-gpu
+# 1.32, ctranslate2 4.9.1). Locking this path is its own change (TASK-1190
+# follow-up). `--constraint` pins torch, triton and the nvidia wheels to exactly
+# what hope-torch-cu128 holds, so the resolve can't move the shared layer.
+# Dependencies only (`-r pyproject.toml`): stt itself runs from /app/src
+# (PYTHONPATH), and its source is not needed here, so a code edit does not
+# re-run this layer. flash-attn publishes no wheel on PyPI; the old
+# `--only-binary` attempt always skipped it, and the override skips it outright.
+RUN printf '%s\n' 'flash-attn ; sys_platform == "never"' > /tmp/overrides.txt
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python /app/.venv/bin/python \
+        --constraint /app/.venv/.hope-torch-base.txt \
+        --override /tmp/overrides.txt \
+        -r apps/stt/pyproject.toml --extra ml-gpu
+
+# TASK-1030 — DeepFilterNet3, the second denoise engine. Upstream is frozen at 0.5.6
+# (2023-08-31) and `deepfilternet` hard-pins numpy<2 / packaging<24, so it CANNOT go
+# through the `[ml-gpu]` resolve above. The pins are stale, not real: 0.5.6 was proven
+# on numpy 2.4.6 + torch 2.8 (SNR 1.4 → 16.5 dB on a 2 s sample). So the Rust core
+# `deepfilterlib` (which only asks numpy>=1.22) installs normally, its two genuinely
+# missing runtime deps are named, and `deepfilternet` itself goes in --no-deps.
+# The gate below is what makes that safe: if a future numpy/torch breaks it, the
+# build fails here — never a session at runtime.
+# Weights are NOT in this image: the `deepfilternet3` AiModel row publishes them to
+# the models bucket and stt loads them from `local_path` (never `init_df`'s download).
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python /app/.venv/bin/python \
+        "deepfilterlib==0.5.6" "loguru>=0.5,<1" "appdirs>=1.4,<2" \
+    && uv pip install --python /app/.venv/bin/python --no-deps "deepfilternet==0.5.6"
+
+# TASK-1030 build gate — BOTH denoise engines must actually process audio in this
+# venv. RNNoise denoises 1 s of noise end to end; DeepFilterNet3 runs its Rust STFT
+# analysis/synthesis (libdf) and imports the torch-side enhance module. The DFN3
+# network itself needs the bucket checkpoint, which the cluster verification covers.
+RUN /app/.venv/bin/python - <<'PY'
+import numpy as np
+import pyrnnoise
+noise = (np.random.default_rng(0).standard_normal((1, 48000)) * 3000).astype(np.int16)
+frames = list(pyrnnoise.RNNoise(sample_rate=48000).denoise_chunk(noise))
+assert frames, "pyrnnoise produced no frames"
+from libdf import DF
+import df.enhance  # noqa: F401 — the module stt imports at session start
+state = DF(sr=48000, fft_size=960, hop_size=480, nb_bands=32, min_nb_erb_freqs=2)
+spec = state.analysis(np.random.default_rng(1).standard_normal((1, 48000)).astype(np.float32))
+out = state.synthesis(spec)
+assert out.shape[-1] == 48000, out.shape
+print(f"denoise build gate OK: rnnoise frames={len(frames)}, libdf roundtrip={out.shape}, numpy={np.__version__}")
+PY
+
+# `./apps/stt[nemo]` USED TO BE INSTALLED HERE, into this same venv, with an
+# additional `transformers==5.5.4` override. Both are gone — TASK-944.
+#
+# The repo root `pyproject.toml` `[tool.uv].conflicts` DECLARES `stt[ml]` ⇄ `stt[nemo]`
+# and `stt[ml-gpu]` ⇄ `stt[nemo]` as conflicting extras, and `uv.lock` resolves them
+# apart: `ml`/`ml-gpu` on **torch 2.8.0** with torchvision, `nemo` on **torch 2.12.1**
+# with none. Installing both into one venv is not "two extras, both available" — the
+# second install re-resolves the shared pins of the first. torch went 2.8 -> 2.12 while
+# the torchvision 0.23.x wheel `[ml]` had pinned FOR torch 2.8 stayed behind, and an
+# ABI-mismatched torchvision raises `RuntimeError` on import.
+#
+# That is what produced the production symptom (measured on hope-v2-dev 2026-09-10,
+# every cold streaming session): transformers reaches torchvision through
+# `video_processing_utils` -> `models.auto.processing_auto`, `_LazyModule.__getattr__`
+# catches exactly `(ModuleNotFoundError, RuntimeError)`, and the speaker-embedding warm
+# died on
+#     Missing required package for HuggingFace loader: Could not import module
+#     'AutoProcessor'. Are this object's requirements defined correctly?
+# after burning 9.33 s of torch + transformers cold import — with diarization / voice
+# profiles silently disabled for the rest of the session. `[ml]`'s own comment
+# ("pyannote.audio 4.x hard-pins torch==2.8.0 ... Do NOT upgrade torch past 2.8.x") was
+# correct; this step was quietly violating it at build time.
+#
+# The `nemo` extra is NOT deleted from `apps/stt/pyproject.toml`. Its consumer —
+# `models/nemo_loader.py` (the NeMo ASR engine) — lazy-imports and fails CLOSED with a
+# named error, so the `nemo` engine now degrades honestly instead of appearing installed
+# on a venv whose torch had been swapped under pyannote. (Its other former consumer, the
+# Sortformer diarizer, was retired by TASK-980.) A nemo-capable image is a SEPARATE build
+# target on its own venv, which is exactly what the declared conflict means; it must never
+# be layered onto this one.
+# `apps/stt/tests/unit/test_task944_ml_runtime_extra_conflicts.py` keeps it that way.
+
+# whisper.cpp with CUDA (Stage 2a) over the CPU-only PyPI wheel resolved above.
+# --no-deps: its dependencies came with that pywhispercpp.
+COPY --from=whisper-wheel /wheels /wheels
+RUN uv pip install --python /app/.venv/bin/python --no-deps --reinstall /wheels/pywhispercpp-*.whl \
+    && rm -rf /wheels
+
+# Linkage against what the IMAGE runs with: libcudart/libcublas must resolve from
+# the nvidia wheels via LD_LIBRARY_PATH (set by hope-torch-cu128), not from a
+# CUDA toolkit. `not found` here means whisper.cpp would fall back to the CPU.
+RUN set -eu; \
+    ext=$(find /app/.venv/lib/python3.11/site-packages -type f -name '_pywhispercpp*.so' -print -quit); \
+    test -n "$ext" || { echo "FATAL: pywhispercpp extension was not installed"; exit 1; }; \
+    cuda_libs=$(ldd "$ext" | grep -E 'libcudart|libcublas' || true); \
+    printf '%s\n' "$cuda_libs"; \
+    test -n "$cuda_libs" || { echo "FATAL: pywhispercpp links no CUDA runtime"; exit 1; }; \
+    if printf '%s\n' "$cuda_libs" | grep -q 'not found'; then \
+      echo "FATAL: CUDA libraries do not resolve from the nvidia wheels (LD_LIBRARY_PATH)"; exit 1; \
+    fi
+
 # The workspace path deps (hope-runtime-models, hope-env, hope-otel, hope-obs)
 # resolve as EDITABLE under `uv pip install` (tool.uv.sources workspace=true) —
 # an `__editable__.<pkg>.pth` in site-packages whose sole content is an absolute
 # path to the build tree (/build/packages/*/src). The ml-runtime/worker stages
-# copy ONLY /opt/venv (never /build), so that link dangles at import time:
+# copy ONLY /app/.venv (never /build), so that link dangles at import time:
 # `ModuleNotFoundError: No module named 'hope_env'`. Re-install all as plain,
 # baked-in wheels so their code lives INSIDE site-packages and survives the
 # venv-only copy — the `uv pip install` analogue of the CPU builder's
@@ -447,7 +408,7 @@ RUN set -eu; \
 # (not workspace members, so no editable link); --no-deps skips the already-
 # resolved dependency tree; --reinstall-package overwrites the editable install.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python /opt/venv/bin/python \
+    uv pip install --python /app/.venv/bin/python \
         --no-deps --no-sources \
         --reinstall-package hope-runtime-models \
         --reinstall-package hope-env \
@@ -455,18 +416,26 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         --reinstall-package hope-obs \
         ./packages/py-runtime-models ./packages/py-env ./packages/py-otel ./packages/py-obs
 
-RUN find /opt/venv \( \
+RUN find /app/.venv \( \
         -name "__pycache__" \
         -o -name "*.egg-info" \
     \) -type d -exec rm -rf {} + 2>/dev/null || true \
-    && find /opt/venv \( \
+    && find /app/.venv \( \
         -name "*.pyc" -o -name "*.pyo" \
         -o -name "*.mo" -o -name "*.ipynb" \
     \) -type f -delete 2>/dev/null || true \
-    && rm -rf /opt/venv/lib/python3.11/site-packages/torch/test \
-              /opt/venv/lib/python3.11/site-packages/torch/utils/benchmark \
-              /opt/venv/lib/python3.11/site-packages/caffe2 \
+    && rm -rf /app/.venv/lib/python3.11/site-packages/torch/test \
+              /app/.venv/lib/python3.11/site-packages/torch/utils/benchmark \
+              /app/.venv/lib/python3.11/site-packages/caffe2 \
        2>/dev/null || true
+
+
+# TASK-1190: prove the sync left torch and its CUDA wheels exactly as
+# hope-torch-cu128 installed them, record the full package set, and strip the
+# base packages so ml-runtime copies only stt's own on top of the shared layer.
+RUN hope-torch-base check \
+    && hope-torch-base freeze /app/.venv/.hope-build-freeze.txt \
+    && hope-torch-base strip
 
 # =============================================================================
 # Stage 3: Runtime — lightweight API server (CPU only, no ML deps)
@@ -498,7 +467,7 @@ CMD ["uvicorn", "stt.main:app", "--host", "0.0.0.0", "--port", "8861"]
 # =============================================================================
 # Stage 4: ML Runtime — full inference stack (GPU with CPU fallback)
 # =============================================================================
-FROM nvidia/cuda:12.8.1-cudnn-runtime-ubuntu22.04 AS ml-runtime
+FROM ${TORCH_BASE_IMAGE} AS ml-runtime
 
 LABEL org.opencontainers.image.title="stt-ml" \
     org.opencontainers.image.description="STT ML runtime (CUDA GPU with automatic CPU fallback)" \
@@ -506,20 +475,24 @@ LABEL org.opencontainers.image.title="stt-ml" \
 
 WORKDIR /app
 
+# hope-torch-cu128 (via hope-python-base) already has the `hope` user (uid/gid
+# 1001) and /app/.venv with torch + the CUDA wheels. Give `hope` the home and
+# shell the old nvidia/cuda-based stage created, and own only what stt writes.
+# NEVER `chown -R /app`: /app/.venv's base files would be rewritten into a new
+# multi-GB layer and the shared torch layer would stop being shared.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update \
     && apt-get install -y --no-install-recommends \
         libsndfile1 ffmpeg \
-    && groupadd --gid 1001 hope \
-    && useradd --uid 1001 --gid hope --create-home --shell /bin/bash hope \
-    && mkdir -p /models && chown -R hope:hope /app /models
+    && mkdir -p /home/hope /models \
+    && usermod --home /home/hope --shell /bin/bash hope \
+    && chown hope:hope /home/hope /models /app
 
-# Interpreter AND venv both come from ml-builder — no apt python here either (it
-# would be the same 3.11.0rc1). /opt/python must land at the builder's
-# UV_PYTHON_INSTALL_DIR path, because /opt/venv symlinks into it.
-COPY --from=ml-builder --chown=hope:hope /opt/python /opt/python
-COPY --from=ml-builder --chown=hope:hope /opt/venv /opt/venv
+# stt's own packages (ml-builder stripped the base ones) on top of the base's
+# venv; the result must be exactly the package set ml-builder installed.
+COPY --from=ml-builder --chown=hope:hope /app/.venv /app/.venv
+RUN hope-torch-base verify /app/.venv/.hope-build-freeze.txt
 COPY --chown=hope:hope apps/stt/src ./src
 # Load-time CUDA gate, run from CMD below. Kept out of src/ on purpose: it is a
 # property of the IMAGE (which architectures were compiled into it), not of the
@@ -586,7 +559,7 @@ USER hope
 # into an ephemeral cache rather than a named failure.
 ARG CUDA_ARCHITECTURES
 ENV STT_CUDA_ARCHITECTURES="${CUDA_ARCHITECTURES}" \
-    PATH="/opt/venv/bin:$PATH" \
+    PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/src \
@@ -598,17 +571,23 @@ ENV STT_CUDA_ARCHITECTURES="${CUDA_ARCHITECTURES}" \
     OTEL_ENABLED=false \
     METRICS_ENABLED=true
 
+# TASK-1184 #70 (finding F-an) — glibc allocator tuning, not application config. By default
+# glibc makes up to 8 x cores malloc arenas, and the audio buffers that streaming sessions free
+# stay mapped in them, so RSS ratchets up after sessions end although Python freed everything.
+# Two arenas bound that. Inherited by the `worker` stage.
+ENV MALLOC_ARENA_MAX=2
+
 EXPOSE 8861
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
-    CMD ["/opt/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8861/api/v1/health')"]
+    CMD ["/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8861/api/v1/health')"]
 
 # The preflight runs BEFORE the server and `exec`s it, so uvicorn still becomes
 # PID 1 and still receives SIGTERM directly — the preStop drain hook in the
 # deployment repo depends on that. A CPU-only host skips the check and continues;
 # only a GPU that this image has no kernels for stops the boot. See
 # docker/cuda-preflight.py.
-CMD ["/bin/sh", "-c", "/opt/venv/bin/python /app/docker/cuda-preflight.py && exec /opt/venv/bin/python -m uvicorn stt.main:app --host 0.0.0.0 --port 8861"]
+CMD ["/bin/sh", "-c", "/app/.venv/bin/python /app/docker/cuda-preflight.py && exec /app/.venv/bin/python -m uvicorn stt.main:app --host 0.0.0.0 --port 8861"]
 
 # =============================================================================
 # Stage 5: Worker — Dramatiq worker extending ml-runtime
@@ -679,4 +658,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
 # `logging.basicConfig` with its own plain-text format in the parent AND pipes
 # every child's records through it, so worker lines reached Loki as text.
 # `stt.worker` installs the hope_obs JSON chain itself (configure_worker_observability).
-CMD ["/bin/sh", "-c", "/opt/venv/bin/python /app/docker/cuda-preflight.py && exec /opt/venv/bin/python -m dramatiq stt.worker --processes 1 --threads 4 --skip-logging"]
+CMD ["/bin/sh", "-c", "/app/.venv/bin/python /app/docker/cuda-preflight.py && exec /app/.venv/bin/python -m dramatiq stt.worker --processes 1 --threads 4 --skip-logging"]

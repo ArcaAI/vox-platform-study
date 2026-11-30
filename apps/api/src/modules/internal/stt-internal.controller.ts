@@ -16,6 +16,7 @@ import {
   SecretsService,
   StreamingSessionService,
   SttInternalService,
+  TranscriptionRealtimeService,
 } from '@arcaai/applications';
 import type { ResolvedProviderCredential, SttProviderOverrides, StreamingSessionTeardownSummary } from '@arcaai/applications';
 import { SttStreamingUsagePushbackRequest } from './dto/stt-streaming-usage.request';
@@ -34,6 +35,7 @@ import {
   Post,
   Query,
   Req,
+  ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
@@ -102,6 +104,9 @@ export class SttInternalController {
     // Backs `segments`, the streaming finals of a consultation's STT sessions. Optional and
     // TRAILING for the same reason as the parameters above.
     @Optional() @Inject(ITranscriptRecordServiceToken) private readonly transcriptRecord?: ITranscriptRecordService,
+    // TASK-1184 W5 — backs `jobs/:id/dispatch`, the Temporal batch worker's claim-check pull. Optional
+    // and TRAILING for the same reason as the parameters above.
+    @Optional() private readonly transcriptionRealtime?: TranscriptionRealtimeService,
   ) {}
 
   /** The secret the STT worker presents as `X-Internal-Service-Key`. */
@@ -233,9 +238,22 @@ export class SttInternalController {
     // BUG-013: the batch path resolves the job by id under the tenant-scoped
     // extension, so this create needs the same tenant addressing as /start.
     @Headers('x-internal-tenant-id') tenantId?: string,
+    // TASK-1184 W8 (C-W8-6) — the writing worker's lease epoch; see `ingestSegments`.
+    @Headers('x-hope-session-epoch') sessionEpoch?: string,
   ) {
     this.ensureInternalApiKey(request);
+    await this.streamingSession?.assertSessionEpochCurrent(SttInternalController.sessionIdOfTranscriptKey(idempotencyKey), sessionEpoch);
     return this.runTenantPinned(request, tenantId, () => this.sttInternalService.createTranscript(dto, idempotencyKey));
+  }
+
+  /**
+   * The session a streaming transcript belongs to: its `Idempotency-Key` is
+   * `<consultationId>:<sessionId>` (`session_manager._transcript_idempotency_key`). `undefined`
+   * without one (the batch path), which skips the epoch check.
+   */
+  private static sessionIdOfTranscriptKey(idempotencyKey: string | undefined): string | undefined {
+    const at = idempotencyKey?.lastIndexOf(':') ?? -1;
+    return at > 0 ? idempotencyKey!.slice(at + 1) || undefined : undefined;
   }
 
   /**
@@ -247,6 +265,10 @@ export class SttInternalController {
    * Gated like `transcripts` (the reserved-scope API key + `X-Internal-Service-Key` for the tenant
    * pin), except that the tenant is MANDATORY here: every segment is tenant-scoped work, so
    * `X-Internal-Tenant-Id` must be present and must name the body's `tenantId` (400 otherwise).
+   *
+   * TASK-1184 W8 (C-W8-6) — STT sends its lease epoch as `X-Hope-Session-Epoch`; one lower than
+   * the session's current lease is a worker that lost the session, answered 409 `STT_EPOCH_STALE`
+   * before anything is written. No header (an STT pod older than W8) is accepted.
    */
   @Post('segments')
   @ApiOperation({
@@ -256,16 +278,26 @@ export class SttInternalController {
       'Requires `X-Internal-Tenant-Id` equal to the body `tenantId`.',
   })
   @ApiHeader({ name: 'X-Internal-Tenant-Id', required: true, description: 'The tenant the batch belongs to; must equal the body `tenantId`.' })
+  @ApiHeader({
+    name: 'X-Hope-Session-Epoch',
+    required: false,
+    description: "The writing STT worker's lease epoch for the session; older than the current lease → 409 `STT_EPOCH_STALE`.",
+  })
   @ApiOkResponse({ type: InternalIngestSegmentsResponse })
   @ApiResponse({ status: 400, description: 'Missing `X-Internal-Tenant-Id`, or it names a different tenant than the body; or an invalid batch.' })
   @ApiResponse({ status: 401, description: 'Not the internal API-key credential.' })
   @ApiResponse({ status: 403, description: 'The tenant pin is honoured only for the platform internal STT credential.' })
   @ApiResponse({ status: 404, description: 'The consultation does not exist in that tenant.' })
-  @ApiResponse({ status: 409, description: 'The consultation no longer accepts content (`CONSULTATION_APPROVED` / `CONSULTATION_CLOSED`).' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'The consultation no longer accepts content (`CONSULTATION_APPROVED` / `CONSULTATION_CLOSED`), or the writing STT worker no longer holds the session (`STT_EPOCH_STALE`).',
+  })
   async ingestSegments(
     @Req() request: RequestWithAuth,
     @Body() dto: InternalIngestSegmentsRequest,
     @Headers('x-internal-tenant-id') tenantId?: string,
+    @Headers('x-hope-session-epoch') sessionEpoch?: string,
   ): Promise<InternalIngestSegmentsResponse> {
     this.ensureInternalApiKey(request);
     const pinned = tenantId?.trim();
@@ -278,6 +310,7 @@ export class SttInternalController {
     if (!this.transcriptRecord) {
       throw new BadRequestException('Segment ingest is not configured on this gateway');
     }
+    await this.streamingSession?.assertSessionEpochCurrent(dto.sttSessionId, sessionEpoch);
     const transcriptRecord = this.transcriptRecord;
     return this.runTenantPinned(request, pinned, () => transcriptRecord.ingestSegments(dto));
   }
@@ -382,6 +415,33 @@ export class SttInternalController {
   async getJobStatus(@Req() request: RequestWithAuth, @Param('id') id: string, @Headers('x-internal-tenant-id') tenantId?: string) {
     this.ensureInternalApiKey(request);
     return this.runTenantPinned(request, tenantId, () => this.sttInternalService.getJobStatus(id));
+  }
+
+  /**
+   * TASK-1184 W5 — the batch job's dispatch bundle, pulled by the Temporal worker at execution time.
+   *
+   * On `stt.batch.engine = temporal` the workflow payload carries ids only (claim-check). This answers
+   * everything the Dramatiq message used to carry, by the actor's kwarg names, including a storage
+   * credential and biometric voice profiles. So, unlike the other job callbacks, the tenant pin is
+   * MANDATORY: no unpinned read, and another tenant's job is not found.
+   */
+  @Get('jobs/:id/dispatch')
+  @ApiOperation({ summary: 'Get a batch job dispatch bundle (Temporal claim-check pull)' })
+  @ApiParam({ name: 'id', description: 'Transcription job ID' })
+  @ApiHeader({ name: 'X-Internal-Tenant-Id', required: true, description: 'The tenant that owns the job.' })
+  @ApiResponse({ status: 400, description: 'Missing `X-Internal-Tenant-Id`.' })
+  @ApiResponse({ status: 404, description: 'No such job in that tenant.' })
+  @ApiResponse({ status: 409, description: 'The job carries no dispatch envelope or no resolved spec.' })
+  async getJobDispatch(@Req() request: RequestWithAuth, @Param('id') id: string, @Headers('x-internal-tenant-id') tenantId?: string) {
+    this.ensureInternalApiKey(request);
+    if (!tenantId?.trim()) {
+      throw new BadRequestException('X-Internal-Tenant-Id is required for the dispatch bundle');
+    }
+    const realtime = this.transcriptionRealtime;
+    if (!realtime) {
+      throw new ServiceUnavailableException('The batch dispatch bundle is not available on this gateway');
+    }
+    return this.runTenantPinned(request, tenantId, () => realtime.getDispatchBundle(id));
   }
 
   @Post('audio-records')

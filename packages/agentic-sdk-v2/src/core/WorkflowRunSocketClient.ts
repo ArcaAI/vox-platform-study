@@ -17,6 +17,13 @@
  */
 
 import type { ISDKLogger } from './logger';
+import {
+  TICKET_STORE_RETRY_MAX_ATTEMPTS,
+  WS_TRY_AGAIN_LATER_CLOSE_CODE,
+  retryAfterMsFromCloseReason,
+  retryHintOfMintError,
+  ticketStoreRetryDelayMs,
+} from './ticketStoreRetry';
 
 /** The subset of the API client this needs — one POST, to mint the ticket. */
 export interface SocketApiClient {
@@ -97,6 +104,9 @@ export class WorkflowRunSocketClient {
   private disposed = false;
   private frameHandler: ((envelope: Record<string, unknown>, cursor: string | null) => void) | null = null;
   private errorHandler: ((error: Error) => void) | null = null;
+  /** TASK-1184 W8 F8 — "try again later" retries spent since the last delivered frame. */
+  private retryAttempts = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly slug: string,
@@ -141,6 +151,9 @@ export class WorkflowRunSocketClient {
       const ticket = await this.api.post<WorkflowRunStreamTicket>(workflowRunStreamTicketPath(this.slug, this.runId));
       url = resolveWorkflowSocketUrl(this.api.getBaseUrl(), ticket.url, lastEventId);
     } catch (cause) {
+      // TASK-1184 W8 F8 — a 503 mint (the ticket store is down) is retryable; anything else is not.
+      const retry = retryHintOfMintError(cause);
+      if (retry && this.scheduleRetry(retry.hintMs)) return;
       this.fail(cause, 'workflow run socket: could not mint a stream ticket');
       return;
     }
@@ -152,6 +165,33 @@ export class WorkflowRunSocketClient {
     this.socket = socket;
     socket.addEventListener('message', (event: MessageEvent) => this.handleMessage(event));
     socket.addEventListener('error', () => this.fail(undefined, 'workflow run socket: the connection failed'));
+    socket.addEventListener('close', (event: CloseEvent) => this.handleClose(event));
+  }
+
+  /**
+   * TASK-1184 W8 F8 (OD-W7-46) — a 1013 close (`TICKET_STORE_UNAVAILABLE`) is the gateway's "try
+   * again later": re-mint and reopen from the last cursor. Every other close keeps its old meaning
+   * (4401 stays terminal).
+   */
+  private handleClose(event: CloseEvent): void {
+    if (this.disposed || event?.code !== WS_TRY_AGAIN_LATER_CLOSE_CODE) return;
+    this.socket = null;
+    if (!this.scheduleRetry(retryAfterMsFromCloseReason(event.reason))) {
+      this.fail(undefined, 'workflow run socket: the gateway asked to try again later, and the retries ran out');
+    }
+  }
+
+  /** Arm one retry (a FRESH ticket, the last cursor); `false` once the budget is spent. */
+  private scheduleRetry(hintMs: number | null): boolean {
+    if (this.disposed || this.retryAttempts >= TICKET_STORE_RETRY_MAX_ATTEMPTS) return false;
+    this.retryAttempts += 1;
+    const delay = ticketStoreRetryDelayMs(this.retryAttempts, hintMs);
+    this.logger?.warn?.(`workflow run socket: try again later (${this.slug}/${this.runId}), retry ${this.retryAttempts} in ${delay}ms`);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (!this.disposed) void this.open(this.lastEventId ?? undefined);
+    }, delay);
+    return true;
   }
 
   private handleMessage(event: MessageEvent): void {
@@ -168,6 +208,8 @@ export class WorkflowRunSocketClient {
     // Advance the cursor ONLY for a frame that carried one: the snapshot frame has no `id` by
     // design, and treating its absence as "reset" would re-deliver the window on every resume.
     if (typeof frame.id === 'string') this.lastEventId = frame.id;
+    // A delivered frame proves the stream is up: a later outage gets a fresh retry budget.
+    this.retryAttempts = 0;
     this.frameHandler?.(frame.data as Record<string, unknown>, this.lastEventId);
   }
 
@@ -180,6 +222,8 @@ export class WorkflowRunSocketClient {
   /** Close the socket. NEVER cancels the run — a durable execution outlives your view of it. */
   disconnect(): void {
     this.disposed = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
     this.socket?.close();
     this.socket = null;
   }

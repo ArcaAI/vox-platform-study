@@ -13,6 +13,8 @@ const cacheMock = () => {
   const sets = new Map<string, Set<string>>();
   return {
     get: vi.fn(async (k: string) => store.get(k) ?? null),
+    // TASK-1184 W8 E6 — the owner reads go through the strict get.
+    getStrict: vi.fn(async (k: string) => store.get(k) ?? null),
     setex: vi.fn(async (k: string, _t: number, v: string) => void store.set(k, v)),
     del: vi.fn(async (k: string) => void store.delete(k)),
     sadd: vi.fn(async (k: string, m: string) => {
@@ -101,9 +103,9 @@ describe('StreamSessionTenantBindingService — capture groups (TASK-1100)', () 
     await svc.bind('s1', 'T', 'U', 600, { captureGroupId: GROUP, micId: 'a', consultationId: 'c1' });
     await svc.bind('s2', 'T', 'U', 600, { captureGroupId: GROUP, micId: 'b', consultationId: 'c1' });
     await svc.bind('s3', 'T', 'U', 600, { captureGroupId: GROUP, micId: 'c', consultationId: 'c1' });
-    const read = cache.get.getMockImplementation()!;
+    const read = cache.getStrict.getMockImplementation()!;
     const pending: Array<() => void> = [];
-    cache.get.mockImplementation((k: string) => new Promise((resolve) => pending.push(() => resolve(read(k)))));
+    cache.getStrict.mockImplementation((k: string) => new Promise((resolve) => pending.push(() => resolve(read(k)))));
 
     const listing = svc.listGroupMembers('T', GROUP);
     await new Promise((resolve) => setTimeout(resolve, 0));

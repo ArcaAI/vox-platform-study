@@ -17,6 +17,7 @@ import { EffectiveSettingsService } from '../settings-registry/effective-setting
 import { directoryAvailabilityKey, isDirectorySyncEnabled } from './directory-availability';
 import { QUEUE_CONCURRENCY } from '../baseServices/redis/queue-concurrency';
 import { runJobInContext } from '../baseServices/observability/job-context';
+import { bullmqQueuePrefix } from '../baseServices/redis/connection/bullmq-prefix';
 
 export interface SyncTenantDirectoryUsersJobPayload {
   jobId?: string;
@@ -49,7 +50,10 @@ export interface SyncTenantDirectoryUsersResult {
 // TASK-993 lane D — concurrency is DECLARED, not inherited. Every processor
 // ran at bullmq's default of 1 because no `@Processor` passed options; the
 // number, and the Prisma-pool budget it fits inside, live in one table.
-@Processor(JobQueue.SyncTenantDirectoryUsers, { concurrency: QUEUE_CONCURRENCY[JobQueue.SyncTenantDirectoryUsers] })
+@Processor(JobQueue.SyncTenantDirectoryUsers, {
+  prefix: bullmqQueuePrefix(JobQueue.SyncTenantDirectoryUsers),
+  concurrency: QUEUE_CONCURRENCY[JobQueue.SyncTenantDirectoryUsers],
+})
 export class DirectorySyncProcessor extends WorkerHost {
   private readonly logger = new Logger(DirectorySyncProcessor.name);
 

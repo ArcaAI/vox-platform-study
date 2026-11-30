@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import Decimal from 'decimal.js';
 import {
@@ -28,6 +29,8 @@ import {
   MAX_LAST_ERROR_LENGTH,
   RETRY_BASE_DELAY_MS,
   RETRY_MAX_DELAY_MS,
+  USAGE_LEDGER_APPENDED_EVENT,
+  type UsageLedgerAppendedEvent,
 } from './usage-ledger.constants';
 
 /** What one sweep did. */
@@ -116,6 +119,9 @@ export class UsageOutboxDrainer {
     // drained at all. Same worker-session pattern as
     // `WebhookDeliveryProcessor`.
     private readonly cls: ClsService<IActiveUserContext>,
+    // TASK-1188 H2 — announces the tenants a batch appended for (the spend-cap notice check listens).
+    // Optional and trailing so every positional construction keeps its arity; absent, nothing is announced.
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   /**
@@ -163,6 +169,7 @@ export class UsageOutboxDrainer {
   async drainBatch(limit: number = DEFAULT_DRAIN_BATCH_SIZE, now: Date = new Date()): Promise<DrainReport> {
     const rows = await this.outboxRepository.findClaimable(limit, now);
     const report: DrainReport = { rows: rows.length, inserted: 0, skipped: 0, failed: 0 };
+    const appendedFor = new Set<string>();
 
     for (const row of rows) {
       try {
@@ -176,11 +183,18 @@ export class UsageOutboxDrainer {
         });
         report.inserted += outcome.inserted;
         report.skipped += outcome.skipped;
+        if (outcome.inserted > 0) appendedFor.add(row.tenantId);
         await this.markDispatched(row);
       } catch (error) {
         report.failed += 1;
         await this.recordFailure(row, error, now);
       }
+    }
+
+    // TASK-1188 H2 — fire-and-forget: listeners run async, so a slow notice check never holds the drain.
+    if (this.events && appendedFor.size > 0) {
+      const payload: UsageLedgerAppendedEvent = { tenantIds: [...appendedFor] };
+      this.events.emit(USAGE_LEDGER_APPENDED_EVENT, payload);
     }
 
     // A clean batch is debug: the drain runs every few seconds under traffic (log-line contract

@@ -37,7 +37,9 @@ def _response(content: str) -> Any:
     )
 
 
-def _judge(create: Any, *, funding: str | None = None) -> OpenAICompatJudgeClient:
+def _judge(
+    create: Any, *, funding: str | None = None, locality: str | None = None
+) -> OpenAICompatJudgeClient:
     config = JudgeConfig(model="judge-model").model_copy(
         update={
             "provider": JudgeProvider.OPENAI_COMPAT,
@@ -52,7 +54,11 @@ def _judge(create: Any, *, funding: str | None = None) -> OpenAICompatJudgeClien
     attribute_judge(
         judge,
         JudgeAttribution(
-            tenant_id=TENANT, request_id="run-1", funding=funding, connection_id="conn-1"
+            tenant_id=TENANT,
+            request_id="run-1",
+            funding=funding,
+            connection_id="conn-1",
+            locality=locality,
         ),
     )
     return judge
@@ -101,6 +107,34 @@ async def test_a_failed_call_names_the_real_class_and_no_message(
 async def test_tenant_funding_reaches_the_row(rows: list[InferenceAttempt]) -> None:
     await _judge(AsyncMock(return_value=_response("yes")), funding="tenant").complete(MESSAGES)
     assert (rows[0].funding_tier, rows[0].deployment) == ("tenant", "BYOK")
+
+
+async def test_an_engine_transport_without_a_candidate_locality_is_cloud(
+    rows: list[InferenceAttempt],
+) -> None:
+    """TASK-1188 J2: `openai_compat` used to be recorded `local` by name; now absent is cloud."""
+    await _judge(AsyncMock(return_value=_response("yes"))).complete(MESSAGES)
+    assert (rows[0].locality, rows[0].deployment) == ("cloud", "CLOUD")
+
+
+async def test_the_candidate_locality_reaches_the_row(rows: list[InferenceAttempt]) -> None:
+    await _judge(AsyncMock(return_value=_response("yes")), locality="local").complete(MESSAGES)
+    assert (rows[0].locality, rows[0].deployment) == ("local", "SELF_HOSTED")
+
+
+@pytest.mark.parametrize("locality", ["cloud", "somewhere", ""])
+async def test_anything_but_local_is_recorded_cloud(
+    rows: list[InferenceAttempt], locality: str
+) -> None:
+    await _judge(AsyncMock(return_value=_response("yes")), locality=locality).complete(MESSAGES)
+    assert rows[0].locality == "cloud"
+
+
+def test_the_activity_attributes_the_judge_locality() -> None:
+    from harness.temporal.activities import _judge_attribution
+
+    attribution = _judge_attribution(TENANT, SimpleNamespace(funding=None), locality="local")
+    assert attribution.locality == "local"
 
 
 async def test_a_recorder_that_raises_changes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

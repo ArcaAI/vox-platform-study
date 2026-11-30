@@ -45,9 +45,9 @@ interface TenantBytesRow {
  * Verified column-by-column against the schema on this branch — a name that
  * does not exist makes the statement throw at runtime, and a name that exists
  * but was FORGOTTEN under-bills silently, which is why the list is stated once
- * here rather than inlined in seven near-identical query strings.
+ * here rather than inlined in eight near-identical query strings.
  *
- * Every one of these is `Bytes?`, so every one needs the NULL guard below:
+ * All but the last are `Bytes?`, so they need the NULL guard below:
  * `pg_column_size` is not strict, so summing it over a NULL column would add a
  * small per-row constant for content that does not exist.
  */
@@ -59,6 +59,10 @@ const TEXT_BYTE_COLUMNS: ReadonlyArray<{ table: string; columns: readonly string
   { table: 'Highlight', columns: ['encryptedExact', 'encryptedPrefix', 'encryptedSuffix', 'encryptedNote'] },
   { table: 'KnowledgeChunk', columns: ['encryptedText'] },
   { table: 'TranscriptionJob', columns: ['encryptedResultText', 'encryptedResultMetadata'] },
+  // TASK-1188 H1 (disk): the exact prompt every LLM call was sent, kept for incident reconstruction —
+  // platform disk spent per call, BYO calls included. Both columns are NOT NULL `Bytes`; the NULL
+  // guard below is then a no-op, which keeps the one expression shape for every table.
+  { table: 'ComposedPromptRecord', columns: ['systemCiphertext', 'userCiphertext'] },
 ];
 
 /** UTC midnight of the day `at` falls in. */
@@ -247,7 +251,7 @@ export class StorageSnapshotService implements IStorageSnapshotService, OnModule
   // ── Internals ────────────────────────────────────────────────────────────
 
   /**
-   * The TEN aggregates — one media, seven text, two claim-check — issued ONCE
+   * The ELEVEN aggregates — one media, eight text, two claim-check — issued ONCE
    * and grouped by tenant, plus the dedicated-topology lookup they are filtered
    * against.
    *
@@ -296,7 +300,7 @@ export class StorageSnapshotService implements IStorageSnapshotService, OnModule
   }
 
   /**
-   * `SUM(pg_column_size(col))` per tenant over the seven encrypted-column
+   * `SUM(pg_column_size(col))` per tenant over the eight encrypted-column
    * tables — ONE statement per table, each a grouped scan on that table's
    * `tenantId` index.
    *

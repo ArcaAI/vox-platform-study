@@ -7,6 +7,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
@@ -65,6 +66,8 @@ import { isUnregistering, publishStatusOf } from './model-lifecycle.derive';
 import { ModelUsageReader } from './model-usage.reader';
 import { withDerivedServingFacts } from '../serving-spec/derive-serving-facts';
 import { assertPlatformRegistryAdmin } from './platform-admin';
+// The file, not the inference-engine barrel (its module imports modules that import this one).
+import { InferenceEngineRegistrationGuard } from '../../inference-engine/inference-engine-registration.guard';
 
 type ResidencyPort = Pick<ModelResidencyPort, 'getCatalogue' | 'unload'>;
 type HubTokenPort = Pick<ProviderConnectionPort, 'findDefaultRow'>;
@@ -113,6 +116,8 @@ export class ModelRegistryOperationsService extends BaseService {
     @Optional() @Inject(IModelResidencyService) private readonly residency?: ResidencyPort,
     @Optional() @Inject(IProviderConnectionService) private readonly providerConnections?: HubTokenPort,
     @Optional() @Inject(IAppSettingsService) private readonly appSettings?: DownloadSettingsSource,
+    // TASK-1188 B1/B2 — `@Optional()` and TRAILING; absent, an `engineSlug` answers 503.
+    @Optional() private readonly engines?: InferenceEngineRegistrationGuard,
   ) {
     super(eventEmitter, clsService, ResourceType.AiModel);
   }
@@ -133,6 +138,15 @@ export class ModelRegistryOperationsService extends BaseService {
 
     const format = request.format ?? preview.suggestedFormat;
     if (!format) throw new BadRequestException(`The artifact format of '${request.repoId}' could not be inferred from its files; pass 'format'.`);
+
+    // TASK-1188 B1/B2 — before anything is written or downloaded: the named engine must load this format.
+    let engine: { connectionId: string } | null = null;
+    if (request.engineSlug) {
+      if (!this.engines) throw new ServiceUnavailableException('The inference engine registry is unavailable; an engine cannot be named right now.');
+      const target = await this.engines.targetForSlug(request.engineSlug);
+      this.engines.assertFormatServed(target, format);
+      engine = target;
+    }
 
     // A repo with no Hub pipeline tag suggests no task, so the preview's own
     // suggestions are empty; the task the admin CHOSE is then what decides the
@@ -185,7 +199,9 @@ export class ModelRegistryOperationsService extends BaseService {
       throw new BadRequestException({ code: 'INVALID_REGISTRATION', message: detail.join('; '), errors: detail });
     }
 
-    const model = await this.aiModelService.create(createDto);
+    const model = engine
+      ? await this.aiModelService.create(createDto, { sourceConnectionId: engine.connectionId })
+      : await this.aiModelService.create(createDto);
 
     const settings = readModelDownloadSettings(this.appSettings);
     const row = await this.findRegistryRow(model.id);

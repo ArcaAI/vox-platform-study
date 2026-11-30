@@ -136,11 +136,14 @@ class TestEnsureSafeForCloud:
         with pytest.raises(PhiEgressBlocked):
             guard.ensure_safe_for_cloud(_PHI_TEXT, provider="azure", fail_closed=True)
 
-    def test_local_provider_is_passthrough_without_redacting(self) -> None:
-        # A non-cloud provider returns the text untouched and never redacts.
-        guard = PhiRedactor(analyzer=_ForbiddenAnalyzer())
-        out = guard.ensure_safe_for_cloud(_PHI_TEXT, provider="lm-studio", fail_closed=True)
-        assert out == _PHI_TEXT
+    def test_an_engine_transport_name_buys_no_pass_through(self) -> None:
+        # TASK-1188 J2: this used to pass `lm-studio` through untouched because it was on the
+        # hardcoded `LOCAL_DIRECT_TRANSPORTS` list. Locality now comes from the candidate, and
+        # the caller (`guards/phi/egress.py`) only calls this gate for a cloud-bound payload,
+        # so the gate itself redacts for every provider name and still fails closed.
+        guard = PhiRedactor(analyzer=_RaisingAnalyzer())
+        with pytest.raises(PhiEgressBlocked):
+            guard.ensure_safe_for_cloud(_PHI_TEXT, provider="lm-studio", fail_closed=True)
 
     def test_cloud_provider_refuses_when_removal_unconfirmed(self) -> None:
         # Fail-closed: detection succeeded but the anonymizer silently left PHI in,
@@ -194,12 +197,21 @@ class TestUnknownProviderDefaultsToRedact:
     injected fakes so nothing loads a spaCy model."""
 
     @pytest.mark.parametrize(
-        # TASK-1035: the local set is code (`LOCAL_DIRECT_TRANSPORTS`, the former
-        # `HARNESS_PHI_LOCAL_PROVIDERS` default), which keeps `ollama` local per the owner
-        # decision of 2026-08-20 — so it is no longer in this list. Every string below
-        # must fail closed into redaction.
+        # TASK-1188 J2: no provider name is local any more (the `LOCAL_DIRECT_TRANSPORTS`
+        # list is gone; locality is the candidate's), so the engine names are back on this
+        # list. Every string below must fail closed into redaction.
         "provider",
-        ["some-new-cloud-provider", "openai", "anthropic", "vertex", "azure-openai"],
+        [
+            "some-new-cloud-provider",
+            "openai",
+            "anthropic",
+            "vertex",
+            "azure-openai",
+            "ollama",
+            "openai_compat",
+            "lm-studio",
+            "openai-compatible",
+        ],
     )
     def test_provider_is_redacted_not_passed_through(self, provider: str) -> None:
         out = _working_redactor().ensure_safe_for_cloud(

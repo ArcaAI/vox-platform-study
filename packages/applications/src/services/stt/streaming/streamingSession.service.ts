@@ -1,6 +1,8 @@
 import { HttpService } from '@nestjs/axios';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { firstValueFrom } from 'rxjs';
+import type { AxiosRequestConfig, AxiosResponse } from 'axios';
+import { Counter, register } from 'prom-client';
+import { firstValueFrom, type Observable } from 'rxjs';
 import { PLATFORM_DEFAULTS_OFF } from '@arcaai/exceptions';
 import { AiCapability, AiCostBasis, AiDeploymentKind, AiUsageUnit } from '@arcaai/domains';
 import { IAppSettingsService } from '../../baseServices/_meta/appSettings';
@@ -20,7 +22,21 @@ import { IVoiceProfileService, RuntimeVoiceProfile } from '../../user/voiceProfi
 import { TENANTLESS, TenantlessReason, internalServiceHeaders, resolveInternalAccessToken } from '../../../common';
 import { languageResolutionFromWire, type LanguageResolution } from '../../../common/language';
 import { STT_GATEWAY_DEFAULTS, STT_SESSION_CREATE_TIMEOUT_MS_KEY } from '../../settings-registry/descriptors/stt-gateway.descriptors';
+import {
+  STT_STREAMING_TEARDOWN_TIMEOUT_MS_DEFAULT,
+  STT_STREAMING_TEARDOWN_TIMEOUT_MS_KEY,
+} from '../../settings-registry/descriptors/stt-streaming-teardown.descriptors';
 import { IStreamingSessionService } from './IStreamingSessionService';
+import { isSttCapacityExceeded, SttCapacityExceededException } from './stt-capacity';
+import { SttStoreMemoryAdmission } from './stt-store-memory-admission';
+import {
+  STT_OWNER_ROUTED_HEADER,
+  STT_SESSION_OWNED_CODE,
+  SttEpochStaleException,
+  SttOwnerRouter,
+  SttSessionOwnedException,
+  type SttWorkerTarget,
+} from './stt-owner-router';
 import {
   isSttStreamingDraining,
   isSttStreamingUnavailable,
@@ -30,6 +46,7 @@ import {
 // TASK-985 D8 §1.5 item 4 / §8 N-5 — a teardown that emits no ledger row must be COUNTED, not
 // merely absent. Before this, the M-23 ledger loss required a code read to find.
 import { sttStreamTeardownSummaryMissingTotal } from './stt-gateway.metrics';
+
 import {
   CreateStreamingSessionRequest,
   SttLanguageModeCatalog,
@@ -38,6 +55,35 @@ import {
   StreamingSessionTeardownSummary,
   StreamingUsageSegment,
 } from './dto';
+
+/**
+ * TASK-1184 W12 (F-E14-8) — job rows a gateway removal RETRY closed without a usage summary.
+ *
+ * Each one is a session that was served but not billed: its summary went to an earlier attempt the
+ * gateway had already abandoned. `outcome`: `closed` (this retry closed a still-open row),
+ * `already_closed` (another path got there first), `no_row`, `error` (the row write failed).
+ */
+export const STT_STREAM_JOB_CLOSED_WITHOUT_SUMMARY_TOTAL = 'stt_stream_job_closed_without_summary_total';
+export const sttStreamJobClosedWithoutSummaryTotal: Counter<'outcome'> =
+  (register.getSingleMetric(STT_STREAM_JOB_CLOSED_WITHOUT_SUMMARY_TOTAL) as Counter<'outcome'> | undefined) ??
+  new Counter({
+    name: STT_STREAM_JOB_CLOSED_WITHOUT_SUMMARY_TOTAL,
+    help: 'Streaming job rows closed by a gateway removal retry that got no usage summary (served, not billed). Labelled by outcome.',
+    labelNames: ['outcome'] as const,
+    registers: [register],
+  });
+
+/** TASK-1184 W12 (F-E14-8) — how a `removeSession` call came about. */
+export interface RemoveSessionOptions {
+  /**
+   * `true` only from `SessionRemovalRetryService`: an earlier DELETE for this session already failed
+   * (typically timed out while STT was still tearing down), so a summary STT built may have gone to
+   * that abandoned request. A retry that then ends with no summary closes the row instead of leaving
+   * it to the reaper. Absent on a first attempt, whose 204 is the TASK-1092 X7 loser of two
+   * concurrent DELETEs and must leave the row to the request that holds the summary.
+   */
+  retryAfterFailure?: boolean;
+}
 
 /**
  * Declared reason for the session-scoped hops that legitimately hold no tenant.
@@ -51,6 +97,42 @@ import {
  * line above is the failure this contract exists to prevent.
  */
 const SESSION_TENANTLESS_REASON = TENANTLESS.JOB_QUEUE;
+
+/**
+ * TASK-1184 W8 — direct create attempts before the Service decides. Two picks, plus one more after
+ * a draining answer: enough to step around one full and one draining worker without turning a
+ * fleet that is genuinely full into a fan-out of refusals.
+ */
+const MAX_PLACEMENT_ATTEMPTS = 3;
+
+/**
+ * TASK-1184 W8 (decision d) — transport errors that mean the request never reached the worker
+ * (a pod IP gone, a NetworkPolicy drop), so the Service may serve it instead. An axios TIMEOUT
+ * (`ECONNABORTED`) and a reset (`ECONNRESET`) are deliberately absent: the worker may have acted on that request.
+ */
+const NOT_REACHED_CODES = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND']);
+
+/** A call sent to `baseUrl`; `routed` is `{}` for the Service, or the owner-routed header + agent. */
+type SttSend<T> = (baseUrl: string, routed: AxiosRequestConfig) => Observable<AxiosResponse<T>>;
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- axios errors are untyped here, as in the catch blocks below */
+const statusOf = (error: any): number | undefined => error?.response?.status;
+const neverReached = (error: any): boolean => statusOf(error) === undefined && NOT_REACHED_CODES.has(error?.code);
+/* eslint-enable @typescript-eslint/no-explicit-any -- only the two helpers above */
+
+/** The `{code: STT_SESSION_OWNED, ownerWorkerId}` body of a 409, at the top level or under `detail`, else `null`. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the axios error shape, as statusOf above
+function sessionOwnedBodyOf(error: any): { ownerWorkerId: string | null } | null {
+  if (statusOf(error) !== 409) return null;
+  const data = error?.response?.data;
+  const body = data?.code === STT_SESSION_OWNED_CODE ? data : data?.detail?.code === STT_SESSION_OWNED_CODE ? data.detail : null;
+  return body ? { ownerWorkerId: typeof body.ownerWorkerId === 'string' ? body.ownerWorkerId : null } : null;
+}
+
+/** Merge the routed half (header + agent) into a call's own config. */
+function withRouting(config: AxiosRequestConfig & { headers: Record<string, string> }, routed: AxiosRequestConfig): AxiosRequestConfig {
+  return { ...config, ...routed, headers: { ...config.headers, ...(routed.headers as Record<string, string> | undefined) } };
+}
 
 /** TASK-1004 — `{ languageResolution }` from an STT session payload, or `{}` when absent/malformed. */
 function languageResolutionOf(data: unknown): { languageResolution?: LanguageResolution } {
@@ -132,6 +214,13 @@ export class StreamingSessionService implements IStreamingSessionService {
     // it is wrapped: a bookkeeping row must never be able to fail a
     // consultation (see `recordStreamJobOpen` / `closeStreamJob`).
     @Optional() @Inject(TranscriptionJobService) private readonly transcriptionJobService?: TranscriptionJobService,
+    // TASK-1184 W8 — owner routing and P2C placement from what apps/stt publishes in Redis.
+    // Optional + trailing like the eight above; absent (or no Redis) ⇒ every call goes through the
+    // STT Service, exactly as before.
+    @Optional() private readonly ownerRouter?: SttOwnerRouter,
+    // TASK-1184 W8 F9 (OD-W7-47) — refuses NEW sessions while the realtime store is near its
+    // maxmemory (cached INFO sample). Optional + trailing like the nine above; absent ⇒ no guard.
+    @Optional() private readonly storeMemory?: SttStoreMemoryAdmission,
   ) {
     this.sttBaseUrl = this.configService?.config?.STT_URL || 'http://localhost:8861';
     this.logger.log({
@@ -174,6 +263,16 @@ export class StreamingSessionService implements IStreamingSessionService {
   private sessionCreateTimeoutMs(): number {
     const fallback = STT_GATEWAY_DEFAULTS[STT_SESSION_CREATE_TIMEOUT_MS_KEY];
     return this.appSettingsService?.getValueWithDefault<number>(STT_SESSION_CREATE_TIMEOUT_MS_KEY, fallback) ?? fallback;
+  }
+
+  /**
+   * TASK-1184 W12 (F-E14-8) — the gateway's budget for `DELETE /internal/streaming/sessions/:id`,
+   * resolved PER CALL like {@link sessionCreateTimeoutMs}. It was the literal `30000`, below the ~61 s
+   * teardown E-14 r3 measured, so STT's summary went to a request the gateway had already abandoned.
+   */
+  private sessionTeardownTimeoutMs(): number {
+    const fallback = STT_STREAMING_TEARDOWN_TIMEOUT_MS_DEFAULT;
+    return this.appSettingsService?.getValueWithDefault<number>(STT_STREAMING_TEARDOWN_TIMEOUT_MS_KEY, fallback) ?? fallback;
   }
 
   /**
@@ -249,6 +348,39 @@ export class StreamingSessionService implements IStreamingSessionService {
     }
   }
 
+  /**
+   * TASK-1184 W12 (F-E14-8) — close the row of a session a gateway RETRY tore down without a summary.
+   *
+   * COMPLETED, not FAILED: the session was served and ended (STT answered the retry 204 because an
+   * earlier, abandoned attempt claimed its summary), and FAILED/`STT_SESSION_GONE` on a served session
+   * is the defect TASK-1092 X7 removed. `completeStreamSessionJob` only writes a row that is still
+   * open, so a row another path closed keeps its state. The engine is unknown (`null`): servedBy
+   * falls back to the row's own resolved spec. Best-effort like {@link closeStreamJob}.
+   */
+  private async closeStreamJobWithoutSummary(sessionId: string): Promise<void> {
+    if (!this.transcriptionJobService) return;
+    let outcome: 'closed' | 'already_closed' | 'no_row' | 'error';
+    try {
+      const closed = await this.transcriptionJobService.completeStreamSessionJob(sessionId, { engine: null });
+      outcome = !closed ? 'no_row' : closed.alreadyCompleted ? 'already_closed' : 'closed';
+    } catch (error) {
+      outcome = 'error';
+      this.logger.warn({
+        message: 'stt.stream.job_row_close_failed — a retried teardown ended without a summary and its TranscriptionJob row was not closed',
+        sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    sttStreamJobClosedWithoutSummaryTotal.inc({ outcome });
+    this.logger.warn({
+      message:
+        'stt.stream.job_row_closed_without_summary — a retried teardown got no usage summary (an earlier attempt that ' +
+        'the gateway abandoned received it); the job row is closed, but this session is not billed',
+      sessionId,
+      outcome,
+    });
+  }
+
   /** BUG-042 — best-effort, like {@link closeStreamJob}: bookkeeping never fails a teardown. */
   private async failStreamJob(sessionId: string, message: string): Promise<void> {
     if (!this.transcriptionJobService) return;
@@ -273,6 +405,132 @@ export class StreamingSessionService implements IStreamingSessionService {
   private async sttHeaders(tenantId: string | null | undefined, tenantlessReason: TenantlessReason): Promise<Record<string, string>> {
     const serviceToken = await resolveInternalAccessToken(this.secretsService, 'INTERNAL_ACCESS_TOKEN');
     return internalServiceHeaders({ serviceToken, tenantId, tenantlessReason });
+  }
+
+  /** The owner-routed half of a direct call: the C-W8-3 header and the no-keep-alive agent. */
+  private routed(router: SttOwnerRouter): AxiosRequestConfig {
+    return { headers: { [STT_OWNER_ROUTED_HEADER]: '1' }, httpAgent: router.directHttpAgent };
+  }
+
+  /**
+   * TASK-1184 W8 (plan §1(c)) — send a per-session call to the worker that holds the session.
+   *
+   * A 421 means that worker no longer holds it (a takeover since the lookup): look the owner up ONE
+   * more time. A second 421, no callable owner, or a call that never reached the worker goes
+   * through the Service, unmarked, so the answer is exactly the pre-W8 one. Any other answer from
+   * the owner IS the answer (a 404 there is a 404 everywhere).
+   */
+  private async toOwner<T>(sessionId: string, send: SttSend<T>): Promise<AxiosResponse<T>> {
+    const router = this.ownerRouter;
+    if (router?.enabled && router.ownerRoutingOn()) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const owner = await router.resolveOwner(sessionId);
+        if (!owner) break;
+        try {
+          return await firstValueFrom(send(owner.baseUrl, this.routed(router)));
+        } catch (error) {
+          if (statusOf(error) === 421) continue;
+          if (!neverReached(error)) throw error;
+          this.logDirectFailure(owner, sessionId, error);
+          break;
+        }
+      }
+    }
+    return firstValueFrom(send(this.sttBaseUrl, {}));
+  }
+
+  /**
+   * TASK-1184 W8 (plan §1(d)) — create on the less loaded of two random live workers.
+   *
+   * A worker-scope 429 (that pod is full) tries the other pick; a draining 503 picks again without
+   * it; no addresses, or a pick that cannot be reached, leaves it to the Service. Every other
+   * answer — a fleet or tenant 429 included — is final and goes to the caller's error mapping.
+   */
+  private async placeCreate<T>(sessionId: string, send: SttSend<T>): Promise<AxiosResponse<T>> {
+    const router = this.ownerRouter;
+    // Every DIRECT pod create carries the marker whatever `ownerRouting` says: only a marked create
+    // is refused (409) by a worker that sees another's live lease. `ownerRouting` decides the
+    // Service fallback's marker and the one owner hop after a 409; OFF with the Service placing is
+    // exactly the pre-W8 wire.
+    const marked = Boolean(router?.enabled && router.ownerRoutingOn());
+    try {
+      return await this.placeCreateAttempts(sessionId, send, marked);
+    } catch (error) {
+      const owned = marked ? sessionOwnedBodyOf(error) : null;
+      if (!router || !owned?.ownerWorkerId) throw error;
+      // A retried create for a session another worker holds: ONE marked create at the owner, which
+      // answers a same-pod duplicate with the live session. No address (draining, gone) or a failed
+      // hop is the typed 409 — never a second hop.
+      const owner = await router.resolveWorker(owned.ownerWorkerId);
+      if (!owner) throw error;
+      try {
+        return await firstValueFrom(send(owner.baseUrl, this.routed(router)));
+      } catch (hopError) {
+        this.logDirectFailure(owner, sessionId, hopError);
+        throw new SttSessionOwnedException(owned.ownerWorkerId);
+      }
+    }
+  }
+
+  private async placeCreateAttempts<T>(sessionId: string, send: SttSend<T>, marked: boolean): Promise<AxiosResponse<T>> {
+    const router = this.ownerRouter;
+    const p2c = Boolean(router?.enabled && router.placementMode() === 'p2c');
+    if (p2c && router) {
+      const tried = new Set<string>();
+      let picks: SttWorkerTarget[] = [];
+      while (tried.size < MAX_PLACEMENT_ATTEMPTS) {
+        if (picks.length === 0) picks = (await router.placementCandidates(new Set(tried))).filter((w) => !tried.has(w.workerId));
+        const pick = picks.shift();
+        if (!pick) break;
+        tried.add(pick.workerId);
+        try {
+          return await firstValueFrom(send(pick.baseUrl, this.routed(router)));
+        } catch (error) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the axios error shape, as below
+          const detail = (error as any)?.response?.data?.detail;
+          if (statusOf(error) === 429 && isSttCapacityExceeded(detail) && detail.scope === 'worker') continue;
+          if (statusOf(error) === 503 && isSttStreamingDraining(detail)) {
+            picks = [];
+            continue;
+          }
+          if (!neverReached(error)) throw error;
+          this.logDirectFailure(pick, sessionId, error);
+          break;
+        }
+      }
+    }
+    return firstValueFrom(send(this.sttBaseUrl, router && (marked || p2c) ? { headers: { [STT_OWNER_ROUTED_HEADER]: '1' } } : {}));
+  }
+
+  private logDirectFailure(target: SttWorkerTarget, sessionId: string, error: unknown): void {
+    this.logger.warn({
+      message: 'stt.stream.direct_call_failed — the STT worker could not be reached at its pod address; using the Service',
+      sessionId,
+      workerId: target.workerId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  /**
+   * TASK-1184 W8 (C-W8-6, decision b) — refuse a segment/transcript write from an STT worker that
+   * lost the session: its `X-Hope-Session-Epoch` is lower than the current lease's. A missing
+   * header (an STT pod older than W8), a malformed one, or no session id is accepted.
+   */
+  async assertSessionEpochCurrent(sessionId: string | undefined, epochHeader: string | undefined): Promise<void> {
+    if (!sessionId || epochHeader === undefined || !this.ownerRouter?.enabled || !this.ownerRouter.ownerRoutingOn()) return;
+    const raw = epochHeader.trim();
+    if (!/^\d+$/.test(raw)) {
+      this.logger.warn({ message: 'Ignoring a malformed X-Hope-Session-Epoch header', sessionId });
+      return;
+    }
+    if (await this.ownerRouter.isEpochStale(sessionId, Number(raw))) {
+      this.logger.warn({
+        message: 'stt.stream.epoch_stale — refused a write from an STT worker that no longer holds the session',
+        sessionId,
+        code: 'STT_EPOCH_STALE',
+      });
+      throw new SttEpochStaleException();
+    }
   }
 
   /**
@@ -358,6 +616,12 @@ export class StreamingSessionService implements IStreamingSessionService {
    * @returns Session status, or null if at capacity (503)
    */
   async createSession(dto: CreateStreamingSessionRequest): Promise<StreamingSessionStatus | null> {
+    // TASK-1184 W8 F9 (OD-W7-47) — memory-based admission, FIRST: a create is the only admission
+    // of a new session (resumes and reconnects are WS handshakes on an existing id and never come
+    // here), and refusing before the quota and the vendor slot leaves nothing to give back. 429
+    // `STT_CAPACITY_EXCEEDED` scope `store_memory`; fail-open on an unbounded or unreadable store.
+    this.storeMemory?.assertAdmitsNewSession();
+
     // TASK-890 — the allowance is checked at OPEN, the one moment where
     // refusing costs nothing: refusing at teardown would bill the work and
     // then complain about it. Scoped to the SESSION's tenant (this method is
@@ -376,9 +640,13 @@ export class StreamingSessionService implements IStreamingSessionService {
 
     const voiceProfiles = await this.resolveVoiceProfiles(dto);
     try {
-      const { data } = await firstValueFrom(
+      // The session's own tenant is REQUIRED on the DTO and is already in the body as
+      // `tenant_id`; the header is the transport-level half of the same fact.
+      const headers = await this.sttHeaders(dto.tenantId, SESSION_TENANTLESS_REASON);
+      const timeout = this.sessionCreateTimeoutMs();
+      const { data } = await this.placeCreate(dto.sessionId, (baseUrl, routed) =>
         this.httpService.post<StreamingSessionStatus>(
-          `${this.sttBaseUrl}/internal/streaming/sessions`,
+          `${baseUrl}/internal/streaming/sessions`,
           {
             session_id: dto.sessionId,
             tenant_id: dto.tenantId,
@@ -420,17 +688,14 @@ export class StreamingSessionService implements IStreamingSessionService {
             // TASK-1169 — sent only when the chain left the platform default out; apps/stt then
             // answers a run-out with the PLATFORM_DEFAULTS_OFF code. Top level, never in the spec.
             ...(dto.platformDefaultsOff ? { platform_defaults_off: true } : {}),
+            // TASK-1184 W4 — the tenant's resolved fleet share; apps/stt enforces it across every
+            // worker (Redis) and answers 429 STT_CAPACITY_EXCEEDED over it. Omitted = no cap.
+            ...(typeof dto.tenantMaxStreams === 'number' && dto.tenantMaxStreams > 0 ? { tenant_max_streams: dto.tenantMaxStreams } : {}),
             // Dual-/multi-mic source count: STT stores it and
             // echoes it on the teardown summary so the usage row is repriceable.
             channel_count: dto.channelCount ?? 1,
           },
-          {
-            timeout: this.sessionCreateTimeoutMs(),
-            // The session's own tenant is REQUIRED on the DTO and is already in
-            // the body as `tenant_id`; the header is the transport-level half of
-            // the same fact, so the fallback below is structurally unreachable.
-            headers: await this.sttHeaders(dto.tenantId, SESSION_TENANTLESS_REASON),
-          },
+          withRouting({ timeout, headers }, routed),
         ),
       );
 
@@ -479,6 +744,33 @@ export class StreamingSessionService implements IStreamingSessionService {
       // eat the tenant's whole concurrent-stream allocation with sessions that
       // never existed.
       await this.providerCapacity?.releaseStreamSlot(dto.sessionId);
+
+      // TASK-1184 W4 (OD-5/OD-19) — over capacity is refused EXPLICITLY: a typed 429 with the
+      // scope that is full and STT's retry hint (also the gateway's `Retry-After`).
+      if (error?.response?.status === 429 && isSttCapacityExceeded(error.response?.data?.detail)) {
+        const refused = SttCapacityExceededException.fromSttDetail(error.response.data.detail);
+        this.logger.warn({
+          message: 'STT streaming session refused: at capacity',
+          code: 'STT_CAPACITY_EXCEEDED',
+          scope: refused.scope,
+          retryAfterSeconds: refused.retryAfterSeconds,
+          tenantId: dto.tenantId,
+          sessionId: dto.sessionId,
+        });
+        throw refused;
+      }
+
+      // TASK-1184 W8 (C-W8-3) — placeCreate already followed the owner once; a 409 reaching here
+      // means no owner address or a failed hop: surface it typed, with the owner named.
+      const owned = sessionOwnedBodyOf(error);
+      if (owned) {
+        this.logger.warn({
+          message: 'STT session create refused: held by another worker',
+          sessionId: dto.sessionId,
+          ownerWorkerId: owned.ownerWorkerId,
+        });
+        throw new SttSessionOwnedException(owned.ownerWorkerId);
+      }
 
       if (error?.response?.status === 503) {
         // STT's streaming module is not started (it is retrying). Not a capacity answer: say so,
@@ -544,11 +836,12 @@ export class StreamingSessionService implements IStreamingSessionService {
     // throws, and never gates the read.
     void this.providerCapacity?.heartbeatStreamSlot(sessionId);
     try {
-      const { data } = await firstValueFrom(
-        this.httpService.get<StreamingSessionStatus>(`${this.sttBaseUrl}/internal/streaming/sessions/${sessionId}`, {
-          timeout: 5000,
-          headers: await this.sttHeaders(tenantId, SESSION_TENANTLESS_REASON),
-        }),
+      const headers = await this.sttHeaders(tenantId, SESSION_TENANTLESS_REASON);
+      const { data } = await this.toOwner(sessionId, (baseUrl, routed) =>
+        this.httpService.get<StreamingSessionStatus>(
+          `${baseUrl}/internal/streaming/sessions/${sessionId}`,
+          withRouting({ timeout: 5000, headers }, routed),
+        ),
       );
 
       return {
@@ -582,11 +875,12 @@ export class StreamingSessionService implements IStreamingSessionService {
    * already on that engine) are surfaced to the caller.
    */
   async switchProvider(sessionId: string, target: 'primary' | 'fallback', tenantId?: string | null): Promise<void> {
-    await firstValueFrom(
+    const headers = await this.sttHeaders(tenantId, SESSION_TENANTLESS_REASON);
+    await this.toOwner(sessionId, (baseUrl, routed) =>
       this.httpService.post(
-        `${this.sttBaseUrl}/internal/streaming/sessions/${sessionId}/switch`,
+        `${baseUrl}/internal/streaming/sessions/${sessionId}/switch`,
         { target },
-        { timeout: 5000, headers: await this.sttHeaders(tenantId, SESSION_TENANTLESS_REASON) },
+        withRouting({ timeout: 5000, headers }, routed),
       ),
     );
     this.logger.log({ message: 'Streaming session engine switch requested', sessionId, target });
@@ -616,7 +910,7 @@ export class StreamingSessionService implements IStreamingSessionService {
    * key, so a duplicate teardown is a no-op at the ledger, never a double
    * charge.
    */
-  async removeSession(sessionId: string, interrupted = false, tenantId?: string | null): Promise<void> {
+  async removeSession(sessionId: string, interrupted = false, tenantId?: string | null, options: RemoveSessionOptions = {}): Promise<void> {
     // TASK-998 OD-4 — give the vendor-capacity slot back. FIRST, because the STT
     // teardown below can throw (and the four callers of this method treat that
     // as retryable): holding a socket slot for a session that is provably over
@@ -630,11 +924,12 @@ export class StreamingSessionService implements IStreamingSessionService {
     let summary: StreamingSessionTeardownSummary | undefined;
     let teardownStatus = 'unknown';
     try {
-      const response = await firstValueFrom(
-        this.httpService.delete<StreamingSessionTeardownSummary | undefined>(`${this.sttBaseUrl}/internal/streaming/sessions/${sessionId}`, {
-          timeout: 30000,
-          headers: await this.sttHeaders(tenantId, SESSION_TENANTLESS_REASON),
-        }),
+      const headers = await this.sttHeaders(tenantId, SESSION_TENANTLESS_REASON);
+      const response = await this.toOwner(sessionId, (baseUrl, routed) =>
+        this.httpService.delete<StreamingSessionTeardownSummary | undefined>(
+          `${baseUrl}/internal/streaming/sessions/${sessionId}`,
+          withRouting({ timeout: this.sessionTeardownTimeoutMs(), headers }, routed),
+        ),
       );
       teardownStatus = String(response.status);
       // TASK-985 (D8 §1.5) — a 200 carries the teardown summary. Since the STT-side teardown
@@ -693,7 +988,16 @@ export class StreamingSessionService implements IStreamingSessionService {
       sessionId,
       status: teardownStatus,
       interrupted,
+      retryAfterFailure: options.retryAfterFailure === true,
     });
+
+    // TASK-1184 W12 (F-E14-8) — the X7 reasoning above holds for a FIRST attempt only. A gateway retry
+    // runs because an earlier DELETE for this session failed (E-14 r3: timed out at 30 s while STT
+    // spent ~61 s on the tail flush, then handed the summary to that abandoned request), so no request
+    // is left holding a summary and nobody else will close the row: close it here.
+    if (options.retryAfterFailure === true) {
+      await this.closeStreamJobWithoutSummary(sessionId);
+    }
   }
 
   /**
@@ -840,6 +1144,9 @@ export class StreamingSessionService implements IStreamingSessionService {
             requestBytes: segment.request_bytes,
             responseBytes: segment.response_bytes,
             byteSource: segment.byte_source,
+            // TASK-1188 P3-OD-2 — the vLLM pool's measured decode, its own compute row.
+            remoteEngineMs: segment.engine_ms,
+            remoteEngineDevice: segment.engine_device,
           },
         );
 

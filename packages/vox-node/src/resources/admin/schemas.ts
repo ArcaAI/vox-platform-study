@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 811 component schemas the generated surface transitively
+ * Only the 829 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -844,6 +844,8 @@ export interface AiProviderConnectionResponse {
   keyVersion: number | null;
   /** TASK-1166 AC-A3 — on a built-in a tenant is shown: the provider kind. Every built-in is self-hosted. */
   kind?: 'self-hosted';
+  /** TASK-1188 C-3 — tenants this SYSTEM connection is published to; empty = every tenant. Present only on a platform admin's read of the SYSTEM tier: the list names other tenants, so no tenant-facing read carries it. */
+  limitedToTenants?: string[];
   /** TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier. */
   managedBy?: 'platform';
   /** Ceiling — simultaneous in-flight requests. Null = no opinion. */
@@ -863,7 +865,7 @@ export interface AiProviderConnectionResponse {
   /** Ceiling — requests per minute. Null = no opinion. */
   rpmLimit: number | null;
   /** Capability the connection serves. */
-  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
+  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment' | 'nlp';
   /** Connection identity within (tenant, service) — the `:slug` path segment, immutable after create. Equal to `provider` on the default connection of each provider (and on every platform row), so the pre-TASK-958 addressing is unchanged; a named sibling carries its own, e.g. `openai-research`. */
   slug: string;
   /** TASK-1166 (D-2) — the platform suspended this endpoint: it serves no inference and only the platform can restore it. The tenant may still edit it, but not enable it (409 `CONNECTION_SUSPENDED`). */
@@ -1144,12 +1146,15 @@ export interface AuditLogResponse {
 }
 
 export interface AvailabilityImpact {
-  /** Agents in those tenants bound to the model (selected or fallback). */
+  /** Agents in those tenants whose selected model is the model. */
   agentCount: number;
   agents: AvailabilityImpactAgent[];
-  /** Tenants whose plan loses the model. */
+  /** Tenants that lose the model (allowed before the change, not after). */
   tenantCount: number;
   tenants: AvailabilityImpactTenant[];
+  /** TASK-1188 J5 — workflow definitions in those tenants bound to the model. */
+  workflowCount: number;
+  workflows: AvailabilityImpactWorkflow[];
 }
 
 export interface AvailabilityImpactAgent {
@@ -1162,6 +1167,12 @@ export interface AvailabilityImpactTenant {
   id: string;
   name: string | null;
   plan: string;
+}
+
+export interface AvailabilityImpactWorkflow {
+  id: string;
+  name: string;
+  tenantId: string;
 }
 
 export interface BillingAdjustmentResponse {
@@ -1182,10 +1193,10 @@ export interface BillingInvoiceLineResponse {
   id: string;
   /** The POOLED capability allowance the usage was measured against (D11). */
   includedAllowance?: string | null;
-  kind: 'PLAN_FEE' | 'OVERAGE' | 'ADJUSTMENT';
+  kind: 'PLAN_FEE' | 'OVERAGE' | 'ADJUSTMENT' | 'OVERHEAD';
   /** The overage portion this line bills. */
   overageQuantity?: string | null;
-  /** PLAN_FEE: billed days · OVERAGE: whole-period billable usage of the unit. */
+  /** PLAN_FEE: billed days · OVERAGE: whole-period billable usage of the unit · OVERHEAD: the BYO platform-side quantity billed. */
   quantity?: string | null;
   unit?:
     | 'INPUT_TOKEN'
@@ -1204,7 +1215,7 @@ export interface BillingInvoiceLineResponse {
     | 'INGRESS_BYTE'
     | 'STORAGE_GB_DAY'
     | null;
-  /** PLAN_FEE: full-period fee · OVERAGE: the SELL rate applied. Integer micros. */
+  /** PLAN_FEE: full-period fee · OVERAGE / OVERHEAD: the SELL rate applied. Integer micros. */
   unitPriceMicros?: string | null;
 }
 
@@ -1222,6 +1233,8 @@ export interface BillingInvoiceResponse {
   finalizedBy?: string | null;
   id: string;
   lines: BillingInvoiceLineResponse[];
+  /** TASK-1188 OD-19 — the platform CPU and network a tenant-funded (BYO) call consumed, for units the SELL card holds no rate for: shown as notional, never a line. Priced units are OVERHEAD lines instead. Known at computation time only: a persisted invoice re-read reports an empty list; the compute-draft response is authoritative. */
+  notionalOverhead: BillingNotionalOverheadResponse[];
   /** Billing period label, YYYY-MM (UTC calendar month). */
   period: string;
   periodEnd: string;
@@ -1251,6 +1264,29 @@ export interface BillingInvoiceSummaryResponse {
   tenantId: string;
   totalMicros: string;
   version: number;
+}
+
+export interface BillingNotionalOverheadResponse {
+  capability: 'STT' | 'LLM' | 'NLP' | 'TTS' | 'EMBEDDING' | 'STORAGE' | 'WORKFLOW';
+  /** Whole-period quantity on BYO-funded calls, decimal string. */
+  quantity: string;
+  /** CPU_SECOND, EGRESS_BYTE or INGRESS_BYTE. */
+  unit:
+    | 'INPUT_TOKEN'
+    | 'OUTPUT_TOKEN'
+    | 'CACHE_READ_TOKEN'
+    | 'CACHE_WRITE_TOKEN'
+    | 'REASONING_TOKEN'
+    | 'AUDIO_SECOND'
+    | 'SESSION_SECOND'
+    | 'CHARACTER'
+    | 'TEXT_UNIT'
+    | 'REQUEST'
+    | 'GPU_SECOND'
+    | 'CPU_SECOND'
+    | 'EGRESS_BYTE'
+    | 'INGRESS_BYTE'
+    | 'STORAGE_GB_DAY';
 }
 
 export interface BreakGlassDto {
@@ -1324,6 +1360,57 @@ export interface BulkUserActionResponse {
   succeeded: number;
   /** Total ids submitted */
   total: number;
+}
+
+export interface ByoActivityItemResponse {
+  /** The agent the call ran for, when known. */
+  agentSlug?: string | null;
+  /** The tenant connection that was spent. */
+  connectionId?: string | null;
+  /** Platform CPU seconds the service reported for the attempt. */
+  cpuSeconds?: number | null;
+  deployment?: string | null;
+  /** Error class name, never a message. */
+  errorClass?: string | null;
+  /** GuardrailEvaluation ids of the request, oldest first. */
+  evaluationIds: string[];
+  /** Attempt id. */
+  id: string;
+  /** Latest INBOUND guardrail decision of the request (ALLOW | WARN | BLOCK | UNVERIFIED); null when none was recorded. */
+  inboundDecision?: string | null;
+  inputTokens?: number | null;
+  /** local | cloud. */
+  locality?: string | null;
+  model?: string | null;
+  operation: string;
+  /** Latest OUTBOUND guardrail decision of the request; null when none was recorded. */
+  outboundDecision?: string | null;
+  outputTokens?: number | null;
+  provider: string;
+  /** Bytes sent to the endpoint (platform network). */
+  requestBytes?: number | null;
+  /** Request id the attempt and its guardrail evaluations share. */
+  requestId: string;
+  /** Bytes received from the endpoint (platform network). */
+  responseBytes?: number | null;
+  /** Service that made the call (text, stt, tts, nlp, guardrail). */
+  service: string;
+  startedAt: string;
+  /** ok | error | timeout | … */
+  status: string;
+  totalMs?: number | null;
+  ttftMs?: number | null;
+}
+
+export interface ByoActivityPageResponse {
+  /** Newest first. */
+  data: ByoActivityItemResponse[];
+  from: string;
+  hasMore: boolean;
+  limit: number;
+  /** Opaque keyset cursor for the next page. */
+  nextCursor?: string | null;
+  to: string;
 }
 
 export interface CancelModelDownloadRequest {
@@ -1604,6 +1691,28 @@ export interface ComputeDraftRequest {
   period: string;
   /** Tenant whose period is drafted. */
   tenantId: string;
+}
+
+export interface ConnectionAvailabilityChangeResponse {
+  /** False for a dry run. */
+  applied: boolean;
+  connectionId: string;
+  impact: AvailabilityImpact;
+  /** The tenants the connection is published to after the change (empty = every tenant). */
+  limitedToTenants: string[];
+  /** The built-in models served on the connection, which the change applies to. */
+  models: ConnectionAvailabilityModel[];
+  previousLimitedToTenants: string[];
+  provider: string;
+  service: string;
+  slug: string;
+  /** The row version after the change (unchanged by a dry run). */
+  version: number;
+}
+
+export interface ConnectionAvailabilityModel {
+  id: string;
+  slug: string;
 }
 
 export interface ConnectionGovernanceResponse {
@@ -2501,6 +2610,19 @@ export interface CreatePromptTemplateRequest {
   tags?: string[];
   /** Typed prompt-variable declarations */
   variables?: PromptVariableDeclarationDto[];
+}
+
+export interface CreateProviderSpendCapRequest {
+  /** A SYSTEM (platform) connection of this (service, provider) to cap on its own. Omit (or null) to cap every platform connection of the provider; at most one such provider-wide cap exists per (tenant, service, provider). */
+  connectionId?: string | null;
+  /** The monthly cap in integer micros of the tenant’s billing currency, on the SELL side (what the tenant is charged). */
+  monthlyCapMicros: number;
+  /** Percent thresholds (1–100) at which the tenant’s admins are notified, once per threshold per month. Default `[80, 100]`. */
+  notifyAtPct?: number[];
+  /** The provider id within the service (as on the connection), e.g. `azure`. */
+  provider: string;
+  /** The connection service the capped spend is served on. */
+  service: 'llm' | 'stt' | 'tts' | 'embeddings';
 }
 
 export interface CreateRateLimitRuleRequest {
@@ -4704,6 +4826,8 @@ export interface HarnessPolicyResponse {
   groundednessThreshold: number;
   /** Policy row id (null when source is `code-default`). */
   id?: string | null;
+  /** Elected judge model's deployment kind (SELF_HOSTED | CLOUD | BYOK); null = no election, the harness treats the judge as cloud. */
+  judgeDeploymentKind?: 'SELF_HOSTED' | 'CLOUD' | 'BYOK' | null;
   /** LLM-as-judge model id (null = harness env/code default). */
   judgeModel?: string | null;
   /** LLM-as-judge provider id (null = harness env/code default). */
@@ -5166,6 +5290,54 @@ export interface InferenceBreakdownTotalsResponse {
   p95LatencyMs: number | null;
   /** Requests in the whole filtered window, not only the top groups. */
   requests: number;
+}
+
+export interface InferenceEngineHealthProbe {
+  /** HTTP status a healthy engine answers with. */
+  expectStatus: number;
+  /** Path probed on the engine connection `baseUrl` (absolute path, no host). */
+  path: string;
+}
+
+export interface InferenceEngineResponse {
+  acceptedFormats: Array<
+    | 'SAFETENSOR'
+    | 'ONNX'
+    | 'NEMO'
+    | 'PYTORCH'
+    | 'CTRANSLATE2'
+    | 'FASTER_WHISPER'
+    | 'MLX'
+    | 'GGUF'
+    | 'ONNX_OPTIMUM'
+    | 'AZURE_SPEECH'
+    | 'AZURE_FOUNDRY'
+    | 'PARAKEET_CPP'
+    | 'CLOUD_API'
+    | 'WHISPER_CPP'
+    | 'SARVAM'
+    | 'OPENAI'
+  >;
+  /** The SYSTEM self-hosted connection this engine owns. */
+  connectionId: string;
+  createdAt: string;
+  engineType: 'vllm' | 'lmstudio' | 'ollama' | 'llama-cpp' | 'stt' | 'tts' | 'nlp' | 'guardrail' | 'text' | 'external-openai-compatible';
+  healthProbe: InferenceEngineHealthProbe;
+  id: string;
+  mode: 'placed' | 'external';
+  name: string | null;
+  servedTasks: string[];
+  slug: string;
+  status: 'REGISTERED' | 'HEALTHY' | 'DEGRADED' | 'RETIRED';
+  /** ISO timestamp of the last status transition. */
+  statusChangedAt: string | null;
+  /** `{ errorClass, httpStatus, consecutiveFailures }` only. */
+  statusDetail: Record<string, unknown> | null;
+  /** Always the SYSTEM tenant. */
+  tenantId: string;
+  updatedAt: string;
+  /** Optimistic-concurrency version; send it back as If-Match. */
+  version: number;
 }
 
 export interface InferenceReadinessResponse {
@@ -5962,10 +6134,13 @@ export interface ModelAvailabilityChangeResponse {
   impact: AvailabilityImpact;
   /** The plans the model is limited to after the change (empty = every tenant). */
   limitedToPlans: string[];
+  /** TASK-1188 C-3 — the tenants the model is published to after the change (empty = every tenant). */
+  limitedToTenants: string[];
   /** Plans that could use the model before and cannot after. */
   losingPlans: string[];
   modelId: string;
   previousLimitedToPlans: string[];
+  previousLimitedToTenants: string[];
   slug: string;
   /** The row version after the change (unchanged by a dry run). */
   version: number;
@@ -6063,7 +6238,7 @@ export interface ModelReferrerResponse {
   /** The referrer id (for `agent-fallback`, the agent id). */
   id: string;
   /** What points at the model. */
-  kind: 'agent' | 'agent-fallback' | 'agent-asr-submodel' | 'routing-policy' | 'residency-policy' | 'voice-profile';
+  kind: 'agent' | 'agent-fallback' | 'agent-asr-submodel' | 'routing-policy' | 'residency-policy' | 'voice-profile' | 'workflow';
   /** Display name, with the version or role where it helps. */
   name: string;
   /** The tenant that owns the referrer. */
@@ -6903,6 +7078,8 @@ export interface ModelResponse {
   lifecycle?: ModelLifecycleResponse;
   /** Plans the model is limited to; empty = offered on every plan. */
   limitedToPlans: Array<'ENTERPRISE' | 'PRO' | 'STARTER'>;
+  /** TASK-1188 C-3 — the tenants the model is published to; empty = every tenant. Present on the platform-admin registry reads only: it names other tenants, so a tenant-reachable read never carries it. */
+  limitedToTenants?: string[];
   /** DERIVED, never stored (TASK-890 §3.11): `/mnt/models-bucket/` + `bucketPrefix`, plus `primaryObject` for a single-file loader. Read by every service resolver as the highest-precedence weight location; null when the row has no bucket identity, which is the signal to fall back to `sourceUri` scheme dispatch. */
   localPath?: string;
   /** sha256 of the published `manifest.json`. */
@@ -7745,6 +7922,8 @@ export interface PlatformDefaultConnectionResponse {
   keyVersion: number | null;
   /** TASK-1166 AC-A3 — on a built-in a tenant is shown: the provider kind. Every built-in is self-hosted. */
   kind?: 'self-hosted';
+  /** TASK-1188 C-3 — tenants this SYSTEM connection is published to; empty = every tenant. Present only on a platform admin's read of the SYSTEM tier: the list names other tenants, so no tenant-facing read carries it. */
+  limitedToTenants?: string[];
   /** TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier. */
   managedBy?: 'platform';
   /** Ceiling — simultaneous in-flight requests. Null = no opinion. */
@@ -7766,7 +7945,7 @@ export interface PlatformDefaultConnectionResponse {
   /** Ceiling — requests per minute. Null = no opinion. */
   rpmLimit: number | null;
   /** Capability the connection serves. */
-  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
+  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment' | 'nlp';
   /** Connection identity within (tenant, service) — the `:slug` path segment, immutable after create. Equal to `provider` on the default connection of each provider (and on every platform row), so the pre-TASK-958 addressing is unchanged; a named sibling carries its own, e.g. `openai-research`. */
   slug: string;
   /** TASK-1166 (D-2) — the platform suspended this endpoint: it serves no inference and only the platform can restore it. The tenant may still edit it, but not enable it (409 `CONNECTION_SUSPENDED`). */
@@ -7789,7 +7968,7 @@ export interface PlatformDefaultConnectionsResponse {
   /** Whether this tenant may draw on the platform’s VENDOR accounts at all (the `platformDefaultCredential` entitlement). When false every non-overridden, non-vetoed provider resolves `not-entitled`. */
   entitled: boolean;
   /** Capability the connections serve. */
-  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
+  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment' | 'nlp';
   /** The tenant the verdicts are computed for (the caller’s own tenant unless a platform admin scoped another). */
   tenantId: string;
 }
@@ -8341,6 +8520,68 @@ export interface PromptVersionResponse {
   versionNumber: number;
 }
 
+export interface ProviderLatencyResponse {
+  /** Window start (inclusive), ISO. */
+  from: string;
+  /** True when another page follows at `offset + limit`. */
+  hasMore: boolean;
+  limit: number;
+  offset: number;
+  /** Busiest first (attempts desc). */
+  rows: ProviderLatencyRowResponse[];
+  /** Window end (exclusive), ISO. */
+  to: string;
+}
+
+export interface ProviderLatencyRowResponse {
+  /** Attempts in the window, failed ones included (a retried call is several attempts). */
+  attempts: number;
+  /** errors / attempts × 100, one decimal; null with no attempts. */
+  errorRatePct: number | null;
+  /** Attempts whose status is 'error' or 'timeout'. */
+  errors: number;
+  /** Median total attempt latency (ms). */
+  p50LatencyMs: number | null;
+  /** Median time to first token (ms); streaming attempts only. */
+  p50TtftMs: number | null;
+  /** 95th percentile total attempt latency (ms). */
+  p95LatencyMs: number | null;
+  /** 95th percentile time to first token (ms); streaming attempts only. */
+  p95TtftMs: number | null;
+  /** Ledger provider slug of the attempts (e.g. openai, lm-studio, openai-compatible). */
+  provider: string;
+  tenantId: string;
+}
+
+export interface ProviderSpendCapResponse {
+  /** The capped SYSTEM connection; null = every platform connection of the provider. */
+  connectionId?: string | null;
+  createdAt: string;
+  id: string;
+  /** Highest threshold already notified in `lastNotifiedPeriod`. */
+  lastNotifiedPct?: number | null;
+  lastNotifiedPeriod?: string | null;
+  /** Monthly cap, integer micros (SELL side). */
+  monthlyCapMicros: number;
+  notifyAtPct: number[];
+  /** The month the spend figures cover, `YYYY-MM` (UTC). */
+  period: string;
+  provider: string;
+  /** True while the cap is reached: platform-funded candidates on it are refused (`SPEND_CAP_REACHED`). */
+  reached: boolean;
+  resourceStatus: 'ENABLED' | 'DISABLED' | 'DELETED';
+  service: string;
+  /** Month-to-date platform-funded spend against this cap, integer micros; null while the cap is disabled. */
+  spentMicros?: number | null;
+  /** Whole percent of the cap spent (may exceed 100); null while disabled. */
+  spentPct?: number | null;
+  /** The capped tenant. */
+  tenantId: string;
+  updatedAt: string;
+  /** Optimistic-concurrency version (also the ETag). */
+  version: number;
+}
+
 export interface ProvisionTenantAdminBlock {
   /** Required when mode=new-local */
   email?: string;
@@ -8577,11 +8818,21 @@ export interface RedisHealthInfoResponse {
   version: string;
 }
 
+export interface ReferenceSetModelFlagResponse {
+  agentSlug: string;
+  binding: 'primary' | 'fallback';
+  modelSlug: string;
+  /** The gate reason, e.g. `NOT_PUBLISHED`. */
+  reason: string;
+}
+
 export interface ReferenceSetSummaryResponse {
   /** Per kind: rows added, rows left alone, rows whose copy failed. */
   kinds: Record<string, Record<string, unknown>>;
   /** The mode the run used. */
   mode: 'missing-only' | 'refresh-locked';
+  /** TASK-1188 J4 — agents this run cloned that are bound (primary or fallback) to a model the tenant may not use, with the gate reason (`NOT_PUBLISHED`, `NOT_IN_PLAN`, …). They were cloned all the same; the tenant admins are notified. */
+  modelFlags: ReferenceSetModelFlagResponse[];
   /** The tenant the run acted on. */
   tenantId: string;
   /** One line per failure — a report a human can act on. */
@@ -8609,6 +8860,8 @@ export interface RegisterFromHubRequest {
   computeType?: string;
   /** Description. */
   description?: string;
+  /** TASK-1188 B1 — the registered inference engine that serves this model. The model is bound to the engine's own connection (`sourceConnectionId`), and a `format` the engine does not load is refused 400 `FORMAT_NOT_SERVED_BY_ENGINE`. */
+  engineSlug?: string;
   format?:
     | 'SAFETENSOR'
     | 'ONNX'
@@ -8743,6 +8996,8 @@ export interface RegisterFromHubResponse {
 }
 
 export interface RegisterFromPathRequest {
+  /** TASK-1188 B1 — the registered inference engine that serves this model. The model is bound to the engine's own connection (`sourceConnectionId`), and a `format` the engine does not load is refused 400 `FORMAT_NOT_SERVED_BY_ENGINE`. */
+  engineSlug?: string;
   format?:
     | 'SAFETENSOR'
     | 'ONNX'
@@ -8848,8 +9103,10 @@ export interface RegisterFromPathRequest {
 }
 
 export interface RegisterFromProviderRequest {
-  /** The platform (SYSTEM) self-hosted provider connection the models are served by. */
-  connectionId: string;
+  /** The platform (SYSTEM) self-hosted provider connection the models are served by. Required unless `engineSlug` is sent; when both are sent they must name the same connection. */
+  connectionId?: string;
+  /** TASK-1188 B1 — the registered inference engine serving these models; its own connection is used. */
+  engineSlug?: string;
   /** The models to register, 1 to 50. */
   models: RegisterProviderModelEntry[];
 }
@@ -8859,6 +9116,66 @@ export interface RegisterFromProviderResponse {
   connectionId: string;
   /** The created platform models, in request order. */
   models: ModelResponse[];
+}
+
+export interface RegisterInferenceEngineConnectionRequest {
+  /** Bearer key, when the engine requires one. Stored encrypted; never echoed. */
+  apiKey?: string;
+  /** Address of the engine (OpenAI-compatible base URL). */
+  baseUrl: string;
+  /** Whether the connection serves once created. Default true. */
+  enabled?: boolean;
+  /** Non-secret extras (`authMode`, ...), as on `PUT admin/providers/:service/:slug`. */
+  extraJson?: Record<string, unknown>;
+  /** Concurrent requests the platform may keep open against the engine. */
+  maxConcurrent?: number;
+  /** Display name of the connection. Defaults to the engine name. */
+  name?: string;
+  /** Adapter type of the connection. Defaults from `engineType` (vllm → hope-vllm, lmstudio → lm-studio, ...). */
+  providerType?: 'ollama' | 'lm-studio' | 'hope-vllm' | 'hope-llama-cpp' | 'custom';
+  /** Capability the connection serves. */
+  service: 'llm' | 'stt' | 'tts';
+  /** Connection slug. Defaults to the engine slug. */
+  slug?: string;
+  /** Per-request timeout in seconds. */
+  timeoutS?: number;
+}
+
+export interface RegisterInferenceEngineRequest {
+  /** Artifact formats the engine can load. A registration outside this list is refused. */
+  acceptedFormats: Array<
+    | 'SAFETENSOR'
+    | 'ONNX'
+    | 'NEMO'
+    | 'PYTORCH'
+    | 'CTRANSLATE2'
+    | 'FASTER_WHISPER'
+    | 'MLX'
+    | 'GGUF'
+    | 'ONNX_OPTIMUM'
+    | 'AZURE_SPEECH'
+    | 'AZURE_FOUNDRY'
+    | 'PARAKEET_CPP'
+    | 'CLOUD_API'
+    | 'WHISPER_CPP'
+    | 'SARVAM'
+    | 'OPENAI'
+  >;
+  /** The SYSTEM self-hosted connection to create with the engine, in the same transaction. */
+  connection?: RegisterInferenceEngineConnectionRequest;
+  /** Link an EXISTING SYSTEM self-hosted connection instead of creating one. */
+  connectionId?: string;
+  /** Engine kind. */
+  engineType: 'vllm' | 'lmstudio' | 'ollama' | 'llama-cpp' | 'stt' | 'tts' | 'nlp' | 'guardrail' | 'text' | 'external-openai-compatible';
+  healthProbe?: InferenceEngineHealthProbe;
+  /** `placed` = platform-deployed workload; `external` = an endpoint the platform does not deploy. */
+  mode: 'placed' | 'external';
+  /** Display name. */
+  name?: string;
+  /** Capability keys the engine serves. */
+  servedTasks: Array<'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment' | 'nlp'>;
+  /** Engine identity, immutable. 2-63 lowercase letters, digits, hyphens. */
+  slug: string;
 }
 
 export interface RegisterProviderModelEntry {
@@ -9481,6 +9798,15 @@ export interface ServiceReleaseResponse {
   version: string;
 }
 
+export interface SetConnectionAvailabilityRequest {
+  /** Return the impact (tenants, agents and workflows that lose the models) without writing. */
+  dryRun?: boolean;
+  /** The row version the client read. The `If-Match` header overrides it. */
+  expectedVersion?: number;
+  /** The tenants this row is published to. Empty = every tenant; a tenant outside a non-empty list never sees the model in its catalogue or pickers and is never served it at any inference tier (`NOT_PUBLISHED`). Omitted = unchanged. SYSTEM is 400 `TENANT_NOT_PUBLISHABLE`; an unknown id is 400 `TENANT_NOT_FOUND`. */
+  limitedToTenants: string[];
+}
+
 export interface SetDirectoryCredentialsRequest {
   /** Directory-provider-specific credential bundle (JSON-stringified, then Vault-sealed) */
   credentials: Record<string, unknown>;
@@ -9498,8 +9824,10 @@ export interface SetModelAvailabilityRequest {
   dryRun?: boolean;
   /** The row version the client read. The `If-Match` header overrides it. */
   expectedVersion?: number;
-  /** The plans this built-in model is limited to. Empty = every tenant. Any value outside the plans is 400 `PLAN_NOT_OFFERED`. */
-  limitedToPlans: Array<'ENTERPRISE' | 'PRO' | 'STARTER'>;
+  /** The plans this built-in model is limited to. Empty = every plan. Omitted = unchanged. Any value outside the plans is 400 `PLAN_NOT_OFFERED`. */
+  limitedToPlans?: Array<'ENTERPRISE' | 'PRO' | 'STARTER'>;
+  /** The tenants this row is published to. Empty = every tenant; a tenant outside a non-empty list never sees the model in its catalogue or pickers and is never served it at any inference tier (`NOT_PUBLISHED`). Omitted = unchanged. SYSTEM is 400 `TENANT_NOT_PUBLISHABLE`; an unknown id is 400 `TENANT_NOT_FOUND`. */
+  limitedToTenants?: string[];
 }
 
 export interface SetPlatformDefaultRequest {
@@ -10697,6 +11025,34 @@ export interface UpdateHarnessPolicyRequest {
   warmStartEnabled?: boolean | null;
 }
 
+export interface UpdateInferenceEngineRequest {
+  acceptedFormats?: Array<
+    | 'SAFETENSOR'
+    | 'ONNX'
+    | 'NEMO'
+    | 'PYTORCH'
+    | 'CTRANSLATE2'
+    | 'FASTER_WHISPER'
+    | 'MLX'
+    | 'GGUF'
+    | 'ONNX_OPTIMUM'
+    | 'AZURE_SPEECH'
+    | 'AZURE_FOUNDRY'
+    | 'PARAKEET_CPP'
+    | 'CLOUD_API'
+    | 'WHISPER_CPP'
+    | 'SARVAM'
+    | 'OPENAI'
+  >;
+  /** Expected `_version` when no If-Match header is sent. */
+  expectedVersion?: number;
+  /** `null` clears it. */
+  healthProbe?: InferenceEngineHealthProbe;
+  /** Display name; `null` clears it. */
+  name?: string | null;
+  servedTasks?: Array<'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment' | 'nlp'>;
+}
+
 export interface UpdateLiveDocEngineConfigRequest {
   /** Desired engine enabled state (false = kill-switch engaged) */
   enabled: boolean;
@@ -11027,6 +11383,17 @@ export interface UpdatePromptTemplateRequest {
   variables?: PromptVariableDeclarationDto[];
 }
 
+export interface UpdateProviderSpendCapRequest {
+  /** The version read from the cap GET. The `If-Match` header overrides it when both are sent; drift is 412. */
+  expectedVersion: number;
+  /** The monthly cap in integer micros (SELL side). */
+  monthlyCapMicros?: number;
+  /** Percent thresholds (1–100) that notify the tenant’s admins. */
+  notifyAtPct?: number[];
+  /** Switch the cap off (`DISABLED`) or back on (`ENABLED`). A disabled cap refuses nothing. */
+  resourceStatus?: 'ENABLED' | 'DISABLED';
+}
+
 export interface UpdateRateLimitRuleRequest {
   /** `false` EXEMPTS this scope from throttling. */
   active?: boolean;
@@ -11297,7 +11664,7 @@ export interface UpsertAiProviderConnectionRequest {
   /** Ceiling — requests per minute. Null/omitted = no opinion. */
   rpmLimit?: number | null;
   /** Capability the connection serves. The route `:service` path param is authoritative. */
-  service?: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
+  service?: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment' | 'nlp';
   /** Ceiling — per-request timeout in seconds. Null/omitted = no opinion. */
   timeoutS?: number | null;
   /** Ceiling — tokens per minute (LLM/embeddings; characters for TTS). Null/omitted = no opinion. */

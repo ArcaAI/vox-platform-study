@@ -54,9 +54,15 @@ export abstract class Repository<DomainEntity extends BaseEntity, DatabaseModel>
     return delegate;
   }
 
+  /**
+   * TASK-1184 — JSONB columns persisted VERBATIM by `create` / `createMany`: their nested nulls are
+   * kept instead of scrubbed. Override for a column that stores a wire-contract snapshot.
+   */
+  protected readonly verbatimJsonColumns: readonly string[] = [];
+
   public async create(entity: DomainEntity, tx?: Prisma.TransactionClient | any): Promise<DomainEntity> {
     let data = this._mapper.toPersistence(entity);
-    data = removeNullValues(data);
+    data = removeNullValues(data, this.verbatimJsonColumns);
 
     // When a transaction client is supplied (atomic
     // multi-entity create, e.g. user + role + department membership), route the
@@ -100,7 +106,7 @@ export abstract class Repository<DomainEntity extends BaseEntity, DatabaseModel>
 
     const data = entities.map((entity) => {
       const mapped = this._mapper.toPersistence(entity);
-      return removeNullValues(mapped);
+      return removeNullValues(mapped, this.verbatimJsonColumns);
     });
 
     const delegate = tx ? (tx as Record<string, any>)[this._modelName] : this.db;

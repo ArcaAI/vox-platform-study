@@ -57,6 +57,8 @@ export interface IAiModelEntity extends IBaseTaggedEntity {
   availabilityDetail?: JsonValue | null;
   // TASK-1166 (D-3) — plans this built-in model is limited to; empty = every tenant.
   limitedToPlans?: Enums.TenantPlan[];
+  // TASK-1188 C-3 — tenants this built-in model is published to; empty = every tenant.
+  limitedToTenants?: string[];
   memorySizeMb?: number | null;
   computeType?: string | null;
   // TASK-1005 D-2 — MEASURED footprint, written back by the
@@ -115,6 +117,7 @@ export class AiModelEntity extends BaseTaggedEntity {
   private _availabilityCheckedAt?: IAiModelEntity['availabilityCheckedAt'];
   private _availabilityDetail?: IAiModelEntity['availabilityDetail'];
   private _limitedToPlans: Enums.TenantPlan[];
+  private _limitedToTenants: string[];
   private _memorySizeMb?: IAiModelEntity['memorySizeMb'];
   private _computeType?: IAiModelEntity['computeType'];
   private _observedMemoryMb?: IAiModelEntity['observedMemoryMb'];
@@ -154,6 +157,7 @@ export class AiModelEntity extends BaseTaggedEntity {
     this._availabilityCheckedAt = init.availabilityCheckedAt;
     this._availabilityDetail = init.availabilityDetail;
     this._limitedToPlans = init.limitedToPlans ?? [];
+    this._limitedToTenants = init.limitedToTenants ?? [];
     this._memorySizeMb = init.memorySizeMb;
     this._computeType = init.computeType;
     this._observedMemoryMb = init.observedMemoryMb;
@@ -401,6 +405,14 @@ export class AiModelEntity extends BaseTaggedEntity {
 
   set limitedToPlans(value: Enums.TenantPlan[]) {
     this.setProperty('limitedToPlans', [...new Set(value)]);
+  }
+
+  get limitedToTenants(): string[] {
+    return this._limitedToTenants;
+  }
+
+  set limitedToTenants(value: string[]) {
+    this.setProperty('limitedToTenants', [...new Set(value)]);
   }
 
   get memorySizeMb(): IAiModelEntity['memorySizeMb'] {

@@ -67,15 +67,20 @@ const FACT_LEDGER_MODE_COPY: ReadonlyArray<{ value: WorkflowFactLedgerMode; labe
   {
     value: 'inherit',
     label: 'Use the tenant setting',
-    description: 'The note agent’s own fact-ledger setting decides, then the tenant’s (on unless an admin turned it off).',
+    description: 'The fact-ledger setting of this workflow’s agents decides (off on any of them wins), then the tenant’s (on unless an admin turned it off).',
   },
   { value: 'on', label: 'On', description: 'Every encounter gets a fact ledger; the note’s coverage is checked against it.' },
-  { value: 'off', label: 'Off', description: 'No ledger at encounter stop and no coverage check. A ledger is still built when a long note does not fit without one.' },
+  {
+    value: 'off',
+    label: 'Off',
+    description:
+      'No ledger at encounter stop, no coverage check and no recorded-facts list in the note. A long note that does not fit may still build one internally; it is never shown.',
+  },
 ];
 
 /** TASK-1183 — the workflow's citations opinion; same three values as the fact ledger. */
 const CITATIONS_MODE_COPY: ReadonlyArray<{ value: WorkflowFactLedgerMode; label: string; description: string }> = [
-  { value: 'inherit', label: 'Use the agent or tenant setting', description: 'The note agent’s own setting decides, then the tenant’s (on unless an admin turned it off).' },
+  { value: 'inherit', label: 'Use the agent or tenant setting', description: 'The setting of this workflow’s agents decides (off on any of them wins), then the tenant’s (on unless an admin turned it off).' },
   { value: 'on', label: 'On', description: 'The stored note keeps its source citations.' },
   { value: 'off', label: 'Off', description: 'Citations are removed when the note is stored; the checks still run on the cited draft.' },
 ];

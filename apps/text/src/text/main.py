@@ -13,9 +13,9 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import httpx
-import redis.asyncio as aioredis
 from fastapi import FastAPI
 from hope_env import BuildInfoReader
+from hope_env.redis_connection import create_redis, redis_spec_from_env
 from hope_env.service_registration import start_registration, stop_registration
 from hope_obs import ObservabilityConfig, configure_observability, shutdown_observability
 
@@ -168,7 +168,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.http_client = http_client
 
     if not hasattr(app.state, "redis") or app.state.redis is None:
-        redis_client = aioredis.from_url(settings.redis_url, decode_responses=True)
+        # TASK-1184 W1 — the `command` role of the shared connection spec.
+        redis_client = create_redis(
+            redis_spec_from_env(settings.redis_url), "command", decode_responses=True
+        )
         app.state.redis = redis_client
     else:
         redis_client = app.state.redis
@@ -326,6 +329,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.effective_config_client.run_invalidation_listener(redis_client)
     )
 
+    # TASK-1184 W8 F5 — fail generations whose producer died with no reader anywhere.
+    # Every pod sweeps; the CAS makes one winner. A sweep failure only logs.
+    from text.services.producer_sweep import start_producer_sweep, stop_producer_sweep
+
+    app.state.producer_sweep_task = start_producer_sweep(app.state.task_manager)
+
     if app.state.shutdown_manager is None:
         from text.services.shutdown_manager import ShutdownManager
 
@@ -379,6 +388,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await invalidation_task
 
+    await stop_producer_sweep(getattr(app.state, "producer_sweep_task", None))
     await stop_registration(app.state.service_release_task)
     await http_client.aclose()
     if redis_client and hasattr(redis_client, "aclose"):

@@ -10,6 +10,7 @@ import {
   RunAudioServiceModule,
   SttInternalServiceModule,
   StreamingSessionServiceModule,
+  TranscriptionRealtimeServiceModule,
 } from '@arcaai/applications';
 import { TenantLockModule, TranscriptRecordServiceModule } from '@arcaai/applications';
 import { CoreDatabaseModule } from '@arcaai/domains';
@@ -60,6 +61,9 @@ import { HarnessServiceTokenGuard } from '../consultation/harness-service-token.
     CoreDatabaseModule,
     // TASK-1042 (C5) — `RunAudioTranscriptService` for `GET internal/stt/sessions/:sessionId/transcript`.
     RunAudioServiceModule,
+    // TASK-1184 W5 — `TranscriptionRealtimeService` for `GET internal/stt/jobs/:id/dispatch`, the
+    // Temporal batch worker's claim-check pull.
+    TranscriptionRealtimeServiceModule,
   ],
   controllers: [
     SttInternalController,

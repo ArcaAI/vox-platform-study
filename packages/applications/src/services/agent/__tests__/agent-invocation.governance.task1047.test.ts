@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedAgent } from '@arcaai/types';
 import { platformRules } from '@arcaai/workflow-contract';
 import { AgentInvocationService } from '../agent-invocation.service';
+import { admittingTextResolver } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
 const post = vi.fn();
@@ -20,7 +21,7 @@ const enrichment = {
   applyTenantProviderOverrides: vi.fn().mockResolvedValue(undefined),
 };
 const service = () =>
-  new AgentInvocationService({ axiosRef: { post } } as never, { get: vi.fn().mockReturnValue('http://text.test') } as never, enrichment as never);
+  new AgentInvocationService({ axiosRef: { post } } as never, { get: vi.fn().mockReturnValue('http://text.test') } as never, enrichment as never, undefined, undefined, undefined, undefined, undefined, admittingTextResolver() as never);
 
 function agent(content: string): ResolvedAgent {
   return {

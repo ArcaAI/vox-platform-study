@@ -1,0 +1,30 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# lab-image-sync — deliver this pipeline's images to the TASK-1184 lab registry
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# TASK-1184 OD-W7-2 (amended 2026-11-21): the lab cluster holds no registry
+# credential. This job copies the images with CI's own job credentials into a
+# plain registry inside the lab. Script and rationale: .gitlab/ci/lab-image-sync.sh.
+#
+# When it runs — MANUAL only, and only on `cicd` branch pipelines (the branch that
+# builds without promoting anywhere). Play it with variable LAB_REGISTRY set to the
+# lab registry (host:port). allow_failure so an un-played job never reddens a
+# pipeline. Idempotent: an image already at the right digest is skipped.
+#
+# Tool image: the same crane debug digest as mirror-images (.gitlab/ci/mirror.yml).
+lab-image-sync:
+  stage: publish
+  tags: [build]
+  image:
+    name: gcr.io/go-containerregistry/crane:debug@sha256:e78770b31258a3846f878036d9c1f63fbe4c871f9f56990bf77fd95c013e3c1b
+    entrypoint: [""]
+  needs: []
+  interruptible: false
+  resource_group: lab-image-sync
+  timeout: 60m
+  script:
+    - sh .gitlab/ci/lab-image-sync.sh
+  rules:
+    - if: $CI_COMMIT_BRANCH == "cicd" && $PIPELINE_TYPE == "cicd"
+      when: manual
+      allow_failure: true

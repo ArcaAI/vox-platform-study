@@ -104,6 +104,8 @@ CONTROL_PLANE_KEYS: dict[str, str] = {
     "model_cache_ttl_seconds": "stt.modelCache.ttlSeconds",
     "worker_threads": "stt.workers.concurrency",
     "streaming_max_concurrent": "stt.streaming.maxConcurrent",
+    # TASK-1184 W4 — the fleet-wide session limit read by `streaming/admission.py`.
+    "capacity_max_streams": "stt.capacity.maxStreams",
     # ── cloud engine endpoints / regions: NOTHING is mapped here any more ────
     # `azure_speech_region`, `azure_foundry_{enabled,endpoint}`, `sarvam_base_url` and
     # `openai_base_url` were mapped here until TASK-880. Each is a property of the
@@ -183,6 +185,13 @@ CONTROL_PLANE_KEYS: dict[str, str] = {
     "streaming_inference_stop_timeout_s": "stt.streaming.inferenceStopTimeoutS",
     "streaming_worker_heartbeat_s": "stt.streaming.workerHeartbeatS",
     "streaming_worker_heartbeat_ttl_s": "stt.streaming.workerHeartbeatTtlS",
+    # TASK-1184 W8 (§1b) — the maintenance loop the sweeps moved to, off the heartbeat.
+    "streaming_orphan_sweep_interval_s": "stt.streaming.orphanSweepIntervalS",
+    # TASK-1184 W8 A6 (#74) — how long an orphan that cannot be rebuilt is retried.
+    "streaming_recovery_max_attempts": "stt.streaming.recoveryMaxAttempts",
+    "streaming_recovery_backoff_cap_s": "stt.streaming.recoveryBackoffCapS",
+    # TASK-1184 W8 A7 (#77) — the sweep's slow full pass, behind the open-session index.
+    "streaming_recovery_full_scan_interval_s": "stt.streaming.recoveryFullScanIntervalS",
     "streaming_audio_stream_maxlen": "stt.streaming.audioStreamMaxlen",
     "streaming_result_stream_maxlen": "stt.streaming.resultStreamMaxlen",
     "streaming_audio_trim_interval_s": "stt.streaming.audioTrimIntervalS",

@@ -134,7 +134,8 @@ describe('TASK-1166 ModelAvailabilityReader.load (batched, tenant-keyed)', () =>
     expect([...ctx.connectionState.suspendedConnectionIds]).toEqual(['conn-susp']);
     expect(d.tenants.findById).toHaveBeenCalledTimes(1);
     expect(d.optOuts.findAll).toHaveBeenCalledTimes(1);
-    expect(d.connections.findAll).toHaveBeenCalledTimes(2);
+    // suspended rows, the SYSTEM rows of the opted-out connections, and (TASK-1188 C-3) the publish-limited SYSTEM rows.
+    expect(d.connections.findAll).toHaveBeenCalledTimes(3);
     // Every read is pinned to the tenant asked for.
     expect(d.optOuts.findAll.mock.calls[0][0].filters.tenantId).toBe(TENANT_A);
   });

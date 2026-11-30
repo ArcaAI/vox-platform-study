@@ -31,8 +31,8 @@ interface WorldConfig {
   plan?: TenantPlan | null;
   planRow?: Record<string, unknown> | null;
   override?: Record<string, unknown> | null;
-  /** Daily rollup buckets: [dayOfAugust, capability, unit, quantity]. */
-  rollups?: Array<[number, AiCapability, AiUsageUnit, number | string]>;
+  /** Daily rollup buckets: [dayOfAugust, capability, unit, quantity, deployment? (default SELF_HOSTED)]. */
+  rollups?: Array<[number, AiCapability, AiUsageUnit, number | string, AiDeploymentKind?]>;
   /** Ledger operation sums: [dayOfAugust, capability, unit, operation, quantity]. */
   operationSums?: Array<[number, AiCapability, AiUsageUnit, string, number | string]>;
   byokNotionalMicros?: bigint;
@@ -167,14 +167,14 @@ function makeWorld(config: WorldConfig = {}) {
   // ---- usage sources -----------------------------------------------------------
   const rollupRepository = {
     findByPeriod: vi.fn(async () =>
-      (config.rollups ?? []).map(([d, capability, unit, quantity]) => ({
+      (config.rollups ?? []).map(([d, capability, unit, quantity, deployment]) => ({
         bucketStart: day(d),
         capability,
         unit,
         provider: 'test',
         // The compensation aggregate below must agree on
         // (provider, deployment) or its deduction lands in a different bucket.
-        deployment: AiDeploymentKind.SELF_HOSTED,
+        deployment: deployment ?? AiDeploymentKind.SELF_HOSTED,
         model: '',
         quantitySum: new Decimal(quantity),
       })),
@@ -456,6 +456,66 @@ describe('BillingService.computeDraft', () => {
     // — and never a line.
     expect(draft.lines.every((line) => !line.description.toLowerCase().includes('byok'))).toBe(true);
     expect(draft.totalMicros).toBe('999004000');
+  });
+
+  it('golden (f): BYO platform overhead — its own OVERHEAD line, beside an unchanged BYOK overage (H5, OD-19)', async () => {
+    const { service, priceBook } = makeWorld({
+      planRow: { monthlyLlmTokens: 1000n },
+      sellRates: { [AiUsageUnit.INPUT_TOKEN]: 2n, [AiUsageUnit.CPU_SECOND]: 50n, [AiUsageUnit.EGRESS_BYTE]: 0n },
+      rollups: [
+        // The same BYOK-heavy month as golden (e) …
+        [5, AiCapability.LLM, AiUsageUnit.INPUT_TOKEN, 3000, AiDeploymentKind.BYOK],
+        // … plus the platform CPU and bytes those BYO calls spent: 12 s + 8 s = 20 s × 50µ = 1,000µ; 4,096 B × 0µ = 0µ.
+        [5, AiCapability.LLM, AiUsageUnit.CPU_SECOND, 12, AiDeploymentKind.BYOK],
+        [6, AiCapability.LLM, AiUsageUnit.CPU_SECOND, 8, AiDeploymentKind.BYOK],
+        [6, AiCapability.LLM, AiUsageUnit.EGRESS_BYTE, 4096, AiDeploymentKind.BYOK],
+        // Platform-funded CPU is COGS, never a tenant line.
+        [6, AiCapability.LLM, AiUsageUnit.CPU_SECOND, 999, AiDeploymentKind.SELF_HOSTED],
+      ],
+      byokNotionalMicros: 123_456n,
+    });
+
+    const draft = await service.computeDraft(TENANT, PERIOD);
+
+    // OVERAGE is exactly golden (e)'s: the overhead units never enter the allowance pool.
+    const overage = draft.lines.filter((line) => line.kind === BillingLineKind.OVERAGE);
+    expect(overage.map((line) => [line.unit, line.overageQuantity, line.amountMicros])).toEqual([[AiUsageUnit.INPUT_TOKEN, '2000', '4000']]);
+
+    const overhead = draft.lines.filter((line) => line.kind === BillingLineKind.OVERHEAD);
+    expect(overhead.map((line) => [line.capability, line.unit, line.quantity, line.unitPriceMicros, line.amountMicros])).toEqual([
+      [AiCapability.LLM, AiUsageUnit.CPU_SECOND, '20', '50', '1000'],
+      [AiCapability.LLM, AiUsageUnit.EGRESS_BYTE, '4096', '0', '0'],
+    ]);
+    // Provider-agnostic SELL rate: a BYO call has no platform vendor cost to recover.
+    expect(priceBook.resolveSellPrice).toHaveBeenCalledWith(expect.objectContaining({ unit: AiUsageUnit.CPU_SECOND, provider: null }));
+    // BYO provider cost stays notional and is never a line (H3).
+    expect(draft.byokNotionalCostMicros).toBe('123456');
+    expect(draft.notionalOverhead).toEqual([]);
+    expect(draft.totalMicros).toBe('999005000'); // 999,000,000 fee + 4,000 overage + 1,000 overhead
+  });
+
+  it('shows BYO overhead with no SELL rate as notional, and still computes the draft (OD-19)', async () => {
+    const { service } = makeWorld({
+      planRow: {},
+      sellRates: {},
+      rollups: [[5, AiCapability.STT, AiUsageUnit.CPU_SECOND, '2.5', AiDeploymentKind.BYOK]],
+    });
+
+    const draft = await service.computeDraft(TENANT, PERIOD);
+
+    expect(draft.lines.filter((line) => line.kind === BillingLineKind.OVERHEAD)).toEqual([]);
+    expect(draft.notionalOverhead).toEqual([{ capability: AiCapability.STT, unit: AiUsageUnit.CPU_SECOND, quantity: '2.5' }]);
+    expect(draft.totalMicros).toBe('999000000');
+  });
+
+  it('keeps BYO overhead out of the overage spend the monthly limit is measured on', async () => {
+    const { service } = makeWorld({
+      planRow: {},
+      sellRates: { [AiUsageUnit.CPU_SECOND]: 50n },
+      rollups: [[5, AiCapability.LLM, AiUsageUnit.CPU_SECOND, 20, AiDeploymentKind.BYOK]],
+    });
+    const status = await service.getSpendStatus(TENANT, PERIOD);
+    expect(status.overageSpendMicros).toBe('0');
   });
 
   it('excludes guardrail + harness LLM usage from the billable pool (D16)', async () => {

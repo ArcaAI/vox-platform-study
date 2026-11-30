@@ -54,7 +54,7 @@ describe('SettingsDialog — the fact ledger', () => {
     mount({ connections: ['api'], sources: ['consultation'] });
     expect(radio(/use the tenant setting/i).getAttribute('aria-checked')).toBe('true');
     expect(radio(/^off$/i).getAttribute('aria-describedby')).toBeTruthy();
-    expect(screen.getByText(/still built when a long note does not fit/i)).toBeTruthy();
+    expect(screen.getByText(/no recorded-facts list in the note.*it is never shown/i)).toBeTruthy();
   });
 
   it('choosing Off and saving writes factLedger.mode = off into graph.settings', () => {

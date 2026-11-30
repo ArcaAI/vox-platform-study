@@ -1,13 +1,16 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { TextStreamConsumerService } from '../text-stream-consumer.service';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 const createMockConfigService = () => ({
   isRedisConfigured: vi.fn().mockReturnValue(true),
-  getRedisConfig: vi.fn().mockReturnValue({
-    host: 'localhost',
-    port: 6379,
-    password: undefined,
-  }),
+  getRedisConnectionSpec: vi.fn().mockReturnValue(
+    standaloneRedisSpec({
+      host: 'localhost',
+      port: 6379,
+      password: undefined,
+    }),
+  ),
 });
 
 const mockXread = vi.fn().mockResolvedValue(null);
@@ -44,19 +47,19 @@ describe('TextStreamConsumerService', () => {
     it('should establish Redis connection when configured', async () => {
       await service.connect();
       expect(mockConfigService.isRedisConfigured).toHaveBeenCalled();
-      expect(mockConfigService.getRedisConfig).toHaveBeenCalled();
+      expect(mockConfigService.getRedisConnectionSpec).toHaveBeenCalled();
     });
 
     it('should skip connection when Redis is not configured', async () => {
       mockConfigService.isRedisConfigured.mockReturnValue(false);
       await service.connect();
-      expect(mockConfigService.getRedisConfig).not.toHaveBeenCalled();
+      expect(mockConfigService.getRedisConnectionSpec).not.toHaveBeenCalled();
     });
 
     it('should not reconnect if already connected', async () => {
       await service.connect();
       await service.connect();
-      expect(mockConfigService.getRedisConfig).toHaveBeenCalledTimes(1);
+      expect(mockConfigService.getRedisConnectionSpec).toHaveBeenCalledTimes(1);
     });
   });
 

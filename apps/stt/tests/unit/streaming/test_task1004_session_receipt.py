@@ -309,7 +309,7 @@ async def test_a_runtime_switch_rebuilds_publishes_and_persists_the_receipt() ->
     assert json.loads(frame["language_resolution"]) == receipt
     assert json.loads(session.metadata.language_resolution) == receipt
     mgr._redis.hset.assert_any_await(
-        "stt:session:s1", "language_resolution", frame["language_resolution"]
+        "stt:{s1}:session", "language_resolution", frame["language_resolution"]
     )
 
 
@@ -344,7 +344,7 @@ async def test_recovery_keeps_who_declared_the_mode_and_rebuilds_the_receipt() -
         language_resolution=json.dumps(persisted),
     )
     mgr._redis = MagicMock()
-    mgr._redis.scan = AsyncMock(return_value=(0, ["stt:session:s1"]))
+    mgr._redis.scan = AsyncMock(return_value=(0, ["stt:{s1}:session"]))
     mgr._redis.hgetall = AsyncMock(return_value=dict(meta.to_redis_dict()))
     mgr._redis.exists = AsyncMock(return_value=0)
 

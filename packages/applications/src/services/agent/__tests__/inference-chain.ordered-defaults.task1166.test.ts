@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { TaskSelectionVetoedError } from '../../ai-routing-policy/task-selection-veto';
 import { resolveTaskDefaultModels } from '../inference-chain';
+import { permissiveModelGate } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = 'tenant-1';
 const ent = (id: string, tenantId = SYSTEM_TENANT_ID, over: Record<string, unknown> = {}) => ({
@@ -36,7 +37,7 @@ function routing(tenant: unknown[], system: unknown[]) {
 describe('TASK-1166 resolveTaskDefaultModels — ordered', () => {
   it('serves every tenant default, then every platform default, in order, without repeating a model', async () => {
     const r = routing([ent('t1', TENANT), ent('t2', TENANT)], [ent('s1'), ent('t1', TENANT), ent('s2')]);
-    const out = await resolveTaskDefaultModels(r as never, TENANT, 'text.generation', logger);
+    const out = await resolveTaskDefaultModels(r as never, TENANT, 'text.generation', logger, { gate: permissiveModelGate() });
     expect(out.map((d) => [d.kind, d.model.slug])).toEqual([
       ['tenant-default', 't1'],
       ['tenant-default', 't2'],
@@ -64,14 +65,14 @@ describe('TASK-1166 resolveTaskDefaultModels — ordered', () => {
   it("a tenant that vetoed its own election refuses both tiers (TASK-1150 AC-24 unchanged)", async () => {
     const r = routing([], [ent('s1')]);
     r.resolveOrderedDefaults.mockRejectedValueOnce(new TaskSelectionVetoedError(TENANT, 'text.generation'));
-    expect(await resolveTaskDefaultModels(r as never, TENANT, 'text.generation', logger)).toEqual([]);
+    expect(await resolveTaskDefaultModels(r as never, TENANT, 'text.generation', logger, { gate: permissiveModelGate() })).toEqual([]);
   });
 
   it('a reader without the ordered read keeps the one-row-per-tier behaviour', async () => {
     const r = {
       resolveDefault: vi.fn(async (_t: string, _k: string, o: { noWiden?: boolean }) => (o.noWiden ? { source: null, model: null } : { source: 'system', model: ent('s1') })),
     };
-    const out = await resolveTaskDefaultModels(r as never, TENANT, 'stt.transcribe', logger);
+    const out = await resolveTaskDefaultModels(r as never, TENANT, 'stt.transcribe', logger, { gate: permissiveModelGate() });
     expect(out.map((d) => [d.kind, d.model.slug])).toEqual([['platform-default', 's1']]);
   });
 });

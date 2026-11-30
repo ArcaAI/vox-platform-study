@@ -257,15 +257,16 @@ describe('SttWsGateway — exclusive capture lease (TASK-1105 L2)', () => {
   });
 
   it('stops renewing and releases when the resume grace expires', async () => {
-    // 30 s cadence, longer than the 15 s default grace: the session is finalized before the first tick.
-    captureLock.resolvePolicy.mockResolvedValue({ exclusive: true, leaseSeconds: 90 });
+    // 90 s cadence (lease / 3), longer than the default grace: the session is finalized before the first tick.
+    captureLock.resolvePolicy.mockResolvedValue({ exclusive: true, leaseSeconds: 270 });
+    expect(270_000 / 3).toBeGreaterThan(WS_RESUME_GRACE_MS);
     const socket = await connect('sess-grace');
     gateway.handleDisconnect(socket as never);
     socket.readyState = 3;
 
     await vi.advanceTimersByTimeAsync(WS_RESUME_GRACE_MS + 10);
     expect(captureLock.release).toHaveBeenCalledWith({ tenantId: TENANT, consultationId: CONSULTATION }, { sessionIds: ['sess-grace'] });
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(270_000);
     expect(captureLock.renew).not.toHaveBeenCalled();
   });
 

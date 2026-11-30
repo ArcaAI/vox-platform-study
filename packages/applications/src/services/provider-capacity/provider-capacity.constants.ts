@@ -143,11 +143,17 @@ return {1, after}
  * socket is the same stream, and refusing it at the cap would make a network
  * blip unrecoverable for the session that already owned the slot.
  *
- * KEYS[1] sorted-set key            KEYS[2] session→owner reverse-index key
+ * KEYS[1] sorted-set key
  * ARGV[1] member (sessionId)        ARGV[2] now (ms)
  * ARGV[3] cutoff (ms, exclusive)    ARGV[4] limit (-1 = unlimited)
- * ARGV[5] ttl seconds               ARGV[6] owner value ("provider|tenantId")
+ * ARGV[5] ttl seconds
  * returns {allowed 0|1, activeCount}
+ *
+ * TASK-1184 W5b (OD-6) — the session → owner reverse index used to be written here as KEYS[2]. It
+ * belongs to a different entity (the session, not the provider/tenant set), so on a Cluster it is
+ * in another slot and one script cannot hold both. The caller writes it right after an allowed
+ * acquire. A crash between the two leaves a slot nothing releases by name, which is exactly what
+ * the cutoff sweep above already reclaims.
  */
 export const PROVIDER_STREAM_ACQUIRE_LUA = `
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[3])
@@ -161,6 +167,5 @@ if held == false and limit >= 0 then
 end
 redis.call('ZADD', KEYS[1], tonumber(ARGV[2]), ARGV[1])
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[5]))
-redis.call('SETEX', KEYS[2], tonumber(ARGV[5]), ARGV[6])
 return {1, redis.call('ZCARD', KEYS[1])}
 `;

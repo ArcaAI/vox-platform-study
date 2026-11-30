@@ -10,7 +10,7 @@
  * Why `Test.createTestingModule({ imports: [AppModule] }).compile()`
  * hangs in CI (and any environment without a live infra stack):
  *
- *   1. `BullModule.forRootAsync` reads `IConfigService.getRedisConfig()`
+ *   1. `BullModule.forRootAsync` reads `IConfigService.getRedisConnectionSpec()`
  *      and `BullModule.registerQueue` instantiates a `Queue` per name.
  *      Each Queue spawns an ioredis client with `lazyConnect: false`,
  *      which retries indefinitely against unreachable Redis.

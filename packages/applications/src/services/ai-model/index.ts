@@ -18,5 +18,7 @@ export * from './access';
 export * from './serving-spec';
 // TASK-1166 — the one model-availability decision (plan limit, tenant switch-offs, suspended connections).
 export * from './model-availability';
+// TASK-1188 C-5 — the platform-task mode of the gate (engine registration and health only).
+export * from './platform-task-gate';
 // TASK-1166 — the plan limit on a built-in model (`PATCH admin/ai-models/:id/availability`).
 export * from './availability';

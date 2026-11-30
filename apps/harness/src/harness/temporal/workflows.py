@@ -601,6 +601,8 @@ class HarnessDocWorkflow:
             # env-selection fallback).
             judge_provider = policy.judge_provider
             judge_model = policy.judge_model
+            # TASK-1188 J2 — the judge candidate's own locality, snapshotted with it.
+            judge_locality = policy.judge_locality
             # activity-consumed agentic knobs threaded onto the
             # activity inputs below. None ⇒ the activity falls through to its env default
             # (per-field fallthrough); a non-null policy value is the override.
@@ -632,6 +634,7 @@ class HarnessDocWorkflow:
             # fails closed (never falls back to an env-selected judge).
             judge_provider = None
             judge_model = None
+            judge_locality = None
             # no policy ⇒ no override; activities use their env defaults.
             ner_priors_enabled = None
             retrieval_enabled = None
@@ -1065,6 +1068,7 @@ class HarnessDocWorkflow:
                         # activity fails closed (no env-selection fallback).
                         judge_provider=judge_provider,
                         judge_model=judge_model,
+                        judge_locality=judge_locality,
                         # policy atomic-fact override (None ⇒ env default).
                         atomic_fact_enabled=atomic_fact_enabled,
                         phi_enabled=phi_enabled,
@@ -1480,6 +1484,7 @@ class HarnessDocWorkflow:
                             # the activity fails closed (no env-selection fallback).
                             judge_provider=judge_provider,
                             judge_model=judge_model,
+                            judge_locality=judge_locality,
                             # policy atomic-fact override (None ⇒ env default).
                             atomic_fact_enabled=atomic_fact_enabled,
                             phi_enabled=phi_enabled,

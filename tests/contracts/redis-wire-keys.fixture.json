@@ -1,0 +1,48 @@
+{
+  "$comment": "TASK-1184 W5b (OD-6, Q-3) — every Redis key or channel that TypeScript and Python BOTH name. A wire key is changed in step on both sides or not at all. `tagged` keys carry a Redis Cluster hash tag so the keys a script or pipeline touches together share one slot; `legacy` is the pre-W5b layout kept for a session or run that was live across the deploy (W5B-LEGACY-KEYS). Read by tests/contracts/redis-wire-keys.contract.test.ts (TS builders + Python source constants) and apps/stt/tests/unit/streaming/test_task1184_redis_wire_keys_parity.py (Python builders). The run-stream keys are pinned in run-protocol.fixture.json (`sequencer.keys` / `sequencer.legacyKeys`).",
+  "sttSession": {
+    "$comment": "Gateway (packages/applications stt-stream-keys.ts) <-> apps/stt (stt/streaming/redis_streams.py). `<sid>` is the session id.",
+    "tagged": {
+      "audio": "stt:{<sid>}:audio",
+      "result": "stt:{<sid>}:result",
+      "control": "stt:{<sid>}:control",
+      "session": "stt:{<sid>}:session"
+    },
+    "legacy": {
+      "audio": "stt:audio:<sid>",
+      "result": "stt:result:<sid>",
+      "control": "stt:control:<sid>",
+      "session": "stt:session:<sid>"
+    },
+    "sessionScanPatterns": ["stt:{*}:session", "stt:session:*"]
+  },
+  "sttWorkerOwnership": {
+    "$comment": "TASK-1184 W8 (C-W8-1, C-W8-4) — apps/stt stt/streaming/worker_lease.py + redis_streams.worker_key. The lease value is `<wid>|<epoch>`; the worker hash carries field `addr` (the same URL as `sttAdmission.addrs`). The gateway reads the lease to route per-session calls to its owner.",
+    "lease": "stt:wo:{<sid>}:lease",
+    "epoch": "stt:wo:{<sid>}:epoch",
+    "worker": "stt:worker:<wid>"
+  },
+  "sttAdmission": {
+    "$comment": "TASK-1184 W4/W8 (C-W8-2) — apps/stt stt/streaming/fleet_admission.py, one `{stt:admission}` slot. `addrs` is HASH wid -> http://<POD_IP>:8861, written by the admission beat and ABSENT for a draining worker. `open` (W8 A7) is SET of open session ids, the STT recovery sweep's index (STT-only: the gateway never reads it).",
+    "leases": "{stt:admission}:leases",
+    "owners": "{stt:admission}:owners",
+    "tenants": "{stt:admission}:tenants",
+    "workers": "{stt:admission}:workers",
+    "capacity": "{stt:admission}:capacity",
+    "addrs": "{stt:admission}:addrs",
+    "open": "{stt:admission}:open"
+  },
+  "textStream": {
+    "$comment": "apps/text TaskManager writes, the gateway's TextStreamConsumer reads, one single-key XREAD per task: no multi-key operation, so no hash tag and no rename (W5b).",
+    "key": "text:stream:<taskId>"
+  },
+  "configInvalidateChannel": {
+    "$comment": "A pub/sub CHANNEL, not a key: classic PUBLISH reaches every node of a Cluster, so it is unchanged (W5b).",
+    "channel": "arca:config:invalidate"
+  },
+  "vllmHeartbeat": {
+    "$comment": "apps/vllm writes one key per replica; the gateway SCANs a pool's keys (every master on a Cluster, via the cache service). Single-key writes: unchanged (W5b).",
+    "key": "vllm:residency:<pool>:<pod>",
+    "scanPattern": "vllm:residency:<pool>:*"
+  }
+}

@@ -145,6 +145,38 @@ const TENANT_ADMIN_SESSION = {
   effectiveIsElevated: false,
 };
 
+const PROVIDER_LATENCY = {
+  from: '2026-11-16T00:00:00.000Z',
+  to: '2026-11-23T00:00:00.000Z',
+  rows: [{ tenantId: 't-1', provider: 'anthropic', attempts: 77, errors: 1, errorRatePct: 1.3, p50LatencyMs: 820, p95LatencyMs: 2100, p50TtftMs: null, p95TtftMs: null }],
+  limit: 50,
+  offset: 0,
+  hasMore: false,
+};
+
+/** TASK-1188 C-4 — one provider-wide cap, 80 % spent. */
+const SPEND_CAPS = [
+  {
+    id: 'cap-1',
+    tenantId: 't-1',
+    service: 'llm',
+    provider: 'azure',
+    connectionId: null,
+    monthlyCapMicros: 250000000,
+    notifyAtPct: [80, 100],
+    resourceStatus: 'ENABLED',
+    period: '2026-11',
+    spentMicros: 200000000,
+    spentPct: 80,
+    reached: false,
+    lastNotifiedPct: 80,
+    lastNotifiedPeriod: '2026-11',
+    version: 3,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-20T00:00:00.000Z',
+  },
+];
+
 /** Happy-path handlers for every tenant sub-resource; overrides win. */
 function stubDetailFetch(overrides?: (url: string, init?: RequestInit) => Response | undefined): RecordedCall[] {
   return stubFetch((url, init) => {
@@ -155,6 +187,13 @@ function stubDetailFetch(overrides?: (url: string, init?: RequestInit) => Respon
     if (method === 'GET' && url === '/api/hope/admin/tenants/t-1') return Response.json(DETAIL, { headers: { etag: '"7"' } });
     if (method === 'GET' && url === '/api/hope/admin/tenants/t-1/usage') return Response.json(USAGE);
     if (method === 'GET' && url.startsWith('/api/hope/admin/usage/summary')) return Response.json(STORAGE_BREAKDOWN);
+    // TASK-1188 G3 / H6 — the Usage tab's latency per provider and BYO calls for THIS tenant.
+    if (method === 'GET' && url.startsWith('/api/hope/admin/usage/provider-latency')) return Response.json(PROVIDER_LATENCY);
+    if (method === 'GET' && url === '/api/hope/admin/tenants/t-1/spend-caps') return Response.json(SPEND_CAPS);
+    if (method === 'GET' && url.startsWith('/api/hope/admin/providers/')) return Response.json([]);
+    if (method === 'GET' && url.startsWith('/api/hope/admin/usage/byo-activity')) {
+      return Response.json({ from: PROVIDER_LATENCY.from, to: PROVIDER_LATENCY.to, data: [], nextCursor: null, hasMore: false, limit: 25 });
+    }
     if (method === 'GET' && url === '/api/hope/admin/tenants/t-1/tags') return Response.json({ tags: ['pilot', 'emea'] });
     if (method === 'GET' && url.startsWith('/api/hope/admin/tenants/configs/t-1')) {
       return Response.json({ data: [CONFIG], count: 1, limit: 100, page: 0 });
@@ -409,6 +448,37 @@ describe('TenantDetailScreen — reserved tenants and the plan editor (TASK-986)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sunrise Medical Group' })).toBeDefined();
     await waitFor(() => expect(screen.queryByRole('button', { name: /change plan/i })).toBeNull());
+  });
+
+  it('offers a platform admin the reference-set sync (TASK-1188 J4), and a tenant admin nothing', async () => {
+    stubDetailFetch();
+    renderWithProviders(<TenantDetailScreen id="t-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync platform content' }));
+    expect(await screen.findByRole('dialog', { name: 'Sync platform content into Sunrise Medical Group' })).toBeDefined();
+    cleanup();
+    stubDetailFetch((url, init) => ((init?.method ?? 'GET') === 'GET' && url === '/api/auth/session' ? Response.json(TENANT_ADMIN_SESSION) : undefined));
+    renderWithProviders(<TenantDetailScreen id="t-1" />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sunrise Medical Group' })).toBeDefined();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sync platform content' })).toBeNull());
+  });
+
+  it('shows this tenant’s latency per provider and its BYO calls on the Usage tab (TASK-1188 G3 / H6)', async () => {
+    const calls = stubDetailFetch();
+    renderWithProviders(<TenantDetailScreen id="t-1" />, { searchParams: '?tab=usage' });
+    const latency = await screen.findByRole('table', { name: 'Latency and errors by provider' });
+    expect(within(latency).getByText('anthropic')).toBeDefined();
+    expect(await screen.findByText('No calls on the tenant’s own providers in the last 7 days.')).toBeDefined();
+    const reads = calls.filter((call) => call.url.includes('/admin/usage/provider-latency') || call.url.includes('/admin/usage/byo-activity'));
+    expect(reads.length).toBeGreaterThanOrEqual(2);
+    expect(reads.every((call) => new URL(call.url, 'http://x').searchParams.get('tenantId') === 't-1')).toBe(true);
+  });
+
+  it('shows the tenant’s spend caps on the Usage tab, with the add control for a platform admin (TASK-1188 C-4)', async () => {
+    stubDetailFetch();
+    renderWithProviders(<TenantDetailScreen id="t-1" />, { searchParams: '?tab=usage' });
+    const caps = await screen.findByRole('region', { name: 'Spend caps' });
+    expect(await within(caps).findByText('$200.00 of $250.00', { exact: false })).toBeDefined();
+    expect(within(caps).getByRole('button', { name: 'Add spend cap' })).toBeDefined();
   });
 
   it('withholds every mutating action on a RESERVED tenant and states the reason', async () => {

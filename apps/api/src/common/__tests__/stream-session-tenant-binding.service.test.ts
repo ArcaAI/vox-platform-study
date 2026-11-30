@@ -31,6 +31,8 @@ describe('StreamSessionTenantBindingService', () => {
     return {
       mock: {
         get: vi.fn(async (key: string) => store.get(key) ?? null),
+        // TASK-1184 W8 E6 — the owner reads go through the strict get.
+        getStrict: vi.fn(async (key: string) => store.get(key) ?? null),
         setex: vi.fn(async (key: string, _ttl: number, value: string) => {
           store.set(key, value);
         }),

@@ -128,6 +128,7 @@ class _FakeExternalTextClient:
         provider: str,
         model: str,
         provider_override: dict | None = None,
+        deployment_kind: str | None = None,  # TASK-1188
     ):
         from nlp.services.external_text_client import GeneratedLabel
 

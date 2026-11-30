@@ -5,9 +5,12 @@
 
 import { deleteJson, getJson, getWithEtag, patchJson, patchWithEtag, postJson, putWithEtag, request, versionFromEtag } from '@/shared/api';
 import type { ListParams, Paginated, WithEtag } from '@/shared/api';
+import type { ProviderSpendCap } from '@/shared/ai-platform/spend-caps';
 import type {
   CreateTenantRequest,
   ProvisionTenantRequest,
+  ReferenceSetSummary,
+  ReferenceSetSyncMode,
   Tenant,
   TenantConfig,
   TenantFrontendConfig,
@@ -45,6 +48,51 @@ export function createTenant(body: CreateTenantRequest): Promise<Tenant> {
 /** Global-admin create-tenant-with-admin (never leaves a tenant adminless). */
 export function provisionTenant(body: ProvisionTenantRequest): Promise<TenantProvisionResult> {
   return postJson(`${BASE}/provision`, body);
+}
+
+/**
+ * TASK-890 §3.4 — copy what the tenant lacks from the platform reference set (`missing-only` never touches a row
+ * it has). TASK-1188 J4 — the result flags copied agents bound to a model the tenant may not use. Platform admin only.
+ */
+export function syncReferenceSet(id: string, mode: ReferenceSetSyncMode = 'missing-only'): Promise<ReferenceSetSummary> {
+  return postJson(`${BASE}/${encodeURIComponent(id)}/reference-set/sync`, { mode });
+}
+
+// ── Provider spend caps (TASK-1188 C-4) — platform admin writes ───────────────────────────────────
+
+export interface CreateSpendCapRequest {
+  service: string;
+  provider: string;
+  connectionId: string | null;
+  monthlyCapMicros: number;
+  notifyAtPct: number[];
+}
+
+export interface UpdateSpendCapRequest {
+  monthlyCapMicros?: number;
+  notifyAtPct?: number[];
+  resourceStatus?: 'ENABLED' | 'DISABLED';
+}
+
+const capsOf = (tenantId: string) => `${BASE}/${encodeURIComponent(tenantId)}/spend-caps`;
+
+export function listSpendCaps(tenantId: string): Promise<ProviderSpendCap[]> {
+  return getJson(capsOf(tenantId));
+}
+
+/** 409 `SPEND_CAP_DUPLICATE` when that target already has a cap. */
+export function createSpendCap(tenantId: string, body: CreateSpendCapRequest): Promise<ProviderSpendCap> {
+  return postJson(capsOf(tenantId), body);
+}
+
+/** If-Match = the version the caller listed; 412 when the cap moved since. */
+export async function updateSpendCap(tenantId: string, capId: string, body: UpdateSpendCapRequest, version: number): Promise<ProviderSpendCap> {
+  const { data } = await patchWithEtag<ProviderSpendCap>(`${capsOf(tenantId)}/${encodeURIComponent(capId)}`, { ...body, expectedVersion: version }, `"${version}"`);
+  return data;
+}
+
+export function deleteSpendCap(tenantId: string, capId: string): Promise<void> {
+  return deleteJson(`${capsOf(tenantId)}/${encodeURIComponent(capId)}`);
 }
 
 /** OCC PATCH: If-Match header + body expectedVersion derived from the ETag. */

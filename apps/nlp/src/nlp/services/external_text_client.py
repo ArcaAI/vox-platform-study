@@ -51,6 +51,19 @@ MEDICAL_EXEMPT = "internal"
 _RETRYABLE_4XX = frozenset({408, 429})
 
 
+#: `AiModel.deploymentKind` -> the locality `text` reads (TASK-1035 §5.0). The same mapping the
+#: harness stamps (`harness/core/llm_egress.py`): only the platform's own hardware, or a tenant's
+#: own endpoint, which the gateway elects as `SELF_HOSTED`, is local.
+_LOCALITY_BY_DEPLOYMENT_KIND = {"SELF_HOSTED": "local", "CLOUD": "cloud", "BYOK": "cloud"}
+
+
+def locality_of(deployment_kind: str | None) -> str | None:
+    """``local`` / ``cloud`` for a known deployment kind, else ``None`` (no stamp)."""
+    if not isinstance(deployment_kind, str):
+        return None
+    return _LOCALITY_BY_DEPLOYMENT_KIND.get(deployment_kind.strip().upper())
+
+
 class ExternalTextUnavailableError(Exception):
     """Raised when `text` is unreachable after the bounded retry budget, or
     returns a response with no usable generated content."""
@@ -126,6 +139,7 @@ class ExternalTextClient:
         provider: str,
         model: str,
         provider_override: dict[str, Any] | None = None,
+        deployment_kind: str | None = None,
     ) -> str:
         """Post `prompt` to `text`'s `/generate` and return the generated
         label (the response's `content`, stripped). Raises
@@ -142,6 +156,7 @@ class ExternalTextClient:
                 provider=provider,
                 model=model,
                 provider_override=provider_override,
+                deployment_kind=deployment_kind,
             )
         ).label
 
@@ -154,6 +169,7 @@ class ExternalTextClient:
         provider: str,
         model: str,
         provider_override: dict[str, Any] | None = None,
+        deployment_kind: str | None = None,
     ) -> GeneratedLabel:
         """The same call as :meth:`generate_label`, also returning what it cost
         (TASK-957 F-7b — see :class:`GeneratedLabel`).
@@ -164,7 +180,12 @@ class ExternalTextClient:
 
         ``provider_override`` is the gateway-resolved CONNECTION for ``provider`` (text holds no
         endpoint or credential of its own). It rides as ``provider_overrides[provider]`` for this
-        one hop and is never logged."""
+        one hop and is never logged.
+
+        TASK-1188 — ``deployment_kind`` is the gateway-injected ``AiModel.deploymentKind`` of the
+        elected row. It rides as ``provider_locality[provider]`` (:func:`locality_of`), so `text`
+        decides egress and stamps the usage locality from the row; absent or unknown, no stamp is
+        sent and `text` fails closed to cloud."""
         headers: dict[str, str] = {"Content-Type": "application/json"}
         if self._service_token:
             headers["X-Service-Token"] = self._service_token
@@ -202,6 +223,9 @@ class ExternalTextClient:
         }
         if provider_override:
             body["provider_overrides"] = {resolved_provider: provider_override}
+        locality = locality_of(deployment_kind)
+        if locality is not None:
+            body["provider_locality"] = {resolved_provider: locality}
         if system_prompt:
             body["system_prompt"] = system_prompt
 

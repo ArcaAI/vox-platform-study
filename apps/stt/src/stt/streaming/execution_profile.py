@@ -6,6 +6,7 @@ overridden via environment variables through ``Settings``.
 
 Supported hardware profiles:
 - A100 / H100 80 GB (production)
+- RTX 6000 Ada 48 GB (capacity from ``stt.streaming.maxConcurrent``; unmeasured floor until set)
 - Apple Silicon 48 GB (development)
 - RTX A2000 16 GB (development)
 - 2x RTX A2000 16 GB (staging, multi-GPU split — opt-in via ``multi_gpu_devices``)
@@ -15,7 +16,7 @@ Supported hardware profiles:
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import psutil
 import structlog
@@ -73,6 +74,13 @@ class ExecutionProfile:
 
     # Multi-GPU
     multi_gpu_strategy: str  # "replicate", "split", "none"
+
+    # TASK-1184 W4 — where ``max_concurrent_streams`` came from: ``profile`` (the
+    # hardware profile's own value), ``override`` (the governed
+    # ``stt.streaming.maxConcurrent``), or ``unmeasured-floor`` (a card with no
+    # measured capacity yet, held at the smallest CUDA profile's value until the
+    # override is written).
+    capacity_source: str = "profile"
 
 
 # ---------------------------------------------------------------------------
@@ -215,6 +223,35 @@ def _build_rtx_a2000_profile(device_name: str, vram_gb: float) -> ExecutionProfi
     )
 
 
+#: The name an RTX 6000 Ada reports (``NVIDIA RTX 6000 Ada Generation``). Matched on
+#: "6000 ada" so the Ampere ``RTX A6000`` and the Turing ``Quadro RTX 6000`` never match.
+_RTX_6000_ADA_MARKER = "rtx 6000 ada"
+
+
+def _is_rtx_6000_ada(device_name: str) -> bool:
+    return _RTX_6000_ADA_MARKER in (device_name or "").lower()
+
+
+def _build_rtx_6000_ada_profile(
+    gpu_count: int, total_vram_gb: float, device_name: str
+) -> ExecutionProfile:
+    """RTX 6000 Ada (48 GB) — the #89 reporter's card (TASK-1184 W4).
+
+    Device placement follows the >= 40 GB profile (one card holds ASR and embedding in
+    fp16). The SESSION CAPACITY is not a literal tied to this card (W-30): nothing has
+    measured it, so it is the governed ``stt.streaming.maxConcurrent`` (applied by
+    :func:`_apply_settings_overrides`) and, until that is written, the smallest
+    single-GPU CUDA profile's capacity, labelled ``unmeasured-floor``. The 100 streams
+    the 40 GB branch would otherwise claim belong to an A100/H100.
+    """
+    floor = _build_rtx_a2000_profile(device_name, total_vram_gb).max_concurrent_streams
+    return replace(
+        _build_a100_h100_profile(gpu_count, total_vram_gb, device_name),
+        max_concurrent_streams=floor,
+        capacity_source="unmeasured-floor",
+    )
+
+
 def _build_apple_silicon_profile(unified_memory_gb: float) -> ExecutionProfile:
     """Apple Silicon (M-series) with unified memory — development profile."""
     # Scale streams with available unified memory
@@ -296,6 +333,7 @@ def detect_execution_profile(*, multi_gpu_devices: Sequence[str] | None = None) 
     """Auto-detect hardware and return an appropriate ExecutionProfile.
 
     Detection order:
+    0. CUDA RTX 6000 Ada (by name) -> its own profile; capacity from config (TASK-1184)
     1. CUDA with high VRAM (>= 40 GB) -> A100 / H100 production profile
     2. CUDA multi-GPU split, OPT-IN ONLY -> multi-GPU staging profile
     3. CUDA single GPU (< 40 GB) -> RTX A2000-class dev profile on ``cuda:0``
@@ -331,7 +369,9 @@ def detect_execution_profile(*, multi_gpu_devices: Sequence[str] | None = None) 
         primary_vram = _get_cuda_vram_gb(0)
         device_name = _get_cuda_device_name(0)
 
-        if primary_vram >= 40:
+        if _is_rtx_6000_ada(device_name) and not split_requested:
+            profile = _build_rtx_6000_ada_profile(gpu_count, total_vram, device_name)
+        elif primary_vram >= 40:
             profile = _build_a100_h100_profile(gpu_count, total_vram, device_name)
         elif split_requested and gpu_count >= 2:
             profile = _build_multi_gpu_profile(gpu_count, total_vram, device_name)
@@ -357,6 +397,7 @@ def detect_execution_profile(*, multi_gpu_devices: Sequence[str] | None = None) 
         gpu_count=profile.gpu_count,
         total_vram_gb=profile.total_vram_gb,
         max_concurrent_streams=profile.max_concurrent_streams,
+        capacity_source=profile.capacity_source,
         asr_device=profile.asr_device,
         asr_max_batch_size=profile.asr_max_batch_size,
         embedding_device=profile.embedding_device,
@@ -377,6 +418,7 @@ def _apply_settings_overrides(profile: ExecutionProfile, settings: object) -> Ex
     max_concurrent = getattr(settings, "streaming_max_concurrent", 0)
     if max_concurrent > 0:
         overrides["max_concurrent_streams"] = max_concurrent
+        overrides["capacity_source"] = "override"
 
     max_batch = getattr(settings, "streaming_max_batch_size", 0)
     if max_batch > 0:

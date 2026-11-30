@@ -756,6 +756,31 @@ const COST_ROWS: PriceBookSeed[] = [
     ratifiedOn: '2026-09-12',
     note: 'ZERO BY DECISION (D-3) — vector bytes returned. Recorded for visibility only.',
   },
+  // TASK-1188 H1 — internal self-hosted calls now carry their network per call (P3-OD-1), NLP's
+  // included: the gateway ↔ nlp hop is platform network, so its bytes must RATE (at 0, D-3) rather
+  // than drain unrated as an unknown. Same reasoning, and the same book, as the four rows above.
+  {
+    id: 'B1000000-0000-0000-0000-000000000098',
+    plane: AiPriceBookPlane.COST,
+    capability: AiCapability.NLP,
+    provider: null,
+    unit: AiUsageUnit.EGRESS_BYTE,
+    unitPriceMicros: 0n,
+    bookVersion: COMPUTE_BOOK_VERSION,
+    ratifiedOn: '2026-11-23',
+    note: 'ZERO BY DECISION (D-3) — text sent to the platform NLP engine (TASK-1188 H1: internal calls count network). Recorded for visibility only.',
+  },
+  {
+    id: 'B1000000-0000-0000-0000-000000000099',
+    plane: AiPriceBookPlane.COST,
+    capability: AiCapability.NLP,
+    provider: null,
+    unit: AiUsageUnit.INGRESS_BYTE,
+    unitPriceMicros: 0n,
+    bookVersion: COMPUTE_BOOK_VERSION,
+    ratifiedOn: '2026-11-23',
+    note: 'ZERO BY DECISION (D-3) — entities / labels returned by the platform NLP engine (TASK-1188 H1). Recorded for visibility only.',
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -930,12 +955,59 @@ const OVERAGE_ROWS: PriceBookSeed[] = [
   },
 ];
 
-export const PRICE_BOOK_SEED_ROWS: PriceBookSeed[] = [...COST_ROWS, ...PLAN_FEE_ROWS, ...OVERAGE_ROWS];
+/**
+ * TASK-1188 H5 / OD-19 — the BYO PLATFORM-OVERHEAD rates.
+ *
+ * A call a tenant funds (deployment `BYOK`: its own cloud key or its own self-hosted endpoint) still
+ * spends platform CPU (the gateway and guardrail that made and screened it) and platform network.
+ * The owner decided those are INVOICED as a separate OVERHEAD line — not provider spend, not against
+ * any allowance (none of these units is in `BILLABLE_UNITS`, so they can never also be OVERAGE). The
+ * invoice engine prices that line per (capability, unit) with a provider-agnostic lookup, hence one
+ * wildcard row per unit for each capability a tenant can fund: LLM, STT, TTS (embeddings are
+ * platform-only, OD-3 of TASK-991). A unit with no row here shows on the draft as NOTIONAL.
+ *
+ * EVERY ROW IS A PLACEHOLDER under its own book version, for the platform admin to supersede:
+ *   - CPU: 5× the COST placeholder (10µ/s), the book's 80 %-margin convention → 50µ/s (~$0.18/vCPU-hour).
+ *   - bytes: 0. Not a pricing opinion — integer micros cannot say anything else: 1µ per byte is
+ *     $1/MB. Selling network needs a GB-denominated unit, the way storage got `STORAGE_GB_DAY`.
+ */
+const OVERHEAD_BOOK_VERSION = '2026-11-23-byo-overhead-placeholder-v1';
+
+const overheadRow = (id: string, capability: AiCapability, unit: AiUsageUnit, unitPriceMicros: bigint, note: string): PriceBookSeed => ({
+  id,
+  plane: AiPriceBookPlane.SELL,
+  capability,
+  provider: null,
+  unit,
+  unitPriceMicros,
+  bookVersion: OVERHEAD_BOOK_VERSION,
+  ratifiedOn: '2026-11-23',
+  note,
+});
+
+const CPU_OVERHEAD_NOTE =
+  'PLACEHOLDER (TASK-1188 OD-19) — BYO platform overhead: 5× the 10µ/s CPU COST placeholder = 50µ/s (~$0.18/vCPU-hour). The platform CPU spent making and screening a tenant-funded call; the admin sets the real rate.';
+const BYTE_OVERHEAD_NOTE =
+  'PLACEHOLDER (TASK-1188 OD-19) — BYO platform overhead at 0: integer micros cannot price a byte above 0 (1µ/byte = $1/MB). Selling network needs a GB unit.';
+
+const OVERHEAD_ROWS: PriceBookSeed[] = [
+  overheadRow('B1000000-0000-0000-0003-000000000001', AiCapability.LLM, AiUsageUnit.CPU_SECOND, 50n, CPU_OVERHEAD_NOTE),
+  overheadRow('B1000000-0000-0000-0003-000000000002', AiCapability.LLM, AiUsageUnit.EGRESS_BYTE, 0n, BYTE_OVERHEAD_NOTE),
+  overheadRow('B1000000-0000-0000-0003-000000000003', AiCapability.LLM, AiUsageUnit.INGRESS_BYTE, 0n, BYTE_OVERHEAD_NOTE),
+  overheadRow('B1000000-0000-0000-0003-000000000004', AiCapability.STT, AiUsageUnit.CPU_SECOND, 50n, CPU_OVERHEAD_NOTE),
+  overheadRow('B1000000-0000-0000-0003-000000000005', AiCapability.STT, AiUsageUnit.EGRESS_BYTE, 0n, BYTE_OVERHEAD_NOTE),
+  overheadRow('B1000000-0000-0000-0003-000000000006', AiCapability.STT, AiUsageUnit.INGRESS_BYTE, 0n, BYTE_OVERHEAD_NOTE),
+  overheadRow('B1000000-0000-0000-0003-000000000007', AiCapability.TTS, AiUsageUnit.CPU_SECOND, 50n, CPU_OVERHEAD_NOTE),
+  overheadRow('B1000000-0000-0000-0003-000000000008', AiCapability.TTS, AiUsageUnit.EGRESS_BYTE, 0n, BYTE_OVERHEAD_NOTE),
+  overheadRow('B1000000-0000-0000-0003-000000000009', AiCapability.TTS, AiUsageUnit.INGRESS_BYTE, 0n, BYTE_OVERHEAD_NOTE),
+];
+
+export const PRICE_BOOK_SEED_ROWS: PriceBookSeed[] = [...COST_ROWS, ...PLAN_FEE_ROWS, ...OVERAGE_ROWS, ...OVERHEAD_ROWS];
 
 export const seedAiPriceBook = async (client: CorePrismaClient) => {
   console.log(
     `Seeding AI price book (${PRICE_BOOK_SEED_ROWS.length} SYSTEM rows; ratified book "${BOOK_VERSION}", ` +
-      `plus placeholder book "${COMPUTE_BOOK_VERSION}")...`,
+      `plus placeholder books "${COMPUTE_BOOK_VERSION}" and "${OVERHEAD_BOOK_VERSION}")...`,
   );
 
   let created = 0;
@@ -972,7 +1044,7 @@ export const seedAiPriceBook = async (client: CorePrismaClient) => {
     if (!before) created += 1;
   }
 
-  console.log(`  cost/${COST_ROWS.length} · plan-fee/${PLAN_FEE_ROWS.length} · overage/${OVERAGE_ROWS.length}`);
+  console.log(`  cost/${COST_ROWS.length} · plan-fee/${PLAN_FEE_ROWS.length} · overage/${OVERAGE_ROWS.length} · overhead/${OVERHEAD_ROWS.length}`);
   console.log(`Seeded AI price book: ${created} new row(s), ${PRICE_BOOK_SEED_ROWS.length - created} already present (create-only).`);
   console.log('  Self-hosted COST rows assume ~90% GPU utilization — they understate COGS at a realistic clinical duty cycle (§4).');
 };

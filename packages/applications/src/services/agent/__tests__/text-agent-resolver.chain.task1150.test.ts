@@ -8,6 +8,7 @@ import { QuotaExceededException } from '@arcaai/exceptions';
 import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { TaskSelectionVetoedError } from '../../ai-routing-policy/task-selection-veto';
 import { TextAgentResolverService } from '../text-agent-resolver.service';
+import { permissiveAvailabilityFor } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 
@@ -69,7 +70,7 @@ const platformRow = row({ slug: 'lms-gemma', provider: 'lm-studio', tenantId: SY
 const cloudPlatformRow = row({ slug: 'platform-azure', provider: 'azure', tenantId: SYSTEM_TENANT_ID, deploymentKind: 'CLOUD' });
 
 const routing = { resolveDefault: vi.fn() };
-const credentials = { resolve: vi.fn() };
+const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn() };
 const agents = { resolve: vi.fn() };
 const warn = vi.fn();
 

@@ -31,6 +31,16 @@ _LEGACY_STATE_REFUSAL = re.compile(r"Cannot (?:start|fail|complete|cancel|reclai
 #: The machine-readable code the TASK-992 gateway answers a refused claim with.
 STATE_TRANSITION_CODE = "DOMAIN.INVALID_STATE_TRANSITION"
 
+#: TASK-1184 W8 (C-W8-6) — the lease epoch a streaming writer sends with its gateway writes.
+SESSION_EPOCH_HEADER = "X-Hope-Session-Epoch"
+
+
+def _with_epoch(headers: dict[str, str] | None, epoch: int | None) -> dict[str, str] | None:
+    """``headers`` plus ``X-Hope-Session-Epoch`` when an epoch is known; unchanged otherwise."""
+    if epoch is None:
+        return headers
+    return {**(headers or {}), SESSION_EPOCH_HEADER: str(int(epoch))}
+
 
 class APIGatewayClient:
     """HTTP client for write operations through API Gateway.
@@ -276,6 +286,8 @@ class APIGatewayClient:
         response_bytes: int | None = None,
         byte_source: str | None = None,
         language_resolution: dict[str, Any] | None = None,
+        engine_ms: float | None = None,
+        engine_device: str | None = None,
     ) -> dict[str, Any]:
         """Mark a transcription job as COMPLETED with results.
 
@@ -324,6 +336,13 @@ class APIGatewayClient:
             payload["responseBytes"] = response_bytes
         if byte_source is not None:
             payload["byteSource"] = byte_source
+        # TASK-1188 P3-OD-2 — a REMOTE engine's own measured decode time (the vLLM pool's
+        # `x_hope.decode_ms`) and the device it ran on: the GPU figure of the call, beside
+        # `processingTimeSeconds` on `device`, which stays this service's own occupancy.
+        if engine_ms is not None:
+            payload["engineMs"] = engine_ms
+        if engine_device is not None:
+            payload["engineDevice"] = engine_device
         # TASK-1004 — the job's LanguageResolution receipt (snake_case wire form):
         # which engine produced the result and the language parameters it applied.
         if language_resolution is not None:
@@ -369,17 +388,33 @@ class APIGatewayClient:
         Calls NestJS ``PATCH /internal/stt/jobs/{id}/fail`` which expects
         an ``InternalFailJobRequest`` body with ``errorMessage`` and
         optional ``errorCode``.
+
+        TASK-1184 — a refusal by the job state machine (the job already has its
+        outcome) is classified exactly as ``start_job`` classifies it:
+        ``JobTerminalError`` / ``JobConflictError``. Anything else is unchanged.
         """
         payload: dict[str, Any] = {"errorMessage": error_message}
         if error_code:
             payload["errorCode"] = error_code
 
-        return await self._request(
-            "PATCH",
-            f"/internal/stt/jobs/{job_id}/fail",
-            json=payload,
-            headers=self._tenant_headers(tenant_id),
-        )
+        try:
+            return await self._request(
+                "PATCH",
+                f"/internal/stt/jobs/{job_id}/fail",
+                json=payload,
+                headers=self._tenant_headers(tenant_id),
+            )
+        except APIGatewayError as e:
+            verdict = self._classify_state_conflict(e)
+            if verdict == "terminal":
+                raise JobTerminalError(
+                    f"Job {job_id} already has an outcome", details=e.details
+                ) from e
+            if verdict == "conflict":
+                raise JobConflictError(
+                    f"Job {job_id} cannot be failed yet", details=e.details
+                ) from e
+            raise
 
     # =========================================================================
     # Job Status Query (for cancellation polling)
@@ -397,6 +432,25 @@ class APIGatewayClient:
             headers=self._tenant_headers(tenant_id),
         )
         return cast(str, result.get("status", "UNKNOWN"))
+
+    # =========================================================================
+    # TASK-1184 W5 — the batch job's dispatch bundle (Temporal claim-check)
+    # =========================================================================
+
+    async def get_job_dispatch(self, job_id: str, tenant_id: str) -> dict[str, Any]:
+        """Everything the Dramatiq message used to carry, pulled at execution time.
+
+        On the Temporal engine the workflow payload carries ids only, so the activity
+        reads the job's dispatch bundle here: the row's ``resolvedSpec`` snapshot and
+        dispatch envelope, plus the storage descriptor and voice profiles re-resolved
+        live (they carry credentials and biometric PHI, so they are never snapshotted
+        and never written to Temporal history). Keys are the job body's kwarg names.
+        """
+        return await self._request(
+            "GET",
+            f"/internal/stt/jobs/{job_id}/dispatch",
+            headers=self._tenant_headers(tenant_id),
+        )
 
     # =========================================================================
     # Legacy Status Update (kept for backward compatibility)
@@ -449,6 +503,7 @@ class APIGatewayClient:
         transcription_source: str | None = None,
         idempotency_key: str | None = None,
         segments: list[dict[str, Any]] | None = None,
+        session_epoch: int | None = None,
     ) -> dict[str, Any]:
         """Create a transcript context item.
 
@@ -509,6 +564,8 @@ class APIGatewayClient:
         headers = self._tenant_headers(tenant_id) or {}
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
+        # TASK-1184 W8 (C-W8-6) — the streaming writer's lease epoch; see `post_stt_segments`.
+        headers = _with_epoch(headers, session_epoch) or {}
 
         return await self._request(
             "POST",
@@ -517,7 +574,9 @@ class APIGatewayClient:
             headers=headers or None,
         )
 
-    async def post_stt_segments(self, body: dict[str, Any]) -> dict[str, Any]:
+    async def post_stt_segments(
+        self, body: dict[str, Any], *, session_epoch: int | None = None
+    ) -> dict[str, Any]:
         """Deliver a batch of streaming finals to ``POST /internal/stt/segments``.
 
         ``body`` is ``{tenantId, consultationId, sttSessionId, audioOffsetMs,
@@ -525,12 +584,16 @@ class APIGatewayClient:
         language?}]}`` with session-relative milliseconds. The gateway dedups on
         ``(sttSessionId, utteranceIndex)``, so a redelivered batch is harmless and
         answers ``{accepted, duplicates, lastSegmentSeq}``.
+
+        ``session_epoch`` — TASK-1184 W8 (C-W8-6): the writer's lease epoch, sent as
+        ``X-Hope-Session-Epoch``; the gateway refuses one older than the session's current
+        lease (409 ``STT_EPOCH_STALE``). ``None`` sends no header (accepted).
         """
         return await self._request(
             "POST",
             "/internal/stt/segments",
             json=body,
-            headers=self._tenant_headers(body.get("tenantId")),
+            headers=_with_epoch(self._tenant_headers(body.get("tenantId")), session_epoch),
         )
 
     # =========================================================================

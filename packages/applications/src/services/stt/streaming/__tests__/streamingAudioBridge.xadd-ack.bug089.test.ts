@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { StreamingAudioBridgeService } from '../streamingAudioBridge.service';
 import { sttGatewayAudioXaddSeconds } from '../stt-gateway.metrics';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 const mockXadd = vi.fn();
 
@@ -26,7 +27,7 @@ vi.mock('ioredis', () => ({ default: MockRedis }));
 const configService = () =>
   ({
     isRedisConfigured: vi.fn().mockReturnValue(true),
-    getRedisConfig: vi.fn().mockReturnValue({ host: 'localhost', port: 6379, password: undefined }),
+    getRedisConnectionSpec: vi.fn().mockReturnValue(standaloneRedisSpec({ host: 'localhost', port: 6379, password: undefined })),
   }) as any;
 
 const histogramField = async (suffix: string): Promise<number> => {

@@ -13,6 +13,7 @@ import { ttsEngineProvider, ttsVoiceBindingsOf } from '../tts-spec';
 import { AsrAgentResolverService } from '../../stt/agent-resolver/asr-agent-resolver.service';
 import { AiModelService } from '../../ai-model/aiModel.service';
 import { findDisallowedCloudProvider } from '../../workflow-exposure/cloud-provider-guard';
+import { permissiveAvailabilityFor, permissiveModelGate } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 const ID = 'openai-compatible';
@@ -69,7 +70,7 @@ const listed = [{ id: CONNECTION, slug: 'hospital-gpu', provider: ID, isDefault:
 
 describe('resolve: moved to mayTenantHold', () => {
   it('TTS: the candidate gets its credential, under the namespaced key, with the engine named by the provider', async () => {
-    const credentials = { resolve: vi.fn(async () => binding()) };
+    const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn(async () => binding()) };
     const connections = {
       list: vi.fn(async () => listed),
       resolveConnection: vi.fn(async () => ({ baseUrl: 'https://inference.hospital.example.com/v1', region: null, timeoutS: null, source: 'tenant' })),
@@ -94,12 +95,12 @@ describe('resolve: moved to mayTenantHold', () => {
   });
 
   it('ASR session: the chain resolves the bound connection, and declares its key', async () => {
-    const credentials = { resolve: vi.fn(async () => binding()) };
+    const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn(async () => binding()) };
     const connections = { list: vi.fn(async () => listed) };
     const service = Object.create(AsrAgentResolverService.prototype);
     Object.assign(service, { credentials, connections });
     const asr = model({ slug: 'hospital-gpu-whisper', sourceUri: 'whisper-1' });
-    const out = await service.resolveCredentials(agent('SPEECH_TO_TEXT', 'stt', [asr]), null, TENANT);
+    const out = await service.resolveCredentials(agent('SPEECH_TO_TEXT', 'stt', [asr]), null, TENANT, [], permissiveModelGate());
     expect(credentials.resolve).toHaveBeenCalledWith('stt', ID, TENANT, { connectionId: CONNECTION });
     expect(Object.keys(out.providerOverrides)).toEqual([`${ID}:hospital-gpu`]);
     expect(out.connections.primary.connectionKey).toBe(`${ID}:hospital-gpu`);
@@ -107,6 +108,7 @@ describe('resolve: moved to mayTenantHold', () => {
 
   it('ASR batch pull: the provider and its named siblings are in the map', async () => {
     const credentials = {
+      availabilityFor: permissiveAvailabilityFor(),
       resolve: vi.fn(async (_s: string, provider: string, _t: string, options?: { connectionId?: string }) => (provider === ID && options?.connectionId ? binding() : null)),
     };
     const service = Object.create(AsrAgentResolverService.prototype);
@@ -126,7 +128,7 @@ describe('resolve: moved to mayTenantHold', () => {
   });
 
   it('Text: the candidate carries the tenant’s override and tenant funding', async () => {
-    const credentials = { resolve: vi.fn(async () => binding()) };
+    const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn(async () => binding()) };
     const service = Object.create(TextAgentResolverService.prototype);
     Object.assign(service, { credentials, logger: { warn: vi.fn() } });
     const funding = await service.fundingFor(agent('TEXT_GENERATION', 'llm', [model()]), model(), 'primary', TENANT);
@@ -135,7 +137,7 @@ describe('resolve: moved to mayTenantHold', () => {
   });
 
   it('Agent resolver: the primary’s one-hop override resolves', async () => {
-    const credentials = { resolve: vi.fn(async () => binding()) };
+    const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn(async () => binding()) };
     const service = Object.create(AgentResolverService.prototype);
     Object.assign(service, { credentials, providerConnections: {}, logger: { warn: vi.fn() } });
     const out = await service.providerOverrideFor('s', { task: 'TEXT_GENERATION', model: { provider: ID, slug: 'm' } }, [model()], TENANT, 'fail-closed');

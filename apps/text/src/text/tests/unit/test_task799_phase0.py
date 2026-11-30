@@ -139,8 +139,9 @@ class TestSharedInternalTokenIsPresented:
 
         mock_redis = AsyncMock()
         mock_redis.aclose = AsyncMock()
-        with patch("text.main.aioredis") as mock_aioredis:
-            mock_aioredis.from_url.return_value = mock_redis
+        # TASK-1184 W1 — text.main builds its client through hope_env.redis_connection,
+        # which calls redis.asyncio.from_url for a standalone spec.
+        with patch("redis.asyncio.from_url", return_value=mock_redis):
             app = create_app(settings_override=settings)
             async with app.router.lifespan_context(app):
                 pass

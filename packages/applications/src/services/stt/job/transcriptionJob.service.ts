@@ -473,14 +473,20 @@ export class TranscriptionJobService extends BaseService implements ITranscripti
 
   /**
    * Owner-scoped variant of {@link getStatusCounts}.
+   *
+   * TASK-1184 W11b (F-E14-3) — `jobType` narrows the counts to one kind of job. The batch
+   * concurrency cap passes `BATCH`: an owner's realtime sessions (live, or stranded by a teardown
+   * that could not reach the database) are STREAMING rows and must never consume a batch slot.
    */
-  async getStatusCountsForOwner(ownerId: string): Promise<TranscriptionJobStatusCountResponse> {
+  async getStatusCountsForOwner(ownerId: string, jobType?: TranscriptionJobType): Promise<TranscriptionJobStatusCountResponse> {
     const tenantId = this.tenantId;
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const counts = await this.jobRepository.countByStatus(tenantId, ownerId);
+    const counts = jobType
+      ? await this.jobRepository.countByStatus(tenantId, ownerId, jobType)
+      : await this.jobRepository.countByStatus(tenantId, ownerId);
     return {
       queued: counts[TranscriptionJobStatus.QUEUED],
       processing: counts[TranscriptionJobStatus.PROCESSING],
@@ -727,6 +733,24 @@ export class TranscriptionJobService extends BaseService implements ITranscripti
   ): Promise<{ envelope: BatchDispatchEnvelope | null; resolvedSpec: JsonValue | null; tenantId: string }> {
     const job = await this.jobRepository.findById(id);
     if (!job || job.createdBy !== ownerId) {
+      throw new NotFoundException(`Job ${id} not found`);
+    }
+
+    return {
+      envelope: (job.dispatchEnvelope as unknown as BatchDispatchEnvelope | null | undefined) ?? null,
+      resolvedSpec: job.resolvedSpec ?? null,
+      tenantId: job.tenantId,
+    };
+  }
+
+  /**
+   * TASK-1184 W5 — the same context as {@link getDispatchContextForOwner}, tenant-scoped only. For
+   * the internal dispatch-bundle pull, whose caller (the STT worker) has no user, only the job's
+   * tenant pinned in CLS. Another tenant's job is not found.
+   */
+  async getDispatchContext(id: string): Promise<{ envelope: BatchDispatchEnvelope | null; resolvedSpec: JsonValue | null; tenantId: string }> {
+    const job = await this.jobRepository.findById(id);
+    if (!job) {
       throw new NotFoundException(`Job ${id} not found`);
     }
 

@@ -7,7 +7,7 @@ import { RunEventStreamHub } from './run-event-stream-hub';
 import { terminalCheckIntervalMs, writeWithBackpressure } from './run-stream-delivery';
 import { deliverRunEvents, parseClientCursor, resolveRunProtocol, terminalOutcomeOf } from './run-protocol-delivery';
 import type { ClientCursor, RunPlane, RunProtocolVersion } from './run-protocol-delivery';
-import { formatSseFrame, isTerminalRunStatus, runEventStreamKey } from './workflow-run-event';
+import { formatSseFrame, isTerminalRunStatus } from './workflow-run-event';
 
 /** TASK-1038 B3a — the stream request's protocol selection and cursor inputs (all optional). */
 export interface RunStreamRequestOptions {
@@ -246,7 +246,6 @@ export class WorkflowStreamService {
     // status URL beats silently polling, and beats claiming a completion nothing observed.
     if (!hub?.available()) return null;
 
-    const streamKey = runEventStreamKey(runId);
     const checkEveryMs = terminalCheckIntervalMs(this.settings);
     let lastStatusCheck = Date.now();
     let cursor = RESUME_FROM_BEGINNING;
@@ -255,7 +254,9 @@ export class WorkflowStreamService {
       const wait = Math.max(1, Math.min(WORKFLOW_STREAM_BLOCK_MS, checkEveryMs, deadline - Date.now()));
       let entries;
       try {
-        entries = await hub.read(streamKey, cursor, { timeoutMs: wait });
+        // TASK-1184 W5b — the run's own key layout (tagged, or a pre-W5b run's legacy key), re-resolved
+        // until it settles; cached after that.
+        entries = await hub.read(await hub.eventsKeyFor(runId), cursor, { timeoutMs: wait });
       } catch (err) {
         this.logger.warn({
           message: 'Workflow run blocking wait read failed — falling back to the status read',

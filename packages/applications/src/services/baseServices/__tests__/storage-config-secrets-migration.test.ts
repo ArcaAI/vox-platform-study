@@ -63,8 +63,9 @@ describe('Phase 3C — S3 + Config secret migrations', () => {
     it('loadVaultSecrets is no longer a throw stub', () => {
       expect(src).not.toMatch(/throw new Error\(['"]Vault secrets are not supported yet/);
     });
-    it('reads MQTT_PASS + REDIS_PASS via SecretsService.getSecrets', () => {
-      expect(src).toMatch(/secretsService\.getSecrets\(\[['"]MQTT_PASS['"],\s*['"]REDIS_PASS['"]\]\)/);
+    // TASK-1184 W1 — REDIS_SENTINEL_PASS rides the same secret-path overlay.
+    it('reads MQTT_PASS + REDIS_PASS + REDIS_SENTINEL_PASS via SecretsService.getSecrets', () => {
+      expect(src).toMatch(/secretsService\.getSecrets\(\[['"]MQTT_PASS['"],\s*['"]REDIS_PASS['"],\s*['"]REDIS_SENTINEL_PASS['"]\]\)/);
     });
     it('loadConfig() awaits loadVaultSecrets() (overlay after env load)', () => {
       // Confirm the overlay actually runs in the boot path.

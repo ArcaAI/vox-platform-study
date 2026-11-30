@@ -23,7 +23,10 @@
 #        no second index and no unpinned download). No CUDA base image: the wheels
 #        bundle the CUDA runtime; the DRIVER (libcuda) is injected by the NVIDIA
 #        container runtime (`runtimeClassName: nvidia`, CDI). The pod selects it
-#        with `NLP_INFERENCE_DEVICE=cuda`. ~+2.7 GB over the CPU image.
+#        with `NLP_INFERENCE_DEVICE=cuda`. Since TASK-1190 the torch/CUDA set
+#        comes from BASE_IMAGE = hope-torch-cu128 (one layer shared with stt);
+#        this file adds only nlp's own packages on top.
+#        Build: --build-arg BASE_IMAGE=hope-torch-cu128 --build-arg NLP_ACCEL=cuda
 #        MiniCheck (llama-cpp-python) stays a CPU build in BOTH variants: the
 #        locked 0.3.34 is an sdist compiled here with no CUDA toolkit. A prebuilt
 #        CUDA wheel exists (abetlen index, cu124, manylinux_2_35) but sits outside
@@ -121,7 +124,7 @@ COPY packages/py-obs ./packages/py-obs
 RUN --mount=type=cache,target=/root/.cache/uv \
     case "${NLP_ACCEL}" in \
         cpu) skips="${UV_NO_CUDA_SKIPS}" ;; \
-        cuda) skips="" ;; \
+        cuda) skips="--inexact" ;; \
         *) echo "NLP_ACCEL must be 'cpu' or 'cuda', got '${NLP_ACCEL}'" >&2; exit 1 ;; \
     esac \
     && uv sync --frozen --package nlp --no-dev --no-install-project --no-editable \
@@ -153,8 +156,20 @@ RUN find /app/.venv/lib -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/nul
     && find /app/.venv/lib -type d -name "*.egg-info" -exec rm -rf {} + 2>/dev/null || true \
     && find /app/.venv/lib \( -name "*.pyc" -o -name "*.pyo" \) -type f -delete 2>/dev/null || true
 
+# `cuda` only (TASK-1190): BASE_IMAGE is hope-torch-cu128, whose /app/.venv
+# already holds torch and its CUDA wheels in one shared layer. Prove the sync
+# above left those exactly as the base has them, record the full package set,
+# then remove the base packages from THIS venv so the production stage copies
+# only nlp's own packages on top of the base (instead of a second 3.7 GB copy).
+RUN if [ "${NLP_ACCEL}" = "cuda" ]; then \
+        hope-torch-base check \
+        && hope-torch-base freeze /app/.venv/.hope-build-freeze.txt \
+        && hope-torch-base strip; \
+    fi
+
 # ── Stage 2: production ──────────────────────────────────────────────────────
 FROM ${BASE_IMAGE} AS production
+ARG NLP_ACCEL
 
 LABEL maintainer="HOPE Team" \
     service="nlp" \
@@ -169,6 +184,9 @@ ENV PYTHONPATH="/app/src" \
     HF_HOME=/app/.cache/huggingface
 
 COPY --from=builder --chown=hope:hope /app/.venv /app/.venv
+# `cuda`: the copied venv is nlp's packages only; with the base's torch layer
+# underneath, the package set must equal what the builder installed.
+RUN if [ "${NLP_ACCEL}" = "cuda" ]; then hope-torch-base verify /app/.venv/.hope-build-freeze.txt; fi
 COPY --chown=hope:hope apps/nlp/src ./src
 
 # HF_HOME must point somewhere the non-root `hope` user can write.

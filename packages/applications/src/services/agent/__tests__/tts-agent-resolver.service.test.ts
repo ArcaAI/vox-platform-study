@@ -14,6 +14,7 @@ import { QuotaExceededException } from '@arcaai/exceptions';
 import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { ProviderVetoedException } from '../../ai-provider-connection/provider-vetoed.exception';
 import { TtsAgentResolverService } from '../tts-agent-resolver.service';
+import { permissiveAvailabilityFor } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 
@@ -94,7 +95,7 @@ function harness(over: { agents?: unknown; connections?: unknown; credentials?: 
       provider === 'kokoro' ? { baseUrl: null, region: null, timeoutS: null, source: 'system' } : null,
     ),
   };
-  const credentials = { resolve: vi.fn(async () => null) };
+  const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn(async () => null) };
   Object.assign(connections, over.connections ?? {});
   Object.assign(credentials, over.credentials ?? {});
   const service = new TtsAgentResolverService(

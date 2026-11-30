@@ -26,8 +26,8 @@ import { WHISPER_SAMPLE_RATE } from '../utils/audioResampler.js';
 /** One 80 ms frame at the wire rate — 1280 samples, 2560 bytes as Int16. */
 const FRAME_SAMPLES = WHISPER_SAMPLE_RATE * 0.08;
 const FRAME_BYTES = FRAME_SAMPLES * 2;
-/** The provider's ceiling: 30 s of 16 kHz mono Int16. */
-const RING_MAX_BYTES = 960_000;
+/** The provider's ceiling: 60 s of 16 kHz mono Int16 (TASK-1184 OD-W7-39; was 30 s). */
+const RING_MAX_BYTES = 3_840_000; // TASK-1184 OD-W7-63: 120 s of 16 kHz PCM16 (was 60 s)
 
 function frame(value = 0.25): Float32Array {
   return new Float32Array(FRAME_SAMPLES).fill(value);
@@ -126,7 +126,7 @@ describe('StreamingBackendSTTProvider — reconnect ring buffer (TASK-985 QW-11)
     expect(ws.sent).toHaveLength(4);
   });
 
-  it('drops the OLDEST frames past the 30 s ceiling, counting each eviction on the existing drop channel', async () => {
+  it('drops the OLDEST frames past the 120 s ceiling, counting each eviction on the existing drop channel', async () => {
     const { provider, ws, drops } = harness;
 
     ws.connected = false;

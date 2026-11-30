@@ -12,6 +12,7 @@ import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY } from '@arcaai/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AsrAgentResolverService } from '../asr-agent-resolver.service';
+import { gateOnlyCredentials } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const FIXTURE_PATH = resolve(__dirname, '../../../../../../../tests/contracts/resolved-asr-spec.fixture.json');
 const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf-8')) as Record<string, { input: { agent: ResolvedAgent; fallbackAgent: ResolvedAgent | null } }>;
@@ -45,7 +46,7 @@ const settings = { resolveEffective: vi.fn() };
 const governingWorkflows = { readConsultation: vi.fn(), readGoverningWorkflow: vi.fn(), findAsrAgent: vi.fn(), readPublishedWorkflow: vi.fn() };
 
 const make = (withSettings = true) =>
-  new AsrAgentResolverService(agents as never, undefined, undefined, governingWorkflows as never, withSettings ? (settings as never) : undefined);
+  new AsrAgentResolverService(agents as never, gateOnlyCredentials() as never, undefined, governingWorkflows as never, withSettings ? (settings as never) : undefined);
 
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {

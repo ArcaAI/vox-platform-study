@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Logger } from '@nestjs/common';
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { resolveNerModelInjection, NLP_NER_TASK_KEY } from '../resolveNerModelSelection';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 function createMockClsService(seed: Record<string, unknown> = {}) {
   const store = new Map<string, unknown>(Object.entries(seed));
@@ -35,7 +36,7 @@ const CLINICAL_TAXONOMY = {
 
 function serviceReturning(metadata: unknown) {
   return {
-    resolveDefault: vi.fn().mockResolvedValue({
+    openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({
       tenantId: SYSTEM_TENANT_ID,
       taskKey: NLP_NER_TASK_KEY,
       modelSlug: 'medical-ner',

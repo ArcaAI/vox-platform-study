@@ -37,6 +37,10 @@
  *   · the Global-tenant consultation `90000000-…-0001` as the cross-tenant probe;
  *   · a tenant-admin JWT (`SEEDED_USERS.admin`) for the human-caller refusal.
  *
+ * The governing-run case also needs apps/harness and its Temporal worker (`pnpm test:up:harness`,
+ * `pnpm test:up:worker`): the harness starts that run. It skips, saying so, when the harness is not
+ * running; everything else here needs only the gateway.
+ *
  * Patient ids are generated per run, so the spec is re-runnable and never joins a consultation a
  * previous run opened.
  */
@@ -92,6 +96,21 @@ async function serviceAccountToken(request: APIRequestContext): Promise<string> 
 
 /** A patient id unique to this run, so `getOrCreate` always takes its CREATE branch. */
 const patientId = () => `PAT-T933-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+
+/**
+ * Whether apps/harness answers at all. The governing run is started BY the harness, so without it
+ * `recording/start` (correctly, best-effort) falls back to the default loop and records no run.
+ */
+async function harnessReachable(): Promise<boolean> {
+  const base = process.env.HARNESS_URL;
+  if (!base) return false;
+  try {
+    const res = await fetch(new URL('/api/v1/health', base), { signal: AbortSignal.timeout(3_000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 // ─── Suite ──────────────────────────────────────────────────────────────────
 
@@ -212,31 +231,6 @@ test.describe('TASK-933 — a service account drives a consultation for a named 
     expect(started.status(), await started.text()).toBe(200);
     expect((await started.json()).recording).toBe(true);
 
-    // GOVERNING RUN ON THE WORKFLOWS PLANE (H3-5) — `recording/start` dispatched the department's
-    // tenant workflow and stamped `metadata.governingEngine` on the row. That run is anchored
-    // under the consultation dispatcher's session key (`wf-<runId>`), which the workflows plane
-    // used to look past (404 for every consultation-governed run). The service account must be
-    // able to read it and its clinician review gate — that is what lets an integrator such as
-    // ALaaS release the gate on the clinician's behalf (owner decision OD-14, 2026-09-09).
-    const governed = await request.get(`/api/v1/consultations/${consultationId}`, { headers: svcHeaders(svcToken) });
-    expect(governed.status(), await governed.text()).toBe(200);
-    const engine = ((await governed.json()).metadata ?? {}).governingEngine as
-      { workflowRunId?: string; workflowDefinitionSlug?: string } | undefined;
-    expect(engine?.workflowRunId, 'recording/start must record the governing run').toBeTruthy();
-    expect(engine?.workflowDefinitionSlug).toBeTruthy();
-    const runStatus = await request.get(`/api/v1/workflows/${engine!.workflowDefinitionSlug}/runs/${engine!.workflowRunId}`, {
-      headers: svcHeaders(svcToken),
-    });
-    expect(runStatus.status(), await runStatus.text()).toBe(200);
-    expect((await runStatus.json()).runId).toBe(engine!.workflowRunId);
-    const gate = await request.get(`/api/v1/workflows/${engine!.workflowDefinitionSlug}/runs/${engine!.workflowRunId}/reviews/n_review`, {
-      headers: svcHeaders(svcToken),
-    });
-    expect(gate.status(), await gate.text()).toBe(200);
-    // The gate only opens after finalization; before stop it does not exist yet, and nothing
-    // here may ever read as an approval.
-    expect((await gate.json()).decided).toBe(false);
-
     // LIVE PLANE — the SSE route authenticates the service-account HEADER directly; no
     // `POST /auth/stream-ticket` is involved (that route stays closed to machines by design).
     // The assertion is that the stream OPENS, which is the authorization fact; the events
@@ -279,6 +273,59 @@ test.describe('TASK-933 — a service account drives a consultation for a named 
     if (latest.status() === 404) {
       expect((await latest.json()).message).toContain('No summary');
     }
+  });
+
+  // ── 3b. The governing run (needs apps/harness and its Temporal worker) ───────
+
+  test('recording/start records the governing run, which the account reads with its review gate', async ({ request }) => {
+    // The harness STARTS the run, so this is the one part of the journey that needs it; dispatch is
+    // best-effort by contract and falls back to the default loop without it (no marker, no run). The
+    // authorization journey above runs either way. With the harness up, every assertion below is strict.
+    test.skip(!(await harnessReachable()), 'apps/harness is not running — no governing run can start without it');
+    test.setTimeout(150_000);
+    const opened = await request.post('/api/v1/consultations/open', {
+      headers: svcHeaders(svcToken),
+      data: { patientId: patientId(), clinicianUserId: ARCAAI_DOCTOR, departmentId: GEN_ARCAAI, language: 'en' },
+    });
+    expect(opened.status(), await opened.text()).toBe(201);
+    const consultationId = (await opened.json()).id as string;
+
+    const started = await request.post(`/api/v1/consultations/${consultationId}/recording/start`, {
+      headers: svcHeaders(svcToken),
+      data: {},
+    });
+    expect(started.status(), await started.text()).toBe(200);
+
+    // GOVERNING RUN ON THE WORKFLOWS PLANE (H3-5) — `recording/start` dispatched the department's
+    // tenant workflow and stamped `metadata.governingEngine` on the row. That run is anchored
+    // under the consultation dispatcher's session key (`wf-<runId>`), which the workflows plane
+    // used to look past (404 for every consultation-governed run). The service account must be
+    // able to read it and its clinician review gate — that is what lets an integrator such as
+    // ALaaS release the gate on the clinician's behalf (owner decision OD-14, 2026-09-09).
+    const governed = await request.get(`/api/v1/consultations/${consultationId}`, { headers: svcHeaders(svcToken) });
+    expect(governed.status(), await governed.text()).toBe(200);
+    const engine = ((await governed.json()).metadata ?? {}).governingEngine as
+      { workflowRunId?: string; workflowDefinitionSlug?: string } | undefined;
+    expect(engine?.workflowRunId, 'recording/start must record the governing run').toBeTruthy();
+    expect(engine?.workflowDefinitionSlug).toBeTruthy();
+    const runStatus = await request.get(`/api/v1/workflows/${engine!.workflowDefinitionSlug}/runs/${engine!.workflowRunId}`, {
+      headers: svcHeaders(svcToken),
+    });
+    expect(runStatus.status(), await runStatus.text()).toBe(200);
+    expect((await runStatus.json()).runId).toBe(engine!.workflowRunId);
+    const gate = await request.get(`/api/v1/workflows/${engine!.workflowDefinitionSlug}/runs/${engine!.workflowRunId}/reviews/n_review`, {
+      headers: svcHeaders(svcToken),
+    });
+    expect(gate.status(), await gate.text()).toBe(200);
+    // The gate only opens after finalization; before stop it does not exist yet, and nothing
+    // here may ever read as an approval.
+    expect((await gate.json()).decided).toBe(false);
+
+    const stopped = await request.post(`/api/v1/consultations/${consultationId}/recording/stop`, {
+      headers: svcHeaders(svcToken),
+      data: { persistSnapshot: false },
+    });
+    expect(stopped.status(), await stopped.text()).toBe(200);
   });
 
   // ── 4. The STT streaming session it OWNS ──────────────────────────────────

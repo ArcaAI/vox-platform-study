@@ -44,6 +44,7 @@ import { CONSULTATION_REALTIME_GRAPH_EXECUTOR_KEY } from '../../consultation-gat
 import { GOVERNING_ENGINE_METADATA_KEY, TENANT_WORKFLOW_GOVERNS_MARKER } from '../../governing-engine';
 import { DEFAULT_LIVE_TOOL_PLAN, type FrozenLiveAgentSnapshot } from '../live-agent.port';
 import type { ResolvedWorkflowAssignment } from '../../../workflow-assignment/IWorkflowAssignmentService';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const ARCAAI = '50000000-0000-0000-0000-000000000001';
 const CID = 'consultation-858-a2';
@@ -242,7 +243,7 @@ function buildService(opts: BuildOpts = {}) {
     { encrypt: vi.fn(), decrypt: vi.fn(), getSecretOptional: vi.fn().mockResolvedValue('svc-token') } as never,
     undefined, // trajectoryService
     effectiveSettings as never,
-    { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
+    { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
     { run: vi.fn((cb: () => unknown) => cb()), set: vi.fn(), get: vi.fn() } as never,
     { resolveForSession: vi.fn().mockResolvedValue(snapshot()) } as never,
     undefined, // textRequestEnrichment

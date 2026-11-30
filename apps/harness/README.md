@@ -311,9 +311,11 @@ response's `egress` counts on the LLM_CALL step. See `core/llm_egress.py`.
 the inferential judge, which posts to its provider directly (`ensure_inferential_egress_safe`),
 and outbound MCP tool args to an external server (`ensure_mcp_args_safe`, blocked-if-PHI).
 Fail-closed by contract: if `PhiRedactor` cannot confirm PHI was removed it raises
-`PhiEgressBlocked` and the activity degrades. The local set is code
-(`LOCAL_DIRECT_TRANSPORTS`), and the effective policy (`phi_enabled` / `phi_fail_closed`) comes
-from `HarnessPolicy`, snapshotted at workflow start so enforcement is deterministic across replay.
+`PhiEgressBlocked` and the activity degrades. Whether the judge is local is its gateway
+candidate's locality (`HarnessPolicy.judge_locality`, from `judgeLocality` / `judgeDeploymentKind`;
+TASK-1188 J2), never a transport name: absent or unknown is cloud. The effective policy
+(`phi_enabled` / `phi_fail_closed`) also comes from `HarnessPolicy`, snapshotted at workflow start
+so enforcement is deterministic across replay.
 
 ### Configuration
 

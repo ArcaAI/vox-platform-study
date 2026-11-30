@@ -16,6 +16,7 @@ from typing import Any
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
+from harness.core.llm_egress import candidate_locality
 from harness.guides.retrieval.retriever import RetrievedChunk
 from harness.redaction.engine import RedactionManifest, RedactionRule
 from harness.sensors.base import NEREntity, SensorResult
@@ -352,6 +353,10 @@ class HarnessPolicy(BaseModel):
     # only the judge CONNECTION config (base_url/api_key), never the selection.
     judge_provider: str | None = None
     judge_model: str | None = None
+    # TASK-1188 J2 / C-6 — the judge candidate's locality as the gateway resolved it
+    # (`judgeLocality`, else the row's `judgeDeploymentKind`). ``None`` ⇒ unknown ⇒ the judge's
+    # PHI screen treats it as cloud. ADDITIVE-OPTIONAL: an old history decodes to None.
+    judge_locality: str | None = None
     max_regen: int = 2
     gate_sla_seconds: int = 86_400
     gate_escalation_seconds: int = 43_200
@@ -437,6 +442,9 @@ class HarnessPolicy(BaseModel):
             # NO env fallback here (that would re-introduce env-based selection).
             judge_provider=data.get("judgeProvider"),
             judge_model=data.get("judgeModel"),
+            judge_locality=candidate_locality(
+                data.get("judgeLocality"), data.get("judgeDeploymentKind")
+            ),
             max_regen=_get("maxRegen", defaults.max_regen),
             gate_sla_seconds=_get("gateSlaSeconds", defaults.gate_sla_seconds),
             gate_escalation_seconds=_get("gateEscalationSeconds", defaults.gate_escalation_seconds),
@@ -932,6 +940,10 @@ class RunInferentialSensorsInput(BaseModel):
     # optional defaults ⇒ replay-safe (an old input deserializes them to None).
     judge_provider: str | None = None
     judge_model: str | None = None
+    # TASK-1188 J2 — the judge candidate's locality, snapshotted with the selection. Only
+    # ``"local"`` skips the judge's PHI screen; ``None`` (an old history, or a gateway that
+    # sent none) is cloud. Additive-optional ⇒ replay-safe; no new workflow command.
+    judge_locality: str | None = None
     # per-run atomic-fact flag threaded from the effective
     # policy (``HarnessPolicy.atomicFactEnabled``). None ⇒ the code default (OFF) — TASK-882
     # removed the env fallback. Additive-optional ⇒ replay-safe; no new workflow command.

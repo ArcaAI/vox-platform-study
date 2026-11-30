@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Logger } from '@nestjs/common';
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { NLP_NER_TASK_KEY, readNerLabelRules, resolveNerModelSelection } from '../resolveNerModelSelection';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 function cls() {
   const store = new Map<string, unknown>();
@@ -19,7 +20,7 @@ function cls() {
 
 function serviceReturning(metadata: unknown) {
   return {
-    resolveDefault: vi.fn().mockResolvedValue({
+    openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({
       tenantId: SYSTEM_TENANT_ID,
       taskKey: NLP_NER_TASK_KEY,
       model: { sourceUri: 'blaze999/Medical-NER', slug: 'medical-ner', metaData: metadata },

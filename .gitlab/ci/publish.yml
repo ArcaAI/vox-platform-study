@@ -575,7 +575,7 @@ sbom-python-base:
   needs:
     - job: build-python-base
   variables:
-    SIGN_IMAGE: $REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA
+    SIGN_IMAGE: $REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA
   rules:
     - !reference [.image-signing-guard, rules]
     - !reference [.build-common-rules, rules]
@@ -588,7 +588,7 @@ sign-python-base:
     - job: sbom-python-base
       artifacts: true
   variables:
-    SIGN_IMAGE: $REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA
+    SIGN_IMAGE: $REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA
   rules:
     - !reference [.image-signing-guard, rules]
     - !reference [.build-common-rules, rules]
@@ -909,46 +909,33 @@ sign-gpu-process-exporter:
     - if: $CI_COMMIT_TAG =~ /^ALL-/
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Registry retention: stop the 90-day reap eating release tags
+# Registry retention: 5 versions per image (TASK-1189)
 # ══════════════════════════════════════════════════════════════════════════════
 #
 # NOT a CI job. This is a GitLab PROJECT SETTING and is ⚙ OWNER-APPLIED; it is
-# recorded here because it protects the very digests the jobs above sign.
+# recorded here because it decides which digests the jobs above can still use.
 #
-# ⚠ DE-DUPLICATE FIRST. Another change set claims this same GitLab setting.
-#   Whichever lands first runs the command; the other
-#   links to it. Do not run it twice "to be safe": the second PUT would replace
-#   whatever value the first one set.
+# TARGET (owner decision 2026-11-24, docs/implementation/TASK-1189-*/README.md):
+#   cadence: 1d · keep_n: 5 · older_than: unset · name_regex: ".*" ·
+#   name_regex_keep: unset
+# Nothing is exempt: release tags count inside the 5 like every other tag.
+# The 5 newest tags are 5 versions only because a build pushes ONE tag (the
+# commit hash) and a dev/staging promote pushes none (.gitlab/ci/lib/
+# image-tags.sh). A deployed image is kept only while it is among the 5 newest
+# builds of its image; every build is deployed to dev, so dev's always is.
 #
-# CURRENT STATE (live GET /projects/6 on 2026-08-07):
-#   cadence: 7d · keep_n: 25 · older_than: 90d · name_regex: ".*" ·
-#   name_regex_keep: ABSENT
-# Every tag matches the reap regex, including release tags. Once name_regex_keep
-# exempts them they also stop counting toward keep_n, so no keep_n bump is
-# needed.
-#
-# ⚠ THE REGEX IN THE TICKET TEXT WOULD BE A SILENT NO-OP.
-#   GitLab docs (reduce_container_registry_storage, read 2026-08-08): "Both keep
-#   and remove regex patterns are automatically surrounded with \A and \Z
-#   anchors, so you do not need to include them."
-#   So `^(v|prod-|production-)` is evaluated as `\A^(v|prod-|production-)\Z` and
-#   matches only the literal strings "v", "prod-" and "production-" — i.e. it
-#   protects nothing, while looking like it protects everything. The trailing
-#   `.*` below is what makes it match `v1.2.3`, `prod-a1b2c3d4`, etc.
+# GitLab wraps both regexes in \A…\Z itself; never add ^ or $.
 #
 # RUN (project owner / maintainer token with `api` scope):
 #
-#   curl --request PUT \
-#        --header "PRIVATE-TOKEN: <owner-token>" \
-#        --header "Content-Type: application/json" \
-#        --data '{"container_expiration_policy_attributes":{"name_regex_keep":"(v|prod-|production-).*"}}' \
-#        "https://git.taphuynh.dev/api/v4/projects/6"
-#
-#   # glab equivalent
 #   glab api --method PUT projects/6 \
-#     --field 'container_expiration_policy_attributes[name_regex_keep]=(v|prod-|production-).*'
+#     --field 'container_expiration_policy_attributes[enabled]=true' \
+#     --field 'container_expiration_policy_attributes[cadence]=1d' \
+#     --field 'container_expiration_policy_attributes[keep_n]=5' \
+#     --field 'container_expiration_policy_attributes[name_regex]=.*' \
+#     --field 'container_expiration_policy_attributes[name_regex_keep]='
 #
-# VERIFY (must echo the value back; a PUT that silently dropped the attribute
+# VERIFY (must echo the values back; a PUT that silently dropped an attribute
 # returns 200 with the old policy, so checking the response body is the test):
 #
 #   curl --silent --header "PRIVATE-TOKEN: <owner-token>" \

@@ -11,6 +11,7 @@ import { CheckpointStore } from './store/checkpoint-store';
 import { ITenantCheckpointService } from './ITenantCheckpointService';
 import { CheckpointRecoveryService } from './recovery/checkpoint-recovery.service';
 import { TenantCheckpointService } from './tenant-checkpoint.service';
+import { queueRegistration } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * The checkpoint API's service. It PRODUCES export and restore jobs; the checkpoint worker consumes
@@ -23,7 +24,7 @@ import { TenantCheckpointService } from './tenant-checkpoint.service';
     CoreDatabaseModule,
     CryptoServiceModule,
     EffectiveSettingsModule,
-    BullModule.registerQueue({ name: JobQueue.TenantCheckpointExport }, { name: JobQueue.TenantCheckpointRestore }),
+    BullModule.registerQueue(queueRegistration(JobQueue.TenantCheckpointExport), queueRegistration(JobQueue.TenantCheckpointRestore)),
   ],
   providers: [
     CheckpointSealing,
@@ -35,6 +36,13 @@ import { TenantCheckpointService } from './tenant-checkpoint.service';
     CheckpointBulkService,
     CheckpointRecoveryService,
   ],
-  exports: [ITenantCheckpointService, TenantCheckpointService, CheckpointBulkService, CheckpointRecoveryService, ICheckpointSealing, ICheckpointStore],
+  exports: [
+    ITenantCheckpointService,
+    TenantCheckpointService,
+    CheckpointBulkService,
+    CheckpointRecoveryService,
+    ICheckpointSealing,
+    ICheckpointStore,
+  ],
 })
 export class TenantCheckpointServiceModule {}

@@ -1859,7 +1859,7 @@ No GraphQL. No `@SubscribeMessage`. Both gateways use native `WsAdapter` + raw `
 | Handler                               | Client-facing         | Protocol                         |
 | ------------------------------------- | --------------------- | -------------------------------- |
 | `handleConnection`                    | yes                   | handshake                        |
-| `handleDisconnect`                    | no (15s resume grace) | teardown                         |
+| `handleDisconnect`                    | no (60 s resume grace) | teardown                         |
 | inbound binary                        | yes                   | PCM audio → Redis bridge         |
 | `{type:'audio', seq, data}`           | yes                   | JSON base64 audio                |
 | `{type:'stop'}`                       | yes                   | finalize upstream                |

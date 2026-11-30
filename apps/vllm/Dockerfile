@@ -62,8 +62,14 @@ WORKDIR /app
 # a later base bump that falls below one fails this build loudly rather than reopening a
 # finding. Everything else stays CONSTRAINED to the base image's freeze (Layers 1-2), so
 # torch/vllm/CUDA cannot move.
+#   linux-libc-dev  6.8.0-151  CVE-2026-63825, -64523, -68426, -90162, -93221 (TASK-1184, pipeline 1741:
+#                   a cached copy of this layer kept 6.8.0-149; the floor below changes the layer and
+#                   fails the build if the mirror still serves an older package)
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev \
+    && v="$(dpkg-query -W -f='${Version}' linux-libc-dev)" \
+    && dpkg --compare-versions "$v" ge 6.8.0-151.151 \
+    || { echo "linux-libc-dev $v is below the 6.8.0-151.151 security floor" >&2; exit 1; } \
     && rm -rf /var/lib/apt/lists/*
 RUN python3 - <<'PY'
 from importlib.metadata import version

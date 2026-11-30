@@ -18,7 +18,7 @@ import { OnGatewayConnection, OnGatewayDisconnect, WebSocketGateway } from '@nes
 import type { IncomingMessage } from 'http';
 import WebSocket from 'ws';
 import { isOriginEnforcementEnabled } from '../../cors.config';
-import { StreamTicketService } from '../auth/stream-ticket.service';
+import { StreamTicketService, TICKET_STORE_UNAVAILABLE_CODE, redeemStreamTicket } from '../auth/stream-ticket.service';
 // The classifier + self-hosted allow-list used to exist as a
 // verbatim copy here AND in SpeechProxyController. One definition now.
 import { recordUsageEmissionFailure } from '../../observability/usage-emission-metric';
@@ -76,6 +76,10 @@ export const TTS_WS_CLOSE_CODES = {
   // codes above). Private-use range (RFC 6455 4000-4999), loosely mirroring
   // HTTP 429.
   QUOTA_EXCEEDED: 4429,
+  // TASK-1184 W8 F8 (OD-W7-46) — RFC 6455 "try again later": the ticket store could not answer at
+  // the handshake. Reason `{"code":"TICKET_STORE_UNAVAILABLE","retryAfterSeconds":n}` — the STT
+  // socket's shape. Reveals only that the store is down, never anything about the ticket.
+  TRY_AGAIN_LATER: 1013,
 } as const;
 
 export const TTS_WS_GENERIC_AUTH_REASON = 'Authentication failed';
@@ -288,10 +292,25 @@ export class TtsWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return this.reject(client, 'missing ticket', sessionId);
     }
 
-    const stored = await this.streamTicketService.consumeTicket(ticket);
-    if (!stored) {
+    // TASK-1184 W8 F8 (OD-W7-46) — a store outage (before or during the consume) is a retryable
+    // 1013 and the ticket survives; with the store up an unknown ticket stays the generic 4401.
+    const redemption = await redeemStreamTicket(this.streamTicketService, ticket);
+    if (redemption.status === 'store_unavailable') {
+      this.logger.warn({ message: 'TTS WS handshake deferred — stream ticket store unavailable, closing 1013', sessionId });
+      try {
+        client.close(
+          TTS_WS_CLOSE_CODES.TRY_AGAIN_LATER,
+          JSON.stringify({ code: TICKET_STORE_UNAVAILABLE_CODE, retryAfterSeconds: redemption.retryAfterSeconds }),
+        );
+      } catch {
+        // swallow-ok: the socket is already closing; the deferral was logged above.
+      }
+      return;
+    }
+    if (redemption.status === 'invalid') {
       return this.reject(client, 'invalid stream ticket', sessionId);
     }
+    const stored = redemption.ticket;
 
     const expectedScope = `${TTS_SESSION_SCOPE_PREFIX}${sessionId}`;
     if (stored.scope !== expectedScope) {

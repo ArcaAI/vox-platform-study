@@ -96,6 +96,9 @@ describe('CLOUD_BYO_PROVIDERS — the frozen C5 map', () => {
       // TASK-1165 lane T — the deployment repo the vLLM placement service commits to is platform
       // infrastructure: its one row is the SYSTEM `deployment:gitlab` connection.
       deployment: [],
+      // TASK-1188 P3-OD-5 — apps/nlp's plane: its one row is the SYSTEM `nlp:hope-nlp` connection its
+      // inference engine owns. No vendor serves it, so a tenant row is a 403.
+      nlp: [],
     });
   });
 

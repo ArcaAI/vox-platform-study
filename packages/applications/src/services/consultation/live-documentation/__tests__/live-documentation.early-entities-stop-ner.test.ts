@@ -23,6 +23,7 @@ import { LiveDocumentationService } from '../live-documentation.service';
 import { CONSULTATION_REALTIME_GRAPH_EXECUTOR_KEY } from '../../consultation-gates.constants';
 import { DEFAULT_LIVE_TOOL_PLAN, type FrozenLiveAgentSnapshot } from '../live-agent.port';
 import type { LiveSummaryEventDto } from '../dto/live-summary.dto';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const CID = 'consultation-early-entities';
 const TENANT = 'tenant-early-entities';
@@ -165,7 +166,7 @@ function buildService(http: ReturnType<typeof httpMock>, cache: ReturnType<typeo
           : { value: undefined, sourceScope: 'code-default' },
       ),
     } as never,
-    { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
+    { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
     { run: vi.fn((cb: () => unknown) => cb()), set: vi.fn(), get: vi.fn() } as never,
     { resolveForSession: vi.fn().mockResolvedValue(snapshot()) } as never,
     undefined,
@@ -211,6 +212,9 @@ describe('A — early entity snapshot after the realtime NER stage', () => {
     service.ingestSegment(CID, segment(U2, 1));
     const second = service.flush(CID, { force: true });
     await http.generateGate.started;
+    // TASK-1188 — the NER stage now passes the platform-task gate (a few more awaits) before it runs;
+    // let it finish. The generation is still HELD, so this does not let it answer.
+    await new Promise((resolve) => setImmediate(resolve));
 
     // The generation is still held: anything carrying `metformin` now is the early snapshot.
     const early = snapshots(cache).find((p) => texts(p).includes('metformin'));
@@ -236,6 +240,8 @@ describe('A — early entity snapshot after the realtime NER stage', () => {
     service.ingestSegment(CID, segment(U1, 0));
     const first = service.flush(CID);
     await http.generateGate.started;
+    // TASK-1188 — as above: the gated NER stage finishes while the generation is still held.
+    await new Promise((resolve) => setImmediate(resolve));
 
     const early = snapshots(cache).find((p) => texts(p).includes('cough'));
     expect(early, 'no early entity snapshot was published before the first note').toBeDefined();

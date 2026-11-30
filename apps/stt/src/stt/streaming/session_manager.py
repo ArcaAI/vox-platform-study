@@ -19,6 +19,7 @@ import copy
 import hashlib
 import inspect
 import json
+import math
 import os
 import time
 import uuid
@@ -31,7 +32,9 @@ from typing import Any
 import numpy as np
 import structlog
 from hope_env import real_secret
+from hope_env.redis_keys import scan_keys
 from hope_obs import redact_id
+from prometheus_client import Histogram
 
 from stt.core.api_client.gateway import APIGatewayClient
 from stt.core.config.settings import get_settings
@@ -46,12 +49,14 @@ from stt.core.metering import BYTE_SOURCE_WIRE, normalize_device
 from stt.core.metrics import (
     observe_ingest_lag,
     streaming_inference_queue_dropped,
+    streaming_recording_upload_failed,
     streaming_session_ended,
     streaming_session_finished,
     streaming_session_started,
 )
 from stt.models.cloud_asr import with_inference_retry
 from stt.models.served_engine import is_library_selected, served_engine_format
+from stt.models.vllm_loader import VLLM_OVERRIDE_KEY, is_vllm_served
 from stt.models.whisper_kwargs import build_whisper_generate_kwargs
 from stt.pipeline.attempt_legs import leg_of
 from stt.pipeline.dto import AiModelConfig, AiModelFormat, DualCaptureConfig, EndpointConfig
@@ -66,6 +71,13 @@ from stt.pipeline.language_modes import (
 )
 from stt.pipeline.spec import ResolvedSpecBundle, bundle_from_resolved, fallback_chain
 from stt.storage.blob_service import BlobService
+from stt.streaming.admission import (
+    admit_session,
+    heartbeat_session_admission,
+    release_session_admission,
+    retire_worker_admission,
+    worker_address,
+)
 from stt.streaming.attempt_ledger import SessionAttemptLedger
 from stt.streaming.capacity_guard import CapacityGuard
 from stt.streaming.commit_policy import LocalAgreementPolicy, normalize_for_comparison
@@ -88,16 +100,24 @@ from stt.streaming.engine_switch import (
     PlatformDefaultsOffError,
 )
 from stt.streaming.execution_profile import ExecutionProfile
+from stt.streaming.fleet_admission import FleetAdmission, admission_open_key
 from stt.streaming.inference import StreamingInferenceWorker
 from stt.streaming.log_safe import text_log_fields
 from stt.streaming.preprocessor import AudioUtterance, StreamingPreprocessor
 from stt.streaming.redis_streams import (
+    SESSION_META_SCAN_PATTERNS,
+    AudioWatermark,
     ControlListener,
     IngestionConsumer,
     ResultPublisher,
     audio_stream_key,
     control_stream_key,
+    parse_session_meta_key,
+    published_position,
+    result_stream_key,
     session_meta_key,
+    stream_id_min,
+    teardown_stash_key,
     worker_key,
 )
 from stt.streaming.schemas import (
@@ -108,17 +128,42 @@ from stt.streaming.schemas import (
     SessionMetadata,
     SessionStatus,
 )
-from stt.streaming.segment_outbox import SegmentOutbox, drain_segment_outbox
+from stt.streaming.segment_outbox import (
+    SEG_POSTED_THROUGH,
+    EpochRefusedError,
+    SegmentOutbox,
+    drain_segment_outbox,
+)
 from stt.streaming.semantic_endpointer import SemanticEndpointer
 from stt.streaming.session import StreamSession
+from stt.streaming.synthetic_asr import resolve_synthetic_asr, synthetic_loaded_model
 from stt.streaming.usage_segments import (
     EngineUsageAccumulator,
     EngineUsageCounters,
     UsageSegment,
     segment_device,
 )
+from stt.streaming.worker_lease import (
+    FencedSessionRedis,
+    SessionFencedError,
+    SessionLease,
+    SessionOwnedError,
+    beat_worker_key,
+    claim_session_lease,
+    read_lease_holder,
+    release_session_lease,
+    renew_session_leases,
+)
 
 logger = structlog.get_logger(__name__)
+
+#: TASK-1184 W8 (§1b) — how far each heartbeat tick ran past its interval. The #61 lab run lost
+#: sessions to a heartbeat that lapsed while it awaited the sweeps; this is that lapse, measured.
+HEARTBEAT_OVERRUN_SECONDS = Histogram(
+    "stt_heartbeat_overrun_seconds",
+    "Seconds a worker heartbeat tick started later than its interval (0 = on time).",
+    buckets=(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30),
+)
 
 # F-08 — steady-state per-frame enqueue bound (``_make_frame_handler``'s
 # ``_on_frame``). Deliberately small: this runs on the single ingestion
@@ -378,6 +423,913 @@ def _language_state_of(manager: Any, name: str) -> dict[str, Any]:
         state = {}
         setattr(manager, name, state)
     return state
+
+
+def _restore_handoff_chunk_indices(manager: Any, session_id: str, data: Any) -> None:
+    """TASK-1184 W3 (G-4) — the chunk counters a hand-off persisted (absent after a crash)."""
+
+    def field(name: str) -> int | None:
+        raw = data.get(name, data.get(name.encode())) if hasattr(data, "get") else None
+        if isinstance(raw, bytes):
+            raw = raw.decode()
+        try:
+            return int(raw) if raw not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+
+    raw_index = field("handoff_raw_chunk_index")
+    processed_index = field("handoff_processed_chunk_index")
+    if raw_index is not None:
+        manager._chunk_indices[session_id] = raw_index
+    if processed_index is not None:
+        manager._processed_chunk_indices[session_id] = processed_index
+
+
+def _held_leases_of(manager: Any) -> dict[str, SessionLease]:
+    """TASK-1184 — session id → this worker's :class:`SessionLease` on it.
+
+    W3 held only the sessions a sweep took over; since W8 every session this worker serves is
+    held, from its creation (the creator lease). Lazily attached, like
+    :func:`_recovered_session_ids_of`, so fixtures that build a manager without ``__init__`` keep
+    working.
+    """
+    held = getattr(manager, "_task1184_held_leases", None)
+    if not isinstance(held, dict):
+        held = {}
+        manager._task1184_held_leases = held
+    return held
+
+
+def _lease_ttl_s(manager: Any) -> float:
+    return float(getattr(manager, "_heartbeat_ttl_s", 15))
+
+
+def _lease_interval_s(manager: Any) -> float:
+    return float(getattr(manager, "_heartbeat_interval_s", 5))
+
+
+def _new_lease(manager: Any, session_id: str, epoch: int, claimed_at: float) -> SessionLease:
+    """A held lease whose loss (a refused renew, a fenced write) stops the session locally."""
+
+    def _lost(sid: str) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:  # pragma: no cover - leases only change on the event loop
+            return
+        tasks: set[asyncio.Task[Any]] = getattr(manager, "_task1184_fence_tasks", None) or set()
+        manager._task1184_fence_tasks = tasks
+        task = loop.create_task(manager._on_lease_lost(sid), name=f"fence-{sid}")
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+
+    return SessionLease(
+        session_id=session_id,
+        worker_id=manager._worker_id,
+        epoch=epoch,
+        ttl_s=_lease_ttl_s(manager),
+        interval_s=_lease_interval_s(manager),
+        on_lost=_lost,
+        claimed_at=claimed_at,
+    )
+
+
+async def _claim_lease(manager: Any, session_id: str) -> SessionLease | None:
+    """Claim ``session_id`` for this worker and hold it. ``None`` = another worker holds it.
+
+    Raises when Redis cannot answer; the caller decides the posture.
+    """
+    claimed_at = time.monotonic()
+    epoch = await claim_session_lease(
+        manager._redis, session_id, manager._worker_id, int(_lease_ttl_s(manager) * 1000)
+    )
+    if epoch is None:
+        return None
+    lease = _new_lease(manager, session_id, epoch, claimed_at)
+    _held_leases_of(manager)[session_id] = lease
+    return lease
+
+
+async def _claim_creator_lease(
+    manager: Any, session_id: str, *, owner_routed: bool = False
+) -> SessionLease | None:
+    """TASK-1184 W8 (§1a) — the creator holds the session from its first persist.
+
+    A live lease another worker holds (only a retried create can meet one) raises
+    :class:`SessionOwnedError` → 409 ``STT_SESSION_OWNED`` — but only on an OWNER-ROUTED create
+    (C-W8-3, W8 A2 F6): an unmarked one (an old gateway, routing off, the Service fallback) gets
+    the legacy answer, a session created here unfenced, exactly as before W8. Redis unreachable:
+    the session is created unfenced (``None``), the same fail-open posture as admission — a
+    Redis outage already stops the audio path, and a peer's sweep still finds this worker alive.
+    """
+    try:
+        lease = await _claim_lease(manager, session_id)
+        if lease is not None:
+            return lease
+        holder = await read_lease_holder(manager._redis, session_id)
+    except Exception as exc:  # noqa: BLE001 — fail open, as admission does
+        logger.warning(
+            "stt.stream.creator_lease_unavailable", session_id=session_id, error=str(exc)
+        )
+        return None
+    if not owner_routed:
+        logger.warning(
+            "stt.stream.creator_lease_held_elsewhere",
+            session_id=session_id,
+            owner_worker_id=holder,
+        )
+        return None
+    raise SessionOwnedError(session_id, holder or "unknown")
+
+
+def _session_redis(
+    manager: Any, session_id: str, *, lease: SessionLease | None = None
+) -> FencedSessionRedis:
+    """The client a session's hash and result stream are written through (fenced, §1a).
+
+    The lease is bound NOW (it is claimed before any of the session's writers is built), so a
+    writer still running after the lease was lost or released keeps meeting the fence rather than
+    finding no lease and writing unfenced. ``lease`` — the one the caller claimed (W8 A2 F2).
+    """
+    bound = lease if lease is not None else _held_leases_of(manager).get(session_id)
+    return FencedSessionRedis(manager._redis, session_id, lambda: bound)
+
+
+def _session_epoch(manager: Any, session_id: str) -> int | None:
+    lease = _held_leases_of(manager).get(session_id)
+    return lease.epoch if lease is not None else None
+
+
+def _control_cursor_persister(manager: Any, session: Any) -> Any:
+    """TASK-1184 W8 — persist the control stream's cursor, so recovery resumes there, not at 0-0.
+
+    Written through the fence: a worker that lost the session cannot move its cursor. Never raises.
+    """
+    session_id = session.session_id
+    redis = _session_redis(manager, session_id)
+
+    async def _persist(entry_id: str) -> None:
+        try:
+            await redis.hset(session_meta_key(session_id), "last_control_id", entry_id)
+        except Exception as exc:  # noqa: BLE001 — a lost cursor only replays control
+            logger.debug(
+                "stt.stream.control_cursor_persist_failed", session_id=session_id, error=str(exc)
+            )
+
+    return _persist
+
+
+def _field_text(data: Any, name: str) -> str:
+    raw = data.get(name)
+    if raw is None:
+        raw = data.get(name.encode()) if isinstance(data, dict) else None
+    if isinstance(raw, bytes):
+        raw = raw.decode()
+    return raw or ""
+
+
+def _is_local_session(manager: Any, session_id: str) -> bool:
+    """Served here, or being created here."""
+    return session_id in getattr(manager, "_sessions", {}) or session_id in getattr(
+        manager, "_creating", ()
+    )
+
+
+def _watermarks_of(manager: Any) -> dict[str, AudioWatermark]:
+    """TASK-1184 W8 A2 (F4/F5) — session id → its published :class:`AudioWatermark`."""
+    marks = getattr(manager, "_task1184_watermarks", None)
+    if not isinstance(marks, dict):
+        marks = {}
+        manager._task1184_watermarks = marks
+    return marks
+
+
+def _watermark_fields(manager: Any, session_id: str) -> Any:
+    """The publisher's ``watermark``: the resume position a final moves (written with it)."""
+
+    def _fields(result: SegmentResult) -> dict[str, str] | None:
+        mark = _watermarks_of(manager).get(session_id)
+        if mark is None:
+            return None
+        index = result.utterance_index
+        return mark.advance(
+            float(result.end_time), utterance_count=index + 1 if index is not None else None
+        )
+
+    return _fields
+
+
+def _watermark_noter(manager: Any, session: Any) -> Any:
+    """The consumer's ``on_dispatched``: each new frame, at the session clock after it."""
+    session_id = session.session_id
+
+    def _note(entry_id: str, frame: AudioFrame) -> None:
+        mark = _watermarks_of(manager).get(session_id)
+        if mark is None or frame.seq < session.last_seq:
+            return  # no watermark, or a redelivered frame the session already counted
+        mark.note(session.total_duration_seconds, frame.seq, entry_id)
+
+    return _note
+
+
+#: W8 A3 (I4) — how far behind the live clock an idle watermark stays: the next utterance's
+#: pre-speech context (and any onset still being counted) lies inside it.
+_IDLE_WATERMARK_MARGIN_S = 1.0
+
+
+def _advance_idle_watermark(manager: Any, session: Any) -> dict[str, str] | None:
+    """TASK-1184 W8 A3 (I4) — through a silence, move the watermark on to near the live clock.
+
+    Only while there is nothing a takeover would have to re-decode: the local VAD is outside
+    speech and no utterance is queued or being decoded. A duplex engine endpoints the audio
+    itself, so its watermark moves only with its finals. The fields to persist, or ``None``.
+    """
+    session_id = session.session_id
+    mark = _watermarks_of(manager).get(session_id)
+    preprocessor = getattr(manager, "_preprocessors", {}).get(session_id)
+    if mark is None or not isinstance(preprocessor, StreamingPreprocessor):
+        return None
+    if preprocessor.passthrough or preprocessor.in_speech:
+        return None
+    queue = getattr(manager, "_inference_queues", {}).get(session_id)
+    if queue is not None:
+        # Taken off the queue but not yet `task_done()` = still being decoded.
+        in_flight = int(getattr(queue, "_unfinished_tasks", 0) or 0)
+        if not queue.empty() or in_flight > 0:
+            return None
+    before = mark.stream_id
+    fields = mark.advance(
+        float(session.total_duration_seconds) - _IDLE_WATERMARK_MARGIN_S, utterance_count=None
+    )
+    return fields if mark.stream_id != before else None
+
+
+#: TASK-1184 W8 A5 (#71) — session-hash field: the self-hosted connection entries the session
+#: was created with, NON-SECRET fields only (where to call), keyed by connection key.
+SELF_HOSTED_CONNECTIONS = "selfhosted_connections"
+
+#: The fields of a `vllm` connection entry the loader reads (`VllmLoader.load`). A vLLM entry
+#: carries where to call and how hard, never a credential (`credential_posture = SELF_HOSTED`);
+#: only these fields are ever persisted, whatever else an entry holds.
+_SELF_HOSTED_ENTRY_FIELDS = ("base_url", "max_concurrent", "timeout_s", "reserved_for_finals")
+
+
+def _self_hosted_entries(
+    manager: Any, session_id: str, overrides: dict[str, Any] | None
+) -> dict[str, dict[str, Any]]:
+    """W8 A5 (#71) — the entries of ``overrides`` that serve one of the session's vLLM chains,
+    stripped to the allow-listed fields. A cloud or BYOK entry (a key) is never included.
+
+    The connection entry reaches a loader ONLY as the create request's ``provider_overrides``,
+    held in memory: a worker taking the session over (or this one after a restart) had none,
+    so every vLLM session failed recovery with "vllm connection not configured".
+    """
+    bundle = _spec_bundles_of(manager).get(session_id)
+    if not overrides or bundle is None:
+        return {}
+    kept: dict[str, dict[str, Any]] = {}
+    for config in getattr(bundle, "model_configs", {}).values():
+        if not is_vllm_served(config):
+            continue
+        key = getattr(config, "connection_key", None) or VLLM_OVERRIDE_KEY
+        entry = overrides.get(key)
+        if isinstance(entry, dict):
+            kept[key] = {f: entry[f] for f in _SELF_HOSTED_ENTRY_FIELDS if f in entry}
+    return {key: entry for key, entry in kept.items() if entry.get("base_url")}
+
+
+def _persisted_self_hosted(data: Any) -> dict[str, dict[str, Any]]:
+    """The entries :func:`_self_hosted_entries` kept for a session, read back from its hash."""
+    raw = _field_text(data, SELF_HOSTED_CONNECTIONS)
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    return {
+        str(key): {f: entry[f] for f in _SELF_HOSTED_ENTRY_FIELDS if f in entry}
+        for key, entry in parsed.items()
+        if isinstance(entry, dict)
+    }
+
+
+# ---------------------------------------------------------------------------------------------
+# TASK-1184 W8 A6 (#74) — an orphan that cannot be rebuilt is not retried forever
+# ---------------------------------------------------------------------------------------------
+
+#: Session-hash fields: failed rebuilds so far, and the earliest next attempt (epoch ms).
+RECOVERY_FAILURES = "recovery_failures"
+RECOVERY_NEXT_AT = "recovery_next_at"
+#: The code on the result-stream error of a session ended as unrecoverable.
+SESSION_UNRECOVERABLE_CODE = "STT_SESSION_UNRECOVERABLE"
+#: The bound and the back-off cap are governed (`stt.streaming.recoveryMaxAttempts`,
+#: `stt.streaming.recoveryBackoffCapS`, read live each sweep); the back-off doubles from the
+#: governed orphan-sweep interval, so a few minutes of retries, never forever.
+#: How often a serving owner re-arms its session hash's TTL (from the ingest batches).
+_META_TTL_REFRESH_S = 60.0
+
+
+def _meta_ttl_armed_at(manager: Any) -> dict[str, float]:
+    armed = getattr(manager, "_task1184_meta_ttl_armed_at", None)
+    if not isinstance(armed, dict):
+        armed = {}
+        manager._task1184_meta_ttl_armed_at = armed
+    return armed
+
+
+def _recovery_max_attempts(manager: Any) -> int:
+    value = getattr(manager, "_recovery_max_attempts", None)
+    if not isinstance(value, int) or value < 1:
+        value = int(get_settings().streaming_recovery_max_attempts)
+    return max(1, value)
+
+
+def _recovery_backoff_cap_s(manager: Any) -> float:
+    value = getattr(manager, "_recovery_backoff_cap_s", None)
+    if not isinstance(value, (int, float)) or value <= 0:
+        value = float(get_settings().streaming_recovery_backoff_cap_s)
+    return max(1.0, float(value))
+
+
+def _recovery_full_scan_interval_s(manager: Any) -> float:
+    value = getattr(manager, "_recovery_full_scan_interval_s", None)
+    if not isinstance(value, (int, float)) or value <= 0:
+        value = float(get_settings().streaming_recovery_full_scan_interval_s)
+    return max(1.0, float(value))
+
+
+def _full_scan_due(manager: Any) -> bool:
+    """W8 A7 (#77) — the slow safety-net pass: on the first sweep, then every governed interval."""
+    last = getattr(manager, "_task1184_last_full_scan", None)
+    now = time.monotonic()
+    if isinstance(last, (int, float)) and now - last < _recovery_full_scan_interval_s(manager):
+        return False
+    manager._task1184_last_full_scan = now
+    return True
+
+
+async def _index_open_session(manager: Any, session_id: str) -> None:
+    """W8 A7 — the session is open: the recovery sweep's index holds it. Never raises."""
+    try:
+        await manager._redis.sadd(admission_open_key(), session_id)
+    except Exception as exc:  # noqa: BLE001 — the slow full pass still finds it
+        logger.debug("stt.stream.open_index_add_failed", session_id=session_id, error=str(exc))
+
+
+async def _unindex_session(manager: Any, session_id: str) -> None:
+    """W8 A7 — the session ended for good (close, cancel, unrecoverable). Never raises."""
+    try:
+        await manager._redis.srem(admission_open_key(), session_id)
+    except Exception as exc:  # noqa: BLE001 — the next sweep drops a closed member itself
+        logger.debug("stt.stream.open_index_remove_failed", session_id=session_id, error=str(exc))
+
+
+def _text(raw: Any) -> str | None:
+    return raw.decode() if isinstance(raw, bytes) else raw
+
+
+async def _recovery_candidates(manager: Any) -> tuple[list[tuple[str, Any, SessionMetadata]], int]:
+    """TASK-1184 W8 A7 (#77) — the sessions a sweep may take over, at O(open sessions).
+
+    The index (``{stt:admission}:open``) names the open sessions; each is qualified by its
+    ``status`` and ``worker_id`` alone (HMGET), and only one whose owner is gone is read whole.
+    The full keyspace SCAN is the slow safety net (first sweep after boot, then every
+    ``stt.streaming.recoveryFullScanIntervalS``): it finds sessions the index lacks (created
+    before it existed) and re-indexes them, and it reads a closed hash's status only — before,
+    every sweep HGETALLed every hash retained for 24 h. Returns ``(candidates, active)``:
+    ``active`` counts every open session seen that is not this worker's (the fair share's input).
+
+    The cheap path degrades to the expensive one, never to a stranded session: an index that
+    cannot be read makes this a full pass, and a status that cannot be read alone is read whole.
+    """
+    redis = manager._redis
+    index_key = admission_open_key()
+    full = _full_scan_due(manager)
+    try:
+        indexed = {_text(m) for m in await redis.smembers(index_key)}
+    except Exception as exc:  # noqa: BLE001 — no index this sweep: walk the keyspace instead
+        logger.debug("stt.stream.open_index_unreadable", error=str(exc))
+        indexed, full = set(), True
+    if full:
+        keys: list[str] = []
+        for pattern in SESSION_META_SCAN_PATTERNS:
+            for found in await scan_keys(redis, pattern, count=100):
+                if found not in keys:
+                    keys.append(found)
+    else:
+        keys = [f"stt:{{{sid}}}:session" for sid in sorted(s for s in indexed if s)]
+
+    alive: dict[str, bool] = {}
+    candidates: list[tuple[str, Any, SessionMetadata]] = []
+    active = 0
+    for key_str in keys:
+        parsed_key = parse_session_meta_key(key_str)
+        if parsed_key is None or parsed_key[1]:
+            # Decision e — a pre-W5b-layout session is never taken over: its keys share no
+            # slot with a lease, so it could not be fenced. It ends on the worker it has.
+            continue
+        session_id = parsed_key[0]
+        if _is_local_session(manager, session_id):
+            continue
+        try:
+            data: Any = None
+            try:
+                status, owner = (
+                    _text(v) for v in await redis.hmget(key_str, "status", "worker_id")
+                )
+            except Exception:  # noqa: BLE001 — read it whole instead
+                data = await redis.hgetall(key_str)
+                status = _field_text(data, "status") if data else None
+                owner = _field_text(data, "worker_id") if data else None
+            if status != SessionStatus.ACTIVE.value:
+                if session_id in indexed:  # closed, or the hash is gone: no longer open
+                    await _unindex_session(manager, session_id)
+                continue
+            if session_id not in indexed:  # found by the full pass: index it from now on
+                await _index_open_session(manager, session_id)
+            active += 1
+            if owner and owner != manager._worker_id:
+                if owner not in alive:
+                    alive[owner] = bool(await redis.exists(worker_key(owner)))
+                if alive[owner]:
+                    continue  # its owner serves it
+            if data is None:
+                data = await redis.hgetall(key_str)
+            if data:
+                candidates.append((key_str, data, SessionMetadata.from_redis_dict(data)))
+        except Exception as exc:  # noqa: BLE001 — one unreadable hash never stops the sweep
+            logger.error("Failed to recover session", key=key_str, error=str(exc))
+    return candidates, active
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _metadata_ttl_s(manager: Any) -> int:
+    value = getattr(manager, "_session_metadata_expire_s", None)
+    if isinstance(value, int) and value > 0:
+        return value
+    return int(get_settings().streaming_session_metadata_expire_s)
+
+
+def _recovery_backing_off(data: Any) -> bool:
+    """A failed rebuild's back-off has not run out: skip the session WITHOUT claiming it."""
+    raw = _field_text(data, RECOVERY_NEXT_AT)
+    try:
+        return bool(raw) and int(raw) > _now_ms()
+    except ValueError:
+        return False
+
+
+def _is_stale_orphan(manager: Any, meta: SessionMetadata) -> bool:
+    """No activity for longer than a closed session's metadata lives: nobody is coming back."""
+    if not meta.last_activity:
+        return False
+    try:
+        last = datetime.fromisoformat(meta.last_activity)
+    except ValueError:
+        return False
+    return (datetime.utcnow() - last).total_seconds() > _metadata_ttl_s(manager)
+
+
+async def _arm_meta_ttl(manager: Any, session_id: str) -> None:
+    """The session hash lives while its owner serves it and expires when nobody does. Never raises."""
+    try:
+        await manager._redis.expire(session_meta_key(session_id), _metadata_ttl_s(manager))
+    except Exception as exc:  # noqa: BLE001 — the next refresh arms it
+        logger.debug("stt.stream.meta_ttl_failed", session_id=session_id, error=str(exc))
+
+
+async def _end_unrecoverable(manager: Any, meta: SessionMetadata, *, reason: str) -> None:
+    """TASK-1184 W8 A6 — end a session no worker can rebuild. Called while holding its lease.
+
+    Nothing runs for it, so there is nothing to finalize: it is ABANDONED. The hash says so
+    (``closed``, ``end_reason``), the client's stream gets a coded error, and every key of the
+    session expires like a closed one's. Never raises.
+    """
+    session_id = meta.session_id
+    logger.warning(
+        "stt.stream.session_unrecoverable",
+        session_id=session_id,
+        tenant_id=meta.tenant_id,
+        reason=reason,
+        worker_id=manager._worker_id,
+    )
+    redis = _session_redis(manager, session_id)
+    try:
+        await redis.hset(
+            session_meta_key(session_id),
+            mapping={
+                "status": SessionStatus.CLOSED.value,
+                "closed_at": datetime.utcnow().isoformat(),
+                "end_reason": "unrecoverable",
+            },
+        )
+        await ResultPublisher(redis=redis, session_id=session_id).publish_error(
+            "The streaming session could not be resumed after a restart.",
+            code=SESSION_UNRECOVERABLE_CODE,
+        )
+    except Exception as exc:  # noqa: BLE001 — the TTLs below still apply
+        logger.warning(
+            "stt.stream.session_unrecoverable_mark_failed", session_id=session_id, error=str(exc)
+        )
+    stream_ttl = int(get_settings().streaming_result_stream_expire_s)
+    try:
+        await manager._redis.expire(session_meta_key(session_id), _metadata_ttl_s(manager))
+        # TASK-1184 W2g (#76): never raise the audio stream's short gateway TTL; bound it only if
+        # it has none.
+        await manager._redis.expire(audio_stream_key(session_id), stream_ttl, nx=True)
+        for key in (
+            result_stream_key(session_id),
+            control_stream_key(session_id),
+        ):
+            await manager._redis.expire(key, stream_ttl)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "stt.stream.session_unrecoverable_ttl_failed", session_id=session_id, error=str(exc)
+        )
+    await _unindex_session(manager, session_id)
+
+
+async def _note_recovery_failure(manager: Any, meta: SessionMetadata, data: Any) -> None:
+    """A rebuild of ``meta`` failed while this worker holds its lease. Never raises.
+
+    Counted in the hash with a doubling back-off, so the next sweeps leave it unclaimed (no
+    epoch per sweep); at the bound it is ended as unrecoverable.
+    """
+    try:
+        attempts = int(_field_text(data, RECOVERY_FAILURES) or "0") + 1
+    except ValueError:
+        attempts = 1
+    if attempts >= _recovery_max_attempts(manager):
+        await _end_unrecoverable(manager, meta, reason=f"failed {attempts} rebuilds")
+        return
+    base = float(getattr(manager, "_orphan_sweep_interval_s", 10.0) or 10.0)
+    backoff_s = min(_recovery_backoff_cap_s(manager), base * (2 ** (attempts - 1)))
+    try:
+        await _session_redis(manager, meta.session_id).hset(
+            session_meta_key(meta.session_id),
+            mapping={
+                RECOVERY_FAILURES: str(attempts),
+                RECOVERY_NEXT_AT: str(_now_ms() + int(backoff_s * 1000)),
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 — unrecorded: the next sweep retries sooner
+        logger.debug(
+            "stt.stream.recovery_failure_unrecorded", session_id=meta.session_id, error=str(exc)
+        )
+
+
+# ---------------------------------------------------------------------------------------------
+# TASK-1184 W8 F1 (E-19 F-19.1) — a final whose decode fails transiently is not dropped
+# ---------------------------------------------------------------------------------------------
+
+#: How long a FINAL whose decode failed transiently keeps being re-decoded, and the first back-off
+#: between attempts (doubling, capped). Longer than the live per-call retry budget
+#: (`inference.retry.live`) on purpose: a final IS the transcript, while a partial only costs
+#: latency. Never longer than the finalize drain (`streaming_inference_drain_timeout_s`).
+_FINAL_REDECODE_BUDGET_S = 30.0
+_FINAL_REDECODE_BACKOFF_S = 0.5
+_FINAL_REDECODE_BACKOFF_CAP_S = 5.0
+#: The `status: degraded` reason a final ends in when it could not be decoded: the client gets an
+#: explicit gap at that `utterance_index`, never a silent hole.
+UTTERANCE_FAILED_REASON = "utterance_failed"
+
+
+def _is_transient(exc: BaseException) -> bool:
+    """Whether waiting could clear ``exc`` — the engine adapters' own classification."""
+    return bool(getattr(exc, "transient", False))
+
+
+async def _redecode_final(
+    manager: Any, session_id: str, worker: Any, utt: AudioUtterance, exc: BaseException
+) -> SegmentResult | None:
+    """Re-decode a FINAL whose decode failed transiently, until the budget is spent.
+
+    E-19: a vLLM ``503 serving_spec_unavailable`` (transient, already retried per call) ended in
+    ``Background inference failed`` and the utterance's final was never produced — 12 of 17 node-run
+    and 5 of 6 drop2 holes in ``utteranceIndex``. The re-decode runs inside the inference loop, so
+    finals stay in order (the published watermark relies on it) and the loop's queue is held — the
+    idle watermark cannot move past this utterance while it is retried. Each failed re-attempt is a
+    failed decode for the session's governed switch policy (auto-switch, its threshold): an engine
+    that keeps failing still fails over, and the next attempt then runs on the fallback at once.
+    Returns the published result, or ``None`` when it still failed (or waiting cannot fix it).
+    """
+    if not utt.is_final or not _is_transient(exc):
+        return None
+    budget_s = float(getattr(manager, "_final_redecode_budget_s", _FINAL_REDECODE_BUDGET_S))
+    backoff = float(getattr(manager, "_final_redecode_backoff_s", _FINAL_REDECODE_BACKOFF_S))
+    delay = backoff
+    deadline = time.monotonic() + budget_s
+    attempts = 0
+    last: BaseException = exc
+    while time.monotonic() + delay < deadline:
+        await asyncio.sleep(delay)
+        attempts += 1
+        try:
+            result: SegmentResult = await worker.process_utterance(session_id, utt)
+        except Exception as retry_exc:  # noqa: BLE001 — classified below
+            last = retry_exc
+            if await _record_redecode_failure(manager, session_id, utt, retry_exc):
+                delay = 0.0  # switched: the fallback gets its attempt now
+                continue
+            if not _is_transient(retry_exc):
+                break
+            backoff = min(_FINAL_REDECODE_BACKOFF_CAP_S, backoff * 2)
+            delay = backoff
+            continue
+        logger.info(
+            "stt.stream.final_redecoded",
+            session_id=session_id,
+            utterance_index=utt.utterance_index,
+            attempts=attempts,
+        )
+        return result
+    logger.error(
+        "stt.stream.final_redecode_exhausted",
+        session_id=session_id,
+        utterance_index=utt.utterance_index,
+        attempts=attempts,
+        error_type=type(last).__name__,
+        error=str(last),
+    )
+    return None
+
+
+async def _record_redecode_failure(
+    manager: Any, session_id: str, utt: AudioUtterance, exc: BaseException
+) -> bool:
+    """A failed re-attempt, told to the session's switch controller. True when it switched."""
+    controller = getattr(manager, "_switch_controllers", {}).get(session_id)
+    if controller is None:
+        return False
+    try:
+        return bool(await controller.record_failure(exc, utterance_index=utt.utterance_index))
+    except Exception as switch_exc:  # noqa: BLE001 — stay on the current engine
+        logger.error(
+            "Engine switch attempt failed; staying on primary",
+            session_id=session_id,
+            error=str(switch_exc),
+        )
+        return False
+
+
+async def _report_utterance_failed(
+    manager: Any, session_id: str, worker: Any, utt: AudioUtterance, exc: BaseException
+) -> None:
+    """Tell the client a FINAL could not be decoded: ``status: degraded`` with
+    ``reason: utterance_failed`` and its ``utterance_index`` (the bridge already relays both, no
+    protocol change). Carries no text. Never raises."""
+    if not utt.is_final:
+        return
+    logger.error(
+        "stt.stream.utterance_failed",
+        session_id=session_id,
+        utterance_index=utt.utterance_index,
+        error_type=type(exc).__name__,
+    )
+    publisher = getattr(manager, "_publishers", {}).get(session_id) or getattr(
+        worker, "_publisher", None
+    )
+    if publisher is None:
+        return
+    try:
+        await publisher.publish_degraded(
+            reason=UTTERANCE_FAILED_REASON, utterance_index=utt.utterance_index
+        )
+    except Exception as publish_exc:  # noqa: BLE001 — a status frame never fails the session
+        logger.warning(
+            "stt.stream.utterance_failed_publish_failed",
+            session_id=session_id,
+            error=str(publish_exc),
+        )
+
+
+async def _deliver_failed_final(
+    manager: Any, session_id: str, worker: Any, utt: AudioUtterance, exc: BaseException
+) -> SegmentResult | None:
+    """A final's decode failed and no engine switch rescued it: re-decode it (transient), else
+    report it. The result when it was finally decoded, ``None`` otherwise (partials included)."""
+    if not utt.is_final:
+        return None
+    result = await _redecode_final(manager, session_id, worker, utt, exc)
+    if result is None:
+        await _report_utterance_failed(manager, session_id, worker, utt, exc)
+    return result
+
+
+def _settled_marker(manager: Any, session_id: str) -> Any:
+    """W8 A3 (I1) — the outbox's ``on_settled``: ``seg_posted_through``, through the fence.
+
+    W8 A4 (J2) — the fence is bound NOW, at the outbox's creation: looked up per call, a lease
+    already popped by its loss or release read as "unfenced", and an old owner closing its outbox
+    wrote a LOWER value over the new owner's. The update only ever raises the index.
+    """
+    redis = _session_redis(manager, session_id)
+
+    async def _mark(index: int) -> None:
+        await redis.hset_max(session_meta_key(session_id), SEG_POSTED_THROUGH, int(index))
+
+    return _mark
+
+
+async def _repost_unsettled_finals(
+    manager: Any, session_id: str, data: Any, published: AudioWatermark
+) -> None:
+    """TASK-1184 W8 A3 (I1) — hand the new outbox every final the previous owner PUBLISHED but
+    never settled (posted, or parked durably): those between ``seg_posted_through`` and the
+    watermark. They were waiting in its in-memory outbox when it died, and the watermark is past
+    them, so nobody re-decodes them. Read back from the result stream; the gateway dedups on
+    ``(sttSessionId, utteranceIndex)``, so a re-post of one it already has is harmless. Never raises.
+    """
+    outbox = getattr(manager, "_segment_outboxes", {}).get(session_id)
+    upper = published.utterance_count  # indices below this are published
+    try:
+        posted = int(_field_text(data, SEG_POSTED_THROUGH) or "-1")
+    except ValueError:
+        posted = -1
+    if outbox is None or upper - 1 <= posted:
+        return
+    found: dict[int, SegmentResult] = {}
+    cursor = "+"
+    try:
+        while True:
+            entries = await manager._redis.xrevrange(
+                result_stream_key(session_id), max=cursor, min="-", count=200
+            )
+            reached = False
+            for entry_id, fields in entries or []:
+                eid = entry_id.decode() if isinstance(entry_id, bytes) else entry_id
+                cursor = f"({eid}"
+                result = SegmentResult.from_redis_dict(fields)
+                index = result.utterance_index
+                if not result.is_final or result.result_type != "segment" or index is None:
+                    continue
+                if index <= posted:
+                    reached = True
+                    break
+                if index < upper:
+                    found.setdefault(index, result)  # newest wins (a republished correction)
+            if reached or not entries or len(entries) < 200:
+                break
+    except Exception as exc:  # noqa: BLE001 — a takeover must not fail on this
+        logger.warning("stt.segments.repost_failed", session_id=session_id, error=str(exc))
+    for index in sorted(found):
+        outbox.add(found[index])
+    if found:
+        logger.info(
+            "stt.segments.reposted_after_takeover",
+            session_id=session_id,
+            reposted=len(found),
+            posted_through=posted,
+        )
+
+
+async def _persist_chunk_indices(manager: Any, session_id: str) -> None:
+    """W8 A3 (I5) — the next recording chunk numbers, so a takeover after a crash numbers its
+    chunks after the uploaded ones instead of overwriting them (the hand-off fields). Never
+    raises."""
+    try:
+        await _session_redis(manager, session_id).hset(
+            session_meta_key(session_id),
+            mapping={
+                "handoff_raw_chunk_index": str(manager._chunk_indices.get(session_id, 0)),
+                "handoff_processed_chunk_index": str(
+                    manager._processed_chunk_indices.get(session_id, 0)
+                ),
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 — the next upload writes it again
+        logger.debug("stt.stream.chunk_index_persist_failed", session_id=session_id, error=str(exc))
+
+
+def _resume_duplex(manager: Any, session_id: str, meta: SessionMetadata) -> None:
+    clock = float(meta.total_duration_seconds)
+    for name, value in (
+        ("_duplex_audio_seconds", clock),
+        ("_duplex_span_starts", clock),
+        ("_duplex_utterance_indices", int(meta.utterance_count)),
+    ):
+        table = getattr(manager, name, None)
+        if isinstance(table, dict):
+            table[session_id] = value
+    _duplex_time_bases_of(manager)[session_id] = clock
+
+
+def _duplex_time_bases_of(manager: Any) -> dict[str, float]:
+    """W8 A2 (F5) — session id → the session clock a resumed duplex socket's own times count from."""
+    bases = getattr(manager, "_task1184_duplex_time_bases", None)
+    if not isinstance(bases, dict):
+        bases = {}
+        manager._task1184_duplex_time_bases = bases
+    return bases
+
+
+def _gateway_status(exc: BaseException) -> int | None:
+    details = getattr(exc, "details", None)
+    status = details.get("status_code") if isinstance(details, dict) else None
+    return status if isinstance(status, int) else None
+
+
+def _local_builds_of(manager: Any) -> dict[str, asyncio.Event]:
+    """TASK-1184 W8 A2 — session id → set when this worker's create/rebuild of it ends."""
+    builds = getattr(manager, "_task1184_local_builds", None)
+    if not isinstance(builds, dict):
+        builds = {}
+        manager._task1184_local_builds = builds
+    return builds
+
+
+def _begin_local_build(manager: Any, session_id: str) -> None:
+    """A create or a recovery rebuild starts: the session is ``_creating`` until it ends.
+
+    Registered BEFORE the lease claim, so the heartbeat renews the claimed lease for the whole
+    build (a cold model load is 4.6-16 s) instead of dropping it as no longer served (F2), and a
+    duplicate create of the same id waits for this one instead of re-claiming under it (F3).
+    """
+    creating = getattr(manager, "_creating", None)
+    if not isinstance(creating, set):
+        creating = set()
+        manager._creating = creating
+    creating.add(session_id)
+    _local_builds_of(manager).setdefault(session_id, asyncio.Event())
+
+
+def _end_local_build(manager: Any, session_id: str) -> None:
+    creating = getattr(manager, "_creating", None)
+    if isinstance(creating, set):
+        creating.discard(session_id)
+    done = _local_builds_of(manager).pop(session_id, None)
+    if done is not None:
+        done.set()
+
+
+async def _await_local_session(manager: Any, session_id: str) -> StreamSession | None:
+    """TASK-1184 W8 A2 (F3) — the session this worker already serves under ``session_id``.
+
+    A create still in flight here is waited for. ``None`` = not served here: the caller creates.
+    """
+    while True:
+        session: StreamSession | None = getattr(manager, "_sessions", {}).get(session_id)
+        if session is not None:
+            return session
+        done = _local_builds_of(manager).get(session_id)
+        if done is None or session_id not in getattr(manager, "_creating", ()):
+            return None
+        await done.wait()
+
+
+def _local_session_count(manager: Any) -> int:
+    """Sessions this worker serves or is building (a recovery rebuild is ``_creating``)."""
+    serving = set(getattr(manager, "_sessions", {}))
+    return len(serving | set(getattr(manager, "_creating", ())))
+
+
+async def _orphan_fair_share(manager: Any, active_sessions: int) -> int | None:
+    """TASK-1184 W8 (§1b) — how many sessions this worker may hold before it stops taking orphans.
+
+    ``ceil(active sessions fleet-wide / live workers)``, from the fleet's worker ZSET;
+    ``active_sessions`` counts this worker's own sessions too. ``None`` (no bound) without fleet
+    admission, when Redis cannot say, or when this is the only live worker (W8 A2 F1 — the last
+    survivor takes every orphan): a sweep that cannot share still takes orphans rather than
+    stranding them.
+    """
+    fleet = getattr(manager, "_fleet_admission", None)
+    if fleet is None or active_sessions <= 0:
+        return None
+    try:
+        live = int(await fleet.live_workers())
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("stt.stream.fair_share_unavailable", error=str(exc))
+        return None
+    if live <= 1:
+        return None
+    return -(-active_sessions // live)
+
+
+async def _bounded(step: str, awaitable: Any, timeout_s: float, **fields: Any) -> None:
+    """One heartbeat step, time-boxed. Never raises: a slow step must not starve the next one."""
+    try:
+        await asyncio.wait_for(awaitable, timeout=timeout_s)
+    except TimeoutError:
+        logger.warning(
+            "stt.stream.heartbeat_step_timeout", step=step, timeout_s=timeout_s, **fields
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("stt.stream.heartbeat_step_failed", step=step, error=str(exc), **fields)
+
+
+def _pcm_tail(buffer: bytearray, start: int) -> bytes:
+    """``buffer[start:]`` as bytes, copied ONCE (TASK-1184 W9).
+
+    ``bytes(buffer[start:])`` copies twice: the bytearray slice, then ``bytes``. The views
+    are released before returning, so the buffer can grow again.
+    """
+    with memoryview(buffer) as view, view[start:] as tail:
+        return tail.tobytes()
 
 
 def _recovered_session_ids_of(manager: Any) -> set[str]:
@@ -703,6 +1655,11 @@ class SessionManager:
         self._profile = profile
         self._worker_id = worker_id or f"worker-{uuid.uuid4().hex[:8]}-{os.getpid()}"
         self._capacity_guard = CapacityGuard(profile.max_concurrent_streams)
+        # TASK-1184 W4 — the fleet decision (Redis leases); the guard above stays the
+        # local safety bound. `_fleet_leases`: session id -> tenant id of every fleet
+        # lease this worker took, re-asserted by the heartbeat (`streaming/admission.py`).
+        self._fleet_admission = FleetAdmission(redis)
+        self._fleet_leases: dict[str, str] = {}
         self._sessions: dict[str, StreamSession] = {}
         # TASK-1013 — see `_recovered_session_ids_of`.
         self._recovered_session_ids: set[str] = set()
@@ -809,6 +1766,7 @@ class SessionManager:
         self._pipeline_embedding_services: dict[str, Any] = {}
         self._pipeline_embedding_lock = asyncio.Lock()
         self._heartbeat_task: asyncio.Task[None] | None = None
+        self._maintenance_task: asyncio.Task[None] | None = None
         self._reaper_task: asyncio.Task[None] | None = None
         self._snapshot_task: asyncio.Task[None] | None = None
         self._blob_service: BlobService | None = None
@@ -929,12 +1887,14 @@ class SessionManager:
             self._audio_trim_interval_s = float(
                 getattr(_settings, "streaming_audio_trim_interval_s", 30.0)
             )
+            # TASK-1184 W8 (§1b) — the sweeps run on their own loop, off the heartbeat.
+            self._orphan_sweep_interval_s = float(_settings.streaming_orphan_sweep_interval_s)
         except Exception:
             self._reaper_interval_s = 300
             self._session_timeout_s = 60
             self._audio_idle_timeout_s = 300
-            self._heartbeat_interval_s = 10
-            self._heartbeat_ttl_s = 30
+            self._heartbeat_interval_s = 5
+            self._heartbeat_ttl_s = 15
             self._inference_queue_maxsize = 64
             self._inference_drain_timeout_s = 60.0
             self._inference_stop_timeout_s = 30.0
@@ -945,7 +1905,23 @@ class SessionManager:
             self._snapshot_interval_s = 30.0
             self._audio_trim_interval_s = 30.0
             self._pause_max_s = 600
+            self._orphan_sweep_interval_s = 10.0
             # Semantic endpointing defaults (OFF).
+        # TASK-1184 W8 F1 — a final's re-decode never outlasts the finalize drain that waits on it.
+        self._final_redecode_budget_s = min(
+            _FINAL_REDECODE_BUDGET_S, float(self._inference_drain_timeout_s)
+        )
+        # TASK-1184 W8 (decision a) — the heartbeat TTL is also every session lease's TTL. Below
+        # 3 × the interval a single late beat lapses the leases of a healthy worker, so a governed
+        # pair that breaks the rule is raised to it here rather than served as written.
+        if self._heartbeat_ttl_s < 3 * self._heartbeat_interval_s:
+            logger.warning(
+                "stt.stream.heartbeat_ttl_raised",
+                configured_ttl_s=self._heartbeat_ttl_s,
+                interval_s=self._heartbeat_interval_s,
+                effective_ttl_s=3 * self._heartbeat_interval_s,
+            )
+            self._heartbeat_ttl_s = 3 * self._heartbeat_interval_s
 
     # ------------------------------------------------------------------
     # Properties
@@ -978,6 +1954,55 @@ class SessionManager:
                 active_sessions=len(self._sessions),
             )
         self._draining = True
+        # TASK-1184 W3 (G-4) — and hand every live session over at its next utterance boundary,
+        # instead of holding it until it ends: a consultation outlives any termination grace.
+        for session_id, consumer in list(getattr(self, "_consumers", {}).items()):
+            consumer.stop_at_boundary(
+                lambda sid=session_id: self._at_utterance_boundary(sid),
+                lambda _last_id, sid=session_id: self._handoff_session(sid),
+            )
+
+    def _at_utterance_boundary(self, session_id: str) -> bool:
+        """VAD is not inside an utterance: everything heard so far is either cut into an utterance
+        (queued for inference) or silence. A session without a local preprocessor (a duplex
+        engine endpoints its own audio) is at a boundary between any two frames."""
+        preprocessor = getattr(self, "_preprocessors", {}).get(session_id)
+        return preprocessor is None or not preprocessor.in_speech
+
+    async def _handoff_session(self, session_id: str) -> None:
+        """TASK-1184 W3 (G-4) — give a session to a peer at an utterance boundary. Never raises.
+
+        The ingestion consumer has already stopped there (acknowledging only what it processed).
+        Utterances already cut are transcribed first, the remaining audio is snapshotted, and the
+        session is persisted UNASSIGNED with its chunk counters, so a peer's orphan sweep takes it
+        on its next tick and numbers further chunks after these. It is then removed locally
+        WITHOUT finalizing and without a terminal outcome: nothing is uploaded as complete,
+        nothing is billed, the gateway's socket and the client never notice.
+        """
+        session = self._sessions.get(session_id)
+        if session is None:
+            return
+        try:
+            await self._drain_inference_queue(session_id)
+            await self._upload_snapshot(session)
+            session.metadata.worker_id = ""
+            await session.force_persist()
+            await self._redis.hset(
+                session_meta_key(session_id),
+                mapping={
+                    "worker_id": "",
+                    "handoff_raw_chunk_index": str(self._chunk_indices.get(session_id, 0)),
+                    "handoff_processed_chunk_index": str(
+                        self._processed_chunk_indices.get(session_id, 0)
+                    ),
+                },
+            )
+            logger.info(
+                "stt.stream.session_handed_off", session_id=session_id, worker_id=self._worker_id
+            )
+        except Exception as exc:  # noqa: BLE001 — the local removal below must still happen
+            logger.error("stt.stream.session_handoff_failed", session_id=session_id, error=str(exc))
+        await self.remove_session(session_id, outcome=None)
 
     async def wait_for_drain(self, timeout_s: float, poll_interval_s: float = 1.0) -> bool:
         """Block until every in-flight session ends or timeout_s elapses.
@@ -1113,6 +2138,7 @@ class SessionManager:
         build_speaker_identifier: bool,
         provider_overrides: dict[str, Any] | None = None,
         active_pipeline_id: str | None = None,
+        lease: SessionLease | None = None,
     ) -> _SessionRuntime:
         """Build the per-session runtime components.
 
@@ -1140,7 +2166,13 @@ class SessionManager:
         consequence is a strict improvement — an ASR load that raises no longer
         leaves a Silero session warmed for a session that will not exist.
         """
-        publisher = ResultPublisher(redis=self._redis, session_id=session_id)
+        # TASK-1184 W8 — every result XADD is fenced on the session's lease (Lua, one slot).
+        # W8 A3 (I3) — with the lease the caller CLAIMED: a lease lost mid-build stays a fence.
+        publisher = ResultPublisher(
+            redis=_session_redis(self, session_id, lease=lease),
+            session_id=session_id,
+            watermark=_watermark_fields(self, session_id),
+        )
 
         # TASK-998 — a RE-assembly must not inherit the previous attempt's vendor
         # socket. `create_session` retries this whole method on the fallback when
@@ -1707,6 +2739,11 @@ class SessionManager:
         # Recover active sessions from Redis
         await self._recover_sessions()
 
+        # TASK-1184 W8 (§1b) — the sweeps, on their own cadence, never on the heartbeat.
+        self._maintenance_task = asyncio.create_task(
+            self._maintenance_loop(), name="worker-maintenance"
+        )
+
         # Start background reaper
         self._reaper_task = asyncio.create_task(self._reaper_loop(), name="session-reaper")
 
@@ -1725,7 +2762,12 @@ class SessionManager:
         self._running = False
 
         # Cancel background tasks
-        for task in (self._heartbeat_task, self._reaper_task, self._snapshot_task):
+        for task in (
+            self._heartbeat_task,
+            getattr(self, "_maintenance_task", None),
+            self._reaper_task,
+            self._snapshot_task,
+        ):
             if task and not task.done():
                 task.cancel()
                 try:
@@ -1800,7 +2842,9 @@ class SessionManager:
         voice_profiles: list[dict[str, Any]] | None = None,
         language_mode_source: str | None = None,
         platform_defaults_off: bool = False,
-    ) -> StreamSession | None:
+        tenant_max_streams: int | None = None,
+        owner_routed: bool = False,
+    ) -> StreamSession:
         """Create a new streaming session.
 
         Returns the ``StreamSession`` if admitted, or ``None`` if at
@@ -1862,6 +2906,10 @@ class SessionManager:
                 ``LanguageResolution`` receipt. Absent (or not one of those) ⇒
                 ``request`` for a mode the caller sent, ``agent`` for the spec's own
                 and ``default`` when there is none.
+            owner_routed: TASK-1184 W8 (C-W8-3) — the gateway marked the call
+                (``X-Hope-Owner-Routed: 1``). Only then does a live lease another worker
+                holds answer 409 ``STT_SESSION_OWNED``; an unmarked create gets the legacy
+                answer (created, unfenced).
         """
         # TASK-1006 — the spec is the only selector; refuse before touching
         # capacity, exactly like the draining refusal below.
@@ -1871,9 +2919,21 @@ class SessionManager:
                 "pipeline_id path was removed (TASK-1006)"
             )
 
+        # TASK-1184 W8 A2 (F3) — a duplicate create of a session this worker already serves (or
+        # is still building) answers with that session. Claiming again would bump the epoch under
+        # the live session: its next fenced write was refused and both creates died.
+        existing = await _await_local_session(self, session_id)
+        if existing is not None:
+            logger.info(
+                "stt.stream.create_session_already_local",
+                session_id=session_id,
+                worker_id=self._worker_id,
+            )
+            return existing
+
         # PLANNED scale-down: reject before touching capacity at all. Distinct
-        # signal (SessionManagerDrainingError) from the ordinary at-capacity
-        # `None` return below, so callers — and streaming/api/routes.py's HTTP
+        # signal (SessionManagerDrainingError) from the at-capacity
+        # `StreamingCapacityExceededError` below (TASK-1184), so callers — and streaming/api/routes.py's HTTP
         # layer — can tell a draining worker apart from a transient ceiling.
         # getattr(..., False): pre-existing unit tests build
         # MagicMock(spec=SessionManager) fixtures that predate this flag and
@@ -1883,9 +2943,32 @@ class SessionManager:
                 f"worker {self._worker_id} is draining; rejecting new session {session_id}"
             )
 
-        # Check capacity
-        if not await self._capacity_guard.try_acquire(session_id):
-            return None
+        # TASK-1184 W8 (§1a) — the creator holds the session's fenced lease BEFORE anything is
+        # persisted or admitted: only the holder writes its hash, its results or its finalize.
+        # A live lease another worker holds raises `SessionOwnedError` (409).
+        # W8 A2 (F2) — `_creating` from BEFORE the claim: the heartbeat renews only leases of
+        # sessions served or being built, and dropped this one if it beat during admission.
+        _begin_local_build(self, session_id)
+        try:
+            creator_lease = await _claim_creator_lease(self, session_id, owner_routed=owner_routed)
+
+            # TASK-1184 W4 — admission: the local guard, then the fleet (Redis) with the
+            # gateway-resolved per-tenant cap. A refusal raises
+            # `StreamingCapacityExceededError`, which the route answers 429.
+            try:
+                await admit_session(
+                    self,
+                    session_id=session_id,
+                    tenant_id=tenant_id,
+                    tenant_max_streams=tenant_max_streams,
+                )
+            except BaseException:
+                if creator_lease is not None:
+                    await self._release_session_lease(session_id)
+                raise
+        except BaseException:
+            _end_local_build(self, session_id)
+            raise
         # TASK-985 N-1 — the session holds a capacity slot from HERE, but only
         # enters `self._sessions` at the end of the block below. In between
         # there is a cold model load — measured at ~4.6 s locally and 16.4 s on
@@ -1897,7 +2980,6 @@ class SessionManager:
         # and the later `remove_session` release was a no-op. The deployment
         # runbook already documents the resulting 503 as a known, reproduced
         # symptom of a cold start.
-        self._creating.add(session_id)
         #: TASK-1150 — the engine this create is bringing up, if it got that far.
         starting_key: str | None = None
         # TASK-1004 — whether the mode is the SPEC's own (source `agent`) rather than
@@ -1973,9 +3055,44 @@ class SessionManager:
                 consecutive_failure_threshold=consecutive_failure_threshold,
             )
 
-            # Create session object
-            session = StreamSession(metadata=metadata, redis=self._redis)
+            # Create session object — its hash is written through the lease fence.
+            session = StreamSession(metadata=metadata, redis=_session_redis(self, session_id))
             await session.force_persist()
+            # TASK-1184 W8 A2 (F4) — nothing is published yet: a worker taking the session over
+            # before its first final re-decodes it from the start of the audio stream. Kept only
+            # by the lease holder: an unfenced create (Redis down, or an unmarked duplicate of a
+            # session another worker holds) must not move the holder's watermark, and a takeover
+            # of it falls back to the pending entries, as before.
+            if creator_lease is not None:
+                mark = AudioWatermark(
+                    stream_id="0-0", seq=metadata.last_seq, audio_s=0.0, utterance_count=0
+                )
+                _watermarks_of(self)[session_id] = mark
+                # W8 A5 (#71) — and where its self-hosted engine is served, so a worker that did
+                # not create the session can rebuild it (the request's overrides never reach it).
+                self_hosted = _self_hosted_entries(self, session_id, provider_overrides)
+                try:
+                    await _session_redis(self, session_id).hset(
+                        session_meta_key(session_id),
+                        mapping={
+                            **mark.fields(),
+                            **(
+                                {SELF_HOSTED_CONNECTIONS: json.dumps(self_hosted, sort_keys=True)}
+                                if self_hosted
+                                else {}
+                            ),
+                        },
+                    )
+                except Exception as exc:  # noqa: BLE001 — a takeover then uses pending only
+                    logger.debug(
+                        "stt.stream.watermark_persist_failed",
+                        session_id=session_id,
+                        error=str(exc),
+                    )
+            # W8 A6 (#74) — a hash with no TTL outlived a dead owner forever; the owner re-arms it.
+            await _arm_meta_ttl(self, session_id)
+            # W8 A7 (#77) — open from here: the recovery sweep's index.
+            await _index_open_session(self, session_id)
 
             # Stash the in-memory-only BYO overrides + fallback
             # pointer before any load, so they are available to the primary ASR
@@ -2138,7 +3255,7 @@ class SessionManager:
             self._sessions[session_id] = session
             # Sync the active-streaming-sessions gauge + total counter.
             streaming_session_started(self.active_session_count)
-            self._dual_capture[session_id] = self._resolve_dual_capture(pipeline_config)
+            self._apply_dual_capture(session, self._resolve_dual_capture(pipeline_config))
             self._publishers[session_id] = publisher
             self._preprocessors[session_id] = preprocessor
             self._attach_segment_outbox(session)
@@ -2167,11 +3284,14 @@ class SessionManager:
                 on_frame=self._make_frame_handler(session, preprocessor),
                 on_batch=self._make_batch_handler(session),
                 consumer_name=self._worker_id,
+                lease=_held_leases_of(self).get(session_id),
+                on_dispatched=_watermark_noter(self, session),
             )
             control_listener = ControlListener(
                 redis=self._redis,
                 session_id=session_id,
                 on_control=self._make_control_handler(session, preprocessor),
+                on_advance=_control_cursor_persister(self, session),
             )
 
             self._consumers[session_id] = consumer
@@ -2250,7 +3370,7 @@ class SessionManager:
             # Discarded on BOTH paths: on success the session is now in
             # `self._sessions` (so the reconciler finds it there), and on
             # failure `remove_session` has already released the slot.
-            self._creating.discard(session_id)
+            _end_local_build(self, session_id)
 
     def get_session(self, session_id: str) -> StreamSession | None:
         """Retrieve an active session by ID, or ``None``."""
@@ -2641,6 +3761,7 @@ class SessionManager:
             request_bytes=worker.cumulative_request_bytes,
             response_bytes=worker.cumulative_response_bytes,
             byte_source=worker.last_byte_source,
+            engine_seconds=worker.cumulative_engine_seconds,
         )
 
     def _start_usage_segments(
@@ -2961,7 +4082,7 @@ class SessionManager:
         finally:
             lock.release()
 
-    async def remove_session(self, session_id: str, *, outcome: str = "failed") -> None:
+    async def remove_session(self, session_id: str, *, outcome: str | None = "failed") -> None:
         """Remove a session, stopping its consumers and releasing capacity.
 
         TASK-1013 — ``outcome`` is the terminal ``stt_streaming_sessions_total``
@@ -3022,14 +4143,17 @@ class SessionManager:
         self._duplex_audio_seconds.pop(session_id, None)
         self._duplex_span_starts.pop(session_id, None)
         self._duplex_utterance_indices.pop(session_id, None)
+        _duplex_time_bases_of(self).pop(session_id, None)
+        _watermarks_of(self).pop(session_id, None)
 
         # Normally already closed by the finalizer; this covers CANCEL, a
         # create-time rollback and a finalize that raised.
         await self._close_segment_outbox(session_id)
         self._capture_locks.pop(session_id, None)
 
-        # Before the worker goes: its counters close the last leg.
-        self._close_attempt_ledger(session_id, outcome)
+        # Before the worker goes: its counters close the last leg. A hand-off (`None`) closes THIS
+        # worker's leg as a good one; the worker that takes the session over opens the next.
+        self._close_attempt_ledger(session_id, outcome if outcome is not None else "handed_off")
 
         self._publishers.pop(session_id, None)
         self._preprocessors.pop(session_id, None)
@@ -3081,6 +4205,8 @@ class SessionManager:
             progress.set()
         removed = self._sessions.pop(session_id, None)
         _recovered_session_ids_of(self).discard(session_id)
+        # TASK-1184 W3 — a session this worker took over gives its owner lease back.
+        await self._release_session_lease(session_id)
         # Release pipeline model pins so idle TTL can apply.
         pinned = self._session_pinned_models.pop(session_id, None)
         if pinned:
@@ -3105,6 +4231,7 @@ class SessionManager:
         self._dual_capture.pop(session_id, None)
 
         # Release capacity (must happen even if other cleanup fails)
+        await release_session_admission(self, session_id)
         try:
             await self._capacity_guard.release(session_id)
         except Exception as exc:
@@ -3121,7 +4248,9 @@ class SessionManager:
         )
         # Last, so an invalid `outcome` (a ValueError) can never skip the
         # capacity release above.
-        if removed is not None:
+        # TASK-1184 W3 (G-4) — `None` is a HAND-OFF: the session did not end, it moved; the worker
+        # that takes it over records its terminal outcome (`recovered`) when it really ends.
+        if removed is not None and outcome is not None:
             streaming_session_finished(outcome)
 
     async def force_end_all_sessions(self) -> list[str]:
@@ -3530,7 +4659,14 @@ class SessionManager:
             # format; its engine is its library.
             asr_format = served_engine_format(db_model_config) or asr_format
 
-        if provider_overrides and asr_format in _CLOUD_ASR_OVERRIDE_FORMATS:
+        # TASK-1184 — the lab's TEST-ONLY synthetic engine. The deployment switch replaces the
+        # ASR model for EVERY session on this pod, so the lab can run the real agents and specs
+        # with no GPU and no catalogue entry. Resolved per load; refused (raises) when the
+        # switch is on in a deployed environment — never a quiet fallback to a real engine.
+        synthetic = resolve_synthetic_asr()
+        if synthetic is not None:
+            asr_model = synthetic_loaded_model(synthetic)
+        elif provider_overrides and asr_format in _CLOUD_ASR_OVERRIDE_FORMATS:
             asr_model = await self._load_cloud_asr_uncached(
                 model_cache=model_cache,
                 asr_ref=asr_ref,
@@ -4613,21 +5749,23 @@ class SessionManager:
                                 session_id=session.session_id,
                                 error=str(switch_exc),
                             )
+                    failure: BaseException | None = exc
                     if switched:
                         # Buffer handoff: re-run the un-finalized utterance on the
-                        # freshly-swapped engine (best case re-transcribed; floor:
-                        # this one utterance is lost — the session survives).
+                        # freshly-swapped engine.
                         try:
                             result = await inference_worker.process_utterance(
                                 session.session_id, utt
                             )
+                            failure = None
                             if result.is_final:
                                 session.add_result(result)
                                 session.utterance_count = utt.utterance_index + 1
                                 self._check_final_handover(session.session_id, result.text)
                         except Exception as retry_exc:
+                            failure = retry_exc
                             logger.warning(
-                                "Utterance re-run on fallback engine failed; dropping it",
+                                "Utterance re-run on fallback engine failed",
                                 session_id=session.session_id,
                                 utterance_index=utt.utterance_index,
                                 error=str(retry_exc),
@@ -4639,6 +5777,18 @@ class SessionManager:
                             utterance_index=utt.utterance_index,
                             error=str(exc),
                         )
+                    if failure is not None:
+                        # TASK-1184 W8 F1 (E-19 F-19.1) — a FINAL is never dropped silently:
+                        # re-decoded while its failure is transient, else reported by index.
+                        redecoded = await _deliver_failed_final(
+                            self, session.session_id, inference_worker, utt, failure
+                        )
+                        if redecoded is not None and redecoded.is_final:
+                            session.add_result(redecoded)
+                            session.utterance_count = utt.utterance_index + 1
+                            self._check_final_handover(session.session_id, redecoded.text)
+                            if controller is not None:
+                                controller.record_success()
                 finally:
                     # Unblock partials for the next utterance
                     gate = self._final_published_gates.get(session.session_id)
@@ -4848,11 +5998,14 @@ class SessionManager:
         clock = self._duplex_audio_seconds.get(session_id, 0.0)
         flag_terms = getattr(inference_worker, "_flag_critical_terms", None)
 
+        # W8 A2 (F5) — a vendor times from its own socket; a resumed session's socket opened at
+        # the resume point, not at 0.
+        base = _duplex_time_bases_of(self).get(session_id, 0.0)
         result = SegmentResult(
             text=event.text,
             language=event.language,
-            start_time=event.start_time if event.start_time is not None else span_start,
-            end_time=event.end_time if event.end_time is not None else clock,
+            start_time=base + event.start_time if event.start_time is not None else span_start,
+            end_time=base + event.end_time if event.end_time is not None else clock,
             is_final=event.is_final,
             word_timestamps=list(event.word_timestamps),
             utterance_index=index,
@@ -5469,10 +6622,17 @@ class SessionManager:
         disrupt audio processing.
         """
         session_id = session.session_id
+        # TASK-1184 W8 — the resume cursor is part of the session hash: fenced like the rest.
+        hash_redis = _session_redis(self, session_id)
 
         async def _on_batch(last_id: str) -> None:
             session.metadata.last_stream_id = last_id
             self._signal_ingest_progress(session_id)
+            idle_marks = _advance_idle_watermark(self, session)
+            armed = _meta_ttl_armed_at(self)
+            if time.monotonic() - armed.get(session_id, float("-inf")) >= _META_TTL_REFRESH_S:
+                armed[session_id] = time.monotonic()
+                await _arm_meta_ttl(self, session_id)
             try:
                 # TASK-985 M-66 — `last_seq` is persisted on the SAME cadence as
                 # `last_stream_id`, which is the cadence of the XACK. Without
@@ -5484,11 +6644,16 @@ class SessionManager:
                 # bounds the residual double-count to a single `_on_batch`
                 # window (COUNT 100 — sub-second of audio), and it is the half
                 # most likely to be dropped as tidying.
-                await self._redis.hset(
+                await hash_redis.hset(
                     session_meta_key(session_id),
                     mapping={
                         "last_stream_id": last_id,
                         "last_seq": str(session.last_seq),
+                        # TASK-1184 W8 (#53) — the audio clock and utterance count a worker taking
+                        # the session over resumes at, on the same cadence as `last_seq`.
+                        "total_duration_seconds": str(round(session.total_duration_seconds, 4)),
+                        "utterance_count": str(session.utterance_count),
+                        **(idle_marks or {}),
                     },
                 )
             except Exception as exc:
@@ -5505,10 +6670,13 @@ class SessionManager:
             if last_trim is not None and now - last_trim < self._audio_trim_interval_s:
                 return
             self._last_audio_trim_at[session_id] = now
+            # W8 A2 (F4) — never past the published watermark: a takeover re-reads from there.
+            mark = _watermarks_of(self).get(session_id)
+            minid = stream_id_min(last_id, mark.stream_id) if mark is not None else last_id
+            if minid == "0-0":
+                return
             try:
-                await self._redis.xtrim(
-                    audio_stream_key(session_id), minid=last_id, approximate=True
-                )
+                await self._redis.xtrim(audio_stream_key(session_id), minid=minid, approximate=True)
             except Exception as exc:
                 logger.debug(
                     "Audio stream trim failed (non-fatal)",
@@ -5569,7 +6737,12 @@ class SessionManager:
                     await self._finalize_on_terminal_frame(session, preprocessor, frame)
                 return
 
-            session.record_frame(seq=frame.seq, data=frame.data, sample_rate=frame.sr)
+            if not session.record_frame(seq=frame.seq, data=frame.data, sample_rate=frame.sr):
+                # TASK-1184 OD-14 — a duplicate by seq (an XAUTOCLAIM redelivery, or a client
+                # replaying frames above its last `audio_ack`) is audio this session already
+                # heard: never feed it to VAD/ASR a second time. A duplicate terminal frame is
+                # likewise already handled — the first one finalized the session.
+                return
             if frame.data:
                 # TASK-1176 W-36 — how far this session's audio clock is behind wall time
                 # (sampled ~1/s; the session re-anchors it on pause/resume and seq gaps).
@@ -5886,9 +7059,20 @@ class SessionManager:
         consultation_id = session.consultation_id
         if not consultation_id or session.session_id in self._segment_outboxes:
             return
+        # TASK-1184 W8 (decision b) — this session's live writes carry its lease epoch, bound now:
+        # after the lease is lost they still carry the OLD epoch, and the gateway refuses them.
+        epoch = _session_epoch(self, session.session_id)
 
         async def _post(body: dict[str, Any]) -> Any:
-            return await self._get_api_client().post_stt_segments(body)
+            if epoch is None:
+                return await self._get_api_client().post_stt_segments(body)
+            try:
+                return await self._get_api_client().post_stt_segments(body, session_epoch=epoch)
+            except Exception as exc:
+                # W8 A2 (F4) — published under the lease, so parked for the re-drive, not lost.
+                if _gateway_status(exc) == 409:
+                    raise EpochRefusedError(str(exc)) from exc
+                raise
 
         outbox = SegmentOutbox(
             redis=self._redis,
@@ -5897,6 +7081,7 @@ class SessionManager:
             consultation_id=consultation_id,
             post=_post,
             audio_offset_ms=lambda: self._audio_offset_ms(session),
+            on_settled=_settled_marker(self, session.session_id),
         )
         self._segment_outboxes[session.session_id] = outbox
         session.final_listener = outbox.add
@@ -5990,24 +7175,44 @@ class SessionManager:
             error_type=type(exc).__name__,
             switched=switched,
         )
-        if not switched:
-            return
         worker = self._inference_workers.get(session.session_id)
         if worker is None:
             return
+        failure: BaseException | None = exc
+        if switched:
+            try:
+                result = await worker.process_utterance(session.session_id, utterance)
+                failure = None
+                session.add_result(result)
+                session.utterance_count = utterance.utterance_index + 1
+                if result.is_final:
+                    self._check_final_handover(session.session_id, result.text)
+            except Exception as retry_exc:  # noqa: BLE001 — handled below
+                failure = retry_exc
+                logger.warning(
+                    "Tail utterance re-run on fallback engine failed",
+                    session_id=session.session_id,
+                    utterance_index=utterance.utterance_index,
+                    error=str(retry_exc),
+                )
+        if failure is None:
+            return
+        # TASK-1184 W8 F1 — the closing final too: re-decoded while transient, else reported.
         try:
-            result = await worker.process_utterance(session.session_id, utterance)
-            session.add_result(result)
-            session.utterance_count = utterance.utterance_index + 1
-            if result.is_final:
-                self._check_final_handover(session.session_id, result.text)
-        except Exception as retry_exc:  # noqa: BLE001 — floor: one lost utterance
-            logger.warning(
-                "Tail utterance re-run on fallback engine failed; dropping it",
-                session_id=session.session_id,
-                utterance_index=utterance.utterance_index,
-                error=str(retry_exc),
+            redecoded = await _deliver_failed_final(
+                self, session.session_id, worker, utterance, failure
             )
+        except Exception as redecode_exc:  # noqa: BLE001 — never fail teardown
+            logger.warning(
+                "stt.stream.tail_redecode_failed",
+                session_id=session.session_id,
+                error=str(redecode_exc),
+            )
+            return
+        if redecoded is not None:
+            session.add_result(redecoded)
+            session.utterance_count = utterance.utterance_index + 1
+            self._check_final_handover(session.session_id, redecoded.text)
 
     def _signal_ingest_progress(self, session_id: str) -> None:
         """Wake a finalizer waiting in :meth:`_await_audio_backlog` (no-op if none waits)."""
@@ -6195,6 +7400,10 @@ class SessionManager:
                 pass
         owned, tail_done = self._begin_tail_flush(session_id)
         if owned:
+            # TASK-1184 W8 (#53) — from here only the open utterance may be finalized.
+            publisher = self._publishers.get(session_id)
+            if isinstance(publisher, ResultPublisher):
+                publisher.begin_tail()
             try:
                 await self._flush_final_utterance(session=session, preprocessor=preprocessor)
                 await self._drain_inference_queue(session_id)
@@ -6313,6 +7522,71 @@ class SessionManager:
             capture_raw=capture_raw,
             capture_processed=capture_processed,
         )
+
+    def _apply_dual_capture(self, session: StreamSession, capture: DualCaptureConfig) -> None:
+        """Record a session's capture flags and keep buffers only for the captured sides.
+
+        TASK-1184 W9 (#70) — a side that is never uploaded keeps no whole-session buffer.
+        Called before the session's consumer starts, so no recorded audio is lost.
+        """
+        self._dual_capture[session.session_id] = capture
+        session.set_audio_retention(raw=capture.capture_raw, processed=capture.capture_processed)
+
+    async def _upload_final_raw_chunk(self, session: StreamSession, blob: BlobService) -> None:
+        """Upload the raw PCM not yet in a snapshot chunk (finalize). Non-fatal."""
+        raw_offset = self._chunk_offsets.get(session.session_id, 0)
+        if raw_offset >= len(session.audio_buffer):
+            return
+        try:
+            remaining = _pcm_tail(session.audio_buffer, raw_offset)
+            chunk_idx = self._chunk_indices.get(session.session_id, 0)
+            await blob.upload_streaming_raw_chunk(
+                chunk_bytes=remaining,
+                tenant_id=session.tenant_id,
+                session_id=session.session_id,
+                chunk_index=chunk_idx,
+            )
+            self._chunk_indices[session.session_id] = chunk_idx + 1
+            self._chunk_offsets[session.session_id] = raw_offset + len(remaining)
+        except Exception as exc:
+            streaming_recording_upload_failed("final_chunk")
+            logger.error(
+                "Failed to upload remaining raw PCM chunk (non-fatal)",
+                session_id=session.session_id,
+                error=str(exc),
+            )
+
+    async def _upload_complete_wav(
+        self, session: StreamSession, blob: BlobService, *, side: str
+    ) -> str | None:
+        """Encode and upload one side's ``complete.wav`` (finalize). Non-fatal.
+
+        The WAV is the only copy of the buffer (``encode_wav`` reads it through a view), and
+        it dies with this call, before the next upload is built.
+        """
+        try:
+            if side == "raw":
+                return await blob.upload_streaming_raw_complete(
+                    wav_bytes=session.encode_wav(),
+                    tenant_id=session.tenant_id,
+                    session_id=session.session_id,
+                )
+            return await blob.upload_streaming_processed_complete(
+                wav_bytes=session.encode_wav(
+                    audio_data=session.processed_audio_buffer,
+                    sample_rate=session.processed_sample_rate,
+                ),
+                tenant_id=session.tenant_id,
+                session_id=session.session_id,
+            )
+        except Exception as exc:
+            streaming_recording_upload_failed(f"{side}_wav")
+            logger.error(
+                f"Failed to upload {side} complete WAV (non-fatal)",
+                session_id=session.session_id,
+                error=str(exc),
+            )
+            return None
 
     async def _register_dual_capture(
         self,
@@ -6521,10 +7795,14 @@ class SessionManager:
         idempotency_key = self._transcript_idempotency_key(session)
         attempts = self._transcript_persist_max_attempts
         last_error: Exception | None = None
+        # TASK-1184 W8 (decision b) — the finalizer's lease epoch (none for an unfenced session).
+        epoch = _session_epoch(self, session.session_id)
+        epoch_kwargs: dict[str, Any] = {} if epoch is None else {"session_epoch": epoch}
         for attempt in range(1, attempts + 1):
             try:
                 gateway = self._get_api_client()
                 result = await gateway.create_transcript(
+                    **epoch_kwargs,
                     transcript_text=transcript_text,
                     consultation_id=consultation_id,
                     tenant_id=session.tenant_id,
@@ -7087,6 +8365,13 @@ class SessionManager:
         if tail_done is not None and not tail_done.is_set():
             await self._await_tail_flush(session.session_id, tail_done)
 
+        # TASK-1184 W8 (§1a) — the finalize claim. Only the lease holder finalizes: a worker that
+        # lost the session uploads nothing, persists no transcript and stashes no summary — the
+        # session did not end, it moved, and its new owner finalizes it.
+        if not await self._claim_finalize(session):
+            await self._on_lease_lost(session.session_id, reason="finalize_claim")
+            return None
+
         publisher = self._publishers.get(session.session_id)
         raw_audio_uri: str | None = None
         processed_audio_uri: str | None = None
@@ -7133,64 +8418,23 @@ class SessionManager:
             has_processed = capture.capture_processed and len(session.processed_audio_buffer) > 0
             has_raw = capture.capture_raw and len(session.audio_buffer) > 0
 
-            if len(session.audio_buffer) > 0 or len(session.processed_audio_buffer) > 0:
+            # W9 — `has_received_audio`, not the buffers: an uncaptured side keeps none.
+            if session.has_received_audio:
                 blob = self._get_blob_service()
 
-                # Upload any remaining raw PCM chunk
+                # TASK-1184 W9 (#70) — each upload builds its payload in its own scope, so
+                # the payload is released before the next one is built (peak: live + one).
                 if has_raw:
-                    raw_offset = self._chunk_offsets.get(session.session_id, 0)
-                    if raw_offset < len(session.audio_buffer):
-                        try:
-                            remaining = bytes(session.audio_buffer[raw_offset:])
-                            chunk_idx = self._chunk_indices.get(session.session_id, 0)
-                            await blob.upload_streaming_raw_chunk(
-                                chunk_bytes=remaining,
-                                tenant_id=session.tenant_id,
-                                session_id=session.session_id,
-                                chunk_index=chunk_idx,
-                            )
-                            self._chunk_indices[session.session_id] = chunk_idx + 1
-                        except Exception as exc:
-                            logger.error(
-                                "Failed to upload remaining raw PCM chunk (non-fatal)",
-                                session_id=session.session_id,
-                                error=str(exc),
-                            )
-
-                # Upload raw complete WAV (browser PCM, no server processing)
-                if has_raw:
-                    try:
-                        raw_wav_bytes = session.encode_wav()
-                        raw_audio_uri = await blob.upload_streaming_raw_complete(
-                            wav_bytes=raw_wav_bytes,
-                            tenant_id=session.tenant_id,
-                            session_id=session.session_id,
-                        )
-                    except Exception as exc:
-                        logger.error(
-                            "Failed to upload raw complete WAV (non-fatal)",
-                            session_id=session.session_id,
-                            error=str(exc),
-                        )
+                    # Upload any remaining raw PCM chunk
+                    await self._upload_final_raw_chunk(session, blob)
+                    # Upload raw complete WAV (browser PCM, no server processing)
+                    raw_audio_uri = await self._upload_complete_wav(session, blob, side="raw")
 
                 # Upload processed complete WAV (post-preprocess) when available
                 if has_processed:
-                    try:
-                        processed_wav_bytes = session.encode_wav(
-                            audio_data=bytes(session.processed_audio_buffer),
-                            sample_rate=session.processed_sample_rate,
-                        )
-                        processed_audio_uri = await blob.upload_streaming_processed_complete(
-                            wav_bytes=processed_wav_bytes,
-                            tenant_id=session.tenant_id,
-                            session_id=session.session_id,
-                        )
-                    except Exception as exc:
-                        logger.error(
-                            "Failed to upload processed complete WAV (non-fatal)",
-                            session_id=session.session_id,
-                            error=str(exc),
-                        )
+                    processed_audio_uri = await self._upload_complete_wav(
+                        session, blob, side="processed"
+                    )
 
                 # Upload transcript
                 try:
@@ -7201,6 +8445,7 @@ class SessionManager:
                         session_id=session.session_id,
                     )
                 except Exception as exc:
+                    streaming_recording_upload_failed("transcript")
                     logger.error(
                         "Failed to upload transcript (non-fatal)",
                         session_id=session.session_id,
@@ -7216,6 +8461,7 @@ class SessionManager:
                         session_id=session.session_id,
                     )
                 except Exception as exc:
+                    streaming_recording_upload_failed("metadata")
                     logger.error(
                         "Failed to upload metadata (non-fatal)",
                         session_id=session.session_id,
@@ -7257,6 +8503,7 @@ class SessionManager:
                     processed_audio_uri=processed_audio_uri,
                     transcript_uri=transcript_uri,
                 )
+                await _unindex_session(self, session.session_id)
                 # Normally already published above (before the uploads); this is
                 # the fallback for the case where the early publish itself failed.
                 if publisher and not closed_published:
@@ -7298,6 +8545,8 @@ class SessionManager:
             # `removeSession` is knowledge only the gateway has.
             if stash_summary and teardown_summary is not None:
                 self._stash_teardown_summary(session.session_id, teardown_summary)
+                # TASK-1184 W8 (decision c) — and in Redis, for a DELETE on any pod.
+                await self._persist_teardown_stash(session.session_id)
 
             # Always clean up in-memory and capacity state, even if graceful
             # close failed. TASK-1013 — the session reached `session.close()`, so
@@ -7315,6 +8564,7 @@ class SessionManager:
         session.status = SessionStatus.CLOSED
         session._metadata.closed_at = datetime.utcnow().isoformat()
         await session.force_persist()
+        await _unindex_session(self, session.session_id)
 
         publisher = self._publishers.get(session.session_id)
         if publisher:
@@ -7341,243 +8591,361 @@ class SessionManager:
         Note: VAD will start cold after recovery — it stabilizes within
         1-2 s.  Full audio replay for state warming is deferred.
         """
-        cursor: int | bytes = 0
         recovered = 0
 
-        while True:
-            cursor, keys = await self._redis.scan(
-                cursor=cursor,
-                match="stt:session:*",
-                count=100,
-            )
-            for key in keys:
-                key_str = key.decode() if isinstance(key, bytes) else key
-                session_id_for_cleanup: str | None = None
-                acquired_capacity_slot = False
+        # TASK-1184 W5b (OD-6) — one keyspace walk per layout that visits every primary on a
+        # Cluster (`scan_keys`), then the per-session loop. A single SCAN cursor sees one node only.
+        # Both session-hash layouts are walked: `stt:{<sid>}:session` (W5b) and the pre-W5b
+        # `stt:session:<sid>` (W5B-LEGACY-KEYS), de-duplicated.
+        # TASK-1184 W8 (§1b) — cheap first: skip what this worker must not take, and only then
+        # parse a spec. The sweep runs every `orphanSweepIntervalS` on every worker. W8 A7 (#77)
+        # — from the open-session index, at O(open sessions); the keyspace SCAN is the slow
+        # safety net (`_recovery_candidates`).
+        candidates, fleet_active = await _recovery_candidates(self)
+        # TASK-1184 W8 A2 (F1) — the share is of the sessions held FLEET-WIDE: this worker's own
+        # plus every other active one (live peers' and orphans alike). Counting the candidates
+        # alone made a survivor's share equal to what it already held, so it never took any.
+        fair_share = await _orphan_fair_share(self, _local_session_count(self) + fleet_active)
+
+        for key_str, data, meta in candidates:
+            session_id_for_cleanup: str | None = None
+            acquired_capacity_slot = False
+            building: str | None = None
+            try:
+                # TASK-1184 W3 (G-2) — this runs on every sweep, not only at start, so a session
+                # this worker is ALREADY serving (or still creating) must be left alone — before
+                # its spec is touched: registering it again would replace the live session's
+                # bundle. Not marked for cleanup either: nothing was acquired.
+                if _is_local_session(self, meta.session_id):
+                    continue
+                # Only recover active sessions assigned to this worker (or unassigned).
+                if meta.status != SessionStatus.ACTIVE:
+                    continue
+                orphan = meta.worker_id != self._worker_id
+                if meta.worker_id and orphan:
+                    # Check if the other worker is still alive
+                    other_alive = await self._redis.exists(worker_key(meta.worker_id))
+                    if other_alive:
+                        continue  # another worker owns this session
+                if orphan and fair_share is not None and _local_session_count(self) >= fair_share:
+                    # TASK-1184 W8 — a worker takes orphans only up to its fair share, so one
+                    # survivor does not swallow a dead peer's whole load in one sweep.
+                    logger.debug(
+                        "stt.stream.orphan_left_for_peer",
+                        session_id=meta.session_id,
+                        held=len(self._sessions),
+                        fair_share=fair_share,
+                    )
+                    continue
+
+                # TASK-1184 W3 (G-3) — claim it ATOMICALLY: a Lua compare-and-set on the
+                # session's owner lease, with an epoch. Two survivors sweeping the same orphan
+                # used to both reach the line below; now the second finds a live lease. W8 — and
+                # the claim comes before the spec is parsed: a live foreign lease costs one EVAL.
+                # W8 A2 (F2) — and the session is `_creating` from before the claim until it is
+                # served: the heartbeat renews only leases of sessions served or being built, so
+                # a rebuild (a cold model load of 4.6-16 s) used to lose the lease it had won.
+                # W8 A6 (#74) — a session whose last rebuild failed waits out its back-off
+                # UNCLAIMED: a claim per sweep per pod bumped its epoch into the thousands.
+                if _recovery_backing_off(data):
+                    continue
+                building = meta.session_id
+                _begin_local_build(self, building)
+                lease_epoch = await self._claim_session_lease(meta.session_id)
+                if not lease_epoch:
+                    continue
+                session_id_for_cleanup = meta.session_id
+                # The lease object this session's writers are fenced with, bound NOW.
+                claimed_lease = _held_leases_of(self).get(meta.session_id)
+                # W8 A2 (F5) — the hash is read again AFTER the claim: the resume position was
+                # written with the last final the previous owner published, and a read from
+                # before the claim can predate it.
+                fresh = await self._redis.hgetall(key_str)
+                if fresh:
+                    data = fresh
+                    meta = SessionMetadata.from_redis_dict(fresh)
+                if meta.status != SessionStatus.ACTIVE:
+                    await self._release_session_lease(meta.session_id)
+                    continue
+                # W8 A6 (#74) — silent for longer than a closed session's metadata lives.
+                if _is_stale_orphan(self, meta):
+                    await _end_unrecoverable(self, meta, reason="stale")
+                    await self._release_session_lease(meta.session_id)
+                    continue
+                # W8 A5 (#71) — the self-hosted connection the session was created with: the
+                # request's overrides lived only in the creator's memory.
+                recovered_overrides = _persisted_self_hosted(data)
+                if recovered_overrides:
+                    overrides_table = getattr(self, "_provider_overrides", None)
+                    if isinstance(overrides_table, dict):
+                        overrides_table[meta.session_id] = dict(recovered_overrides)
+                # W8 A2 (F4/F5) — resume where the previous owner's PUBLISHED finals end: the
+                # audio clock, the seq guard and the utterance numbering all restart there, and
+                # the consumer re-reads the audio after it. The batch-cadence fields lag the
+                # finals (an index the gateway already holds) and the audio acked at dispatch.
+                published = published_position(data)
+                if published is not None:
+                    meta.last_seq = published.seq
+                    meta.total_duration_seconds = published.audio_s
+                    meta.utterance_count = published.utterance_count
+                    resume = published
+                else:  # a hash from before the watermark: the pending entries only, as before
+                    resume = AudioWatermark(
+                        stream_id=meta.last_stream_id or "0-0",
+                        seq=meta.last_seq,
+                        audio_s=meta.total_duration_seconds,
+                        utterance_count=meta.utterance_count,
+                    )
+
+                # TASK-861 — a session rebuilds from its persisted spec; a
+                # corrupt one is skipped rather than guessed. TASK-1006 — so is
+                # one with NO spec (opened on the removed pre-agent pipeline
+                # path): there is nothing left to rebuild its engine from.
+                if not (isinstance(meta.resolved_spec_json, str) and meta.resolved_spec_json):
+                    logger.warning(
+                        "Cannot recover session — it carries no persisted resolved spec",
+                        session_id=meta.session_id,
+                        error_code=ResolvedSpecRequiredError.error_code,
+                    )
+                    await _note_recovery_failure(self, meta, data)
+                    await self._release_session_lease(meta.session_id)
+                    continue
                 try:
-                    data = await self._redis.hgetall(key_str)
-                    if not data:
-                        continue
-                    meta = SessionMetadata.from_redis_dict(data)
-                    session_id_for_cleanup = meta.session_id
-                    # TASK-861 — a session rebuilds from its persisted spec; a
-                    # corrupt one is skipped rather than guessed. TASK-1006 — so is
-                    # one with NO spec (opened on the removed pre-agent pipeline
-                    # path): there is nothing left to rebuild its engine from.
-                    if not (isinstance(meta.resolved_spec_json, str) and meta.resolved_spec_json):
-                        logger.warning(
-                            "Cannot recover session — it carries no persisted resolved spec",
-                            session_id=meta.session_id,
-                            error_code=ResolvedSpecRequiredError.error_code,
-                        )
-                        continue
-                    try:
-                        recovered_bundle = self._register_resolved_spec(
-                            meta.session_id, json.loads(meta.resolved_spec_json)
-                        )
-                    except (
-                        Exception
-                    ) as spec_exc:  # noqa: BLE001 — recovery must not crash the sweep
-                        logger.warning(
-                            "Cannot recover session — persisted resolved spec is invalid",
-                            session_id=meta.session_id,
-                            error=str(spec_exc),
-                        )
-                        continue
-
-                    # Only recover active sessions assigned to this worker (or unassigned).
-                    # TASK-935 — a session this sweep does NOT recover must not leave its
-                    # bundle behind: runtime keys are shared per agent version, and a
-                    # stale bundle under a live key is what other sessions' key lookups
-                    # would find (see `_load_pipeline_config`).
-                    if meta.status != SessionStatus.ACTIVE:
-                        _spec_bundles_of(self).pop(meta.session_id, None)
-                        continue
-                    if meta.worker_id and meta.worker_id != self._worker_id:
-                        # Check if the other worker is still alive
-                        other_alive = await self._redis.exists(worker_key(meta.worker_id))
-                        if other_alive:
-                            _spec_bundles_of(self).pop(meta.session_id, None)
-                            continue  # another worker owns this session
-
-                    # Claim the session
-                    meta.worker_id = self._worker_id
-
-                    # Acquire capacity slot
-                    if not await self._capacity_guard.try_acquire(meta.session_id):
-                        logger.warning(
-                            "Cannot recover session — at capacity",
-                            session_id=meta.session_id,
-                        )
-                        _spec_bundles_of(self).pop(meta.session_id, None)
-                        continue
-                    acquired_capacity_slot = True
-
-                    # TASK-891 — restore the session's language mode BEFORE the
-                    # ASR pipeline is rebuilt: `_load_asr_pipeline` resolves it
-                    # against the loaded engine, and an absent entry silently
-                    # falls through to the spec's mapped primary subtag (`ml` for
-                    # an `ml-en` pair) instead of the mode the session opened on.
-                    # After the ownership/status gates above, so a session this
-                    # worker does not claim never leaves an entry behind.
-                    recovered_mode = (
-                        meta.language_mode or recovered_bundle.spec.decoding.language_mode
+                    recovered_bundle = self._register_resolved_spec(
+                        meta.session_id, json.loads(meta.resolved_spec_json)
                     )
-                    if recovered_mode:
-                        self._session_language_modes[meta.session_id] = recovered_mode
-                    # TASK-1004 — and WHO declared it, so the receipt rebuilt below
-                    # names the same declaration the session opened with.
-                    _language_state_of(self, _LANGUAGE_SOURCES)[meta.session_id] = (
-                        _recovered_language_source(
-                            meta, recovered_bundle.spec.decoding.language_mode
-                        )
-                    )
-
-                    session = StreamSession(metadata=meta, redis=self._redis)
-
-                    # Load pipeline config and models for recovered session — from
-                    # the bundle registered above.
-                    pipeline_config = await self._load_pipeline_config(
-                        meta.pipeline_id, tenant_id=meta.tenant_id, session_id=meta.session_id
-                    )
-
-                    # One shared assembly for creation AND
-                    # recovery (recovery previously kept a drifted hand copy).
-                    # build_speaker_identifier=False: the embedding tracker
-                    # state is lost on crash.
-                    runtime = await self._assemble_session_runtime(
+                except Exception as spec_exc:  # noqa: BLE001 — recovery must not crash the sweep
+                    logger.warning(
+                        "Cannot recover session — persisted resolved spec is invalid",
                         session_id=meta.session_id,
-                        tenant_id=meta.tenant_id,
-                        consultation_id=meta.consultation_id,
-                        user_id=meta.user_id,
-                        sample_rate=meta.sample_rate,
-                        pipeline_config=pipeline_config,
-                        build_speaker_identifier=False,
-                        # A recovered session emits stamped frames
-                        # too; `meta.pipeline_id` is the pipeline whose config
-                        # was just loaded above.
-                        active_pipeline_id=meta.pipeline_id,
+                        error=str(spec_exc),
                     )
-                    publisher = runtime.publisher
-                    preprocessor = runtime.preprocessor
-                    inference_worker = runtime.inference_worker
-                    vad_service = runtime.vad_service
-                    asr_pipeline = runtime.asr_pipeline
+                    await _note_recovery_failure(self, meta, data)
+                    await self._release_session_lease(meta.session_id)
+                    continue
 
-                    session.processed_sample_rate = runtime.target_sr
-                    # TASK-985 CL-4 — same rule on the recovery path: what
-                    # LOADED, not what was declared.
-                    session._vad_active = runtime.vad_service is not None
-                    # TASK-1004 — the receipt of the engine recovery actually
-                    # loaded; persisted by the `force_persist` below.
-                    _commit_language_receipt(
-                        self,
-                        meta.session_id,
-                        _language_state_of(self, _PENDING_LANGUAGE_RECEIPTS).pop(
-                            meta.session_id, None
-                        ),
-                        meta,
-                    )
+                # Claim the session
+                meta.worker_id = self._worker_id
 
-                    # TODO: Replay last ~2 s of audio from Redis Stream to
-                    # warm VAD state. Deferred — VAD starts cold but
-                    # stabilizes within 1-2 s of new audio.
-
-                    self._register_inference_runtime(session, inference_worker, publisher=publisher)
-
-                    # Wire up consumers — the audio consumer
-                    # group persists its own cursor in Redis, so on recovery the
-                    # new consumer resumes via XREADGROUP ">" and reclaims the
-                    # dead consumer's unacked in-flight via XAUTOCLAIM. The
-                    # persisted last_stream_id is now only the
-                    # group-create seed used if the group itself was trimmed
-                    # away; an existing group keeps its Redis-owned cursor.
-                    last_id = meta.last_stream_id or "0-0"
-
-                    consumer = IngestionConsumer(
-                        redis=self._redis,
+                # Acquire capacity slot
+                if not await self._capacity_guard.try_acquire(meta.session_id):
+                    logger.warning(
+                        "Cannot recover session — at capacity",
                         session_id=meta.session_id,
-                        on_frame=self._make_frame_handler(session, preprocessor),
-                        on_batch=self._make_batch_handler(session),
-                        last_id=last_id,
-                        consumer_name=self._worker_id,
                     )
-                    control_listener = ControlListener(
-                        redis=self._redis,
-                        session_id=meta.session_id,
-                        on_control=self._make_control_handler(session, preprocessor),
+                    _spec_bundles_of(self).pop(meta.session_id, None)
+                    await self._release_session_lease(meta.session_id)
+                    continue
+                acquired_capacity_slot = True
+
+                # TASK-891 — restore the session's language mode BEFORE the
+                # ASR pipeline is rebuilt: `_load_asr_pipeline` resolves it
+                # against the loaded engine, and an absent entry silently
+                # falls through to the spec's mapped primary subtag (`ml` for
+                # an `ml-en` pair) instead of the mode the session opened on.
+                # After the ownership/status gates above, so a session this
+                # worker does not claim never leaves an entry behind.
+                recovered_mode = meta.language_mode or recovered_bundle.spec.decoding.language_mode
+                if recovered_mode:
+                    self._session_language_modes[meta.session_id] = recovered_mode
+                # TASK-1004 — and WHO declared it, so the receipt rebuilt below
+                # names the same declaration the session opened with.
+                _language_state_of(self, _LANGUAGE_SOURCES)[meta.session_id] = (
+                    _recovered_language_source(meta, recovered_bundle.spec.decoding.language_mode)
+                )
+
+                session = StreamSession(
+                    metadata=meta,
+                    redis=_session_redis(self, meta.session_id, lease=claimed_lease),
+                )
+
+                # Load pipeline config and models for recovered session — from
+                # the bundle registered above.
+                pipeline_config = await self._load_pipeline_config(
+                    meta.pipeline_id, tenant_id=meta.tenant_id, session_id=meta.session_id
+                )
+
+                # One shared assembly for creation AND
+                # recovery (recovery previously kept a drifted hand copy).
+                # build_speaker_identifier=False: the embedding tracker
+                # state is lost on crash.
+                runtime = await self._assemble_session_runtime(
+                    session_id=meta.session_id,
+                    tenant_id=meta.tenant_id,
+                    consultation_id=meta.consultation_id,
+                    user_id=meta.user_id,
+                    sample_rate=meta.sample_rate,
+                    pipeline_config=pipeline_config,
+                    build_speaker_identifier=False,
+                    lease=claimed_lease,
+                    provider_overrides=recovered_overrides or None,
+                    # A recovered session emits stamped frames
+                    # too; `meta.pipeline_id` is the pipeline whose config
+                    # was just loaded above.
+                    active_pipeline_id=meta.pipeline_id,
+                )
+                publisher = runtime.publisher
+                preprocessor = runtime.preprocessor
+                inference_worker = runtime.inference_worker
+                vad_service = runtime.vad_service
+                asr_pipeline = runtime.asr_pipeline
+                # TASK-1184 W8 (#53) — the fresh preprocessor continues the session's audio clock
+                # and utterance numbering; from 0 it stamped every final it published over the
+                # session's first seconds and reused utterance indices the gateway already holds.
+                if isinstance(preprocessor, StreamingPreprocessor):
+                    preprocessor.resume_at(
+                        elapsed_s=meta.total_duration_seconds,
+                        utterance_count=meta.utterance_count,
                     )
+                # W8 A2 (F5) — a duplex engine numbers and times its finals itself, from a fresh
+                # vendor socket at 0: it continues the session's numbering and clock too.
+                if meta.session_id in _duplex_sessions_of(self):
+                    _resume_duplex(self, meta.session_id, meta)
+                _watermarks_of(self)[meta.session_id] = resume
 
-                    self._sessions[meta.session_id] = session
-                    _recovered_session_ids_of(self).add(meta.session_id)
-                    self._open_attempt_ledger(meta.session_id, meta.tenant_id, meta.pipeline_id)
-                    self._dual_capture[meta.session_id] = self._resolve_dual_capture(
-                        pipeline_config
+                session.processed_sample_rate = runtime.target_sr
+                # TASK-985 CL-4 — same rule on the recovery path: what
+                # LOADED, not what was declared.
+                session._vad_active = runtime.vad_service is not None
+                # TASK-1004 — the receipt of the engine recovery actually
+                # loaded; persisted by the `force_persist` below.
+                _commit_language_receipt(
+                    self,
+                    meta.session_id,
+                    _language_state_of(self, _PENDING_LANGUAGE_RECEIPTS).pop(meta.session_id, None),
+                    meta,
+                )
+
+                # TODO: Replay last ~2 s of audio from Redis Stream to
+                # warm VAD state. Deferred — VAD starts cold but
+                # stabilizes within 1-2 s of new audio.
+
+                self._register_inference_runtime(session, inference_worker, publisher=publisher)
+
+                # Wire up consumers — the audio consumer
+                # group persists its own cursor in Redis, so on recovery the
+                # new consumer resumes via XREADGROUP ">" and reclaims the
+                # dead consumer's unacked in-flight via XAUTOCLAIM. The
+                # persisted last_stream_id is now only the
+                # group-create seed used if the group itself was trimmed
+                # away; an existing group keeps its Redis-owned cursor.
+                last_id = meta.last_stream_id or "0-0"
+
+                consumer = IngestionConsumer(
+                    redis=self._redis,
+                    session_id=meta.session_id,
+                    on_frame=self._make_frame_handler(session, preprocessor),
+                    on_batch=self._make_batch_handler(session),
+                    last_id=last_id,
+                    consumer_name=self._worker_id,
+                    lease=claimed_lease,
+                    replay_from=resume.stream_id if published is not None else None,
+                    on_dispatched=_watermark_noter(self, session),
+                )
+                # TASK-1184 W8 — resume control at the persisted cursor: from `0-0` a takeover
+                # re-ran every command the session ever received (a second FINALIZE, a stale
+                # switch).
+                control_listener = ControlListener(
+                    redis=self._redis,
+                    session_id=meta.session_id,
+                    on_control=self._make_control_handler(session, preprocessor),
+                    last_id=_field_text(data, "last_control_id") or "0-0",
+                    on_advance=_control_cursor_persister(self, session),
+                )
+
+                # W8 A3 (I3) — a peer took the session over during the rebuild: it is not ours to
+                # serve. The cleanup below releases what was acquired, without finalizing.
+                if claimed_lease is not None and claimed_lease.lost:
+                    raise SessionFencedError(
+                        f"session {meta.session_id} was taken over during its rebuild"
                     )
-                    self._consumers[meta.session_id] = consumer
-                    self._control_listeners[meta.session_id] = control_listener
-                    self._publishers[meta.session_id] = publisher
-                    self._preprocessors[meta.session_id] = preprocessor
-                    self._attach_segment_outbox(session)
-                    self._inference_workers[meta.session_id] = inference_worker
+                self._sessions[meta.session_id] = session
+                # TASK-1184 W3 (G-4) — a HANDED-OFF session continues its chunk numbering,
+                # so this worker's snapshots never overwrite the ones uploaded before it.
+                _restore_handoff_chunk_indices(self, meta.session_id, data)
+                _recovered_session_ids_of(self).add(meta.session_id)
+                self._open_attempt_ledger(meta.session_id, meta.tenant_id, meta.pipeline_id)
+                self._apply_dual_capture(session, self._resolve_dual_capture(pipeline_config))
+                self._consumers[meta.session_id] = consumer
+                self._control_listeners[meta.session_id] = control_listener
+                self._publishers[meta.session_id] = publisher
+                self._preprocessors[meta.session_id] = preprocessor
+                self._attach_segment_outbox(session)
+                if published is not None:
+                    await _repost_unsettled_finals(self, meta.session_id, data, published)
+                self._inference_workers[meta.session_id] = inference_worker
 
-                    # Re-arm commit policy on recovery
-                    recovered_policy = self._make_commit_policy(pipeline_config)
-                    if recovered_policy is not None:
-                        self._commit_policies[meta.session_id] = recovered_policy
+                # Re-arm commit policy on recovery
+                recovered_policy = self._make_commit_policy(pipeline_config)
+                if recovered_policy is not None:
+                    self._commit_policies[meta.session_id] = recovered_policy
 
-                    # TASK-1171 AC-13 / AC-14 — rebuild the switch controller, or a
-                    # recovered session has no auto switch, no PLATFORM_DEFAULTS_OFF
-                    # report and no duplex failure route. Governance: the persisted
-                    # effective values, else the spec's (a hash from before TASK-1171).
-                    # The session resumes on the primary (`meta.pipeline_id`), as the
-                    # runtime above does.
-                    recovered_fallback = recovered_bundle.fallback_runtime_key
-                    if meta.auto_switch_enabled is None:
-                        meta.auto_switch_enabled = recovered_bundle.spec.fallback.auto_switch
-                    if meta.consecutive_failure_threshold is None:
-                        meta.consecutive_failure_threshold = (
-                            recovered_bundle.spec.fallback.switch_after_consecutive_failures
-                        )
-                    _switch_controllers_of(self)[meta.session_id] = self._make_switch_controller(
-                        session_id=meta.session_id,
-                        tenant_id=meta.tenant_id,
-                        primary_pipeline_id=meta.pipeline_id,
-                        fallback_pipeline_id=recovered_fallback,
-                        auto_switch_enabled=meta.auto_switch_enabled,
-                        consecutive_failure_threshold=meta.consecutive_failure_threshold,
-                        platform_defaults_off=meta.platform_defaults_off,
-                        platform_defaults_off_reported=meta.platform_defaults_off_reported,
+                # TASK-1171 AC-13 / AC-14 — rebuild the switch controller, or a
+                # recovered session has no auto switch, no PLATFORM_DEFAULTS_OFF
+                # report and no duplex failure route. Governance: the persisted
+                # effective values, else the spec's (a hash from before TASK-1171).
+                # The session resumes on the primary (`meta.pipeline_id`), as the
+                # runtime above does.
+                recovered_fallback = recovered_bundle.fallback_runtime_key
+                if meta.auto_switch_enabled is None:
+                    meta.auto_switch_enabled = recovered_bundle.spec.fallback.auto_switch
+                if meta.consecutive_failure_threshold is None:
+                    meta.consecutive_failure_threshold = (
+                        recovered_bundle.spec.fallback.switch_after_consecutive_failures
                     )
+                _switch_controllers_of(self)[meta.session_id] = self._make_switch_controller(
+                    session_id=meta.session_id,
+                    tenant_id=meta.tenant_id,
+                    primary_pipeline_id=meta.pipeline_id,
+                    fallback_pipeline_id=recovered_fallback,
+                    auto_switch_enabled=meta.auto_switch_enabled,
+                    consecutive_failure_threshold=meta.consecutive_failure_threshold,
+                    platform_defaults_off=meta.platform_defaults_off,
+                    platform_defaults_off_reported=meta.platform_defaults_off_reported,
+                )
 
-                    await consumer.start()
-                    await control_listener.start()
-                    await session.force_persist()
-
-                    recovered += 1
-                    logger.info(
-                        "Session recovered",
-                        session_id=meta.session_id,
-                        tenant_id=meta.tenant_id,
-                        last_seq=meta.last_seq,
-                        has_vad=vad_service is not None,
-                        has_asr=asr_pipeline is not None,
+                # W8 A4 (J1) — the awaits since the I3 check (the re-post) can lose the lease
+                # too, and `_on_lease_lost` has then removed the session: starting its consumer
+                # and listener now would leave them running for a session nobody serves.
+                if claimed_lease is not None and claimed_lease.lost:
+                    raise SessionFencedError(
+                        f"session {meta.session_id} was taken over before its consumers started"
                     )
-                except Exception as exc:
-                    logger.error(
-                        "Failed to recover session",
-                        key=key_str,
-                        error=str(exc),
-                    )
-                    if acquired_capacity_slot:
-                        sid = session_id_for_cleanup or key_str.rsplit(":", 1)[-1]
-                        await self.remove_session(sid)
-                    elif session_id_for_cleanup:
-                        # Registered a bundle, then failed before claiming a slot.
-                        _spec_bundles_of(self).pop(session_id_for_cleanup, None)
+                await consumer.start()
+                await control_listener.start()
+                await session.force_persist()
+                await _arm_meta_ttl(self, meta.session_id)
+                await _index_open_session(self, meta.session_id)
 
-            if cursor == 0:
-                break
+                recovered += 1
+                logger.info(
+                    "Session recovered",
+                    session_id=meta.session_id,
+                    tenant_id=meta.tenant_id,
+                    last_seq=meta.last_seq,
+                    has_vad=vad_service is not None,
+                    has_asr=asr_pipeline is not None,
+                )
+            except Exception as exc:
+                logger.error(
+                    "Failed to recover session",
+                    key=key_str,
+                    error=str(exc),
+                )
+                # W8 A6 (#74) — counted (bounded), unless the lease was lost: then it is the new
+                # owner's session, not a failed rebuild.
+                if session_id_for_cleanup and not isinstance(exc, SessionFencedError):
+                    await _note_recovery_failure(self, meta, data)
+                if acquired_capacity_slot:
+                    sid = session_id_for_cleanup or key_str.rsplit(":", 1)[-1]
+                    await self.remove_session(sid)
+                elif session_id_for_cleanup:
+                    # Registered a bundle, then failed before claiming a slot.
+                    _spec_bundles_of(self).pop(session_id_for_cleanup, None)
+                    await self._release_session_lease(session_id_for_cleanup)
+            finally:
+                if building is not None:
+                    _end_local_build(self, building)
 
         if recovered:
             logger.info("Session recovery complete", recovered_sessions=recovered)
@@ -7689,6 +9057,7 @@ class SessionManager:
                     if teardown_summary:
                         await self._push_streaming_usage_back(teardown_summary, interrupted=True)
                         self._stash_teardown_summary(session_id, teardown_summary, pushed_back=True)
+                        await self._persist_teardown_stash(session_id)
                 except Exception as exc:
                     logger.error(
                         "Failed to reap session gracefully; forcing removal",
@@ -7809,11 +9178,90 @@ class SessionManager:
             entry = self._pending_teardown_summaries.pop(session_id, None)
             if entry is None or entry.pushed_back:
                 continue
+            # TASK-1184 W8 (decision c) — a DELETE on ANOTHER pod may have claimed it from Redis.
+            # Only a stash still there (taken now, so no pod claims it after) is pushed back; when
+            # Redis cannot say, push back — the ledger's idempotency key dedups a double.
+            try:
+                still_unclaimed = await self._redis.getdel(teardown_stash_key(session_id))
+            except Exception as exc:  # noqa: BLE001
+                logger.debug(
+                    "stt.stream.teardown_stash_check_failed", session_id=session_id, error=str(exc)
+                )
+                still_unclaimed = "unknown"
+            persisted: set[str] = getattr(self, "_task1184_persisted_stashes", set())
+            was_shared = session_id in persisted
+            persisted.discard(session_id)
+            if was_shared and not still_unclaimed:
+                continue
             logger.warning(
                 "stt.stream.teardown_stash_unclaimed",
                 session_id=session_id,
             )
             await self._push_streaming_usage_back(entry.summary, interrupted=True)
+
+    async def _persist_teardown_stash(self, session_id: str) -> None:
+        """TASK-1184 W8 (decision c) — copy a stashed summary to ``stt:{<sid>}:teardown``.
+
+        The DELETE that collects it may land on any pod. Same TTL as the local stash, plus a
+        margin so this pod's own sweep still finds the key when its local entry expires. Never
+        raises: the local stash keeps answering on this pod.
+        """
+        entry = self._pending_teardown_summaries.get(session_id)
+        if entry is None:
+            return
+        ttl_s = float(getattr(self, "_teardown_stash_ttl_s", _TEARDOWN_STASH_TTL_S))
+        margin_s = max(60.0, 3 * float(getattr(self, "_orphan_sweep_interval_s", 10.0)))
+        payload = {
+            "summary": entry.summary,
+            "pushed_back": entry.pushed_back,
+            "expires_at_epoch": time.time() + ttl_s,
+        }
+        try:
+            await self._redis.set(
+                teardown_stash_key(session_id),
+                json.dumps(payload),
+                ex=max(1, int(math.ceil(ttl_s + margin_s))),
+            )
+            persisted: set[str] = getattr(self, "_task1184_persisted_stashes", None) or set()
+            self._task1184_persisted_stashes = persisted
+            persisted.add(session_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "stt.stream.teardown_stash_persist_failed", session_id=session_id, error=str(exc)
+            )
+
+    async def claim_teardown_summary_shared(self, session_id: str) -> dict[str, Any] | None:
+        """The DELETE's claim, on whichever pod it lands (TASK-1184 W8, decision c).
+
+        Destructive everywhere at once: the Redis copy is taken with GETDEL, so two DELETEs on
+        two pods cannot both emit; this pod's local entry is popped too. Expired or already
+        pushed-back stashes answer ``None``, exactly as :meth:`claim_teardown_summary`.
+        """
+        local = self.claim_teardown_summary(session_id)
+        try:
+            raw = await self._redis.getdel(teardown_stash_key(session_id))
+        except Exception as exc:  # noqa: BLE001 — Redis down: the local answer stands
+            logger.debug(
+                "stt.stream.teardown_stash_claim_failed", session_id=session_id, error=str(exc)
+            )
+            return local
+        if not raw:
+            # Redis answered and holds nothing: either there never was a shared copy (its write
+            # failed — the local one stands) or another pod's DELETE already claimed it.
+            persisted = session_id in getattr(self, "_task1184_persisted_stashes", set())
+            getattr(self, "_task1184_persisted_stashes", set()).discard(session_id)
+            return None if persisted else local
+        getattr(self, "_task1184_persisted_stashes", set()).discard(session_id)
+        if local is not None:
+            return local
+        try:
+            stored = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+        except (TypeError, ValueError):
+            return None
+        if stored.get("pushed_back") or time.time() > float(stored.get("expires_at_epoch", 0)):
+            return None
+        summary = stored.get("summary")
+        return summary if isinstance(summary, dict) else None
 
     async def _push_streaming_usage_back(
         self, summary: dict[str, Any], *, interrupted: bool = True
@@ -7901,9 +9349,12 @@ class SessionManager:
         try:
             if source == "processed":
                 p_offset = self._processed_chunk_offsets.get(session.session_id, 0)
-                chunk_data = bytes(session.processed_audio_buffer[p_offset:])
+                chunk_data = _pcm_tail(session.processed_audio_buffer, p_offset)
                 if not chunk_data:
                     return
+                # TASK-1184 W9 (#70) — the raw side up to here is covered by this snapshot,
+                # so finalize's raw chunk is only the remainder, not the whole session.
+                raw_end = len(session.audio_buffer)
                 chunk_idx = self._processed_chunk_indices.get(session.session_id, 0)
                 blob = self._get_blob_service()
                 await blob.upload_streaming_processed_chunk(
@@ -7912,13 +9363,13 @@ class SessionManager:
                     session_id=session.session_id,
                     chunk_index=chunk_idx,
                 )
-                self._processed_chunk_offsets[session.session_id] = len(
-                    session.processed_audio_buffer
-                )
+                # W9 — by what was uploaded: audio appended during the await is the next chunk's.
+                self._processed_chunk_offsets[session.session_id] = p_offset + len(chunk_data)
                 self._processed_chunk_indices[session.session_id] = chunk_idx + 1
+                self._chunk_offsets[session.session_id] = raw_end
             else:
                 offset = self._chunk_offsets.get(session.session_id, 0)
-                chunk_data = bytes(session.audio_buffer[offset:])
+                chunk_data = _pcm_tail(session.audio_buffer, offset)
                 if not chunk_data:
                     return
                 chunk_idx = self._chunk_indices.get(session.session_id, 0)
@@ -7929,9 +9380,10 @@ class SessionManager:
                     session_id=session.session_id,
                     chunk_index=chunk_idx,
                 )
-                self._chunk_offsets[session.session_id] = len(session.audio_buffer)
+                self._chunk_offsets[session.session_id] = offset + len(chunk_data)
                 self._chunk_indices[session.session_id] = chunk_idx + 1
             self._last_snapshot_at[session.session_id] = time.monotonic()
+            await _persist_chunk_indices(self, session.session_id)
             logger.info(
                 "Audio chunk uploaded",
                 session_id=session.session_id,
@@ -7939,6 +9391,7 @@ class SessionManager:
                 chunk_bytes=len(chunk_data),
             )
         except Exception as exc:
+            streaming_recording_upload_failed("chunk")
             logger.warning(
                 "Audio chunk upload failed (non-fatal)",
                 session_id=session.session_id,
@@ -7957,38 +9410,261 @@ class SessionManager:
             "started_at": datetime.utcnow().isoformat(),
             "max_streams": str(self._profile.max_concurrent_streams),
         }
+        # TASK-1184 W8 (C-W8-4) — the address the gateway calls this worker on.
+        addr = worker_address(self)
+        if addr:
+            value["addr"] = addr
         await self._redis.hset(key, mapping=value)
         await self._redis.expire(key, self._heartbeat_ttl_s)
         logger.info("Worker registered", worker_id=self._worker_id, key=key)
 
     async def _unregister_worker(self) -> None:
         """Remove this worker's heartbeat key from Redis."""
+        await retire_worker_admission(self)
         key = worker_key(self._worker_id)
         await self._redis.delete(key)
         logger.info("Worker unregistered", worker_id=self._worker_id)
 
     async def _heartbeat_loop(self) -> None:
-        """Periodically extend the worker heartbeat TTL."""
+        """Beat on a fixed cadence: renew the leases, extend the worker key, re-assert admission.
+
+        TASK-1184 W8 (§1b) — nothing else runs here. The sweeps moved to
+        :meth:`_maintenance_loop`: awaited on this loop they delayed the worker key's EXPIRE past
+        its TTL under load, and peers took over sessions whose creator was alive (#61).
+        """
+        last_tick = time.monotonic()
         try:
             while self._running:
                 await asyncio.sleep(self._heartbeat_interval_s)
-                await self._reconcile_capacity_guard()
-                # TASK-985 M-23 — teardown summaries the gateway never claimed.
-                await self._sweep_teardown_summaries()
-                key = worker_key(self._worker_id)
-                # Update session list and extend TTL
-                session_ids = list(self._sessions.keys())
-                await self._redis.hset(
-                    key,
-                    mapping={
-                        "sessions": ",".join(session_ids),
-                        "active_sessions": str(len(session_ids)),
-                        "last_heartbeat": datetime.utcnow().isoformat(),
-                    },
+                now = time.monotonic()
+                HEARTBEAT_OVERRUN_SECONDS.observe(
+                    max(0.0, now - last_tick - float(self._heartbeat_interval_s))
                 )
-                await self._redis.expire(key, self._heartbeat_ttl_s)
+                last_tick = now
+                await self._heartbeat_tick()
         except asyncio.CancelledError:
             pass
+
+    async def _heartbeat_tick(self) -> None:
+        """One beat: lease renewals FIRST, then the worker key, then admission. Never raises.
+
+        Each step is time-boxed at half the interval, so one slow step cannot starve the next.
+        """
+        budget = max(0.05, float(self._heartbeat_interval_s) / 2)
+        await _bounded("lease_renew", self._renew_session_leases(), budget)
+        await _bounded("worker_beat", self._beat_worker_key(), budget)
+        await _bounded(
+            "admission_beat", heartbeat_session_admission(self, started_at=time.time()), budget
+        )
+
+    async def _beat_worker_key(self) -> None:
+        """The worker hash (+ ``addr``) and its EXPIRE, in one pipeline."""
+        key = worker_key(self._worker_id)
+        session_ids = list(self._sessions.keys())
+        mapping = {
+            "sessions": ",".join(session_ids),
+            "active_sessions": str(len(session_ids)),
+            "last_heartbeat": datetime.utcnow().isoformat(),
+        }
+        addr = worker_address(self)
+        if addr:
+            mapping["addr"] = addr
+        await beat_worker_key(self._redis, key, mapping, self._heartbeat_ttl_s)
+
+    async def _maintenance_loop(self) -> None:
+        """TASK-1184 W8 (§1b) — the sweeps, every ``orphanSweepIntervalS``, off the heartbeat."""
+        try:
+            while self._running:
+                await asyncio.sleep(float(getattr(self, "_orphan_sweep_interval_s", 10.0)))
+                await self._maintenance_tick()
+        except asyncio.CancelledError:
+            pass
+
+    async def _maintenance_tick(self) -> None:
+        """Capacity reconcile, teardown-summary sweep, orphan sweep. One failure skips one step."""
+        for step, run in (
+            ("capacity_reconcile", self._reconcile_capacity_guard),
+            # TASK-985 M-23 — teardown summaries the gateway never claimed.
+            ("teardown_sweep", self._sweep_teardown_summaries),
+            # TASK-1184 W3 (G-2) — sessions whose worker is gone.
+            ("orphan_sweep", self._sweep_orphaned_sessions),
+        ):
+            try:
+                await run()
+            except Exception as exc:  # noqa: BLE001 — the next step still runs
+                logger.warning(
+                    "stt.stream.maintenance_step_failed",
+                    step=step,
+                    worker_id=self._worker_id,
+                    error=str(exc),
+                )
+
+    # ------------------------------------------------------------------
+    # TASK-1184 W3/W8 — orphan sweep and the per-session owner lease (§5.5, §1a)
+    # ------------------------------------------------------------------
+
+    async def _sweep_orphaned_sessions(self) -> None:
+        """Take over ACTIVE sessions whose worker's heartbeat is gone. Never raises.
+
+        The same rebuild as start-up recovery; a draining worker takes nothing new on.
+        """
+        if getattr(self, "_draining", False) or not getattr(self, "_running", False):
+            return
+        try:
+            await self._recover_sessions()
+        except Exception as exc:  # noqa: BLE001 — a sweep must never break the loop
+            logger.warning(
+                "stt.stream.orphan_sweep_failed", worker_id=self._worker_id, error=str(exc)
+            )
+
+    def _lease_ttl_ms(self) -> int:
+        # The worker heartbeat TTL: a lease lapses exactly when its holder would be presumed dead.
+        return int(_lease_ttl_s(self) * 1000)
+
+    async def _claim_session_lease(self, session_id: str) -> int | None:
+        """The epoch of a won claim, or ``None`` when another worker holds the session.
+
+        A Redis failure claims nothing: a sweep never rebuilds a session it could not fence.
+        """
+        try:
+            lease = await _claim_lease(self, session_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "stt.stream.session_lease_claim_failed", session_id=session_id, error=str(exc)
+            )
+            return None
+        if lease is None:
+            return None
+        logger.info(
+            "stt.stream.session_claimed",
+            session_id=session_id,
+            worker_id=self._worker_id,
+            epoch=lease.epoch,
+        )
+        return lease.epoch
+
+    async def _renew_session_leases(self) -> None:
+        """Renew every held lease in ONE pipeline of single-slot scripts.
+
+        A renewal that comes back moves the lease's local deadline on (from when it was SENT); a
+        refused one means another worker holds the session now, and the lease is marked lost —
+        which stops the session here without finalizing it (:meth:`_on_lease_lost`). A Redis
+        error renews nothing: the deadlines run on, and the consumers stop dispatching at them.
+        """
+        held = _held_leases_of(self)
+        leases = []
+        for session_id, lease in list(held.items()):
+            if session_id not in self._sessions and session_id not in getattr(
+                self, "_creating", ()
+            ):
+                held.pop(session_id, None)
+                continue
+            leases.append(lease)
+        if not leases:
+            return
+        try:
+            sent_at, results = await renew_session_leases(self._redis, leases)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "stt.stream.session_lease_renew_failed", worker_id=self._worker_id, error=str(exc)
+            )
+            return
+        for lease, result in zip(leases, results, strict=False):
+            if isinstance(result, Exception):
+                logger.debug(
+                    "stt.stream.session_lease_renew_failed",
+                    session_id=lease.session_id,
+                    error=str(result),
+                )
+                continue
+            if int(result) == 1:
+                lease.renewed(sent_at)
+                continue
+            logger.warning(
+                "stt.stream.session_lease_lost",
+                session_id=lease.session_id,
+                worker_id=self._worker_id,
+                epoch=lease.epoch,
+            )
+            lease.mark_lost()
+
+    async def _on_lease_lost(self, session_id: str, *, reason: str = "lease_lost") -> None:
+        """TASK-1184 W8 (§1a) — another worker holds this session: stop serving it, here, now.
+
+        Ingest stops without acknowledging what it did not dispatch (the new owner's first pass
+        takes it), control stops, inference is cancelled, and the session is removed LOCALLY:
+        nothing is persisted, finalized, uploaded or summarized — the session did not end, it
+        moved. Never raises.
+        """
+        lease = _held_leases_of(self).pop(session_id, None)
+        if lease is not None:
+            lease.lost = True
+        session = self._sessions.get(session_id)
+        if session is None:
+            return
+        logger.warning(
+            "stt.stream.session_fenced",
+            session_id=session_id,
+            worker_id=self._worker_id,
+            epoch=lease.epoch if lease is not None else None,
+            reason=reason,
+        )
+        # In memory only: every other finalizer now sees a closed session and stands down.
+        session.status = SessionStatus.CLOSED
+        try:
+            await self.remove_session(session_id, outcome=None)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "stt.stream.session_fence_cleanup_failed", session_id=session_id, error=str(exc)
+            )
+
+    async def _claim_finalize(self, session: StreamSession) -> bool:
+        """TASK-1184 W8 (§1a) — ``FINALIZING`` is written only while the lease is ours.
+
+        It gates everything a finalize does that another owner must not also do: the uploads,
+        the transcript outbox and the teardown stash. An unfenced session (no lease) finalizes as
+        before; a Redis error falls back to the local validity deadline.
+        """
+        session_id = session.session_id
+        lease = _held_leases_of(self).get(session_id)
+        if lease is None:
+            return True
+        if lease.lost:
+            return False
+        try:
+            await _session_redis(self, session_id).hset(
+                session_meta_key(session_id), "status", SessionStatus.FINALIZING.value
+            )
+        except SessionFencedError:
+            return False
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "stt.stream.finalize_claim_unknown", session_id=session_id, error=str(exc)
+            )
+            return lease.valid()
+        return True
+
+    async def session_owner(self, session_id: str) -> str | None:
+        """The worker holding ``session_id``'s lease, or ``None`` (none, or Redis cannot say)."""
+        try:
+            return await read_lease_holder(self._redis, session_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("stt.stream.session_owner_unknown", session_id=session_id, error=str(exc))
+            return None
+
+    async def _release_session_lease(self, session_id: str) -> None:
+        lease = _held_leases_of(self).pop(session_id, None)
+        if lease is None:
+            return
+        # W8 A3 (I2) — released here: a late fenced write or GET check must not re-hold it at
+        # the same epoch (it would block a peer's claim for a TTL and misroute calls).
+        lease.lost = True
+        try:
+            await release_session_lease(self._redis, session_id, self._worker_id, lease.epoch)
+        except Exception as exc:  # noqa: BLE001 — the lease lapses on its TTL anyway
+            logger.debug(
+                "stt.stream.session_lease_release_failed", session_id=session_id, error=str(exc)
+            )
 
     async def _reconcile_capacity_guard(self) -> None:
         """Self-heal leaked capacity slots that are not present in session maps.

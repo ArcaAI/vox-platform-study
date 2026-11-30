@@ -21,7 +21,74 @@
  * written against the SSE lane needs no second parser, only this decode.
  */
 
-import { SocketUnavailableError } from './errors';
+import { HopeAPIError, SocketUnavailableError, parseRetryAfterMs } from './errors';
+
+/**
+ * TASK-1184 W8 F8 (OD-W7-46) — RFC 6455 "try again later". The gateway closes the run-socket
+ * handshake with it, reason `{"code":"TICKET_STORE_UNAVAILABLE","retryAfterSeconds":n}`, when the
+ * ticket store cannot redeem the ticket: retryable, unlike the generic 4401.
+ */
+export const WS_TRY_AGAIN_LATER_CLOSE_CODE = 1013;
+
+/**
+ * The retry budget for "try again later" — the browser `SttWebSocketClient` defaults
+ * (`DEFAULT_STT_RECONNECT_POLICY`: 5 attempts, 1 s base, 15 s cap), inlined because this package has
+ * no runtime dependencies.
+ */
+export const TICKET_STORE_RETRY_POLICY = { maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000 } as const;
+
+/** Largest delay `setTimeout` accepts. */
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
+/** The socket closed 1013: the gateway asked to try again later. `retryAfterMs` is its hint, or `null`. */
+export class SocketTryAgainLaterError extends Error {
+  readonly retryAfterMs: number | null;
+
+  constructor(retryAfterMs: number | null) {
+    super('The workflow run socket was refused for now (try again later): the stream ticket store is unavailable.');
+    this.name = 'SocketTryAgainLaterError';
+    this.retryAfterMs = retryAfterMs;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+/** The retry hint of a 1013 close reason (`retryAfterSeconds`, else `retryAfterMs`), in ms, or `null`. */
+export function retryAfterMsFromCloseReason(reason: unknown): number | null {
+  if (typeof reason !== 'string' || reason === '') return null;
+  try {
+    const parsed = JSON.parse(reason) as { retryAfterMs?: unknown; retryAfterSeconds?: unknown };
+    const seconds = parsed?.retryAfterSeconds;
+    const ms = typeof seconds === 'number' ? seconds * 1000 : typeof parsed?.retryAfterMs === 'number' ? parsed.retryAfterMs : undefined;
+    return typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 ? Math.min(ms, MAX_TIMER_DELAY_MS) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether an error is a retryable "try again later" — a 1013 close, or a 503 ticket mint — and its
+ * hint in ms (`null` when none was named). `undefined` = not retryable (4401, 401, anything else).
+ */
+export function tryAgainLaterHint(error: unknown): { hintMs: number | null } | undefined {
+  if (error instanceof SocketTryAgainLaterError) return { hintMs: error.retryAfterMs };
+  if (error instanceof HopeAPIError && error.status === 503) {
+    const ms = parseRetryAfterMs(error.headers?.get('retry-after'));
+    return { hintMs: ms === undefined ? null : Math.min(ms, MAX_TIMER_DELAY_MS) };
+  }
+  return undefined;
+}
+
+/**
+ * The wait before retry `attempt` (1-based), the browser STT client's rule: a server hint REPLACES
+ * the backoff and is a FLOOR, the jitter above it (half the hint, at least one base delay); without
+ * one, exponential backoff with jitter.
+ */
+export function tryAgainLaterDelayMs(attempt: number, hintMs: number | null): number {
+  const { baseDelayMs, maxDelayMs } = TICKET_STORE_RETRY_POLICY;
+  if (hintMs !== null) return Math.round(hintMs + Math.random() * Math.max(hintMs * 0.5, baseDelayMs));
+  const exponential = Math.min(baseDelayMs * Math.pow(2, attempt - 1), maxDelayMs);
+  return Math.round(exponential + Math.random() * exponential * 0.5);
+}
 
 /** One decoded frame from the run socket — the gateway's `{ event, id?, data }` envelope. */
 export interface SocketFrame {
@@ -131,7 +198,10 @@ export async function* readSocketFrames(url: string, options: ReadSocketFramesOp
     notify();
   }) as (event: never) => void);
 
-  socket.addEventListener('close', (() => {
+  socket.addEventListener('close', ((event: { code?: unknown; reason?: unknown } | undefined) => {
+    // TASK-1184 W8 F8 — 1013 is "try again later", not the end of the stream: surface it so the
+    // caller can re-mint and reopen. Every other close ends the stream as before.
+    if (event?.code === WS_TRY_AGAIN_LATER_CLOSE_CODE) failure ??= new SocketTryAgainLaterError(retryAfterMsFromCloseReason(event.reason));
     done = true;
     notify();
   }) as (event: never) => void);

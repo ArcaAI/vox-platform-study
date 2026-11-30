@@ -71,6 +71,72 @@ const AUDIT = {
 
 type RouteOverrides = Partial<Record<'usage' | 'health' | 'audit' | 'tenants', () => Response>>;
 
+/** TASK-1188 G3 / H6 — the tenant's own latency per provider and BYO calls (`tenants/me/*`). */
+const LATENCY = {
+  from: '2026-11-16T00:00:00.000Z',
+  to: '2026-11-23T00:00:00.000Z',
+  rows: [{ tenantId: TENANT_ID, provider: 'openai', attempts: 120, errors: 3, errorRatePct: 2.5, p50LatencyMs: 640, p95LatencyMs: 3400, p50TtftMs: null, p95TtftMs: null }],
+  limit: 50,
+  offset: 0,
+  hasMore: false,
+};
+/** TASK-1188 C-4 — the tenant's own caps: one reached. */
+const MY_CAPS = [
+  {
+    id: 'cap-1',
+    tenantId: TENANT_ID,
+    service: 'llm',
+    provider: 'azure',
+    connectionId: null,
+    monthlyCapMicros: 100000000,
+    notifyAtPct: [80, 100],
+    resourceStatus: 'ENABLED',
+    period: '2026-11',
+    spentMicros: 104000000,
+    spentPct: 104,
+    reached: true,
+    lastNotifiedPct: 100,
+    lastNotifiedPeriod: '2026-11',
+    version: 2,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-20T00:00:00.000Z',
+  },
+];
+const BYO = {
+  from: LATENCY.from,
+  to: LATENCY.to,
+  data: [
+    {
+      id: 'att-1',
+      requestId: 'req-1',
+      startedAt: '2026-11-22T10:15:00.000Z',
+      service: 'text',
+      operation: 'summarize',
+      provider: 'openai-compatible',
+      connectionId: 'c-1',
+      model: 'llama-3.1-70b',
+      agentSlug: 'discharge-summary',
+      deployment: 'BYOK',
+      locality: 'local',
+      status: 'ok',
+      errorClass: null,
+      totalMs: 1830,
+      ttftMs: null,
+      inputTokens: 900,
+      outputTokens: 300,
+      requestBytes: 4096,
+      responseBytes: 2048,
+      cpuSeconds: 0.12,
+      inboundDecision: 'ALLOW',
+      outboundDecision: 'WARN',
+      evaluationIds: ['ev-1'],
+    },
+  ],
+  nextCursor: null,
+  hasMore: false,
+  limit: 25,
+};
+
 function installFetch(overrides: RouteOverrides = {}) {
   const fetchMock = vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
@@ -81,6 +147,10 @@ function installFetch(overrides: RouteOverrides = {}) {
     }
     if (url.includes('admin/health/services')) return (overrides.health ?? (() => Response.json(HEALTH)))();
     if (url.includes('admin/audit-logs')) return (overrides.audit ?? (() => Response.json(AUDIT)))();
+    if (url.includes('tenants/me/usage-latency')) return Response.json(LATENCY);
+    if (url.includes('tenants/me/spend-caps')) return Response.json(MY_CAPS);
+    if (url.includes('admin/providers/')) return Response.json([]);
+    if (url.includes('tenants/me/byo-activity')) return Response.json(BYO);
     throw new Error(`Unexpected fetch in test: ${url}`);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -149,6 +219,32 @@ describe('TenantDashboard', () => {
 
     const stats = await screen.findByRole('region', { name: /key metrics/i });
     expect(await within(stats).findByText('usage unavailable')).toBeDefined();
+  });
+
+  it('shows the tenant’s own latency per provider and its BYO calls with their safety checks (TASK-1188 G3 / H6)', async () => {
+    const fetchMock = installFetch();
+    renderWithProviders(<TenantDashboard />);
+
+    const latency = await screen.findByRole('table', { name: 'Latency and errors by provider' });
+    expect(within(latency).getByText('openai')).toBeDefined();
+    expect(within(latency).getByText('3.4 s')).toBeDefined();
+    const byo = await screen.findByRole('table', { name: 'Calls on the tenant’s own providers' });
+    expect(within(byo).getByText('Allowed')).toBeDefined();
+    expect(within(byo).getByText('Warned')).toBeDefined();
+    // Its own tenant only: never the admin cross-tenant reads.
+    expect(callsTo(fetchMock, 'admin/usage/')).toBe(0);
+  });
+
+  it('lists the tenant’s own spend caps with their progress, read-only (TASK-1188 C-4 / H4)', async () => {
+    const fetchMock = installFetch();
+    renderWithProviders(<TenantDashboard />);
+
+    const caps = await screen.findByRole('table', { name: 'Monthly spend caps' });
+    expect(within(caps).getByText('Reached')).toBeDefined();
+    expect(within(caps).getByText(/\$104\.00 of \$100\.00/)).toBeDefined();
+    expect(within(caps).getByRole('progressbar', { name: /104% of the monthly cap spent/ })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Edit the cap|Add spend cap/ })).toBeNull();
+    expect(callsTo(fetchMock, 'admin/tenants/') - callsTo(fetchMock, `admin/tenants/${TENANT_ID}/usage`)).toBe(0);
   });
 
   it('has no axe violations', async () => {

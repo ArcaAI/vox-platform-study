@@ -79,4 +79,31 @@ describe('pool roles claimed by the client factories', () => {
     module.getExtendedPrismaClient();
     expect(createObservedPgAdapter).toHaveBeenCalledWith('extended', expect.objectContaining({ max: 9, connectionTimeoutMillis: 5_000 }));
   });
+
+  // TASK-1184 W11a (F-E14-1): every pool drops dead sockets — keepalive, idle/connect bounds and a
+  // client-side query timeout — on BOTH singletons, and the query timeout honours its env override.
+  it('hands every pool the dead-peer options (keepalive, idle, connect and client-side query timeouts)', async () => {
+    process.env.PRISMA_PG_QUERY_TIMEOUT_MS = '45000';
+    const module = await import('../client.js');
+    const { DeadPeerAwareClient } = await import('../pool-resilience.js');
+    module.getExtendedPrismaClient();
+    module.getPlatformAdminPrismaClient_Unscoped();
+    for (const call of createObservedPgAdapter.mock.calls as unknown as Array<[string, Record<string, unknown>]>) {
+      expect(call[1]).toMatchObject({
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10_000,
+        connectionTimeoutMillis: 5_000,
+        idleTimeoutMillis: 30_000,
+        query_timeout: 45_000,
+        Client: DeadPeerAwareClient,
+      });
+    }
+    expect(createObservedPgAdapter).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses an invalid PRISMA_PG_QUERY_TIMEOUT_MS instead of building an unbounded pool', async () => {
+    process.env.PRISMA_PG_QUERY_TIMEOUT_MS = 'forever';
+    const module = await import('../client.js');
+    expect(() => module.getExtendedPrismaClient()).toThrow(/PRISMA_PG_QUERY_TIMEOUT_MS/);
+  });
 });

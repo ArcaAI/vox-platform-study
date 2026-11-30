@@ -7,6 +7,7 @@
 
 import { getJson, getWithEtag, patchWithEtag, postJson, putJson, versionFromEtag } from '@/shared/api';
 import type { WithEtag } from '@/shared/api';
+import { etagOfVersion, type PublishImpact } from '@/shared/ai-platform/publish-scope';
 import { SYSTEM_TENANT_ID } from '@/shared/catalog';
 import type { AiModel } from './types';
 
@@ -87,14 +88,8 @@ export function registerFromProvider(body: RegisterFromProviderRequest): Promise
 
 // ── Availability by plan (D-3) ───────────────────────────────────────────────────────────────────────
 
-export interface AvailabilityImpact {
-  /** Tenants whose plan loses the model. */
-  tenantCount: number;
-  /** Agents in those tenants bound to the model (selected or fallback). */
-  agentCount: number;
-  tenants: { id: string; name: string | null; plan: string }[];
-  agents: { tenantId: string; id: string; name: string }[];
-}
+/** Tenants that lose the model, and their agents (and, TASK-1188 J5, workflows) bound to it. */
+export type AvailabilityImpact = PublishImpact;
 
 export interface ModelAvailabilityChange {
   modelId: string;
@@ -103,21 +98,46 @@ export interface ModelAvailabilityChange {
   previousLimitedToPlans: string[];
   /** Plans that could use the model before and cannot after. */
   losingPlans: string[];
+  /** TASK-1188 C-3 — the tenants the model is published to after the change (empty = every tenant). Absent from an older gateway. */
+  limitedToTenants?: string[];
+  previousLimitedToTenants?: string[];
   applied: boolean;
   version: number;
   impact: AvailabilityImpact;
 }
 
-/** The row's ETag, then `PATCH :id/availability` (If-Match required, 412 on drift). `dryRun` writes nothing. */
-export async function changeModelAvailability(id: string, limitedToPlans: AiPlan[], dryRun: boolean): Promise<ModelAvailabilityChange> {
-  const row: WithEtag<AiModel | null> = await getWithEtag(`admin/ai-models/${encodeURIComponent(id)}`);
-  const etag = row.etag;
+export interface ChangeModelAvailabilityOptions {
+  /** TASK-1188 C-3 — the tenants to publish to (empty = every tenant). Omitted = unchanged. */
+  limitedToTenants?: readonly string[];
+  /**
+   * The row version the caller read when it opened the editor. When set it is the If-Match (412 when the row moved
+   * since); when absent the row is read for its current ETag first.
+   */
+  expectedVersion?: number;
+}
+
+/** `PATCH :id/availability` with If-Match (412 on drift). `dryRun` writes nothing. */
+export async function changeModelAvailability(
+  id: string,
+  limitedToPlans: AiPlan[],
+  dryRun: boolean,
+  options: ChangeModelAvailabilityOptions = {},
+): Promise<ModelAvailabilityChange> {
+  let etag: string | null;
+  if (options.expectedVersion !== undefined) {
+    etag = etagOfVersion(options.expectedVersion);
+  } else {
+    const row: WithEtag<AiModel | null> = await getWithEtag(`admin/ai-models/${encodeURIComponent(id)}`);
+    etag = row.etag;
+  }
   if (!etag) throw new Error('The model could not be read, so its availability was not changed.');
-  const { data } = await patchWithEtag<ModelAvailabilityChange>(
-    `admin/ai-models/${encodeURIComponent(id)}/availability`,
-    { limitedToPlans, dryRun, expectedVersion: versionFromEtag(etag) },
-    etag,
-  );
+  const body = {
+    limitedToPlans,
+    ...(options.limitedToTenants !== undefined ? { limitedToTenants: [...options.limitedToTenants] } : {}),
+    dryRun,
+    expectedVersion: versionFromEtag(etag),
+  };
+  const { data } = await patchWithEtag<ModelAvailabilityChange>(`admin/ai-models/${encodeURIComponent(id)}/availability`, body, etag);
   return data;
 }
 

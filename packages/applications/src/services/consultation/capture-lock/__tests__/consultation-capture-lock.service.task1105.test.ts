@@ -319,7 +319,7 @@ describe('resolvePolicy (tenant → SYSTEM → code default, open-to-default)', 
 
   it('exclusive is on only for a literal true; an unusable lease length serves the default', async () => {
     settings.resolveEffective.mockImplementation(async (key: string) => ({ value: key === CONSULTATION_CAPTURE_EXCLUSIVE_KEY ? 'true' : 7 }));
-    expect(await make().resolvePolicy('tenant-1')).toEqual({ exclusive: false, leaseSeconds: 45 });
+    expect(await make().resolvePolicy('tenant-1')).toEqual({ exclusive: false, leaseSeconds: 180 });
   });
 
   it('an accepted custom lease length is served', async () => {
@@ -327,10 +327,10 @@ describe('resolvePolicy (tenant → SYSTEM → code default, open-to-default)', 
     expect(await make().resolvePolicy('tenant-1')).toEqual({ exclusive: true, leaseSeconds: 90 });
   });
 
-  it('settings unreadable or unwired ⇒ the code defaults (off, 45 s)', async () => {
+  it('settings unreadable or unwired ⇒ the code defaults (off, 180 s)', async () => {
     settings.resolveEffective.mockRejectedValue(new Error('registry down'));
-    expect(await make().resolvePolicy('tenant-1')).toEqual({ exclusive: false, leaseSeconds: 45 });
-    expect(await make({ settings: undefined }).resolvePolicy('tenant-1')).toEqual({ exclusive: false, leaseSeconds: 45 });
+    expect(await make().resolvePolicy('tenant-1')).toEqual({ exclusive: false, leaseSeconds: 180 });
+    expect(await make({ settings: undefined }).resolvePolicy('tenant-1')).toEqual({ exclusive: false, leaseSeconds: 180 });
   });
 
   it('claim uses the resolved lease length as the TTL', async () => {

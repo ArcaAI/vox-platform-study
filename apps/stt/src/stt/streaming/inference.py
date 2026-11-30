@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import math
 import re
 import time
 from collections.abc import Mapping, Sequence
@@ -457,6 +458,10 @@ class StreamingInferenceWorker:
         #: engine currently serving writes it, so the value observed while a span
         #: was open is that span's.
         self.last_byte_source: str | None = None
+        #: TASK-1188 P3-OD-2 — a REMOTE engine's own measured decode time (the vLLM pool's
+        #: `x_hope.decode_ms`), summed in seconds. A monotonic counter like the two above; an
+        #: engine that reports none leaves it alone, so a span on it bills no measured GPU.
+        self.cumulative_engine_seconds: float = 0.0
         # TASK-985 N-1 — probe the engine's signature HERE, at bind time, so a
         # mismatch is one WARNING at session start rather than a quiet
         # prompt-less transcript for forty minutes.
@@ -1580,6 +1585,7 @@ class StreamingInferenceWorker:
             # here rather than returned on `_InferenceResult` because the consumer
             # is the teardown summary, not the caption path.
             self._accumulate_network_bytes(result)
+            self._accumulate_engine_time(result)
             return _InferenceResult(
                 text=result.get("text") or "",
                 english_text=result.get("english_text"),
@@ -1614,6 +1620,18 @@ class StreamingInferenceWorker:
         if isinstance(response_bytes, int) and not isinstance(response_bytes, bool):
             self.cumulative_response_bytes += max(0, response_bytes)
         self.last_byte_source = byte_source
+
+    def _accumulate_engine_time(self, result: dict[str, Any]) -> None:
+        """Fold one utterance's measured engine time in (TASK-1188 P3-OD-2).
+
+        Only a remote engine that times its own decode reports ``engine_ms`` (the vLLM pool). A
+        missing, negative or non-numeric value adds nothing: an unmeasured decode is not a zero one.
+        """
+        engine_ms = result.get("engine_ms")
+        if isinstance(engine_ms, bool) or not isinstance(engine_ms, int | float):
+            return
+        if engine_ms >= 0 and math.isfinite(engine_ms):
+            self.cumulative_engine_seconds += engine_ms / 1000.0
 
     @staticmethod
     def _offset_word_timestamps(

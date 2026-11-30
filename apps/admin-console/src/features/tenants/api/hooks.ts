@@ -10,24 +10,31 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { ListParams } from '@/shared/api';
 import {
   archiveTenant,
+  createSpendCap,
   createTenant,
+  deleteSpendCap,
   deleteTenant,
   getFrontendConfig,
   getTenant,
   getTenantStorageBreakdown,
   getTenantTags,
   getTenantUsage,
+  listSpendCaps,
   listTenantConfigs,
   listTenants,
   provisionTenant,
   restoreTenant,
   setTenantTags,
   suspendTenant,
+  syncReferenceSet,
   updateFrontendConfig,
+  updateSpendCap,
   updateTenant,
   updateTenantConfigs,
 } from './client';
+import { spendCapKeys } from '@/shared/ai-platform/spend-caps';
 import { tenantKeys } from './keys';
+import type { CreateSpendCapRequest, UpdateSpendCapRequest } from './client';
 import type {
   CreateTenantRequest,
   ProvisionTenantRequest,
@@ -98,6 +105,12 @@ export function useProvisionTenant() {
   return useMutation({ mutationFn: (body: ProvisionTenantRequest) => provisionTenant(body), onSuccess: invalidate });
 }
 
+/** TASK-1188 J4 — re-sync the tenant from the platform reference set; the summary is the mutation's data. */
+export function useSyncReferenceSet() {
+  const invalidate = useInvalidateTenants();
+  return useMutation({ mutationFn: (id: string) => syncReferenceSet(id), onSuccess: invalidate });
+}
+
 export function useUpdateTenant() {
   const invalidate = useInvalidateTenants();
   return useMutation({
@@ -150,4 +163,33 @@ export function useUpdateFrontendConfig() {
       updateFrontendConfig(body, etag, tenantId),
     onSuccess: invalidate,
   });
+}
+
+// ── Provider spend caps (TASK-1188 C-4) ──────────────────────────────────────────────────────────
+
+export function useTenantSpendCaps(tenantId: string) {
+  return useQuery({ queryKey: spendCapKeys.tenant(tenantId), queryFn: () => listSpendCaps(tenantId), enabled: !!tenantId, retry: false });
+}
+
+function useInvalidateSpendCaps() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: spendCapKeys.root });
+}
+
+export function useCreateSpendCap(tenantId: string) {
+  const invalidate = useInvalidateSpendCaps();
+  return useMutation({ mutationFn: (body: CreateSpendCapRequest) => createSpendCap(tenantId, body), onSuccess: invalidate });
+}
+
+export function useUpdateSpendCap(tenantId: string) {
+  const invalidate = useInvalidateSpendCaps();
+  return useMutation({
+    mutationFn: ({ capId, body, version }: { capId: string; body: UpdateSpendCapRequest; version: number }) => updateSpendCap(tenantId, capId, body, version),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteSpendCap(tenantId: string) {
+  const invalidate = useInvalidateSpendCaps();
+  return useMutation({ mutationFn: (capId: string) => deleteSpendCap(tenantId, capId), onSuccess: invalidate });
 }

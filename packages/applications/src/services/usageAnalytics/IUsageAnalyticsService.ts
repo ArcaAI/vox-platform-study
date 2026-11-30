@@ -1,6 +1,14 @@
 import { AiCapability } from '@arcaai/domains';
 
-import { BudgetBurndownResponse, CostPerEncounterResponse, TopTenantsResponse, UsageSummaryResponse, UsageTimeseriesResponse } from './dto';
+import {
+  BudgetBurndownResponse,
+  ByoActivityPageResponse,
+  CostPerEncounterResponse,
+  ProviderLatencyResponse,
+  TopTenantsResponse,
+  UsageSummaryResponse,
+  UsageTimeseriesResponse,
+} from './dto';
 import { UsageTimeseriesGranularity } from './range-bounds';
 
 export interface UsageTimeseriesQuery {
@@ -26,6 +34,25 @@ export interface TopTenantsQuery {
  * by the controller (`resolveScopedTenantId`); `getTopTenants` is the one
  * deliberately cross-tenant exception (SUPER_ADMIN only).
  */
+/** TASK-1188 G3 — window (default the last 7 days, at most 31) and page of the latency read. */
+export interface ProviderLatencyQuery {
+  from?: string;
+  to?: string;
+  /** Default 50, at most 100. */
+  limit?: number;
+  /** Default 0. */
+  offset?: number;
+}
+
+/** TASK-1188 H6 — window (default the last 7 days, at most 31) and keyset page of the BYO activity read. */
+export interface ByoActivityQuery {
+  from?: string;
+  to?: string;
+  /** Default 25, at most 100. */
+  limit?: number;
+  cursor?: string;
+}
+
 export interface IUsageAnalyticsService {
   /** Units + rated cost per capability × provider × model for a billing period. BYOK notional split out. */
   getUsageSummary(tenantId: string, period: string): Promise<UsageSummaryResponse>;
@@ -56,6 +83,15 @@ export interface IUsageAnalyticsService {
    * business learning the metering schema to answer it.
    */
   getWorkflowRunCpuSeconds(tenantId: string, sessionId: string): Promise<number | null>;
+
+  /**
+   * TASK-1188 G3 — p50/p95 latency and error rate per provider from the attempt record. With a
+   * tenant: that tenant's usage view. With none: the cross-tenant per-tenant table, SUPER_ADMIN only.
+   */
+  getProviderLatency(tenantId: string | undefined, query: ProviderLatencyQuery): Promise<ProviderLatencyResponse>;
+
+  /** TASK-1188 H6 — the tenant's BYO calls with the guardrail verdicts of each request. */
+  listByoActivity(tenantId: string, query: ByoActivityQuery): Promise<ByoActivityPageResponse>;
 }
 
 export const IUsageAnalyticsService = Symbol('IUsageAnalyticsService');

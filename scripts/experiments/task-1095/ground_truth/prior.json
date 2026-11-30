@@ -1,0 +1,11 @@
+{
+ "priorVisits": [
+  {"date":"2025-11-14","title":"PATIENT CASE SHEET","doctor":"Dr. SARAH CONNOR","department":"CARDIOLOGY",
+   "text":"Chief Complaints: ocassional palpitations. Known hypertension, currently on amlodipine 5 mg once daily (stopped by patient in 2026). BP 138/88. Allergy: penicillin (rash). Plan: review with reports after lipid profile."},
+  {"date":"2026-03-03","title":"PATIENT CASE SHEET","doctor":"Dr. JAMES HOWLETT","department":"NEUROLOGY",
+   "text":"Patient reports occasional dizziness. Neurological exam within normal limits. Advised MRI Brain. MRI not done."},
+  {"date":"2026-06-20","title":"DIABETES CLINIC","doctor":"Dr. ANEESH SUGUNAN","department":"BREAST AND ENDOCRINE SURGERY",
+   "text":"Type 2 diabetes on metformin 500 mg BD. HbA1c 7.8 %. Advised diet control. Atorvastatin 10 mg HS started."}
+ ],
+ "vitals": {"e1":{"bloodPressure":"152/94","heartRate":88},"e2":{"bloodPressure":"146/90","heartRate":82}}
+}

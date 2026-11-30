@@ -1,0 +1,67 @@
+// ============================================================================
+// TASK-1188 C-4 (P3-OD-3) — PROVIDER SPEND CAP
+// ============================================================================
+// A monthly money cap on ONE tenant's PLATFORM-FUNDED spend at one provider
+// (or one connection of it). CONFIGURATION, platform-governed: a platform
+// admin writes it; the row is owned by the capped tenant (tenantId = that
+// tenant) so the tenant can read its own caps and the resolver reads them on
+// the tenant's own scope.
+//
+// It sits BESIDE `TenantEntitlement.monthlySpendLimitMicros` (the tenant's
+// self-imposed total, 402) and never replaces it. A reached cap makes the
+// eligibility gate refuse that tier with `SPEND_CAP_REACHED`, so the chain
+// falls through to the next tier (OD-11). BYO provider spend never counts.
+//
+// Spend = daily rollups for the month + today's ledger, platform-funded only.
+// `lastNotifiedPct` / `lastNotifiedPeriod` make the 80 % / 100 % notices fire
+// once per cap per month.
+//
+// `connectionId` NULL = the cap covers every platform connection of
+// (service, provider). Postgres treats NULLs as distinct, so "at most one
+// provider-wide cap per (tenant, service, provider)" is enforced by the
+// service, not by the unique below.
+// ============================================================================
+
+model ProviderSpendCap {
+  // meta fields
+  metaData Json?  @map("_metadata") @db.JsonB
+  version  Int    @default(1) @map("_version")
+  id       String @id @default(uuid(7))
+
+  // multi tenant fields (the capped tenant)
+  tenantId String
+
+  // core fields
+  // PROVIDER_SERVICES vocabulary (llm | stt | tts | embeddings | ...).
+  service            String
+  // Provider id within the service (e.g. azure, openai, lm-studio).
+  provider           String
+  // A SYSTEM connection id; NULL = every platform connection of (service, provider).
+  connectionId       String?
+  // Monthly cap in micros of the tenant's billing currency (SELL side).
+  monthlyCapMicros   BigInt
+  // Thresholds (percent of the cap) that notify the tenant admins.
+  notifyAtPct        Int[]   @default([80, 100])
+  // Highest threshold already notified in `lastNotifiedPeriod` (YYYY-MM, UTC).
+  lastNotifiedPct    Int?
+  lastNotifiedPeriod String?
+
+  // resource status fields
+  resourceStatus          ResourceStatusType @default(ENABLED)
+  resourceStatusUpdatedAt DateTime?
+  resourceStatusUpdatedBy String?
+
+  // audit fields
+  createdBy String?  @default("60000000-0000-0000-0000-000000000000")
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // relations
+  connection AiProviderConnection? @relation("ProviderSpendCapConnection", fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, service, provider, connectionId], map: "ProviderSpendCap_tenant_service_provider_connection_key")
+  @@index([tenantId], name: "ProviderSpendCap_tenantId_idx")
+  @@index([connectionId], name: "ProviderSpendCap_connectionId_idx")
+  @@schema("core")
+}

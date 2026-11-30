@@ -4,6 +4,7 @@ import {
   buildGuardrailUsageBatches,
   buildLlmUsageBatches,
   buildNerUsageEvent,
+  jsonBodyBytes,
   derivedLocalPath,
   IActiveUserContext,
   IAiRoutingPolicyService,
@@ -11,6 +12,8 @@ import {
   ITenantNlpTaskInstructionsService,
   IUsageLedgerService,
   parseTextUsageDetail,
+  platformTaskVerdict,
+  PlatformTaskModelUnavailableException,
   resolveDeployment,
   TextRequestEnrichmentService,
   textWireProvider,
@@ -168,21 +171,25 @@ export class AiInferenceController {
     // plausibility bands, ConText/NegEx triggers and the NER contract. It travels with the MODEL.
     const clinicalTaxonomy = selection.clinicalTaxonomy;
 
-    const result = await this.client.classifyTokens({
+    const nerRequest = {
       text: body.text,
       // Absent => the model row's own declared strategy applies downstream.
       ...(body.aggregationStrategy ? { aggregation_strategy: body.aggregationStrategy } : {}),
       ...(body.language ? { language: body.language } : {}),
-      ...(modelName ? { model_name: modelName } : {}),
+      // TASK-1188 P2-OD-5 — always sent: `apps/nlp` refuses a call without one (400 MODEL_REQUIRED), and
+      // `resolveDefaultModelSelection` has already failed closed when none resolves.
+      model_name: modelName,
       ...(modelPath ? { model_path: modelPath } : {}),
       // OMITTED when the row declares none — the executor then disables the
       // passes it governs rather than substituting a literal.
       ...(clinicalTaxonomy ? { clinical_taxonomy: clinicalTaxonomy } : {}),
-    });
+    };
+    const result = await this.client.classifyTokens(nerRequest);
 
     // TASK-959 §3.2 — the same compute reading the agent NER route records. `result` is the
     // upstream body proxied verbatim, so the two fields are read off it rather than re-derived.
-    await this.emitNerUsage(body.text, modelName || null, result);
+    // TASK-1188 H1 — plus the gateway ↔ nlp hop bytes (the in-process engine calls nothing).
+    await this.emitNerUsage(body.text, modelName || null, result, selection.deploymentKind, nerRequest);
 
     return result;
   }
@@ -195,7 +202,13 @@ export class AiInferenceController {
    * caller holds a clinician role. Fail-open: no tenantId, no ledger wired, or
    * a ledger rejection all degrade to "not metered" — never a failed request.
    */
-  private async emitNerUsage(text: string, model: string | null, upstream?: Record<string, unknown>): Promise<void> {
+  private async emitNerUsage(
+    text: string,
+    model: string | null,
+    upstream?: Record<string, unknown>,
+    deployment?: AiDeploymentKind | null,
+    sent?: unknown,
+  ): Promise<void> {
     const tenantId = this.cls?.get('tenantId');
     if (!this.usageLedgerService || !tenantId) return;
     try {
@@ -210,6 +223,10 @@ export class AiInferenceController {
           // guessed: an absent or unrecognised value records characters and no compute.
           inferenceMs: nerInferenceMs(upstream?.inference_ms),
           device: nerDevice(upstream?.device),
+          // TASK-1188 J6 — the served row's deployment, as the text chain stamps locality.
+          deployment,
+          hopRequestBytes: sent === undefined ? null : jsonBodyBytes(sent),
+          hopResponseBytes: upstream === undefined ? null : jsonBodyBytes(upstream),
         }),
       );
     } catch (error) {
@@ -254,21 +271,31 @@ export class AiInferenceController {
     const selection = await this.resolveDefaultModelSelection('nlp.diagnosis');
     const nerSelection = await this.resolveDefaultModelSelection('nlp.ner');
 
-    const result = await this.client.suggestDiagnosis({
+    const diagnosisRequest = {
       text: body.text,
       ...(body.minConfidence !== undefined ? { min_confidence: body.minConfidence } : {}),
       ...(body.language ? { language: body.language } : {}),
-      ...(selection.sourceUri ? { model_name: selection.sourceUri } : {}),
+      // TASK-1188 P2-OD-5 — both models are always sent (each resolution failed closed if it had none).
+      model_name: selection.sourceUri,
       // Omitted when the row carries no localPath.
       ...(selection.localPath ? { model_path: selection.localPath } : {}),
-      ...(nerSelection.sourceUri ? { ner_model_name: nerSelection.sourceUri } : {}),
+      ner_model_name: nerSelection.sourceUri,
       ...(nerSelection.localPath ? { ner_model_path: nerSelection.localPath } : {}),
-    });
+    };
+    const result = await this.client.suggestDiagnosis(diagnosisRequest);
 
     // TASK-957 F-7b — this route runs TWO local models and recorded nothing. Its text units and
     // the seconds `apps/nlp` reports for them are billed under `nlp.classify`, a fresh key per
     // invocation (two diagnoses must be two rows, never one row and one silent replay).
-    await this.emitNlpClassifyUsage({ charCount: [...body.text].length, model: selection.sourceUri || null, upstream: result });
+    await this.emitNlpClassifyUsage({
+      charCount: [...body.text].length,
+      model: selection.sourceUri || null,
+      upstream: result,
+      deployment: selection.deploymentKind,
+      // TASK-1188 H1 — the gateway ↔ nlp hop.
+      hopRequestBytes: jsonBodyBytes(diagnosisRequest),
+      hopResponseBytes: jsonBodyBytes(result),
+    });
 
     return result;
   }
@@ -281,7 +308,14 @@ export class AiInferenceController {
    * must never fail a request that succeeded. The counter is what makes the loss alertable
    * rather than a warn line nobody reads (TASK-957 F-5).
    */
-  private async emitNlpClassifyUsage(params: { charCount?: number | null; model: string | null; upstream?: Record<string, unknown> }): Promise<void> {
+  private async emitNlpClassifyUsage(params: {
+    charCount?: number | null;
+    model: string | null;
+    upstream?: Record<string, unknown>;
+    deployment?: AiDeploymentKind | null;
+    hopRequestBytes?: number | null;
+    hopResponseBytes?: number | null;
+  }): Promise<void> {
     const tenantId = this.cls?.get('tenantId');
     if (!this.usageLedgerService || !tenantId) return;
     const batch = buildNlpClassifyUsage({
@@ -294,6 +328,9 @@ export class AiInferenceController {
       // unrecognised value records the text units and no compute.
       inferenceMs: nerInferenceMs(params.upstream?.inference_ms),
       device: nerDevice(params.upstream?.device),
+      deployment: params.deployment,
+      hopRequestBytes: params.hopRequestBytes,
+      hopResponseBytes: params.hopResponseBytes,
     });
     if (!batch) return;
     try {
@@ -508,7 +545,7 @@ export class AiInferenceController {
    */
   private async resolveTextSelection(
     taskKey: 'nlp.topic' | 'nlp.intent',
-  ): Promise<{ text_provider: string; text_model: string; text_provider_overrides: unknown }> {
+  ): Promise<{ text_provider: string; text_model: string; text_provider_overrides: unknown; text_deployment_kind?: AiDeploymentKind }> {
     const selection = await this.resolveDefaultModelSelection(taskKey);
     if (!selection.provider || !selection.wireModelId) {
       throw new ServiceUnavailableException(`SYSTEM routing election for '${taskKey}' names no text provider / wire model id.`);
@@ -527,7 +564,14 @@ export class AiInferenceController {
     if (!connection) {
       throw new ServiceUnavailableException(`No provider connection resolved for '${provider}' ('${taskKey}' election).`);
     }
-    return { text_provider: provider, text_model: selection.wireModelId, text_provider_overrides: connection };
+    return {
+      text_provider: provider,
+      text_model: selection.wireModelId,
+      text_provider_overrides: connection,
+      // TASK-1188 — where the delegated generation runs: nlp forwards it to text as `provider_locality`
+      // (absent ⇒ text fails closed to cloud). The elected row's own value, as the J6 usage rows stamp it.
+      ...(selection.deploymentKind ? { text_deployment_kind: selection.deploymentKind } : {}),
+    };
   }
 
   /**
@@ -542,6 +586,8 @@ export class AiInferenceController {
     wireModelId: string | null;
     localPath: string | null;
     clinicalTaxonomy: Record<string, unknown> | null;
+    /** TASK-1188 J6 — `AiModel.deploymentKind` of the elected row, for the usage row's deployment. */
+    deploymentKind: AiDeploymentKind | null;
   }> {
     if (!this.routingPolicies) {
       throw new ServiceUnavailableException(`SYSTEM routing election for '${taskKey}' is unavailable (AiRoutingPolicyService not wired).`);
@@ -549,10 +595,15 @@ export class AiInferenceController {
     try {
       // `nlp.*` is platform-only: the SYSTEM election is the only tier read.
       const resolved = await this.routingPolicies.resolveDefault(SYSTEM_TENANT_ID, taskKey, { systemOnly: true });
-      const sourceUri = resolved.model?.sourceUri;
-      if (!sourceUri) {
+      // A blank id is no model: sending it would reach `apps/nlp` as an empty model (P2-OD-5).
+      const sourceUri = resolved.model?.sourceUri?.trim();
+      if (!sourceUri || !resolved.model) {
         throw new ServiceUnavailableException(`SYSTEM routing election for '${taskKey}' is missing or names no ENABLED model. Run db:seed.`);
       }
+      // TASK-1188 C-5 — the platform-task gate: an elected model on an engine that is not registered,
+      // retired or degraded is refused 503 with the reason as the code, and NLP / text are never called.
+      const verdict = await platformTaskVerdict(this.routingPolicies, resolved.model);
+      if (!verdict.available) throw new PlatformTaskModelUnavailableException(verdict.reason, resolved.model.slug, taskKey);
       return {
         sourceUri,
         provider: resolved.model?.provider ?? null,
@@ -561,6 +612,7 @@ export class AiInferenceController {
         // TASK-890 §3.11 — DERIVED from the elected row's bucket identity.
         localPath: derivedLocalPath(resolved.model),
         clinicalTaxonomy: readClinicalTaxonomy(resolved.model?.metaData),
+        deploymentKind: resolved.model?.deploymentKind ?? null,
       };
     } catch (err) {
       if (err instanceof ServiceUnavailableException) throw err;

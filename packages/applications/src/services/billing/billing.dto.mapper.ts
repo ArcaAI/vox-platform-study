@@ -2,8 +2,14 @@ import Decimal from 'decimal.js';
 import { BillingAdjustmentEntity, BillingInvoiceEntity, BillingInvoiceLineEntity, BillingInvoiceStatus, TenantPlan } from '@arcaai/domains';
 
 import { periodOf } from './billing-period';
-import type { PlanFeeBasis } from './invoice-math';
-import { BillingAdjustmentResponse, BillingInvoiceLineResponse, BillingInvoiceResponse, BillingInvoiceSummaryResponse } from './dto';
+import type { OverheadNotional, PlanFeeBasis } from './invoice-math';
+import {
+  BillingAdjustmentResponse,
+  BillingInvoiceLineResponse,
+  BillingInvoiceResponse,
+  BillingInvoiceSummaryResponse,
+  BillingNotionalOverheadResponse,
+} from './dto';
 
 /** Extras the read model derives outside the invoice row itself. */
 export interface InvoiceResponseExtras {
@@ -16,6 +22,8 @@ export interface InvoiceResponseExtras {
    * PERIOD_END_PLAN label; compute-draft passes the true basis.
    */
   planFeeBasis?: PlanFeeBasis;
+  /** TASK-1188 OD-19 — unpriced BYO overhead; computation-time only, so a re-read passes none. */
+  notionalOverhead?: OverheadNotional[];
 }
 
 /**
@@ -70,6 +78,13 @@ export class BillingDtoMapper {
     response.planTier = extras.planTier;
     response.planFeeBasis = extras.planFeeBasis ?? 'PERIOD_END_PLAN';
     response.byokNotionalCostMicros = extras.byokNotionalCostMicros.toString();
+    response.notionalOverhead = (extras.notionalOverhead ?? []).map((entry) => {
+      const notional = new BillingNotionalOverheadResponse();
+      notional.capability = entry.capability;
+      notional.unit = entry.unit;
+      notional.quantity = entry.quantity.toString();
+      return notional;
+    });
     response.rateCardVersions = extras.rateCardVersions;
     response.lines = lines.map((line) => BillingDtoMapper.toLineResponse(line));
     response.adjustments = adjustments.map((adjustment) => BillingDtoMapper.toAdjustmentResponse(adjustment));

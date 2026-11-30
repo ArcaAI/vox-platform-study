@@ -12,6 +12,7 @@ import { ITenantLockService } from '../../tenant-checkpoint/contracts';
 import { FACT_LEDGER_TERMINAL_CODES, FactLedgerAgentUnavailableError, FactLedgerOutputError, FactLedgerService } from './fact-ledger.service';
 import { FactLedgerPolicyService } from './fact-ledger-policy';
 import type { FactLedgerJobProbe } from './fact-ledger-job-probe';
+import { bullmqQueuePrefix } from '../../baseServices/redis/connection/bullmq-prefix';
 
 export interface FactLedgerJob {
   tenantId: string;
@@ -124,7 +125,10 @@ export function factLedgerJobId(job: Pick<FactLedgerJob, 'consultationId' | 'enc
 }
 
 /** The worker: binds the tenant, then builds (or skips) the encounter's ledger and recap. */
-@Processor(JobQueue.ExtractFactLedger, { concurrency: QUEUE_CONCURRENCY[JobQueue.ExtractFactLedger] ?? 1 })
+@Processor(JobQueue.ExtractFactLedger, {
+  prefix: bullmqQueuePrefix(JobQueue.ExtractFactLedger),
+  concurrency: QUEUE_CONCURRENCY[JobQueue.ExtractFactLedger] ?? 1,
+})
 export class FactLedgerProcessor extends WorkerHost {
   private readonly logger = new Logger(FactLedgerProcessor.name);
 

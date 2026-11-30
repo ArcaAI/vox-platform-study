@@ -10,7 +10,8 @@
  *   - JSON: { type: 'close' }
  *
  * Server → Client:
- *   - { type: 'ready', sessionId, fromSeq?, sessionEpochMs? }   ← FIRST frame; gate the first send on it
+ *   - { type: 'ready', sessionId, fromSeq?, sessionEpochMs?, audioAckSeq? }   ← FIRST frame; gate the first send on it
+ *   - { type: 'audio_ack', seq }   ← TASK-1184: every audio frame at or below `seq` is durable
  *   - { type: 'transcript', text, startTime, endTime, isFinal, speakerId?, speakerConfidence?, wordTimestamps?, inference? }
  *   - { type: 'status', status, message }
  *   - { type: 'gap', reason, sessionId, droppedPartials? | droppedSeq? }
@@ -21,6 +22,7 @@
 
 import { isCaptureTakenOverClose } from './capture-lock';
 import type {
+  WsAudioAckMessage,
   WsAudioFrame,
   WsClockMessage,
   WsErrorMessage,
@@ -36,8 +38,17 @@ import type {
   WsTranscriptWirePayload,
 } from '../types/stt';
 import {
+  DEFAULT_STT_ACK_STALL_TIMEOUT_MS,
+  DEFAULT_STT_IDLE_PING_INTERVAL_MS,
+  DEFAULT_STT_CONNECT_TIMEOUT_MS,
+  DEFAULT_STT_RECONNECT_POLICY,
   MAX_TIMER_DELAY_MS,
   MIC_ID_PATTERN,
+  REPLAY_WINDOW_BYTES,
+  STT_ACK_STALL_CLOSE_CODE,
+  STT_ACK_STALL_CLOSE_REASON,
+  STT_CONNECT_TIMEOUT_CLOSE_CODE,
+  STT_CONNECT_TIMEOUT_CLOSE_REASON,
   SPEAKER_ROLES,
   SPEAKER_ROLE_METADATA_KEY,
   clampSttReconnectPolicy,
@@ -83,7 +94,11 @@ function debugLogTranscript(logger: ISDKLogger | undefined, source: string, entr
  * Options for WebSocket connection
  */
 export interface WsConnectOptions {
-  /** Connection timeout in ms (default: 10000). Rejects if server doesn't respond in time. */
+  /**
+   * The attempt's deadline in ms, from creating the socket to the gateway's `ready` frame. Default:
+   * the served `reconnectPolicy.connectTimeoutMs` (TASK-1184 W8 E2), else 5 000. Before the socket
+   * opens, missing it rejects; after, the socket is abandoned and the reconnect loop takes over.
+   */
   timeoutMs?: number;
   /**
    * Explicit tenant claim for this connection. When
@@ -112,8 +127,12 @@ export interface WsConnectOptions {
  * When enabled, the client will automatically attempt to reconnect on unexpected disconnects.
  */
 export interface WsReconnectOptions {
-  /** Enable automatic reconnection (default: false) */
-  enabled: boolean;
+  /**
+   * Enable automatic reconnection. TASK-1184 (OD-15): defaults to ON whenever
+   * {@link refreshTicket} is wired — a reconnect needs a fresh single-use ticket, so without one
+   * it could only be refused, and the default stays off.
+   */
+  enabled?: boolean;
   /** Maximum number of reconnection attempts (default: 5) */
   maxAttempts?: number;
   /** Base delay in ms between reconnection attempts — uses exponential backoff (default: 1000) */
@@ -167,6 +186,21 @@ export interface WsBackpressureOptions {
    * `sendAudioFrame` call drops the frame and emits a backpressure event.
    */
   bufferedAmountHighWatermark?: number;
+  /**
+   * TASK-1184 (OD-13) — bytes of SENT but not yet acknowledged audio kept for replay after a
+   * reconnect (default {@link SttWebSocketClient.DEFAULT_REPLAY_RING_MAX_BYTES}, 120 s of 16 kHz
+   * PCM16). Past it the OLDEST frame is forgotten — it is replayed no more, though it may well be
+   * durable already: acks normally keep the ring to a fraction of a second.
+   */
+  replayRingMaxBytes?: number;
+}
+
+/** One frame held for replay until the gateway acknowledges it (TASK-1184). */
+interface UnackedAudioFrame {
+  seq: number;
+  /** A binary PCM frame (an owned copy) or a pre-serialised JSON `audio` frame. */
+  payload: Uint8Array<ArrayBuffer> | string;
+  bytes: number;
 }
 
 /**
@@ -241,6 +275,13 @@ export class SttWebSocketClient {
    */
   static readonly DEFAULT_BUFFERED_AMOUNT_HIGH_WATERMARK = 128 * 1024;
   /**
+   * TASK-1184 (OD-13) — the replay ring: 120 s of 16 kHz mono PCM16 (16000 x 2 x 120), ~3.8 MB
+   * (OD-W7-63, 2026-11-29 — lab E-6 r12: a lagging replica slows acks ~25 s and the failover stops
+   * them ~30 s more; 60 s since OD-W7-39, 30 s before that — lab E-18 §12). The gateway sheds a session whose writes
+   * back up long before this (5 s by default), so the ring covers what a reconnect needs to resend.
+   */
+  static readonly DEFAULT_REPLAY_RING_MAX_BYTES = 3_840_000;
+  /**
    * Default stop-drain ceiling — the fallback for a server that never
    * answers at all, not the expected path (the drain normally ends on the
    * terminal `closed`/`cancelled` status, arriving long before this fires).
@@ -261,6 +302,8 @@ export class SttWebSocketClient {
    * hangs completely, not a tight bound on the happy path.
    */
   static readonly DEFAULT_DRAIN_TIMEOUT_MS = 45_000;
+  /** TASK-1184 W8 F3 — the longest served `ready.finalizeTimeoutMs` honoured: a teardown stays bounded. */
+  static readonly MAX_SERVED_FINALIZE_TIMEOUT_MS = 600_000;
   /**
    * Default silence, in ms, after `finalizing` that ends the drain early —
    * DISABLED by default (`0`, TASK-991; was 250ms).
@@ -322,6 +365,59 @@ export class SttWebSocketClient {
   private backpressureOptions: Required<WsBackpressureOptions>;
   /** Number of frames dropped since last connect. */
   private droppedFrameCount = 0;
+
+  // ---------------------------------------------------------------------------
+  // Zero-loss audio (TASK-1184 W2)
+  // ---------------------------------------------------------------------------
+
+  /** Seq of the last audio frame sent in this session (binary frames are numbered 1, 2, …). */
+  private audioSeq = 0;
+  /** Sent frames the gateway has not acknowledged yet, oldest first. */
+  private unackedAudio: UnackedAudioFrame[] = [];
+  /**
+   * TASK-1184 W2d (E-4 §6.1) — audio captured on a reconnected socket BEFORE its resume handshake
+   * went out (`pendingResumeSessionId` set). Binary frames carry no seq, so a frame on the wire
+   * ahead of `{type:'resume', audioFromSeq}` is numbered blind by the gateway. Held here (and in
+   * the replay ring) and sent after the handshake; this list is what an older, ack-less gateway
+   * gets, since its `ready` clears the ring.
+   */
+  private heldForHandshake: UnackedAudioFrame[] = [];
+  /**
+   * TASK-1184 W8 E4 (lab E-18 §12.7) — true from `open` until this connection's `ready` (or the grace
+   * window) on ANY connect, the first one included. The gateway attaches its message handler only
+   * after its async handshake: a frame that arrives earlier is discarded uncounted, numbering every
+   * later frame one lower there than here, so the last frame is never acked and an idle socket trips
+   * the ack-stall close. Audio sent in that window waits in `heldForHandshake`.
+   */
+  private awaitingReady = false;
+  private unackedAudioBytes = 0;
+  /** Highest `audio_ack` seq received. */
+  private lastAudioAckSeq = 0;
+  /**
+   * Whether the gateway acknowledges audio (its `ready` carries `audioAckSeq`). An older gateway
+   * never acks and re-numbers frames itself, so holding and replaying frames there would only
+   * duplicate speech: the ring stays empty.
+   */
+  private audioAckSupported = false;
+  /** Frames forgotten by the ring bound, for diagnostics. */
+  private replayRingEvictions = 0;
+  /**
+   * TASK-1184 F-E6-13 — the highest audio seq this side dropped WITHOUT an ack (ring overflow, or a
+   * ring cleared by `resume_failed`). While it is above `lastAudioAckSeq`, a numbered resume would
+   * let the gateway's next cumulative ack cover frames that were never stored, so it is refused.
+   */
+  private audioLostThroughSeq = 0;
+  /**
+   * Capture is paused (`pause()` sent, no `resumeCapture()` yet). The gateway discards audio while
+   * paused WITHOUT counting it, so the client must not count (or send) it either, or the two seqs
+   * drift apart and a replay would land under the wrong numbers.
+   */
+  private captureSuspended = false;
+  /**
+   * TASK-1184 (OD-16) — the server's retry hint (`retryAfterSeconds` of a 1012 / 1013 close), in
+   * ms: the FLOOR of the next attempt's delay, with jitter above it. `null` = no hint.
+   */
+  private serverRetryHintMs: number | null = null;
   /** Number of reconnection attempts since last successful connect */
   private reconnectAttempts = 0;
   /** BUG-066 — when the current reconnect episode began (the drop); `null` outside one. */
@@ -372,6 +468,10 @@ export class SttWebSocketClient {
   private pendingDrainNudge: ((event: 'finalizing' | 'transcript') => void) | null = null;
   /** Stop-drain configuration. */
   private drainOptions: Required<WsDrainOptions>;
+  /** TASK-1184 W8 F3 — the constructor named the drain ceiling: it then wins over the served bound. */
+  private readonly drainTimeoutExplicit: boolean;
+  /** TASK-1184 W8 F3 — the last `ready.finalizeTimeoutMs` the gateway served (kept across sockets). */
+  private servedFinalizeTimeoutMs: number | undefined;
 
   // ---------------------------------------------------------------------------
   // Readiness (TASK-985 M-22)
@@ -397,6 +497,46 @@ export class SttWebSocketClient {
    * first) so it can never run twice for one connection.
    */
   private pendingResumeSessionId: string | null = null;
+  /**
+   * TASK-1184 W8 E1 (OD-W7-34) — the ack-stall liveness timeout (ms). While the gateway acks audio
+   * and at least one sent frame is unacked, a connection that delivers NO inbound frame for this long
+   * is treated as dead: the client closes it itself (`STT_ACK_STALL_CLOSE_CODE`, 4504 `ACK_STALL`)
+   * and reconnects as after any abnormal close, replaying the unacked frames on resume. Lab E-18: a
+   * gateway VM powered off behind a live proxy produced no close, no error and no reconnect. Served
+   * as `reconnectPolicy.ackStallTimeoutMs`; a gateway that predates it leaves the 10 s default.
+   */
+  private ackStallTimeoutMs = DEFAULT_STT_ACK_STALL_TIMEOUT_MS;
+  private ackStallTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * TASK-1184 OD-W7-60 (F-E6-11) — the idle ping interval (ms). A ready connection that has received
+   * no inbound frame for this long sends `{"type":"ping"}` and arms the ack-stall window; any inbound
+   * frame (the gateway's `pong`) disarms it, and on expiry the ack-stall path runs (close 4504 +
+   * reconnect/resume). Applies with or without unacked audio and while capture is paused: lab E-6 r7
+   * found an idle client learned of a lost pod only at the ingress idle timeout (~180 s), after its
+   * stored session (160 s) had expired. Served as `reconnectPolicy.idlePingIntervalMs`; a gateway
+   * that predates it leaves the 15 s default.
+   */
+  private idlePingIntervalMs = DEFAULT_STT_IDLE_PING_INTERVAL_MS;
+  private idlePingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A ping is out and nothing has arrived since: the ack-stall window is armed for it. */
+  private idlePingAwaiting = false;
+  /**
+   * TASK-1184 W8 E2 (OD-W7-37) — the connect/handshake timeout (ms). Every connect attempt (the first
+   * and every reconnect) whose socket has not delivered `ready` this long after it was created is
+   * abandoned: closed locally (`STT_CONNECT_TIMEOUT_CLOSE_CODE`, 4408 `CONNECT_TIMEOUT`), its late
+   * events ignored, and counted as a failed attempt of the existing reconnect loop. Lab E-18: the
+   * proxy failed an upgrade to a dead pod only at its own 30 s dial timeout. Served as
+   * `reconnectPolicy.connectTimeoutMs`; a gateway that predates it leaves the 10 s default.
+   */
+  private connectTimeoutMs = DEFAULT_STT_CONNECT_TIMEOUT_MS;
+  private connectDeadlineTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * TASK-1184 W8 E2 (OD-W7-38) — a paced resume replay is in flight: the ring goes out in windows of
+   * at most `REPLAY_WINDOW_BYTES`, the next after an ack covering `replaySentSeq`. New audio is held
+   * in the ring (not sent) until the replay has drained, so seq order on the wire stays increasing.
+   */
+  private replayPacing = false;
+  private replaySentSeq = 0;
 
   constructor(
     logger?: ISDKLogger,
@@ -407,15 +547,19 @@ export class SttWebSocketClient {
   ) {
     this.logger = logger;
     this._debugMode = debugMode ?? false;
+    this.drainTimeoutExplicit = drain?.timeoutMs !== undefined;
     this.drainOptions = {
       timeoutMs: drain?.timeoutMs ?? SttWebSocketClient.DEFAULT_DRAIN_TIMEOUT_MS,
       quietWindowMs: drain?.quietWindowMs ?? SttWebSocketClient.DEFAULT_DRAIN_QUIET_WINDOW_MS,
     };
     this.reconnectOptions = {
-      enabled: reconnect?.enabled ?? false,
-      maxAttempts: reconnect?.maxAttempts ?? 5,
-      baseDelayMs: reconnect?.baseDelayMs ?? 1000,
-      maxDelayMs: reconnect?.maxDelayMs ?? 30_000,
+      // TASK-1184 (OD-15) — on by default whenever a reconnect can actually succeed.
+      enabled: reconnect?.enabled ?? reconnect?.refreshTicket !== undefined,
+      // TASK-1184 W8 E7 — the platform's code defaults, shared with vox-node and the gateway's
+      // `sttStreaming.clientReconnect*` descriptors (one source; was 5 / 1 000 / 30 000 here).
+      maxAttempts: reconnect?.maxAttempts ?? DEFAULT_STT_RECONNECT_POLICY.maxAttempts,
+      baseDelayMs: reconnect?.baseDelayMs ?? DEFAULT_STT_RECONNECT_POLICY.baseDelayMs,
+      maxDelayMs: reconnect?.maxDelayMs ?? DEFAULT_STT_RECONNECT_POLICY.maxDelayMs,
       refreshTicket: reconnect?.refreshTicket ?? null,
       isFatalRefreshError: reconnect?.isFatalRefreshError ?? SttWebSocketClient.isDefinitiveRefusal,
       maxEpisodeMs:
@@ -425,6 +569,7 @@ export class SttWebSocketClient {
       requireTenantClaim: reconnect?.requireTenantClaim ?? true,
     };
     this.backpressureOptions = {
+      replayRingMaxBytes: backpressure?.replayRingMaxBytes ?? SttWebSocketClient.DEFAULT_REPLAY_RING_MAX_BYTES,
       maxQueueSize: backpressure?.maxQueueSize ?? SttWebSocketClient.DEFAULT_MAX_QUEUE_SIZE,
       bufferedAmountHighWatermark: backpressure?.bufferedAmountHighWatermark ?? SttWebSocketClient.DEFAULT_BUFFERED_AMOUNT_HIGH_WATERMARK,
     };
@@ -456,7 +601,7 @@ export class SttWebSocketClient {
       return Promise.reject(new Error('WebSocket connect blocked: no tenant claim resolvable from connect context'));
     }
 
-    const timeoutMs = options?.timeoutMs ?? 10_000;
+    const timeoutMs = options?.timeoutMs ?? this.connectTimeoutMs;
 
     return new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -475,35 +620,45 @@ export class SttWebSocketClient {
       const cleanup = () => {
         if (timeoutId !== null) {
           clearTimeout(timeoutId);
+          if (this.connectDeadlineTimer === timeoutId) this.connectDeadlineTimer = null;
           timeoutId = null;
         }
       };
 
+      // TASK-1184 W8 E2 (OD-W7-37) — ONE deadline, from creating the socket to `ready` (it used to
+      // stop at `open`). `ready` disarms it (`handleMessage`); before `open` it rejects as a refused
+      // upgrade does, after `open` it abandons the socket (`handleConnectTimeout`).
+      this.clearConnectDeadline();
       timeoutId = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          this.logger?.error('WebSocket connection timed out', {
-            operation: 'connect',
-            component: 'SttWebSocketClient',
-            attributes: { url, timeoutMs },
-          });
-          ws.onopen = null;
-          ws.onclose = null;
-          ws.onerror = null;
-          ws.close();
-          this.ws = null;
-          reject(new Error(`WebSocket connection timed out after ${timeoutMs}ms`));
+        if (this.connectDeadlineTimer === timeoutId) this.connectDeadlineTimer = null;
+        timeoutId = null;
+        if (settled) {
+          this.handleConnectTimeout(ws, timeoutMs);
+          return;
         }
+        settled = true;
+        this.logger?.error('WebSocket connection timed out', {
+          operation: 'connect',
+          component: 'SttWebSocketClient',
+          attributes: { url: safeUrl, timeoutMs },
+        });
+        SttWebSocketClient.abandonSocket(ws);
+        if (this.ws === ws) this.ws = null;
+        reject(new Error(`WebSocket connection timed out after ${timeoutMs}ms`));
       }, timeoutMs);
+      this.connectDeadlineTimer = timeoutId;
 
       ws.onopen = () => {
         if (!settled) {
           settled = true;
-          cleanup();
           this.ws = ws;
           this.lastUrl = url;
           this.lastConnectOptions = options;
-          this.currentSessionId = SttWebSocketClient.parseSessionId(url) ?? this.currentSessionId;
+          const openedSessionId = SttWebSocketClient.parseSessionId(url) ?? this.currentSessionId;
+          // TASK-1184 — a DIFFERENT session numbers its audio from 1 again; the same session (a
+          // reconnect, or a second connect onto it) carries its count and its ring on.
+          if (openedSessionId !== this.currentSessionId) this.resetAudioReplayState();
+          this.currentSessionId = openedSessionId;
           this.droppedFrameCount = 0;
           const wasReconnecting = this.isReconnecting;
           if (!this.isReconnecting) {
@@ -526,6 +681,7 @@ export class SttWebSocketClient {
           // the `ready` frame (or, on a gateway that never sends one, from the
           // grace timer below — so this is a reordering, not a new dependency).
           this.pendingResumeSessionId = wasReconnecting ? (this.currentSessionId ?? null) : null;
+          this.awaitingReady = true;
           this.armReadyGraceTimer();
           resolve();
         }
@@ -541,13 +697,7 @@ export class SttWebSocketClient {
       ws.onclose = (event) => {
         cleanup();
         const wasConnected = this.ws !== null;
-        this.ws = null;
-        // This connection can no longer become ready. Disarm the grace timer so
-        // it cannot fire a post-open handshake — and, through it, a
-        // reconnect-SUCCESS — against a socket that is already gone.
-        this.clearReadyGraceTimer();
-        this.pendingResumeSessionId = null;
-        this.ready = null;
+        this.forgetConnection();
 
         this.logger?.debug('WebSocket closed', {
           operation: 'onclose',
@@ -558,17 +708,8 @@ export class SttWebSocketClient {
         if (!settled) {
           settled = true;
           reject(new Error(`WebSocket connection failed (code: ${event.code})`));
-        } else if (wasConnected && isCaptureTakenOverClose(event.code, event.reason)) {
-          // TASK-1105: another session took the capture over. Reconnecting would steal it back, so
-          // this is neither a disconnect nor a reconnect episode: surface it and stop.
-          for (const cb of [...this.onCaptureTakenOverCbs]) cb();
         } else if (wasConnected) {
-          this.onDisconnectCb?.();
-
-          // Auto-reconnect on unexpected disconnect
-          if (this.reconnectOptions.enabled && !this.intentionalDisconnect) {
-            this.attemptReconnect();
-          }
+          this.handleConnectionLost(event.code, event.reason);
         }
       };
 
@@ -576,6 +717,43 @@ export class SttWebSocketClient {
         this.handleMessage(event);
       };
     });
+  }
+
+  /**
+   * The live connection is gone (closed by the transport, or abandoned on an ack stall). It can no
+   * longer become ready: disarm the grace timer so it cannot fire a post-open handshake — and,
+   * through it, a reconnect-SUCCESS — against a socket that is already gone.
+   */
+  private forgetConnection(): void {
+    this.ws = null;
+    this.clearReadyGraceTimer();
+    this.clearAckStallTimer();
+    this.clearIdlePing();
+    this.clearConnectDeadline();
+    // TASK-1184 W8 E2 — a replay in flight dies with its socket; the next resume replays the ring anew.
+    this.replayPacing = false;
+    this.pendingResumeSessionId = null;
+    this.awaitingReady = false;
+    this.ready = null;
+  }
+
+  /** A connection that had opened is lost: the ONE path an abnormal close and an ack stall share. */
+  private handleConnectionLost(code: number, reason: string): void {
+    if (isCaptureTakenOverClose(code, reason)) {
+      // TASK-1105: another session took the capture over. Reconnecting would steal it back, so
+      // this is neither a disconnect nor a reconnect episode: surface it and stop.
+      for (const cb of [...this.onCaptureTakenOverCbs]) cb();
+      return;
+    }
+    // TASK-1184 (OD-16) — 1012 (the pod is draining) and 1013 (try again later) carry
+    // `{code, scope?, retryAfterSeconds}`: the next attempt waits at least that long.
+    this.serverRetryHintMs = code === 1012 || code === 1013 ? SttWebSocketClient.retryAfterFromCloseReason(reason) : null;
+    this.onDisconnectCb?.();
+
+    // Auto-reconnect on unexpected disconnect
+    if (this.reconnectOptions.enabled && !this.intentionalDisconnect) {
+      this.attemptReconnect();
+    }
   }
 
   /**
@@ -596,10 +774,26 @@ export class SttWebSocketClient {
   // SharedArrayBuffer-backed view was never sendable over a WebSocket at runtime.
   sendAudioFrame(data: ArrayBuffer | ArrayBufferView<ArrayBuffer>): boolean {
     this.requireConnection();
+    // TASK-1184 — the gateway discards audio while capture is paused without numbering it; not
+    // sending it keeps both counts in step. Not a drop: nothing was going to be transcribed.
+    if (this.captureSuspended) return true;
     if (this.shouldDropForBufferedAmount()) {
       this.dropFrameDueToBackpressure('buffered_amount_high');
       return false;
     }
+    const seq = ++this.audioSeq;
+    const awaitingHandshake = this.pendingResumeSessionId !== null || this.awaitingReady;
+    if (this.audioAckSupported || awaitingHandshake) {
+      const owned = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice() : new Uint8Array(data.slice(0));
+      const held = { seq, payload: owned, bytes: owned.byteLength };
+      if (this.audioAckSupported) this.holdForReplay(held);
+      if (awaitingHandshake) {
+        this.holdForHandshake(held);
+        return true;
+      }
+    }
+    // W8 E2 — queued behind the paced replay (it is in the ring), sent when its window comes.
+    if (this.replayPacing) return true;
     this.ws!.send(data);
     return true;
   }
@@ -611,6 +805,7 @@ export class SttWebSocketClient {
    */
   sendAudioFrameJson(seq: number, data: string, microphoneId?: string): boolean {
     this.requireConnection();
+    if (this.captureSuspended) return true;
     if (this.shouldDropForBufferedAmount()) {
       this.dropFrameDueToBackpressure('buffered_amount_high');
       return false;
@@ -619,7 +814,18 @@ export class SttWebSocketClient {
     if (microphoneId) {
       frame.microphoneId = microphoneId;
     }
-    this.ws!.send(JSON.stringify(frame));
+    const serialised = JSON.stringify(frame);
+    // A JSON frame names its own seq; later binary frames number on from it, as the gateway does.
+    if (seq > this.audioSeq) this.audioSeq = seq;
+    const held = { seq, payload: serialised, bytes: data.length };
+    if (this.audioAckSupported) this.holdForReplay(held);
+    // W2d — not before the resume handshake (see `heldForHandshake`); W8 E4 — nor before `ready`.
+    if (this.pendingResumeSessionId !== null || this.awaitingReady) {
+      this.holdForHandshake(held);
+      return true;
+    }
+    if (this.replayPacing) return true;
+    this.ws!.send(serialised);
     return true;
   }
 
@@ -653,6 +859,7 @@ export class SttWebSocketClient {
       throw new RangeError(`Stream metadata is ${bytes} bytes; the maximum is ${MAX_STREAM_METADATA_BYTES}.`);
     }
     const frame: WsMetadataMessage = { type: 'metadata', metadata: value };
+    this.flushPacedReplay();
     this.ws!.send(JSON.stringify(frame));
   }
 
@@ -672,12 +879,28 @@ export class SttWebSocketClient {
       throw new RangeError('sendClock: captureMs must be a finite number of epoch milliseconds.');
     }
     const frame: WsClockMessage = { type: 'clock', captureMs };
+    this.flushPacedReplay();
     this.ws!.send(JSON.stringify(frame));
   }
 
   /** Count of frames dropped due to backpressure since last connect. */
   getDroppedFrameCount(): number {
     return this.droppedFrameCount;
+  }
+
+  /** TASK-1184 — audio frames sent and not yet acknowledged (held for replay). */
+  getUnackedAudioFrameCount(): number {
+    return this.unackedAudio.length;
+  }
+
+  /** TASK-1184 — bytes of audio sent and not yet acknowledged. */
+  getUnackedAudioBytes(): number {
+    return this.unackedAudioBytes;
+  }
+
+  /** TASK-1184 — the highest audio seq the gateway reported durable. */
+  getLastAudioAckSeq(): number {
+    return this.lastAudioAckSeq;
   }
 
   /**
@@ -709,6 +932,7 @@ export class SttWebSocketClient {
    */
   sendStop(): void {
     this.requireConnection();
+    this.flushPacedReplay();
     this.ws!.send(JSON.stringify({ type: 'stop' }));
   }
 
@@ -718,7 +942,9 @@ export class SttWebSocketClient {
    */
   pause(): void {
     this.requireConnection();
+    this.flushPacedReplay();
     this.ws!.send(JSON.stringify({ type: 'pause' }));
+    this.captureSuspended = true;
   }
 
   /**
@@ -727,7 +953,9 @@ export class SttWebSocketClient {
    */
   resumeCapture(): void {
     this.requireConnection();
+    this.flushPacedReplay();
     this.ws!.send(JSON.stringify({ type: 'resume-capture' }));
+    this.captureSuspended = false;
   }
 
   /**
@@ -735,6 +963,7 @@ export class SttWebSocketClient {
    */
   sendClose(): void {
     this.requireConnection();
+    this.flushPacedReplay();
     this.ws!.send(JSON.stringify({ type: 'close' }));
   }
 
@@ -745,6 +974,12 @@ export class SttWebSocketClient {
   disconnect(): void {
     this.intentionalDisconnect = true;
     this.cancelReconnect();
+    this.clearAckStallTimer();
+    this.clearIdlePing();
+    this.clearConnectDeadline();
+    this.replayPacing = false;
+    // TASK-1184 — the caller ended the session: there is nothing left to replay into.
+    this.clearReplayRing();
     this.clearReadyGraceTimer();
     this.pendingResumeSessionId = null;
     this.ready = null;
@@ -785,7 +1020,9 @@ export class SttWebSocketClient {
    *    still streaming is never cut off) — OFF by default (TASK-991: see
    *    {@link SttWebSocketClient.DEFAULT_DRAIN_QUIET_WINDOW_MS}), so out of
    *    the box only #1 and #3 apply;
-   * 3. `drainTimeoutMs` (default {@link SttWebSocketClient.DEFAULT_DRAIN_TIMEOUT_MS}).
+   * 3. `drainTimeoutMs` (default: the gateway's served `ready.finalizeTimeoutMs`,
+   *    else {@link SttWebSocketClient.DEFAULT_DRAIN_TIMEOUT_MS}; a constructor
+   *    `drain.timeoutMs` wins over the served bound — TASK-1184 W8 F3).
    *
    * Only then does it close.
    *
@@ -818,7 +1055,9 @@ export class SttWebSocketClient {
   }
 
   private async stopAndDrainOnce(
-    drainTimeoutMs: number = this.drainOptions.timeoutMs,
+    // TASK-1184 W8 F3 — per-call ceiling, then the constructor's, then the bound the gateway served
+    // on `ready.finalizeTimeoutMs` (its governed finalize bound), then the 45 s default.
+    drainTimeoutMs: number = this.drainTimeoutExplicit ? this.drainOptions.timeoutMs : (this.servedFinalizeTimeoutMs ?? this.drainOptions.timeoutMs),
     quietWindowMsOverride: number = this.drainOptions.quietWindowMs,
   ): Promise<void> {
     // ALWAYS log the effective drain options, including whether each came from
@@ -841,6 +1080,10 @@ export class SttWebSocketClient {
     });
     this.intentionalDisconnect = true;
     this.cancelReconnect();
+    // TASK-1184 W8 E1 — a drain is an intentional end: a quiet gateway finishing the tail must not be
+    // mistaken for a dead one (the timer stays disarmed while `intentionalDisconnect` holds).
+    this.clearAckStallTimer();
+    this.clearIdlePing();
 
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       // Nothing to drain — just make sure local state is torn down.
@@ -849,6 +1092,8 @@ export class SttWebSocketClient {
     }
 
     try {
+      // W8 E2 — the audio queued behind a paced replay goes out ahead of the stop it precedes.
+      this.flushPacedReplay();
       this.ws.send(JSON.stringify({ type: 'stop' }));
     } catch (error) {
       this.logger?.warn('Failed to send stop control frame before drain (best-effort)', {
@@ -1109,7 +1354,9 @@ export class SttWebSocketClient {
    * (`StreamingSessionResponse.reconnectPolicy`). Every field is clamped to
    * `STT_RECONNECT_POLICY_BOUNDS` first (a tenant-settable value never schedules a runaway loop
    * however it arrived), and `resumeGraceMs` becomes the episode deadline (`maxEpisodeMs`).
-   * Takes effect from the next drop.
+   * Takes effect from the next drop. `ackStallTimeoutMs` (TASK-1184 W8 E1) applies from the next
+   * time the ack-stall window starts; `connectTimeoutMs` (W8 E2) from the next connect attempt;
+   * `idlePingIntervalMs` (OD-W7-60) from the next time the silence window starts.
    */
   applyReconnectPolicy(policy: SttReconnectPolicyShape): void {
     const current = this.reconnectOptions;
@@ -1118,7 +1365,16 @@ export class SttWebSocketClient {
       baseDelayMs: current.baseDelayMs,
       maxDelayMs: current.maxDelayMs,
       resumeGraceMs: current.maxEpisodeMs ?? MAX_TIMER_DELAY_MS,
+      ackStallTimeoutMs: this.ackStallTimeoutMs,
+      connectTimeoutMs: this.connectTimeoutMs,
+      idlePingIntervalMs: this.idlePingIntervalMs,
     });
+    // TASK-1184 W8 E1 — a served ack-stall timeout, clamped; absent (an older gateway) keeps ours.
+    this.ackStallTimeoutMs = clamped.ackStallTimeoutMs ?? this.ackStallTimeoutMs;
+    // TASK-1184 W8 E2 — likewise the connect/handshake timeout; it applies from the next attempt.
+    this.connectTimeoutMs = clamped.connectTimeoutMs ?? this.connectTimeoutMs;
+    // TASK-1184 OD-W7-60 — likewise the idle ping interval.
+    this.idlePingIntervalMs = clamped.idlePingIntervalMs ?? this.idlePingIntervalMs;
     this.reconnectOptions = {
       ...current,
       maxAttempts: clamped.maxAttempts,
@@ -1169,7 +1425,15 @@ export class SttWebSocketClient {
     const nextAttempt = this.reconnectAttempts + 1;
     const exponentialDelay = Math.min(this.reconnectOptions.baseDelayMs * Math.pow(2, nextAttempt - 1), this.reconnectOptions.maxDelayMs);
     const jitter = Math.random() * exponentialDelay * 0.5;
-    const delay = Math.round(exponentialDelay + jitter);
+    // TASK-1184 (OD-16) — a server hint REPLACES the client backoff and is a FLOOR: the jitter goes
+    // ABOVE it (half the hint, at least one base delay), so a full fleet or a draining pod does not
+    // get every client back at the same instant. Consumed by this one attempt.
+    const hint = this.serverRetryHintMs;
+    this.serverRetryHintMs = null;
+    const delay =
+      hint !== null
+        ? Math.round(hint + Math.random() * Math.max(hint * 0.5, this.reconnectOptions.baseDelayMs))
+        : Math.round(exponentialDelay + jitter);
 
     // BUG-066 — an attempt that would START at or after the episode deadline (the gateway's resume
     // window) can only be refused: the session is finalized by then. End the episode now instead.
@@ -1333,6 +1597,7 @@ export class SttWebSocketClient {
    */
   private completeOpenHandshake(): void {
     this.clearReadyGraceTimer();
+    this.awaitingReady = false;
 
     // Nothing to hand a listener if the socket went away between the open and
     // this call — a `ready`-less close must not look like a successful resume.
@@ -1348,8 +1613,27 @@ export class SttWebSocketClient {
     this.pendingResumeSessionId = null;
 
     if (resumeSessionId && this.ws) {
-      this.sendResumeHandshake(this.ws, resumeSessionId, this.lastReceivedSeq);
-    }
+      // TASK-1184 — the audio half of the resume: number the replay from the oldest unacked frame,
+      // send it ahead of anything captured during the outage (that is `onReconnected`'s job, below).
+      // W10a (F-E6-4) — the head held since a first connect that never saw `ready` is part of the replay.
+      this.joinHeldToRing(this.heldForHandshake);
+      // F-E6-13 — checked after `ready`, whose `audioAckSeq` may show the dropped frames durable after all.
+      if (this.audioAckSupported && this.audioLostThroughSeq > this.lastAudioAckSeq) {
+        this.refuseLossyResume(this.ws);
+        const waiters = this.pendingReadyResolvers;
+        this.pendingReadyResolvers = [];
+        for (const resolve of waiters) resolve();
+        return;
+      }
+      const audioFromSeq = this.unackedAudio[0]?.seq ?? this.audioSeq + 1;
+      this.sendResumeHandshake(this.ws, resumeSessionId, this.lastReceivedSeq, this.audioAckSupported ? audioFromSeq : undefined);
+      // W2d — with acks the ring already holds what was captured during the handshake; without
+      // them, only those held frames go out (nothing older was kept).
+      const held = this.heldForHandshake;
+      this.heldForHandshake = [];
+      if (this.audioAckSupported) this.replayUnackedAudio(this.ws);
+      else for (const frame of held) this.ws.send(frame.payload);
+    } else if (this.heldForHandshake.length > 0 && this.ws) this.sendHeldAfterReady(this.ws);
     if (resumeSessionId !== null) {
       for (const cb of [...this.onReconnectedCbs]) cb();
     }
@@ -1646,6 +1930,20 @@ export class SttWebSocketClient {
   }
 
   private handleMessage(event: MessageEvent): void {
+    // TASK-1184 W8 E1 — ANY inbound frame proves the connection alive: restart the ack-stall window.
+    // OD-W7-60 — and answers an outstanding idle ping (whatever the frame is).
+    const answeredPing = this.idlePingAwaiting;
+    this.idlePingAwaiting = false;
+    this.restartAckStallTimer();
+    try {
+      this.dispatchMessage(event, answeredPing);
+    } finally {
+      // OD-W7-60 — the silence that earns the next ping runs from this frame (`ready` included).
+      this.restartIdlePingTimer();
+    }
+  }
+
+  private dispatchMessage(event: MessageEvent, answeredPing: boolean): void {
     if (typeof event.data !== 'string') {
       this.logger?.warn('Received non-string WebSocket message', {
         operation: 'handleMessage',
@@ -1676,6 +1974,21 @@ export class SttWebSocketClient {
           // the resume handshake had nothing better than `onopen` to hang off.
           const ready = msg as unknown as WsReadyMessage;
           this.ready = ready;
+          // TASK-1184 W8 F3 — the platform's finalize bound, the default ceiling of `stopAndDrain()`.
+          if (typeof ready.finalizeTimeoutMs === 'number' && Number.isFinite(ready.finalizeTimeoutMs) && ready.finalizeTimeoutMs > 0) {
+            this.servedFinalizeTimeoutMs = Math.min(Math.round(ready.finalizeTimeoutMs), SttWebSocketClient.MAX_SERVED_FINALIZE_TIMEOUT_MS);
+          }
+          // TASK-1184 W8 E2 — the attempt made it inside its deadline.
+          this.clearConnectDeadline();
+          // TASK-1184 — `audioAckSeq` both says the gateway acks audio and carries the ack a
+          // dropped socket never delivered. Applied BEFORE the handshake replays the ring.
+          if (typeof ready.audioAckSeq === 'number' && Number.isFinite(ready.audioAckSeq)) {
+            this.audioAckSupported = true;
+            this.applyAudioAck(ready.audioAckSeq);
+          } else {
+            this.audioAckSupported = false;
+            this.clearReplayRing();
+          }
           this.logger?.debug('Server reported the session ready', {
             operation: 'handleMessage',
             component: 'SttWebSocketClient',
@@ -1683,6 +1996,15 @@ export class SttWebSocketClient {
           });
           this.onReadyCb?.(ready);
           this.completeOpenHandshake();
+          break;
+        }
+        case 'pong':
+          // TASK-1184 OD-W7-60 — the answer to an idle ping. Its whole effect (disarming the window)
+          // already happened above; it carries nothing else.
+          break;
+        case 'audio_ack': {
+          const ack = msg as unknown as WsAudioAckMessage;
+          if (typeof ack.seq === 'number' && Number.isFinite(ack.seq)) this.applyAudioAck(ack.seq);
           break;
         }
         case 'gap': {
@@ -1723,8 +2045,10 @@ export class SttWebSocketClient {
               };
               debugLogTranscript(this.logger, 'SttWebSocket', entry);
             }
-            // Track the highest seen seq.
-            if (typeof transcript.seq === 'number' && transcript.seq > this.lastReceivedSeq) {
+            // TASK-1184 — the gateway re-sends a result with its ORIGINAL seq (resume replay,
+            // at-least-once result reader) and relies on the client to drop it (`tagAndBuffer`).
+            if (typeof transcript.seq === 'number') {
+              if (transcript.seq <= this.lastReceivedSeq) return;
               this.lastReceivedSeq = transcript.seq;
             }
             this.onTranscriptCb?.(transcript);
@@ -1769,6 +2093,10 @@ export class SttWebSocketClient {
           // tears this session down and establishes a fresh one instead of
           // believing it resumed.
           if (failed.reason !== 'buffer_overflow') {
+            // TASK-1184 — the session is gone, so is anything to replay into.
+            // F-E6-13 — everything counted so far is now acked or gone: a later resume must not skip it.
+            if (this.audioSeq > this.lastAudioAckSeq) this.markAudioLost(this.audioSeq);
+            this.clearReplayRing();
             this.fireReconnectFailed();
           }
           break;
@@ -1807,6 +2135,11 @@ export class SttWebSocketClient {
             });
             return;
           }
+          // TASK-1184 OD-W7-60 — a gateway that predates the ping answers it UNKNOWN_TYPE: a reply, not an error.
+          if (answeredPing && msg.code === 'UNKNOWN_TYPE') break;
+          // TASK-1184 — the gateway un-paused itself (an older STT refused the pause): count and
+          // send audio again, in step with it.
+          if (msg.code === 'PAUSE_UNSUPPORTED') this.captureSuspended = false;
           this.onWsErrorCb?.(msg);
           break;
         default:
@@ -1888,9 +2221,361 @@ export class SttWebSocketClient {
     }
   }
 
+  // =========================================================================
+  // Zero-loss audio helpers (TASK-1184 W2)
+  // =========================================================================
+
+  /** Hold a sent frame until it is acknowledged; forget the oldest past the ring bound. */
+  private holdForReplay(frame: UnackedAudioFrame): void {
+    this.unackedAudio.push(frame);
+    this.unackedAudioBytes += frame.bytes;
+    // TASK-1184 W8 E1 — unacked audio exists: start the ack-stall window if it is not running. A send
+    // proves nothing about the gateway, so it never RESTARTS a running window.
+    if (this.ackStallTimer === null) this.restartAckStallTimer();
+    const max = this.backpressureOptions.replayRingMaxBytes;
+    // W8 E2 — during a paced replay only frames already on the wire may be forgotten: dropping an
+    // unsent one would shift the gateway's count of every frame after it.
+    while (this.unackedAudioBytes > max && this.unackedAudio.length > 1 && (!this.replayPacing || this.unackedAudio[0]!.seq <= this.replaySentSeq)) {
+      const evicted = this.unackedAudio.shift()!;
+      this.unackedAudioBytes -= evicted.bytes;
+      this.markAudioLost(evicted.seq);
+      if (this.replayRingEvictions++ === 0) {
+        this.logger?.warn('Audio replay ring full — the oldest unacknowledged audio will not be replayed', {
+          operation: 'holdForReplay',
+          component: 'SttWebSocketClient',
+          attributes: { maxBytes: max, lastAudioAckSeq: this.lastAudioAckSeq },
+        });
+      }
+    }
+  }
+
+  /**
+   * TASK-1184 W8 E4 — a first connect's audio held until `ready`, sent in seq order. Whether the
+   * gateway acks audio is known only from `ready`, so frames it will ack join the replay ring here.
+   */
+  private sendHeldAfterReady(ws: WebSocket): void {
+    const held = this.heldForHandshake;
+    this.heldForHandshake = [];
+    this.joinHeldToRing(held);
+    for (const frame of held) ws.send(frame.payload);
+  }
+
+  /**
+   * Held frames the gateway will ack join the replay ring (whether it acks is known only from
+   * `ready`). TASK-1184 W10a (E-6 F-E6-4) — also on a RESUME: frames numbered before the FIRST
+   * `ready` live only in `heldForHandshake`; a socket refused before `ready` hands them to the
+   * resume, whose `audioFromSeq` must start at them and whose replay must carry them.
+   */
+  private joinHeldToRing(held: readonly UnackedAudioFrame[]): void {
+    if (!this.audioAckSupported) return;
+    const inRing = new Set(this.unackedAudio.map((frame) => frame.seq));
+    const join = held.filter((frame) => frame.seq > this.lastAudioAckSeq && !inRing.has(frame.seq));
+    if (join.length === 0) return;
+    this.unackedAudio = [...join, ...this.unackedAudio].sort((x, y) => x.seq - y.seq);
+    for (const frame of join) this.unackedAudioBytes += frame.bytes;
+    if (this.ackStallTimer === null) this.restartAckStallTimer();
+  }
+
+  /** W2d — hold one frame until the resume handshake is out; bounded like the replay ring. */
+  private holdForHandshake(frame: UnackedAudioFrame): void {
+    this.heldForHandshake.push(frame);
+    const max = this.backpressureOptions.replayRingMaxBytes;
+    let bytes = this.heldForHandshake.reduce((n, f) => n + f.bytes, 0);
+    while (bytes > max && this.heldForHandshake.length > 1) {
+      const dropped = this.heldForHandshake.shift()!;
+      bytes -= dropped.bytes;
+      // F-E6-13 — with acks the frame is still in the ring (its eviction is counted there); before
+      // the first `ready` this hold is its only copy.
+      if (!this.audioAckSupported) this.markAudioLost(dropped.seq);
+    }
+  }
+
+  /** F-E6-13 — `seq` was dropped from this side before the gateway acknowledged it. */
+  private markAudioLost(seq: number): void {
+    if (seq > this.audioLostThroughSeq) this.audioLostThroughSeq = seq;
+  }
+
+  /**
+   * F-E6-13 — the resume would skip audio this side dropped and the gateway never acknowledged: its
+   * next cumulative ack would then cover frames that were never stored. Refuse it: send no `resume`,
+   * close the socket, report the range (`AUDIO_REPLAY_LOST`) and end the episode as a terminal
+   * reconnect failure, so the session is torn down instead of continuing over a silent hole.
+   */
+  private refuseLossyResume(ws: WebSocket): void {
+    const fromSeq = this.lastAudioAckSeq + 1;
+    const toSeq = this.audioLostThroughSeq;
+    const message = `Cannot resume: audio frames ${fromSeq}–${toSeq} were dropped before the gateway acknowledged them, so a resume would mark them stored. Start a new session.`;
+    this.logger?.error('Resume refused — audio dropped before it was acknowledged', {
+      operation: 'completeOpenHandshake',
+      component: 'SttWebSocketClient',
+      attributes: { fromSeq, toSeq },
+    });
+    this.heldForHandshake = [];
+    this.clearReplayRing();
+    ws.onopen = null;
+    ws.onclose = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    try {
+      ws.close(1000, 'AUDIO_REPLAY_LOST');
+    } catch {
+      // A socket that cannot even be closed is still abandoned.
+    }
+    this.forgetConnection();
+    this.onWsErrorCb?.({ type: 'error', code: 'AUDIO_REPLAY_LOST', message });
+    this.fireReconnectFailed();
+  }
+
+  /** Forget every held frame at or below `seq`: the gateway has it. */
+  private applyAudioAck(seq: number): void {
+    if (seq > this.lastAudioAckSeq) this.lastAudioAckSeq = seq;
+    while (this.unackedAudio.length > 0 && this.unackedAudio[0]!.seq <= seq) {
+      this.unackedAudioBytes -= this.unackedAudio.shift()!.bytes;
+    }
+    if (this.unackedAudio.length === 0) this.clearAckStallTimer();
+    // W8 E2 — the ack covers the window in flight: release the next one.
+    if (this.replayPacing && seq >= this.replaySentSeq) this.sendReplayWindow();
+  }
+
+  // =========================================================================
+  // Connect/handshake deadline (TASK-1184 W8 E2, OD-W7-37)
+  // =========================================================================
+
+  private clearConnectDeadline(): void {
+    if (this.connectDeadlineTimer !== null) {
+      clearTimeout(this.connectDeadlineTimer);
+      this.connectDeadlineTimer = null;
+    }
+  }
+
+  /** Detach every handler (so nothing it says later counts) and close it without waiting for a handshake. */
+  private static abandonSocket(ws: WebSocket): void {
+    ws.onopen = null;
+    ws.onclose = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    try {
+      ws.close(STT_CONNECT_TIMEOUT_CLOSE_CODE, STT_CONNECT_TIMEOUT_CLOSE_REASON);
+    } catch {
+      // A socket that cannot even be closed is still abandoned.
+    }
+  }
+
+  /**
+   * The socket opened but no `ready` came within the deadline. Abandon it and take the abnormal-close
+   * path: on a reconnect the attempt counter is NOT reset (only an inbound frame resets it), so this
+   * counts as one failed attempt of the same episode.
+   */
+  private handleConnectTimeout(ws: WebSocket, timeoutMs: number): void {
+    if (this.ws !== ws || this.ready || this.intentionalDisconnect) return;
+    this.logger?.warn('No `ready` within the connect timeout — abandoning the socket', {
+      operation: 'connectTimeout',
+      component: 'SttWebSocketClient',
+      attributes: { timeoutMs, reconnectAttempt: this.reconnectAttempts, closeCode: STT_CONNECT_TIMEOUT_CLOSE_CODE },
+    });
+    SttWebSocketClient.abandonSocket(ws);
+    this.forgetConnection();
+    this.handleConnectionLost(STT_CONNECT_TIMEOUT_CLOSE_CODE, STT_CONNECT_TIMEOUT_CLOSE_REASON);
+  }
+
+  // =========================================================================
+  // Ack-stall liveness (TASK-1184 W8 E1, OD-W7-34)
+  // =========================================================================
+
+  /**
+   * Armed only on a live connection outside an intentional end, and only while it waits for an
+   * answer: unacked audio on an acking gateway, or (OD-W7-60) an outstanding idle ping.
+   */
+  private ackStallApplies(): boolean {
+    if (this.ws === null || this.intentionalDisconnect) return false;
+    return this.idlePingAwaiting || (this.audioAckSupported && this.unackedAudio.length > 0);
+  }
+
+  /** (Re)start the window from now when it applies; otherwise leave it disarmed. */
+  private restartAckStallTimer(): void {
+    this.clearAckStallTimer();
+    if (!this.ackStallApplies()) return;
+    this.ackStallTimer = setTimeout(() => {
+      this.ackStallTimer = null;
+      this.handleAckStall();
+    }, this.ackStallTimeoutMs);
+  }
+
+  private clearAckStallTimer(): void {
+    if (this.ackStallTimer !== null) {
+      clearTimeout(this.ackStallTimer);
+      this.ackStallTimer = null;
+    }
+  }
+
+  /**
+   * Nothing arrived for the whole window while audio was unacked: the socket is dead even though
+   * nothing closed it (lab E-18). Close it locally WITHOUT waiting for a close handshake a dead
+   * upstream will never answer, then take the abnormal-close path: the unacked frames stay in the
+   * ring and the resume replays them.
+   */
+  private handleAckStall(): void {
+    const ws = this.ws;
+    if (!ws || !this.ackStallApplies()) return;
+    this.logger?.warn('Audio acknowledgements stalled — treating the socket as dead and reconnecting', {
+      operation: 'ackStall',
+      component: 'SttWebSocketClient',
+      attributes: {
+        timeoutMs: this.ackStallTimeoutMs,
+        idlePingUnanswered: this.idlePingAwaiting,
+        unackedFrames: this.unackedAudio.length,
+        lastAudioAckSeq: this.lastAudioAckSeq,
+        closeCode: STT_ACK_STALL_CLOSE_CODE,
+      },
+    });
+    ws.onopen = null;
+    ws.onclose = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    try {
+      ws.close(STT_ACK_STALL_CLOSE_CODE, STT_ACK_STALL_CLOSE_REASON);
+    } catch {
+      // A socket that cannot even be closed is still abandoned.
+    }
+    this.forgetConnection();
+    this.handleConnectionLost(STT_ACK_STALL_CLOSE_CODE, STT_ACK_STALL_CLOSE_REASON);
+  }
+
+  // =========================================================================
+  // Idle ping (TASK-1184 OD-W7-60, F-E6-11)
+  // =========================================================================
+
+  /** (Re)start the silence window from now, on a ready live connection outside an intentional end. */
+  private restartIdlePingTimer(): void {
+    this.clearIdlePingTimer();
+    if (this.ws === null || this.ready === null || this.intentionalDisconnect) return;
+    const ws = this.ws;
+    this.idlePingTimer = setTimeout(() => {
+      this.idlePingTimer = null;
+      this.sendIdlePing(ws);
+    }, this.idlePingIntervalMs);
+  }
+
+  /** Nothing arrived for the interval: ping, and give the gateway the ack-stall window to answer. */
+  private sendIdlePing(ws: WebSocket): void {
+    if (this.ws !== ws || this.ready === null || this.intentionalDisconnect) return;
+    // Armed BEFORE the send, so a reply however fast finds the ping outstanding. A running window
+    // (unacked audio) is kept, never extended: a send proves nothing about the gateway.
+    this.idlePingAwaiting = true;
+    if (this.ackStallTimer === null) this.restartAckStallTimer();
+    try {
+      ws.send(JSON.stringify({ type: 'ping' }));
+    } catch {
+      // A socket that cannot even send is what the armed window detects.
+    }
+  }
+
+  private clearIdlePingTimer(): void {
+    if (this.idlePingTimer !== null) {
+      clearTimeout(this.idlePingTimer);
+      this.idlePingTimer = null;
+    }
+  }
+
+  private clearIdlePing(): void {
+    this.clearIdlePingTimer();
+    this.idlePingAwaiting = false;
+  }
+
+  /** Resend every held frame, oldest first, on the resumed socket. */
+  private replayUnackedAudio(ws: WebSocket): void {
+    if (this.unackedAudio.length === 0) return;
+    this.logger?.info('Replaying unacknowledged audio after reconnect', {
+      operation: 'replayUnackedAudio',
+      component: 'SttWebSocketClient',
+      attributes: { frames: this.unackedAudio.length, bytes: this.unackedAudioBytes, fromSeq: this.unackedAudio[0]!.seq },
+    });
+    // NOT watermark-gated: these frames are already numbered, so dropping one here would leave a
+    // hole the gateway can never fill. The ring bound already caps how much goes out.
+    // TASK-1184 W8 E2 (OD-W7-38) — PACED: one window now, the next on the ack covering it, so the
+    // replay never overruns the gateway's per-session in-flight cap. A ring under one window goes
+    // out whole, as before.
+    if (ws !== this.ws) return;
+    this.replaySentSeq = 0;
+    this.replayPacing = true;
+    this.sendReplayWindow();
+  }
+
+  /**
+   * Send the next window of the replay: the unsent frames of the ring, oldest first, up to
+   * `REPLAY_WINDOW_BYTES` (always at least one frame). With nothing unsent left, the replay has
+   * drained and normal sending resumes.
+   */
+  private sendReplayWindow(): void {
+    const ws = this.ws;
+    if (!ws) {
+      this.replayPacing = false;
+      return;
+    }
+    let bytes = 0;
+    let index = this.unackedAudio.findIndex((frame) => frame.seq > this.replaySentSeq);
+    while (index >= 0 && index < this.unackedAudio.length) {
+      const frame = this.unackedAudio[index]!;
+      if (bytes > 0 && bytes + frame.bytes > REPLAY_WINDOW_BYTES) break;
+      ws.send(frame.payload);
+      bytes += frame.bytes;
+      this.replaySentSeq = frame.seq;
+      index++;
+    }
+    this.replayPacing = index >= 0 && index < this.unackedAudio.length;
+  }
+
+  /**
+   * Send whatever the paced replay still holds, at once. A control frame the gateway places on its
+   * count of the audio (stop, pause, resume-capture, close, metadata, clock) must follow the audio
+   * numbered before it, so it never jumps the queue.
+   */
+  private flushPacedReplay(): void {
+    const ws = this.ws;
+    if (!this.replayPacing || !ws) return;
+    for (const frame of this.unackedAudio) if (frame.seq > this.replaySentSeq) ws.send(frame.payload);
+    this.replaySentSeq = this.unackedAudio[this.unackedAudio.length - 1]?.seq ?? this.replaySentSeq;
+    this.replayPacing = false;
+  }
+
+  private clearReplayRing(): void {
+    this.unackedAudio = [];
+    this.unackedAudioBytes = 0;
+  }
+
+  /** A new session: audio numbering starts again at 1. */
+  private resetAudioReplayState(): void {
+    this.clearReplayRing();
+    this.heldForHandshake = [];
+    this.audioSeq = 0;
+    this.lastAudioAckSeq = 0;
+    this.audioLostThroughSeq = 0;
+    this.captureSuspended = false;
+    this.replayRingEvictions = 0;
+  }
+
+  /**
+   * TASK-1184 (OD-16) — the retry hint of a 1012 / 1013 close reason, in ms, or `null` when it names
+   * none. Reads `retryAfterSeconds` (`{code, scope?, retryAfterSeconds}`, L-W4's 429 body), else the
+   * older `retryAfterMs`. `0` is a hint too: "come back now, with jitter".
+   */
+  private static retryAfterFromCloseReason(reason: string | undefined): number | null {
+    if (!reason) return null;
+    try {
+      const parsed = JSON.parse(reason) as { retryAfterMs?: unknown; retryAfterSeconds?: unknown };
+      // The 1013 reason is `{code, scope?, retryAfterSeconds}` (L-W4's 429 body); `retryAfterMs` is
+      // the pre-release spelling of this lane, still read.
+      const seconds = parsed?.retryAfterSeconds;
+      const ms = typeof seconds === 'number' ? seconds * 1000 : typeof parsed?.retryAfterMs === 'number' ? parsed.retryAfterMs : undefined;
+      return typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 ? Math.min(ms, MAX_TIMER_DELAY_MS) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Send the JSON resume handshake immediately after a reconnect. */
-  private sendResumeHandshake(ws: WebSocket, sessionId: string, lastSeq: number): void {
-    const handshake: WsResumeRequest = { type: 'resume', sessionId, lastSeq };
+  private sendResumeHandshake(ws: WebSocket, sessionId: string, lastSeq: number, audioFromSeq?: number): void {
+    const handshake: WsResumeRequest = { type: 'resume', sessionId, lastSeq, ...(audioFromSeq !== undefined ? { audioFromSeq } : {}) };
     try {
       ws.send(JSON.stringify(handshake));
       this.logger?.debug('Sent resume handshake to server (D-17)', {

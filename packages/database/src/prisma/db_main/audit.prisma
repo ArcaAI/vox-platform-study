@@ -203,6 +203,10 @@ enum ResourceType {
   // hyperparameter profiles. Emitted as audit `resourceType` by
   // AiProviderConnectionService / AiRuntimeProfileService broadcastSysEvent.
   AiProviderConnection
+  // TASK-1188 C-1 / G5 — InferenceEngineService broadcastSysEvent.
+  InferenceEngine
+  // TASK-1188 C-4 — ProviderSpendCapService broadcastSysEvent.
+  ProviderSpendCap
   // TASK-1166 — a tenant's switch-off of a built-in model or provider.
   TenantAiOptOut
   AiRuntimeProfile

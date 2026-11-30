@@ -760,6 +760,16 @@ describe('TranscriptionJobService', () => {
       expect(counts.queued).toBe(1);
     });
 
+    // TASK-1184 W11b (F-E14-3a) — the batch cap asks for BATCH rows only, still tenant-scoped from CLS.
+    it('getStatusCountsForOwner narrows to one job type when asked, inside the CLS tenant', async () => {
+      mockJobRepository.countByStatus.mockResolvedValue({ QUEUED: 0, PROCESSING: 2, COMPLETED: 0, FAILED: 0, CANCELLED: 0, DEAD: 0 });
+
+      const counts = await service.getStatusCountsForOwner('owner-1', 'BATCH' as any);
+
+      expect(mockJobRepository.countByStatus).toHaveBeenCalledWith('tenant-1', 'owner-1', 'BATCH');
+      expect(counts.processing).toBe(2);
+    });
+
     it('listForOwner throws BadRequestException when tenantId is missing', async () => {
       mockClsService.get.mockImplementation((key: string) => (key === 'tenantId' ? null : null));
       await expect(service.listForOwner('owner-1', 1, 20)).rejects.toThrow(BadRequestException);

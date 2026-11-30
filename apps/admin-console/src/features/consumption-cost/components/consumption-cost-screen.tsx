@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader } from '@arcaai/ui/components/shadcn/card
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
 
 import { formatMicros, formatNumber } from '@/shared/format';
+import { ByoActivityCard, ProviderLatencyCard } from '@/shared/ai-platform/inference-quality-panels';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
@@ -109,6 +110,9 @@ function ConsumptionCostBody() {
             <TopTenantsCard top={top} />
           </>
         )}
+        {/* TASK-1188 H6 — the working tenant's BYO calls; G3 — latency and errors across tenants (SUPER_ADMIN). */}
+        <ByoActivityCard source={{ scope: 'admin' }} />
+        <ProviderLatencyCard source={{ scope: 'admin' }} showTenant />
       </div>
     </ScreenTemplate>
   );

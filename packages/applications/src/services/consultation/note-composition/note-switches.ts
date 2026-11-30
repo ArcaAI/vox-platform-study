@@ -1,9 +1,8 @@
 /**
  * TASK-1183 (GitHub arcaai/project-hope#104) — pure readers for the note-output switches.
  *
- *  - {@link noteAgentRefOf}: the agent that writes the consultation note, i.e. the `core.agent`
- *    node at `execution.cadence: onEnd` in the workflow's published `compiledConfig` (OD-2). Its
- *    `agentRef` carries the version publish froze, when one was pinned.
+ *  - {@link noteAgentRefsOf}: every `core.agent` of the workflow's published `compiledConfig`
+ *    (OD-6), each at its pinned version or the active one (OD-7).
  *  - {@link citationsOpinionOf}: the workflow's `graph.settings.citations.mode`.
  *  - {@link stripNoteCitations}: the inline source labels removed from a note that is stored with
  *    citations off (OD-3). The model still cites; every check ran on the cited draft first.
@@ -23,26 +22,37 @@ function asObject(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
-/** The first `onEnd` `core.agent` of a compiled workflow, in stage order; `null` when there is none. */
-export function noteAgentRefOf(definition: { compiledConfig?: unknown } | null | undefined): NoteAgentRef | null {
+/**
+ * TASK-1183 OD-6 / OD-7 (2026-11-24) — every `core.agent` of a compiled workflow, in stage order,
+ * deduped. The switches are read from all of them (any `off` wins), not only the `onEnd` finalizer
+ * (OD-2, replaced). A `follow-active` ref answers `versionNumber: null` (the agent's ACTIVE published
+ * version), because publish freezes a number into it and a new agent version would otherwise wait for
+ * the version cascade; only a `pinned` (or bare-number) ref keeps its number.
+ */
+export function noteAgentRefsOf(definition: { compiledConfig?: unknown } | null | undefined): NoteAgentRef[] {
   const stages = asObject(definition?.compiledConfig)?.stages;
-  if (!Array.isArray(stages)) return null;
+  if (!Array.isArray(stages)) return [];
+  const refs: NoteAgentRef[] = [];
+  const seen = new Set<string>();
   for (const stage of stages) {
     const nodes = asObject(stage)?.nodes;
     if (!Array.isArray(nodes)) continue;
     for (const raw of nodes) {
       const node = asObject(raw);
       if (node?.type !== 'core.agent') continue;
-      const config = asObject(node.config);
-      if (asObject(config?.execution)?.cadence !== 'onEnd') continue;
-      const ref = asObject(config?.agentRef);
+      const ref = asObject(asObject(node.config)?.agentRef);
       const slug = typeof ref?.slug === 'string' ? ref.slug.trim() : '';
       if (!slug) continue;
       const version = ref?.versionNumber;
-      return { slug, versionNumber: typeof version === 'number' && Number.isInteger(version) && version >= 1 ? version : null };
+      const pinned = ref?.versionPolicy !== 'follow-active' && typeof version === 'number' && Number.isInteger(version) && version >= 1;
+      const entry: NoteAgentRef = { slug, versionNumber: pinned ? (version as number) : null };
+      const key = `${entry.slug}@${entry.versionNumber ?? 'active'}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      refs.push(entry);
     }
   }
-  return null;
+  return refs;
 }
 
 /** The workflow's citations opinion (`graph.settings.citations.mode`); anything else is `inherit`. */

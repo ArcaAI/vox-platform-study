@@ -86,12 +86,21 @@ export interface ReferenceSetKindOutcome {
   failed: number;
 }
 
+export type { ReferenceSetModelFlag } from './reference-set-model-check';
+import type { ReferenceSetModelFlag } from './reference-set-model-check';
+
 export interface ReferenceSetSummary {
   tenantId: string;
   mode: ReferenceSetSyncMode;
   kinds: Record<ReferenceSetKind, ReferenceSetKindOutcome>;
   /** One line per failure — a provisioning report a human can act on, not a stack trace. */
   warnings: string[];
+  /**
+   * TASK-1188 J4 — agents this run cloned that are bound (primary or fallback) to a model the tenant may
+   * not use, with the gate's reason. They were copied all the same (content is cloned); the gate refuses
+   * the model at runtime.
+   */
+  modelFlags: ReferenceSetModelFlag[];
 }
 
 export interface ReferenceSetSyncOptions {

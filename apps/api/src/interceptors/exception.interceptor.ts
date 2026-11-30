@@ -367,6 +367,14 @@ export class ExceptionInterceptor implements NestInterceptor {
           setRetryAfter(response);
         }
 
+        // TASK-1184 W4 — a 429 whose body names its own retry hint (`retryAfterSeconds`, e.g.
+        // `SttCapacityExceededException`) carries it as `Retry-After` too, so a client that only
+        // reads the header backs off for as long as the refusal says. A 429 without one is left
+        // to whoever raised it (the throttler writes its own).
+        if (err instanceof HttpException && err.getStatus() === HttpStatus.TOO_MANY_REQUESTS) {
+          setRetryAfterFromBody(response, err.getResponse());
+        }
+
         // Ensure correlationId is set
         if (err && typeof err === 'object' && !err.correlationId) {
           err.correlationId = requestId;
@@ -573,6 +581,17 @@ function mapPrismaCodeToHttp(code: string): { status: HttpStatus; label: string;
  * interceptor rethrows — Nest's default filter writes the status and body but
  * leaves headers already set on the response intact.
  */
+function setRetryAfterFromBody(
+  response: { setHeader?: (name: string, value: string) => void; getHeader?: (name: string) => unknown } | undefined,
+  body: unknown,
+): void {
+  if (typeof response?.setHeader !== 'function') return;
+  if (typeof response.getHeader === 'function' && response.getHeader('Retry-After') !== undefined) return;
+  const seconds = typeof body === 'object' && body !== null ? (body as { retryAfterSeconds?: unknown }).retryAfterSeconds : undefined;
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return;
+  response.setHeader('Retry-After', String(Math.ceil(seconds)));
+}
+
 function setRetryAfter(response: { setHeader?: (name: string, value: string) => void; getHeader?: (name: string) => unknown } | undefined): void {
   if (typeof response?.setHeader !== 'function') return;
   if (typeof response.getHeader === 'function' && response.getHeader('Retry-After') !== undefined) return;

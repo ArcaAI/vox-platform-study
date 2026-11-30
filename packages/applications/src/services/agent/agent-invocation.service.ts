@@ -57,6 +57,8 @@ import { textGuardrailStop } from '../consultation/live-documentation/live-guard
 import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows, readInferenceRetryPolicy } from './inference-policy';
 import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from './platform-defaults-off.exception';
 import { TextAgentResolverService } from './text-agent-resolver.service';
+import { EligibilityGateUnavailableException } from '../ai-model/model-availability';
+import { ModelUnavailableException } from '../ai-model/model-availability';
 import { primaryModelOf } from './text-generation-spec';
 import type { ResolvedTextCandidate } from './text-generation-spec';
 import { readClinicalTaxonomy } from '../consultation/shared/resolveNerModelSelection';
@@ -652,11 +654,23 @@ export class AgentInvocationService {
       }
     };
 
-    const first = await attempt(resolved);
-    if ('served' in first) return first.served;
+    // TASK-1188 Phase 0 finding 7 — the primary passes the tenant model gate (plan, switch-offs,
+    // suspended connections) BEFORE it is called, exactly as `resolveFromAgent` admits it for the
+    // chain. autoSwitch off: the refusal (409) propagates from here. On: the primary is skipped.
+    // TASK-1188 Phase 2 follow-up — no text resolver means no gate: fail closed, never call the primary unchecked.
+    if (!this.textAgents) throw new EligibilityGateUnavailableException('AgentInvocationService: no text resolver opens the model gate');
+    const admission = await this.textAgents.admitPrimary(resolved, tenantId);
+    // The primary's failure, or `null` when the gate refused it and it was never called.
+    let first: Exclude<TextAttemptOutcome, { served: unknown }> | null = null;
+    if (admission.available) {
+      const outcome = await attempt(resolved);
+      if ('served' in outcome) return outcome.served;
+      first = outcome;
+    }
 
     const walk = await this.textChainFor(resolved, tenantId);
     let budgetSpent = false;
+    let lastError: unknown;
     for (const candidate of walk.chain) {
       if (!chainBudgetAllows(walk.budget, startedAt)) {
         this.logger.warn({
@@ -679,6 +693,7 @@ export class AgentInvocationService {
         return next.served;
       }
       if ('failedStream' in next) next.failedStream.destroy();
+      else if ('error' in next) lastError = next.error;
     }
     // TASK-1168 AC-4 — every candidate lost, and the platform default was not among them because the
     // tenant's switch left it out: the caller is told that, not the primary's generic failure.
@@ -691,8 +706,15 @@ export class AgentInvocationService {
         taskKey: 'text.generation',
         agentSlug: resolved.slug,
       });
-      if ('failedStream' in first) first.failedStream.destroy();
-      throw new PlatformDefaultsOffException('text.generation', resolved.slug, 'error' in first ? first.error : undefined);
+      if (first && 'failedStream' in first) first.failedStream.destroy();
+      throw new PlatformDefaultsOffException('text.generation', resolved.slug, first ? ('error' in first ? first.error : undefined) : lastError);
+    }
+    // A refused primary was never called: the caller hears the last candidate's failure, or — with
+    // no candidate left — the refusal itself.
+    if (!first) {
+      if (lastError !== undefined) throw lastError;
+      if (admission.available) throw new Error('unreachable: an admitted primary always has an outcome');
+      throw new ModelUnavailableException(admission.reason, primaryModelOf(resolved)?.slug ?? resolved.compiledConfig.model.slug, tenantId);
     }
     // Every candidate lost. The caller hears about the call it made: the primary's own failure.
     if ('failedStream' in first) return { stream: first.failedStream, ...actingUser };

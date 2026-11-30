@@ -103,4 +103,16 @@ vault write auth/approle/role/hope-harness \
   secret_id_ttl=720h \
   secret_id_num_uses=0
 
+# TASK-1184 W5: dedicated AppRole for the batch-STT Temporal worker (STT_VAULT_ROLE_ID /
+# STT_VAULT_SECRET_ID). Same grant as hope-harness: ONLY datakey/decrypt on
+# transit/hope-temporal. Dev ergonomics as above; DO NOT copy to a production role.
+echo "[vault-init-test] writing hope-stt policy + creating hope-stt role"
+vault policy write hope-stt /vault/init/policies/hope-stt.hcl
+vault write auth/approle/role/hope-stt \
+  token_policies="hope-stt" \
+  token_ttl=1h \
+  token_max_ttl=24h \
+  secret_id_ttl=720h \
+  secret_id_num_uses=0
+
 echo "[vault-init-test] OK"

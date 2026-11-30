@@ -9,6 +9,7 @@ import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { TaskSelectionVetoedError } from '../../ai-routing-policy/task-selection-veto';
 import { TtsAgentResolverService } from '../tts-agent-resolver.service';
 import { toTtsSpecModel } from '../tts-spec';
+import { permissiveAvailabilityFor } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 
@@ -66,6 +67,7 @@ function harness(election: { tenant?: unknown; platform?: unknown } = { tenant: 
     }),
   };
   const credentials = {
+    availabilityFor: permissiveAvailabilityFor(),
     resolve: vi.fn(async (_service: string, provider: string) => ({
       override: { api_key: 'k', funding: 'tenant', connection_id: `c-${provider}`, connection_slug: provider },
       fundingTier: 'tenant',

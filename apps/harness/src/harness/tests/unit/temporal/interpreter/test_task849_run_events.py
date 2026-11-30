@@ -29,7 +29,8 @@ RUN = "11111111-1111-1111-1111-111111111111"
 
 class TestStreamIdentity:
     def test_one_stream_per_run_never_a_shared_partitioned_stream(self) -> None:
-        assert run_event_stream_key(RUN) == f"wf:run:{RUN}:events" == run_events_key(RUN)
+        # TASK-1184 W5b: the run id is the Redis Cluster hash tag of the stream key.
+        assert run_event_stream_key(RUN) == f"wf:run:{{{RUN}}}:events" == run_events_key(RUN)
         assert run_event_stream_key("a") != run_event_stream_key("b")
 
     @pytest.mark.asyncio

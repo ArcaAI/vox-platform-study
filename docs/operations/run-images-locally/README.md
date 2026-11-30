@@ -16,7 +16,7 @@ Where each environment's values live in a cluster: `docs/operations/ci-cd-variab
 
 ## Get an image
 
-From a registry (CI pushes every build as `sha-<sha8>` and `dev-<sha8>`; log in first):
+From a registry (CI pushes every build as `sha-<sha8>` only; dev runs one of them; only the 5 newest builds are kept; log in first):
 
 ```bash
 docker pull registry.taphuynh.dev/arca/hope-v2/admin-console:sha-<sha8>

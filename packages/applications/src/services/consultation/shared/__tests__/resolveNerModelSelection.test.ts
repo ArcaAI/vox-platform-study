@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { resolveNerModelInjection, resolveSystemTaskModel, NLP_NER_TASK_KEY } from '../resolveNerModelSelection';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 // Mirrors the mock ClsService double used across the processor test suites
 // (see ner.processor.test.ts) — a bare passthrough `run()`, with `set`/`get`
@@ -48,7 +49,7 @@ describe('resolveNerModelInjection', () => {
 
   it('throws naming the key when there is no CLS scope to pin the SYSTEM-only read to — fail-closed', async () => {
     const routingPolicies = {
-      resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'some/model' } }),
+      openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'some/model' } }),
     };
 
     await expect(resolveNerModelInjection(routingPolicies as any, undefined, logger)).rejects.toBeInstanceOf(ServiceUnavailableException);
@@ -60,7 +61,7 @@ describe('resolveNerModelInjection', () => {
   it('resolves model_name from the SYSTEM nlp.ner routing election', async () => {
     const cls = createMockClsService({ tenantId: 'tenant-real' });
     const routingPolicies = {
-      resolveDefault: vi.fn().mockResolvedValue({
+      openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({
         tenantId: SYSTEM_TENANT_ID,
         taskKey: NLP_NER_TASK_KEY,
         modelSlug: 'blaze-medical-ner',
@@ -78,7 +79,7 @@ describe('resolveNerModelInjection', () => {
   it('pins the read to a nested CLS scope with tenantId=SYSTEM_TENANT_ID rather than the ambient caller tenant', async () => {
     const cls = createMockClsService({ tenantId: 'tenant-real' });
     const routingPolicies = {
-      resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'some/model' } }),
+      openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'some/model' } }),
     };
 
     await resolveNerModelInjection(routingPolicies as any, cls as any, logger);
@@ -93,7 +94,7 @@ describe('resolveNerModelInjection', () => {
   it('throws naming the key when the elected routing row names no ENABLED model — fail-closed', async () => {
     const cls = createMockClsService({ tenantId: 'tenant-real' });
     const routingPolicies = {
-      resolveDefault: vi.fn().mockResolvedValue({ model: null }),
+      openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: null }),
     };
 
     await expect(resolveNerModelInjection(routingPolicies as any, cls as any, logger)).rejects.toBeInstanceOf(
@@ -105,7 +106,7 @@ describe('resolveNerModelInjection', () => {
   it('throws naming the key, and logs, when resolution fails — fail-closed', async () => {
     const cls = createMockClsService({ tenantId: 'tenant-real' });
     const routingPolicies = {
-      resolveDefault: vi.fn().mockRejectedValue(new Error('registry read failed')),
+      openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockRejectedValue(new Error('registry read failed')),
     };
 
     await expect(resolveNerModelInjection(routingPolicies as any, cls as any, logger)).rejects.toBeInstanceOf(
@@ -127,7 +128,7 @@ describe('resolveSystemTaskModel', () => {
   it('returns the model row the SYSTEM election for the given key names, read under a SYSTEM-pinned scope', async () => {
     const cls = createMockClsService({ tenantId: 'tenant-real' });
     const model = { sourceUri: 'blaze999/Medical-NER', slug: 'medical-ner' };
-    const routingPolicies = { resolveDefault: vi.fn().mockResolvedValue({ model }) };
+    const routingPolicies = { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model }) };
 
     const result = await resolveSystemTaskModel(routingPolicies as any, cls as any, logger, NLP_NER_TASK_KEY);
 
@@ -138,7 +139,7 @@ describe('resolveSystemTaskModel', () => {
 
   it('names the REQUESTED key when it fails closed', async () => {
     const cls = createMockClsService();
-    const routingPolicies = { resolveDefault: vi.fn().mockResolvedValue({ model: null }) };
+    const routingPolicies = { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: null }) };
 
     await expect(resolveSystemTaskModel(routingPolicies as any, cls as any, logger, 'nlp.diagnosis')).rejects.toThrow("'nlp.diagnosis'");
     await expect(resolveSystemTaskModel(undefined, cls as any, logger, 'nlp.diagnosis')).rejects.toThrow("'nlp.diagnosis'");

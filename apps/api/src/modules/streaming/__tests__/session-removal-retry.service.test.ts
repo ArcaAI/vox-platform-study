@@ -26,6 +26,13 @@ const createMockCache = () => ({
   expire: vi.fn().mockResolvedValue(true),
 });
 
+/**
+ * TASK-1184 W12 (F-E14-8) — every call this service makes is a RETRY of a removal that already failed
+ * once, and says so: a retry that then finds no summary closes the job row instead of leaving it
+ * PROCESSING for the 60-min reaper (the first attempt's own 204 still does not, TASK-1092 X7).
+ */
+const RETRY = { retryAfterFailure: true };
+
 /** Total time that covers every scheduled backoff step plus slack. */
 const ALL_ATTEMPTS_MS = SESSION_REMOVAL_RETRY_BASE_DELAY_MS * 2 ** (SESSION_REMOVAL_RETRY_MAX_ATTEMPTS + 1);
 
@@ -75,7 +82,7 @@ describe('SessionRemovalRetryService', () => {
     expect(mockSessionService.removeSession).toHaveBeenCalledTimes(2);
     // a retry is the SAME internal DELETE, so it stays as
     // attributable as the first attempt — the tenant rides along unchanged.
-    expect(mockSessionService.removeSession).toHaveBeenCalledWith('sess-retry', false, 'tenant-retry');
+    expect(mockSessionService.removeSession).toHaveBeenCalledWith('sess-retry', false, 'tenant-retry', RETRY);
     expect(mockCache.srem).toHaveBeenCalledWith(SESSION_REMOVAL_RETRY_SET_KEY, 'sess-retry');
   });
 
@@ -89,10 +96,10 @@ describe('SessionRemovalRetryService', () => {
     service.enqueue('sess-abort-retry', true, 'tenant-abort');
 
     await vi.advanceTimersByTimeAsync(SESSION_REMOVAL_RETRY_BASE_DELAY_MS);
-    expect(mockSessionService.removeSession).toHaveBeenNthCalledWith(1, 'sess-abort-retry', true, 'tenant-abort');
+    expect(mockSessionService.removeSession).toHaveBeenNthCalledWith(1, 'sess-abort-retry', true, 'tenant-abort', RETRY);
 
     await vi.advanceTimersByTimeAsync(SESSION_REMOVAL_RETRY_BASE_DELAY_MS * 2);
-    expect(mockSessionService.removeSession).toHaveBeenNthCalledWith(2, 'sess-abort-retry', true, 'tenant-abort');
+    expect(mockSessionService.removeSession).toHaveBeenNthCalledWith(2, 'sess-abort-retry', true, 'tenant-abort', RETRY);
   });
 
   it('stops after the bounded number of attempts and logs an error (entry left for ops)', async () => {
@@ -117,7 +124,7 @@ describe('SessionRemovalRetryService', () => {
 
     // No tenant threaded by this caller: the service declares `tenantless:job-queue`
     // downstream rather than omitting the header (see StreamingSessionService).
-    expect(mockSessionService.removeSession).toHaveBeenCalledWith('sess-redis-blip', false, undefined);
+    expect(mockSessionService.removeSession).toHaveBeenCalledWith('sess-redis-blip', false, undefined, RETRY);
   });
 
   it('cancels pending retries on module destroy', async () => {

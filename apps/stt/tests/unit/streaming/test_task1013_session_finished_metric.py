@@ -222,7 +222,7 @@ class TestRecovered:
             status=SessionStatus.ACTIVE,
             worker_id="test-worker",
         )
-        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:rec-1013"]))
+        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{rec-1013}:session"]))
         mgr._redis.hgetall = AsyncMock(return_value=meta.to_redis_dict())
         mgr._redis.exists = AsyncMock(return_value=False)
         mgr._load_pipeline_config = AsyncMock(return_value=None)

@@ -251,6 +251,46 @@ removed `POST /api/v1/transcribe` and `POST /api/v1/pipelines/validate`).
 | — | `/internal/streaming/*` | Session create/switch (gateway-only) |
 | — | `/internal/voice-profile/*` | Voice profile enrollment (gateway-only) |
 
+## Test-only synthetic ASR engine (TASK-1184, lab only)
+
+`stt.streaming.synthetic_asr` is a stand-in engine for the CPU-only multi-node lab: no model, no GPU,
+deterministic text at a configured realtime factor. It exists so resilience experiments (E-2, E-4 to
+E-6, E-8, E-13 to E-15) can run live streaming sessions before a GPU is attached.
+
+**It is not a catalogue entry.** It is not an `AiModel` row, not a Prisma `AiModelFormat`, not in any
+seed, and no spec can name it (`ModelRef.from_value` does not know it). The only switch is one
+deployment variable, set by a lab overlay and by nothing a tenant or admin can reach:
+
+```bash
+STT_SYNTHETIC_ASR='{"realtime_factor": 0.1, "jitter_ms": 30, "error_rate": 0.0, "stall_rate": 0.0, "stall_ms": 0, "seed": 0}'
+NODE_ENV=development            # the dev overlay's value; the base manifest's "production" refuses
+DEPLOYMENT_ENVIRONMENT=lab      # dev | development | test | local | lab
+```
+
+| Key | Meaning |
+|---|---|
+| `realtime_factor` | **Required.** Decode seconds per audio second (`0.1` decodes 4 s of audio in 0.4 s). |
+| `jitter_ms` | Uniform extra latency per decode, drawn from `[0, jitter_ms]`. Default 0. |
+| `error_rate` | Probability a decode raises `SyntheticAsrInjectedError` (the session sees an engine failure). Default 0. |
+| `stall_rate`, `stall_ms` | Probability a decode first stalls for `stall_ms`. A rate above 0 needs a `stall_ms` above 0. |
+| `seed` | Makes jitter, error and stall draws reproducible. Default 0. |
+
+With the variable set, EVERY live session on the pod decodes with the synthetic engine, whatever ASR
+model the agent's resolved spec names, so the lab runs the real agents and specs. VAD, denoise and
+diarization models in the spec still load as usual: give the lab agent a spec without them, or provide
+them. Batch is refused by name.
+
+**Refused in production, in four places.** (1) startup (`lifespan`) raises when the variable is set and
+`NODE_ENV` or `DEPLOYMENT_ENVIRONMENT` names anything outside dev/development/test/local/lab, so the pod
+never comes up; (2) the session load raises instead of quietly using a real engine; (3) building the
+engine callable re-checks; (4) the processor-registry spec exists only when the variable is set at import,
+so a production `/health` never lists it. An unrecognised environment name counts as deployed. Proof:
+`apps/stt/tests/unit/test_task1184_synthetic_asr.py::TestProductionRefusal`.
+
+For a gateway-side load run, point `pnpm load:stt-concurrency` at the lab gateway
+([README](../../scripts/load/stt-concurrency/README.md)). Nothing in the driver changes: the engine
+selection is entirely on the STT pod.
+
 ## Gotchas
 
 - `pyannote.audio` 4.x hard-pins `torch==2.8.0`/`torchaudio==2.8.0`; do not let

@@ -36,22 +36,22 @@ import structlog
 logger = structlog.get_logger(__name__)
 
 
-def build_invalidation_redis(url: str) -> Any | None:
-    """An async Redis client for the invalidation subscriber, or `None`.
+def _build(url: str, role: str) -> Any | None:
+    """One client from the shared connection spec (TASK-1184 W1), or `None`.
 
-    `None` is a supported outcome, not an error: it means "no push path, keep the TTL
-    backstop". Construction opens no socket — `redis.asyncio.from_url` is lazy — so a
-    client returned here does not prove the server is reachable; the listener's own
-    `subscribe` failure is what degrades in that case.
+    `url` is this service's own Redis URL; with `REDIS_MODE` unset it is used exactly as
+    before. With `REDIS_MODE=sentinel|cluster` the topology comes from the shared
+    `REDIS_*` spec (`hope_env.redis_connection`). Any failure — no `redis` package, a bad
+    URL, an inconsistent spec — degrades to the TTL backstop, as this module always has.
     """
     try:
-        from redis.asyncio import Redis
+        from hope_env.redis_connection import create_redis, redis_spec_from_env
     except ImportError as exc:  # pragma: no cover — the dep is a base dependency
         logger.warning("harness.redis.unavailable", error=str(exc))
         return None
 
     try:
-        return Redis.from_url(url)
+        return create_redis(redis_spec_from_env(url), role)  # type: ignore[arg-type]
     except Exception as exc:  # noqa: BLE001 — a bad URL must not stop the process
         logger.warning(
             "harness.redis.invalid_url",
@@ -59,6 +59,17 @@ def build_invalidation_redis(url: str) -> Any | None:
             error_type=type(exc).__name__,
         )
         return None
+
+
+def build_invalidation_redis(url: str) -> Any | None:
+    """An async Redis client for the invalidation subscriber (`pubsub` role), or `None`.
+
+    `None` is a supported outcome, not an error: it means "no push path, keep the TTL
+    backstop". Construction opens no socket — `redis.asyncio.from_url` is lazy — so a
+    client returned here does not prove the server is reachable; the listener's own
+    `subscribe` failure is what degrades in that case.
+    """
+    return _build(url, "pubsub")
 
 
 def build_trajectory_spool_redis(url: str) -> Any | None:
@@ -79,7 +90,7 @@ def build_trajectory_spool_redis(url: str) -> Any | None:
     deque, which still absorbs a gateway rolling under a running worker and loses only what a
     worker restart would have lost anyway.
     """
-    return build_invalidation_redis(url)
+    return _build(url, "command")
 
 
 def build_run_event_redis(url: str) -> Any | None:
@@ -94,4 +105,4 @@ def build_run_event_redis(url: str) -> Any | None:
     Temporal history, and a connected client still gets its snapshot from the ``state``
     query. It loses live deltas, nothing else.
     """
-    return build_invalidation_redis(url)
+    return _build(url, "command")

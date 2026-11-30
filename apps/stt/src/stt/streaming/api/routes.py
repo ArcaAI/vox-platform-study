@@ -12,9 +12,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import structlog
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Response
+from fastapi.responses import JSONResponse
 
-from stt.core.exceptions import SessionManagerDrainingError
+from stt.core.exceptions import SessionManagerDrainingError, StreamingCapacityExceededError
 from stt.pipeline.dto import AiModelFormat
 from stt.pipeline.language_modes import (
     LanguageModeUnsupportedError,
@@ -31,6 +32,12 @@ from stt.streaming.api.schemas import (
     SwitchProviderResponse,
 )
 from stt.streaming.engine_switch import PLATFORM_DEFAULTS_OFF_MESSAGE, PlatformDefaultsOffError
+from stt.streaming.worker_lease import (
+    OWNER_ROUTED_HEADER,
+    SESSION_NOT_OWNED_CODE,
+    SESSION_OWNED_CODE,
+    SessionOwnedError,
+)
 
 if TYPE_CHECKING:
     from stt.streaming.session_manager import SessionManager
@@ -76,6 +83,41 @@ def _active_engine(mgr: SessionManager, session: Any) -> str:
     """
     controller = mgr.get_switch_controller(session.session_id)
     return "primary" if controller is None else controller.active_engine
+
+
+def _owner_body(code: str, owner_worker_id: str | None) -> dict[str, Any]:
+    """C-W8-3 — ``{code, ownerWorkerId}``, mirrored under ``detail`` like every other STT error."""
+    body: dict[str, Any] = {"code": code, "ownerWorkerId": owner_worker_id}
+    return {**body, "detail": dict(body)}
+
+
+def _is_owner_routed(header: str | None) -> bool:
+    """The gateway marked the call ``X-Hope-Owner-Routed: 1`` (C-W8-3)."""
+    return (header or "").strip() == "1"
+
+
+async def _not_owned(
+    mgr: SessionManager, session_id: str, owner_routed: str | None
+) -> JSONResponse | None:
+    """TASK-1184 W8 (C-W8-3) — 421 for an owner-routed call that reached the wrong worker.
+
+    Only when the gateway marked the call (``X-Hope-Owner-Routed: 1``) AND another worker holds
+    the session's lease: the gateway then re-resolves once. An unmarked call — an old gateway, or
+    a fallback through the Service — gets its legacy answer (404 / 204), and so does a session
+    nobody holds.
+    """
+    if not _is_owner_routed(owner_routed):
+        return None
+    owner = await mgr.session_owner(session_id)
+    if not owner or owner == mgr.worker_id:
+        return None
+    logger.info(
+        "stt.stream.session_not_owned",
+        session_id=session_id,
+        worker_id=mgr.worker_id,
+        owner_worker_id=owner,
+    )
+    return JSONResponse(status_code=421, content=_owner_body(SESSION_NOT_OWNED_CODE, owner))
 
 
 def _language_resolution_of(mgr: SessionManager, session_id: str) -> LanguageResolution | None:
@@ -149,16 +191,31 @@ def _parse_engine_chain(raw: str | None) -> list[AiModelFormat] | None:
     status_code=201,
     responses={
         201: {"description": "Session created successfully"},
-        503: {"description": "Streaming module not started (typed), or at capacity"},
+        409: {
+            "description": (
+                "TASK-1184 W8 — another worker holds the session's lease (a retried create): "
+                "`{code: STT_SESSION_OWNED, ownerWorkerId}`"
+            )
+        },
+        429: {
+            "description": (
+                "At capacity (fleet, tenant or worker): typed detail "
+                "`{code: STT_CAPACITY_EXCEEDED, scope, used, limit, retryAfterSeconds}` "
+                "+ `Retry-After`"
+            )
+        },
+        503: {"description": "Streaming module not started (typed), or draining"},
     },
 )
 async def create_streaming_session(
     request: CreateStreamingSessionRequest,
-) -> StreamingSessionResponse:
+    x_hope_owner_routed: str | None = Header(default=None, alias=OWNER_ROUTED_HEADER),
+) -> StreamingSessionResponse | JSONResponse:
     """Create a new streaming session.
 
     The API Gateway calls this before accepting a WebSocket connection.
-    If the service is at capacity, returns 503 with ``Retry-After`` header.
+    TASK-1184 W4 — over capacity (the whole fleet, the tenant's share, or this
+    worker's local bound) answers **429** + ``Retry-After`` with a typed detail.
     """
     mgr = _require_session_manager()
 
@@ -189,7 +246,28 @@ async def create_streaming_session(
             voice_profiles=request.voice_profiles,
             language_mode_source=request.language_mode_source,
             platform_defaults_off=request.platform_defaults_off,
+            tenant_max_streams=request.tenant_max_streams,
+            # C-W8-3 (W8 A2 F6) — only an owner-routed create may be answered 409.
+            owner_routed=_is_owner_routed(x_hope_owner_routed),
         )
+    except SessionOwnedError as exc:
+        # TASK-1184 W8 (C-W8-3) — only a retried, owner-routed create meets a live foreign lease.
+        logger.info(
+            "stt.stream.create_session_owned",
+            session_id=request.session_id,
+            owner_worker_id=exc.owner_worker_id,
+        )
+        return JSONResponse(
+            status_code=409, content=_owner_body(SESSION_OWNED_CODE, exc.owner_worker_id)
+        )
+    except StreamingCapacityExceededError as exc:
+        # OD-5 / OD-19 — refuse explicitly. The gateway reads `detail.code`, never the
+        # message, and maps it to its own 429 (and the WS path to close 1013, OD-16).
+        raise HTTPException(
+            status_code=429,
+            detail=exc.detail(),
+            headers={"Retry-After": str(exc.retry_after_s)},
+        ) from exc
     except SessionManagerDrainingError as exc:
         # PLANNED scale-down — distinct from
         # the ordinary at-capacity 503 below so an operator reading logs
@@ -248,14 +326,6 @@ async def create_streaming_session(
 
     guard = mgr.capacity_guard
 
-    if session is None:
-        # At capacity — return 503 with retry hint
-        raise HTTPException(
-            status_code=503,
-            detail="At capacity",
-            headers={"Retry-After": "5"},
-        )
-
     return StreamingSessionResponse(
         session_id=session.session_id,
         status="active",
@@ -306,12 +376,18 @@ async def list_active_streaming_sessions() -> dict[str, Any]:
         503: {"description": "Streaming not initialized"},
     },
 )
-async def get_streaming_session(session_id: str) -> StreamingSessionResponse:
+async def get_streaming_session(
+    session_id: str,
+    x_hope_owner_routed: str | None = Header(default=None, alias=OWNER_ROUTED_HEADER),
+) -> StreamingSessionResponse | JSONResponse:
     """Get the status of an existing streaming session."""
     mgr = _require_session_manager()
 
     session = mgr.get_session(session_id)
     if session is None:
+        not_owned = await _not_owned(mgr, session_id, x_hope_owner_routed)
+        if not_owned is not None:
+            return not_owned
         raise HTTPException(status_code=404, detail="Session not found")
 
     guard = mgr.capacity_guard
@@ -345,8 +421,10 @@ async def get_streaming_session(session_id: str) -> StreamingSessionResponse:
     },
 )
 async def delete_streaming_session(
-    session_id: str, response: Response
-) -> StreamingSessionTeardownResponse | None:
+    session_id: str,
+    response: Response,
+    x_hope_owner_routed: str | None = Header(default=None, alias=OWNER_ROUTED_HEADER),
+) -> StreamingSessionTeardownResponse | JSONResponse | None:
     """Remove a streaming session. Idempotent: returns 204 even if already removed.
 
     A REAL teardown returns 200 with the usage-attribution
@@ -369,13 +447,18 @@ async def delete_streaming_session(
 
     session = mgr.get_session(session_id)
     if session is None:
-        stashed = mgr.claim_teardown_summary(session_id)
+        # TASK-1184 W8 (decision c) — the stash is in Redis: claimed here whichever pod
+        # finalized the session.
+        stashed = await mgr.claim_teardown_summary_shared(session_id)
         if stashed is not None:
             logger.info(
                 "stt.stream.teardown_stash_claimed",
                 session_id=session_id,
             )
             return StreamingSessionTeardownResponse(**stashed)
+        not_owned = await _not_owned(mgr, session_id, x_hope_owner_routed)
+        if not_owned is not None:
+            return not_owned
         logger.debug("Session already removed, returning 204", session_id=session_id)
         response.status_code = 204
         return None
@@ -386,7 +469,7 @@ async def delete_streaming_session(
         # Another finalizer (control FINALIZE, the in-band final frame) was
         # already tearing the session down; `end_session` waited for it, and its
         # summary — stashed after the recording upload — is claimable now.
-        summary = mgr.claim_teardown_summary(session_id)
+        summary = await mgr.claim_teardown_summary_shared(session_id)
         if summary is not None:
             logger.info(
                 "stt.stream.teardown_stash_claimed",
@@ -413,12 +496,18 @@ async def delete_streaming_session(
         503: {"description": "Streaming not initialized"},
     },
 )
-async def end_active_streaming_session(session_id: str) -> dict[str, Any]:
+async def end_active_streaming_session(
+    session_id: str,
+    x_hope_owner_routed: str | None = Header(default=None, alias=OWNER_ROUTED_HEADER),
+) -> Any:
     """End a specific active streaming session by session ID."""
     mgr = _require_session_manager()
 
     session = mgr.get_session(session_id)
     if session is None:
+        not_owned = await _not_owned(mgr, session_id, x_hope_owner_routed)
+        if not_owned is not None:
+            return not_owned
         raise HTTPException(status_code=404, detail="Session not found")
 
     logger.info("Ending active streaming session via API", session_id=session_id)
@@ -451,7 +540,8 @@ async def end_active_streaming_session(session_id: str) -> dict[str, Any]:
 async def switch_streaming_session(
     session_id: str,
     request: SwitchProviderRequest | None = None,
-) -> SwitchProviderResponse:
+    x_hope_owner_routed: str | None = Header(default=None, alias=OWNER_ROUTED_HEADER),
+) -> SwitchProviderResponse | JSONResponse:
     """Request a mid-session engine switch.
 
     Body ``{"target": "primary" | "fallback"}``; absent ⇒ ``"fallback"``
@@ -471,6 +561,9 @@ async def switch_streaming_session(
     try:
         await mgr.request_switch(session_id, target)
     except KeyError as exc:
+        not_owned = await _not_owned(mgr, session_id, x_hope_owner_routed)
+        if not_owned is not None:
+            return not_owned
         raise HTTPException(status_code=404, detail="Session not found") from exc
     except ValueError as exc:
         # no_fallback_configured / primary_unavailable / already_on_* / invalid_target
@@ -535,10 +628,12 @@ async def begin_streaming_drain() -> dict[str, Any]:
     """Mark this worker draining — a `preStop` hook (deployment repo) target.
 
     Idempotent. Rejects NEW sessions (see `SessionManagerDrainingError`
-    above) while every session already in `self._sessions` keeps being
-    served exactly as before; `/health/ready` starts returning 503 on the
-    same flag, which is the ACTUAL "stop routing here" mechanism (k8s
-    removes this pod from the Service Endpoints). See
+    above); `/health/ready` starts returning 503 on the same flag, which is
+    the ACTUAL "stop routing here" mechanism (k8s removes this pod from the
+    Service Endpoints). TASK-1184 W3 (G-4): every live session is HANDED OVER
+    at its next utterance boundary — persisted unassigned, never finalized —
+    and a peer's orphan sweep takes it on its next heartbeat, so the pod can
+    exit long before its consultations end.
     """
     mgr = _require_session_manager()
     mgr.begin_drain()

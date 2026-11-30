@@ -86,6 +86,7 @@ from text.services.retry_handler import (
     should_retry,
 )
 from text.services.shutdown_manager import ShutdownManager
+from text.services.task_manager import PRODUCER_LEASE_TTL_MS as DEFAULT_PRODUCER_LEASE_TTL_MS
 from text.services.task_manager import TaskManager
 
 logger = get_logger(__name__)
@@ -109,6 +110,48 @@ _CB_STATE_MAP = {
 #: cancel lands promptly, gated so a long generation does not cost one Redis read
 #: per token.
 _CONTROL_POLL_INTERVAL_S = 0.5
+
+#: TASK-1184 W8 F4 — how often a live producer restates its liveness lease, and the
+#: lease's lifetime (re-exported from the task manager so a test can shorten both).
+#: The refresh rides its OWN timer, never token cadence: a slow LLM silent for a
+#: minute is alive, and must not be failed by a tail. Four refreshes per lease
+#: lifetime, so three consecutive misses (a Redis blip, a stalled loop) are survived.
+PRODUCER_LEASE_REFRESH_S = 2.0
+PRODUCER_LEASE_TTL_MS = DEFAULT_PRODUCER_LEASE_TTL_MS
+
+
+async def _refresh_producer_lease(
+    task_manager: TaskManager, generation_id: str, attempts: AttemptMeter
+) -> None:
+    """One lease refresh. Never raises: a missed refresh is what the TTL's slack is for."""
+    try:
+        await task_manager.refresh_producer_lease(
+            generation_id, attempts.snapshot(), ttl_ms=PRODUCER_LEASE_TTL_MS
+        )
+    except Exception as exc:  # noqa: BLE001 — liveness must never fail the generation
+        logger.warning(
+            "streaming_generation.lease_refresh_failed",
+            generation_id=generation_id,
+            error_type=type(exc).__name__,
+        )
+
+
+async def _keep_producer_lease(
+    task_manager: TaskManager,
+    generation_id: str,
+    attempts: AttemptMeter,
+    stop: asyncio.Event,
+) -> None:
+    """Refresh the lease every :data:`PRODUCER_LEASE_REFRESH_S` until ``stop`` is set.
+
+    Waits on the event rather than ``asyncio.sleep`` so the loop always yields and
+    ends the moment the producer does.
+    """
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=PRODUCER_LEASE_REFRESH_S)
+        except TimeoutError:
+            await _refresh_producer_lease(task_manager, generation_id, attempts)
 
 
 def _update_cb_metric(provider_name: str, cb: CircuitBreaker) -> None:
@@ -357,6 +400,12 @@ async def run_generation_producer(
             generation_id, chunk, tenant_id=tenant_id, correlation_id=request_id
         )
 
+    # TASK-1184 W8 F4 — declare the lease BEFORE the task reads RUNNING, so no tail
+    # ever sees a RUNNING task of ours without one; then keep it on a timer.
+    # The keeper starts inside the `try` below, so its `finally` always stops it.
+    await _refresh_producer_lease(task_manager, generation_id, attempts)
+    lease_stop = asyncio.Event()
+    lease_task: asyncio.Task[None] | None = None
     await task_manager.update_task(generation_id, status=TaskStatus.RUNNING)
     ACTIVE_GENERATIONS.labels(provider=resolved_provider).inc()
     # Cross-service per-model running gauge (streaming path).
@@ -500,6 +549,10 @@ async def run_generation_producer(
         return producer.should_abandon(effective_policy, now)
 
     try:
+        lease_task = asyncio.create_task(
+            _keep_producer_lease(task_manager, generation_id, attempts, lease_stop),
+            name=f"text-lease-{generation_id}",
+        )
         # TASK-959 M-4 — count bytes for exactly as long as the provider socket
         # is open. The record is assigned to the enclosing scope so the terminal
         # frame (and the abort arm below, which runs after this block has exited)
@@ -824,6 +877,20 @@ async def run_generation_producer(
                     generation_id=generation_id,
                     error=str(exc),
                 )
+        # The lease lapses on its own TTL; the task is terminal by now, so no tail acts.
+        lease_stop.set()
+        if lease_task is not None:
+            await asyncio.gather(lease_task, return_exceptions=True)
+        # TASK-1184 W8 F5 — after the keeper stopped, so no refresh re-indexes us. A
+        # miss is harmless: the sweep drops the entry once the lease lapses.
+        try:
+            await task_manager.leave_producer_index(generation_id)
+        except Exception as exc:  # noqa: BLE001 — bookkeeping must never fail the generation
+            logger.warning(
+                "streaming_generation.producer_index_leave_failed",
+                generation_id=generation_id,
+                error_type=type(exc).__name__,
+            )
         producer.finish()
         ACTIVE_GENERATIONS.labels(provider=resolved_provider).dec()
         MODEL_RUNNING_INSTANCES.labels(service=SERVICE_NAME, model=resolved_model).dec()

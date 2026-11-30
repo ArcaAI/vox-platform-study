@@ -71,6 +71,12 @@ class AiModelFormat(StrEnum):
     # never a Prisma value; the row keeps its artifact format and selects this engine
     # through `libraryName = openai-compatible`. Lowercase by contract.
     OPENAI_COMPATIBLE = "openai-compatible"
+    # TASK-1184 (L-SYN) — the TEST-ONLY synthetic engine for the CPU-only lab. An stt-side
+    # SUPERSET value like VLLM: never a Prisma value, never a catalogue row, and deliberately
+    # NOT in any spec-parsing table (`ModelRef.from_value`) — a spec cannot name it. It exists
+    # only as the `LoadedModel.format` of `stt.streaming.synthetic_asr.synthetic_loaded_model`,
+    # reachable only through the deployment switch `STT_SYNTHETIC_ASR` and refused in production.
+    SYNTHETIC = "synthetic"
 
 
 class AiModelDownloadStatus(StrEnum):

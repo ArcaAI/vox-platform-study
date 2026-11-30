@@ -45,7 +45,7 @@ async def _recover(fallback: object = "fb-pipe", **meta_fields) -> MagicMock:
     runtime.publisher = AsyncMock()
     mgr._assemble_session_runtime = AsyncMock(return_value=runtime)
     mgr._redis = MagicMock()
-    mgr._redis.scan = AsyncMock(return_value=(0, ["stt:session:s1"]))
+    mgr._redis.scan = AsyncMock(return_value=(0, ["stt:{s1}:session"]))
     mgr._redis.hgetall = AsyncMock(return_value=dict(meta.to_redis_dict()))
     mgr._redis.exists = AsyncMock(return_value=0)
     mgr._redis.hset = AsyncMock()
@@ -108,7 +108,7 @@ async def test_recovered_flagged_session_whose_chain_runs_out_publishes_one_code
         PLATFORM_DEFAULTS_OFF_MESSAGE, code=PLATFORM_DEFAULTS_OFF_CODE
     )
     # OQ-4 — the claim is persisted so a second crash does not report twice.
-    mgr._redis.hset.assert_any_await("stt:session:s1", "platform_defaults_off_reported", "1")
+    mgr._redis.hset.assert_any_await("stt:{s1}:session", "platform_defaults_off_reported", "1")
 
 
 @pytest.mark.asyncio

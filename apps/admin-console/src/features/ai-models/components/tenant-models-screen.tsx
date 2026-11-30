@@ -61,7 +61,7 @@ export function rowStateOf(model: TenantCatalogueModel, modelLevelOptOut: boolea
   }
   if (!model.usable) {
     const reason = model.unusableReason ?? 'unavailable';
-    return { kind: 'unusable', tone: 'warn', label: 'Unavailable', note: TASK_REASON_TEXT[reason] ?? reason };
+    return { kind: 'unusable', tone: 'warn', label: reason === 'spend-cap-reached' ? 'Spend cap reached' : 'Unavailable', note: TASK_REASON_TEXT[reason] ?? reason };
   }
   return { kind: 'available', tone: 'ok', label: 'Available', note: null };
 }

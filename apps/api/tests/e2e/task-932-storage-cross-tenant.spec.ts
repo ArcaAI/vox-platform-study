@@ -99,3 +99,66 @@ test.describe('TASK-932 — GET /storage/buckets?includePhysical=true', () => {
     }
   });
 });
+
+/**
+ * TASK-1188 A3 / A4 — the platform models bucket `hope-models` behind the OBJECT routes. Tenant admins
+ * get 404 (never 403) on list and read; an unscoped platform admin may list it (the storage browser's
+ * super-admin bypass) and every write is refused. Unit pins: `storage.object-routes.platform-models.task1188.test.ts`.
+ */
+test.describe('TASK-1188 — hope-models objects are hidden from tenants, read-only for platform admins', () => {
+  const MODELS = 'hope-models';
+  let unscopedSuperAdminToken: string;
+  let globalTenantAdminToken: string;
+
+  test.beforeAll(async ({ request }) => {
+    const unscoped = await loginUser(request, SEEDED_USERS.superAdmin.username, SEEDED_USERS.superAdmin.password);
+    expect(unscoped, 'unscoped super_admin login failed').toBeTruthy();
+    unscopedSuperAdminToken = unscoped!.token;
+
+    const ta = await loginUser(request, SEEDED_USERS.admin.username, SEEDED_USERS.admin.password, DEFAULT_TENANT_KEY);
+    expect(ta, 'tenant_admin login (__GLOBAL__) failed').toBeTruthy();
+    globalTenantAdminToken = ta!.token;
+  });
+
+  test('A3: a tenant admin listing hope-models objects gets 404, not 403', async ({ request }) => {
+    const response = await request.get(`/api/v1/storage/buckets/${MODELS}/files`, {
+      headers: { Authorization: `Bearer ${globalTenantAdminToken}` },
+    });
+    expect(response.status()).toBe(404);
+  });
+
+  test('A3: a tenant admin reading a hope-models object gets 404, not 403', async ({ request }) => {
+    const response = await request.get(`/api/v1/storage/buckets/${MODELS}/files/${encodeURIComponent('any/model.safetensors')}`, {
+      headers: { Authorization: `Bearer ${globalTenantAdminToken}` },
+    });
+    expect(response.status()).toBe(404);
+  });
+
+  test('A4: an unscoped platform admin can list hope-models objects', async ({ request }) => {
+    const physical = await request.get('/api/v1/storage/buckets?includePhysical=true', {
+      headers: { Authorization: `Bearer ${unscopedSuperAdminToken}` },
+    });
+    expect(physical.status()).toBe(200);
+    const rows = (await physical.json()) as BucketWithScopeRow[];
+    test.skip(!rows.some((row) => row.name === MODELS && !row.physicalMissing), 'the test MinIO has no hope-models bucket');
+
+    const response = await request.get(`/api/v1/storage/buckets/${MODELS}/files`, {
+      headers: { Authorization: `Bearer ${unscopedSuperAdminToken}` },
+    });
+    expect(response.status()).toBe(200);
+    expect(Array.isArray(await response.json())).toBe(true);
+  });
+
+  test('A4: an unscoped platform admin cannot write to hope-models (upload and delete refused)', async ({ request }) => {
+    const upload = await request.post(`/api/v1/storage/buckets/${MODELS}/files?key=task-1188-probe.txt`, {
+      headers: { Authorization: `Bearer ${unscopedSuperAdminToken}` },
+      multipart: { file: { name: 'task-1188-probe.txt', mimeType: 'text/plain', buffer: Buffer.from('probe') } },
+    });
+    expect(upload.status()).toBe(404);
+
+    const remove = await request.delete(`/api/v1/storage/buckets/${MODELS}/files/task-1188-probe.txt`, {
+      headers: { Authorization: `Bearer ${unscopedSuperAdminToken}` },
+    });
+    expect(remove.status()).toBe(404);
+  });
+});

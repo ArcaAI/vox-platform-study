@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import Redis from 'ioredis';
+import { createRedisClient } from '../redis/connection/redis-client.factory';
+import { describeRedisTarget } from '../redis/connection/redis-connection-spec';
 import { IConfigService } from '../_meta/config';
 import { IServiceHealthMonitoringService } from './IServiceHealthMonitoringService';
 import { HeartbeatRecord, ServiceStatus, ServiceUptime, SessionsResponse, UptimeResponse } from './dto';
@@ -41,27 +43,26 @@ export class ServiceHealthMonitoringService implements IServiceHealthMonitoringS
 
   private async initializeRedis(): Promise<void> {
     try {
-      const redisConfig = this.configService.getRedisConfig();
-      this.redis = new Redis({
-        host: redisConfig.host,
-        port: redisConfig.port,
-        password: redisConfig.password,
-        lazyConnect: true,
-        retryStrategy: (times) => Math.min(times * 100, 3000),
+      // TASK-1184 W1 — `command` role from the one connection spec.
+      const spec = this.configService.getRedisConnectionSpec();
+      this.redis = createRedisClient(spec, 'command', {
+        connectionName: 'hope-service-health',
+        overrides: { lazyConnect: true, retryStrategy: (times) => Math.min(times * 100, 3000) },
       });
 
       await this.redis.connect();
       this.logger.log({
         message: 'Redis connected for health monitoring',
-        host: redisConfig.host,
-        port: redisConfig.port,
+        ...describeRedisTarget(spec),
       });
     } catch (error) {
+      // TASK-1184 lab E-13 F-E13-8 — kept, not dropped: the client keeps reconnecting on its own
+      // (a Cluster still coming up, a Redis restart), and heartbeats are stored once it is up.
+      // Dropping it disabled heartbeat storage until the pod restarted.
       this.logger.warn({
-        message: 'Redis connection failed for health monitoring',
+        message: 'Redis not reachable yet for health monitoring — heartbeats are stored once it connects',
         error: error instanceof Error ? error.message : 'Unknown error',
       });
-      this.redis = null;
     }
   }
 

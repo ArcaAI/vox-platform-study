@@ -30,6 +30,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from nlp.api.model_selection import model_required
 from nlp.api.tenant import TENANT_HEADER, assert_tenant_matches_header
 from nlp.core.batching import InferenceQueueFull, InferenceQueueTimeout
 from nlp.core.bounds import enforce_input_cap
@@ -83,7 +84,7 @@ def _slot_key(model_name: str, model_path: str | None) -> str:
 def _require(
     model_name: str | None, tenant_id: str | None, what: str, header_tenant: str | None
 ) -> str:
-    """Fail closed on an unresolved selection (503) and on absent attribution (428).
+    """Refuse a request naming no model (400 MODEL_REQUIRED) and on absent attribution (428).
 
     A header that CONTRADICTS the body is refused first (400): a request that
     names two tenants cannot be attributed to either.
@@ -98,13 +99,7 @@ def _require(
             ),
         )
     if not (model_name or "").strip():
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                f"{what} model selection is unresolved. apps/nlp names no model of its own — "
-                "the caller resolves it from AiRoutingPolicy (fail-closed)."
-            ),
-        )
+        raise model_required(f"guard {what}")
     return model_name  # type: ignore[return-value]
 
 

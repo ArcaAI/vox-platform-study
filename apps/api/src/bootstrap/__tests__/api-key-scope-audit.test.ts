@@ -21,6 +21,7 @@ import { SttInternalController } from '../../modules/internal/stt-internal.contr
 import { EffectiveConfigController } from '../../modules/internal/effective-config.controller';
 import { HarnessInternalController } from '../../modules/consultation/harness-internal.controller';
 import { ServiceReleaseInternalController } from '../../modules/service-release/service-release-internal.controller';
+import { PlatformAlertInternalController } from '../../modules/platform-alert/platform-alert-internal.controller';
 import {
   auditApiKeyRequiredScopes,
   auditInternalRoutesOffApiKeySurface,
@@ -168,6 +169,9 @@ describe('boot-time /internal/* off-API-key-surface audit ', () => {
       EffectiveConfigController,
       HarnessInternalController,
       ServiceReleaseInternalController,
+      // TASK-1188 Phase 1's Alertmanager webhook (lab TASK-1184 caveat #93: it failed boot while this
+      // list did not carry it, so the omission was invisible to the suite).
+      PlatformAlertInternalController,
     ]);
 
     expect(() => auditInternalRoutesOffApiKeySurface(app)).not.toThrow();
@@ -314,6 +318,7 @@ describe('boot-time /internal/* off-API-key-surface audit ', () => {
    */
   it('pins the recognised service-token guard allow-list', () => {
     expect([...RECOGNISED_SERVICE_TOKEN_GUARD_NAMES].sort()).toEqual([
+      'AlertmanagerWebhookTokenGuard',
       'HarnessServiceTokenGuard',
       'InternalServiceTokenGuard',
       'ServiceReleaseTokenGuard',

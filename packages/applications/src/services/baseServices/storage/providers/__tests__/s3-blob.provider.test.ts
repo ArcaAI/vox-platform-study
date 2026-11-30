@@ -8,6 +8,7 @@
 
 import { describe, it, expect, beforeEach, vi, Mock } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
+import { Readable } from 'stream';
 import { StorageProvider } from '@arcaai/types';
 
 // Shared send spy — reassigned per test. `mock`-prefixed so vitest allows it
@@ -110,6 +111,31 @@ describe('S3BlobProvider', () => {
         Metadata: { owner: 'tenant-1' },
       });
       expect(mockSend).toHaveBeenCalledTimes(1);
+    });
+
+    // TASK-1184 F-T2R-2 — a spooled upload is streamed, never buffered: the SDK gets the Readable
+    // itself as Body plus the ContentLength it needs to send a stream as a single PutObject.
+    it('sends a STREAM body as the PutObject Body with its ContentLength', async () => {
+      mockSend.mockResolvedValue({});
+      const body = Readable.from([Buffer.from('hel'), Buffer.from('lo')]);
+
+      await provider.putObject({ bucket: 'b', key: 'k.wav', body, contentLength: 5, contentType: 'audio/wav' });
+
+      expect(PutObjectCommand).toHaveBeenCalledWith({
+        Bucket: 'b',
+        Key: 'k.wav',
+        Body: body,
+        ContentLength: 5,
+        ContentType: 'audio/wav',
+        Metadata: undefined,
+      });
+      expect(mockSend).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not add a ContentLength for a Buffer body', async () => {
+      mockSend.mockResolvedValue({});
+      await provider.putObject({ bucket: 'b', key: 'k', body: Buffer.from('x') });
+      expect((PutObjectCommand as unknown as Mock).mock.calls[0][0]).not.toHaveProperty('ContentLength');
     });
 
     it('propagates SDK errors', async () => {

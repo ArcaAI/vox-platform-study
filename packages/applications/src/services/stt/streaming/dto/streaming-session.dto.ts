@@ -121,6 +121,12 @@ export interface CreateStreamingSessionRequest {
    * `PLATFORM_DEFAULTS_OFF` instead of a generic failure.
    */
   platformDefaultsOff?: true;
+  /**
+   * TASK-1184 W4 — the tenant's live-session share of the STT fleet, resolved tenant → SYSTEM
+   * from `stt.capacity.perTenantMaxStreams` (`resolveSttTenantMaxStreams`). Sent to apps/stt as
+   * `tenant_max_streams`; omitted (`null`/absent) when the tenant has no cap.
+   */
+  tenantMaxStreams?: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -241,6 +247,10 @@ export interface StreamingUsageSegment {
   response_bytes?: number | null;
   /** `wire` (real HTTP) or `app` (an application-level proxy). `null` alongside null counts. */
   byte_source?: string | null;
+  /** TASK-1188 P3-OD-2 — the remote engine's own measured decode ms (vLLM); absent when unmeasured. */
+  engine_ms?: number | null;
+  /** TASK-1188 — the device `engine_ms` was spent on; re-checked against the ledger vocabulary at emission. */
+  engine_device?: string | null;
 }
 
 /**

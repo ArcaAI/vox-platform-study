@@ -182,13 +182,16 @@ def build_residency_heartbeat(
             reason = "REDIS_URL is blank"
         else:
             try:
-                import redis.asyncio as redis_asyncio
+                import redis.asyncio  # noqa: F401 — the availability probe
+                from hope_env.redis_connection import create_redis, redis_spec_from_env
             except ImportError:
                 reason = "the redis package is not installed"
             else:
                 # Bounded and non-retrying: a missed beat is covered by the next one.
-                redis = redis_asyncio.from_url(
-                    url,
+                # TASK-1184 W1 — the `command` role of the shared connection spec.
+                redis = create_redis(
+                    redis_spec_from_env(url),
+                    "command",
                     socket_connect_timeout=2.0,
                     socket_timeout=5.0,
                     retry_on_timeout=False,

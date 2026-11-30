@@ -14,10 +14,12 @@ import type { AdminRequestOptions, IfMatchPrecondition } from './admin-resource'
 import type {
   CancelModelDownloadRequest,
   CancelModelDownloadResponse,
+  ConnectionAvailabilityChangeResponse,
   CreateModelRequest,
   DiscoveryResponse,
   DownloadMissingResponse,
   HubPreviewResponse,
+  InferenceEngineResponse,
   LmStudioRuntimeResponse,
   LoadLmStudioModelRequest,
   LoadLmStudioModelResponse,
@@ -39,6 +41,8 @@ import type {
   RegisterFromPathRequest,
   RegisterFromProviderRequest,
   RegisterFromProviderResponse,
+  RegisterInferenceEngineRequest,
+  SetConnectionAvailabilityRequest,
   SetModelAvailabilityRequest,
   SetPlatformDefaultRequest,
   SetTenantAiOptOutRequest,
@@ -46,6 +50,7 @@ import type {
   TriggerModelDownloadResponse,
   UnregisterModelRequest,
   UnregisterModelResponse,
+  UpdateInferenceEngineRequest,
   UpdateModelRequest,
 } from './schemas';
 
@@ -60,8 +65,8 @@ import type {
  * them and nothing else here. Those methods name their own accepted scopes in a 403;
  * the scope above is the one that reaches EVERY route.
  *
- * Backed by controllers AiModelAdminController, AiModelCatalogueController, AiModelDiscoveryController, AiModelJobsController, AiModelRegistrationController, InferenceEnginesController
- * (32 routes). Several controllers sharing one scope share one
+ * Backed by controllers AiModelAdminController, AiModelCatalogueController, AiModelDiscoveryController, AiModelJobsController, AiModelRegistrationController, InferenceEngineRegistryController, InferenceEnginesController
+ * (38 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -134,7 +139,7 @@ export class AdminAiModelResource extends AdminResource {
    *
    * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
    */
-  update(id: string, body: UpdateModelRequest, options: AdminRequestOptions & { ifMatch: IfMatchPrecondition }): Promise<ModelResponse> {
+  aiModelAdminUpdate(id: string, body: UpdateModelRequest, options: AdminRequestOptions & { ifMatch: IfMatchPrecondition }): Promise<ModelResponse> {
     return this.requestWithPrecondition<ModelResponse>({
       method: 'PATCH',
       path: `admin/ai-models/${encodePathSegment(String(id))}`,
@@ -146,9 +151,9 @@ export class AdminAiModelResource extends AdminResource {
   }
 
   /**
-   * Limit a built-in model to plans (with a dry run of the impact)
+   * Limit a built-in model to plans and publish it to tenants (with a dry run of the impact)
    *
-   * Sets `limitedToPlans` on a built-in model: an empty list makes it available to every tenant; otherwise only tenants on the listed plans (`STARTER`, `PRO`, `ENTERPRISE`) may use it, and every other tenant sees it as `notInPlan` in the catalogue and is never served it at any inference tier. The response states the impact: the plans that lose the model, the tenants on them, and the agents in those tenants bound to it. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform administrators only, with no working tenant selected.
+   * Sets `limitedToPlans` on a built-in model: an empty list makes it available to every tenant; otherwise only tenants on the listed plans (`STARTER`, `PRO`, `ENTERPRISE`) may use it, and every other tenant sees it as `notInPlan` in the catalogue and is never served it at any inference tier. The response states the impact: the plans that lose the model, the tenants on them, and the agents in those tenants bound to it. TASK-1188: `limitedToTenants` publishes it to a list of tenants (empty = every tenant; a tenant outside the list never sees it and is never served it, `NOT_PUBLISHED`); either list may be omitted (unchanged), and the impact also lists the workflows bound to it. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform administrators only, with no working tenant selected.
    *
    * `PATCH /api/v1/admin/ai-models/{id}/availability` — `AiModelAdminController.setAvailability`.
    *
@@ -362,6 +367,30 @@ export class AdminAiModelResource extends AdminResource {
   }
 
   /**
+   * Publish a platform connection to a list of tenants (with a dry run of the impact)
+   *
+   * Sets `limitedToTenants` on a SYSTEM provider connection: an empty list publishes it to every tenant; otherwise a tenant outside the list never sees a model served on it in its catalogue or pickers and is never served one at any inference tier (`NOT_PUBLISHED`). The response lists the built-in models the change applies to and the impact: the tenants that lose them and the agents and workflows in those tenants bound to them. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform administrators only, with no working tenant selected.
+   *
+   * `PATCH /api/v1/admin/ai-models/connections/{connectionId}/availability` — `AiModelAdminController.setConnectionAvailability`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  setConnectionAvailability(
+    connectionId: string,
+    body: SetConnectionAvailabilityRequest,
+    options: AdminRequestOptions & { ifMatch: IfMatchPrecondition },
+  ): Promise<ConnectionAvailabilityChangeResponse> {
+    return this.requestWithPrecondition<ConnectionAvailabilityChangeResponse>({
+      method: 'PATCH',
+      path: `admin/ai-models/connections/${encodePathSegment(String(connectionId))}/availability`,
+      body,
+      ifMatch: options.ifMatch,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
    * Merge the AI model registry with the live engine listings
    *
    * Returns every server-managed model known to either side, each tagged `registered`, `discovered` or `registered-missing-on-server`, plus per-provider probe outcomes and the probe timestamp. A provider whose probe did not succeed degrades its registry rows to `registered`/`unknown` — never to a false "missing".
@@ -385,7 +414,7 @@ export class AdminAiModelResource extends AdminResource {
    *
    * `POST /api/v1/admin/ai-models/discovery/register` — `AiModelDiscoveryController.register`.
    */
-  register(body: RegisterDiscoveredModelRequest, options: AdminRequestOptions = {}): Promise<unknown> {
+  aiModelDiscoveryRegister(body: RegisterDiscoveredModelRequest, options: AdminRequestOptions = {}): Promise<unknown> {
     return this.request<unknown>({
       method: 'POST',
       path: 'admin/ai-models/discovery/register',
@@ -482,7 +511,7 @@ export class AdminAiModelResource extends AdminResource {
    *
    * `GET /api/v1/admin/ai-models/list` — `AiModelAdminController.list`.
    */
-  list(
+  aiModelAdminList(
     options: AdminRequestOptions & {
       query?: { filters?: string; limit?: number; page?: number; search?: string; searchFields?: string; sort?: string };
     } = {},
@@ -633,6 +662,96 @@ export class AdminAiModelResource extends AdminResource {
     return this.request<ModelResponse>({
       method: 'GET',
       path: `admin/ai-models/slug/${encodePathSegment(String(slug))}`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * List the registered inference engines
+   *
+   * Every SYSTEM engine that is not RETIRED (REGISTERED, HEALTHY, DEGRADED), slug order; `includeRetired=true` adds the retired ones. HEALTHY / DEGRADED are written by the scheduled connection health probe with hysteresis.
+   *
+   * `GET /api/v1/admin/inference-engines` — `InferenceEngineRegistryController.list`.
+   */
+  inferenceEngineRegistryList(options: AdminRequestOptions & { query?: { includeRetired?: boolean } } = {}): Promise<InferenceEngineResponse[]> {
+    return this.request<InferenceEngineResponse[]>({
+      method: 'GET',
+      path: 'admin/inference-engines',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Register an inference engine
+   *
+   * Send exactly one of `connection` (CREATE the SYSTEM self-hosted connection the engine owns — `openai-compatible` + `providerType`, through the same create path and validation as `PUT admin/providers/:service/:slug` — in the SAME transaction as the engine) or `connectionId` (LINK an existing SYSTEM self-hosted connection no other engine owns). The engine starts REGISTERED.
+   *
+   * `POST /api/v1/admin/inference-engines` — `InferenceEngineRegistryController.register`.
+   */
+  inferenceEngineRegistryRegister(body: RegisterInferenceEngineRequest, options: AdminRequestOptions = {}): Promise<InferenceEngineResponse> {
+    return this.request<InferenceEngineResponse>({
+      method: 'POST',
+      path: 'admin/inference-engines',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Read one inference engine
+   *
+   * The engine row, its status and the id of the SYSTEM connection it owns.
+   *
+   * `GET /api/v1/admin/inference-engines/{id}` — `InferenceEngineRegistryController.get`.
+   */
+  get(id: string, options: AdminRequestOptions = {}): Promise<InferenceEngineResponse> {
+    return this.request<InferenceEngineResponse>({
+      method: 'GET',
+      path: `admin/inference-engines/${encodePathSegment(String(id))}`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Update an inference engine under optimistic concurrency
+   *
+   * Edits `name`, `servedTasks`, `acceptedFormats` and `healthProbe`. Slug, type, mode and the owned connection are immutable. `If-Match` is REQUIRED (428 without it) and overrides the body `expectedVersion`; version drift is 412.
+   *
+   * `PATCH /api/v1/admin/inference-engines/{id}` — `InferenceEngineRegistryController.update`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  inferenceEngineRegistryUpdate(
+    id: string,
+    body: UpdateInferenceEngineRequest,
+    options: AdminRequestOptions & { ifMatch: IfMatchPrecondition },
+  ): Promise<InferenceEngineResponse> {
+    return this.requestWithPrecondition<InferenceEngineResponse>({
+      method: 'PATCH',
+      path: `admin/inference-engines/${encodePathSegment(String(id))}`,
+      body,
+      ifMatch: options.ifMatch,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Retire an inference engine
+   *
+   * Sets the engine RETIRED and disables the SYSTEM connection it owns, in one transaction. Routing then refuses it (`ENGINE_NOT_REGISTERED`) and consoles stop listing it. Idempotent: retiring a retired engine changes nothing.
+   *
+   * `POST /api/v1/admin/inference-engines/{id}/retire` — `InferenceEngineRegistryController.retire`.
+   */
+  retire(id: string, options: AdminRequestOptions = {}): Promise<InferenceEngineResponse> {
+    return this.request<InferenceEngineResponse>({
+      method: 'POST',
+      path: `admin/inference-engines/${encodePathSegment(String(id))}/retire`,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

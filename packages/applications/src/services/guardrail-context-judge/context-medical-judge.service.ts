@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { HttpService } from '@nestjs/axios';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GuardrailNoticeRepository, generateId } from '@arcaai/domains';
+import { AiDeploymentKind, GuardrailNoticeRepository, generateId } from '@arcaai/domains';
 import type { GuardrailNotice } from '@arcaai/types';
 import { GUARDRAIL_NOTICE_DEFAULT_MESSAGES, GUARDRAIL_NOTICE_SCHEMA_VERSION } from '@arcaai/types';
 import { TENANTLESS, internalServiceHeaders, resolveInternalAccessToken } from '../../common';
@@ -32,6 +32,10 @@ import { IAppSettingsService } from '../baseServices/_meta/appSettings/IAppSetti
 import { SecretsService } from '../baseServices/_meta/secrets/SecretsService';
 import { IRedisCacheService } from '../baseServices/redis/redis-cache.service';
 import { guardrailNoticeRow } from '../guardrail-notice/guardrail-hold.service';
+import { buildLlmUsageBatchesFromTokenCounts, resolveDeployment, toLedgerProvider } from '../consultation/summary/text-usage';
+import { IComputeDeviceResolver } from '../usageLedger/compute-device.resolver';
+import { IUsageLedgerService } from '../usageLedger/IUsageLedgerService';
+import { UsageIdempotencyKey } from '../usageLedger/idempotency-keys';
 import {
   ContextJudgeUnavailableError,
   type ContextJudgeItem,
@@ -91,6 +95,10 @@ export class ContextMedicalJudgeService implements IContextMedicalJudgeService {
     @Optional() @Inject(IRedisCacheService) private readonly cache?: Pick<IRedisCacheService, 'get' | 'setex'>,
     // Unwired ⇒ excluded items are still excluded; no notice row is written.
     @Optional() @Inject(GuardrailNoticeRepository) private readonly notices?: Pick<GuardrailNoticeRepository, 'upsertByDedupeKey'>,
+    // TASK-1188 — meters the judge's own model call (`guardrail.validate`). Unwired ⇒ unmetered, never a failure.
+    @Optional() @Inject(IUsageLedgerService) private readonly usageLedger?: Pick<IUsageLedgerService, 'recordUsage'>,
+    // TASK-959 §3.1 — the device a SELF-HOSTED guardian ran on, which decides GPU vs CPU seconds.
+    @Optional() @Inject(IComputeDeviceResolver) private readonly computeDevice?: Pick<IComputeDeviceResolver, 'resolve'>,
   ) {
     // Bootstrap TRANSPORT address (rule 00): the only sanctioned env default.
     this.guardrailUrl = configService.get<string>('GUARDRAIL_URL') ?? 'http://localhost:8863';
@@ -118,6 +126,7 @@ export class ContextMedicalJudgeService implements IContextMedicalJudgeService {
     const fresh = new Set<string>();
     if (pending.size > 0) {
       const answered = await this.callJudge(tenantId, [...pending.values()], request.requestId);
+      await this.recordJudgeUsage(request, [...pending.keys()], answered.stats);
       if (answered.policyVersion && answered.policyVersion !== policyVersion) {
         policyVersion = answered.policyVersion;
         await this.cacheWrite(this.policyPointerKey(tenantId), policyVersion);
@@ -151,7 +160,7 @@ export class ContextMedicalJudgeService implements IContextMedicalJudgeService {
     tenantId: string,
     items: readonly ContextJudgeItem[],
     requestId: string | undefined,
-  ): Promise<{ verdicts: Map<string, CachedVerdict>; policyVersion: string | null }> {
+  ): Promise<{ verdicts: Map<string, CachedVerdict>; policyVersion: string | null; stats: Record<string, unknown> | null }> {
     const timeoutSeconds = this.appSettings?.getValueWithDefault<number>(TIMEOUT_SETTING_KEY, DEFAULT_TIMEOUT_SECONDS) ?? DEFAULT_TIMEOUT_SECONDS;
     let body: Record<string, unknown> | undefined;
     try {
@@ -199,7 +208,57 @@ export class ContextMedicalJudgeService implements IContextMedicalJudgeService {
     }
     const stats = body?.stats as Record<string, unknown> | null | undefined;
     const reported = stats?.policy_version ?? stats?.policyVersion;
-    return { verdicts, policyVersion: typeof reported === 'string' && reported.trim() ? reported : null };
+    return { verdicts, policyVersion: typeof reported === 'string' && reported.trim() ? reported : null, stats: stats ?? null };
+  }
+
+  /**
+   * TASK-1188 — record what the judge call spent, from guardrail's own per-call stats
+   * (`GuardrailCallStats`: `prompt_tokens`, `predicted_tokens`, `total_ms`, `provider`, `model`).
+   * `guardrail.validate` is metered for COGS and never invoiced (D16). No stats ⇒ no model ran ⇒
+   * nothing. The key is the request plus a digest of the judged texts, so a retried judgement of the
+   * same content converges on one event while a second judgement in the same request does not
+   * overwrite the first. Best-effort: a ledger outage never fails the judgement.
+   */
+  private async recordJudgeUsage(request: ContextJudgeRequest, judgedDigests: string[], stats: Record<string, unknown> | null): Promise<void> {
+    if (!this.usageLedger || !stats) return;
+    const provider = typeof stats.provider === 'string' ? toLedgerProvider(stats.provider) : '';
+    if (!provider) return;
+    try {
+      const requestId = request.requestId ?? generateId();
+      const contentDigest = sha256([...judgedDigests].sort().join('|')).slice(0, 16);
+      const deployment = resolveDeployment(provider, false);
+      const device = deployment === AiDeploymentKind.SELF_HOSTED ? await this.deviceOf(request.tenantId, provider) : null;
+      const pair = buildLlmUsageBatchesFromTokenCounts({
+        tenantId: request.tenantId,
+        operation: 'guardrail.validate',
+        requestId,
+        provider,
+        model: typeof stats.model === 'string' && stats.model.trim() ? stats.model : null,
+        deployment,
+        occurredAt: new Date(),
+        inputTokens: numberOrNull(stats.prompt_tokens),
+        outputTokens: numberOrNull(stats.predicted_tokens),
+        consultationId: request.consultationId ?? null,
+        device,
+        totalMs: numberOrNull(stats.total_ms),
+      });
+      if (!pair) return;
+      const idempotencyKey = UsageIdempotencyKey.guardrailRequest(`context-judge:${requestId}:${contentDigest}`);
+      for (const batch of pair.platformBatch ? [pair.batch, pair.platformBatch] : [pair.batch]) {
+        await this.usageLedger.recordUsage({ ...batch, common: { ...batch.common, idempotencyKey } });
+      }
+    } catch (error) {
+      this.logger.warn({ message: 'context-judge.usage.failed', tenantId: request.tenantId, error: error instanceof Error ? error.name : 'unknown' });
+    }
+  }
+
+  private async deviceOf(tenantId: string, provider: string) {
+    try {
+      return (await this.computeDevice?.resolve(tenantId, provider)) ?? null;
+    } catch {
+      // swallow-ok: an unresolved device records no compute row (never a guessed one), and metering never fails the judge.
+      return null;
+    }
   }
 
   private async raiseExclusionNotice(tenantId: string, consultationId: string, excludedIds: string[], policyVersion: string, requestId: string | undefined): Promise<void> {
@@ -255,6 +314,10 @@ export class ContextMedicalJudgeService implements IContextMedicalJudgeService {
       this.logger.warn({ message: 'context-judge.cache.write_failed', error: error instanceof Error ? error.name : 'unknown' });
     }
   }
+}
+
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 function parseCached(raw: string): CachedVerdict | null {

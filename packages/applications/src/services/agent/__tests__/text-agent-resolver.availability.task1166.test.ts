@@ -103,6 +103,25 @@ describe('TASK-1166 TextAgentResolverService — availability at every tier', ()
     expect((error as ModelUnavailableException).getResponse()).toMatchObject({ code: 'MODEL_VETOED' });
   });
 
+  // TASK-1188 Phase 0 finding 7 — the primary-only admission the invocation path calls first.
+  it('admitPrimary: available primary is admitted', async () => {
+    await expect(make().admitPrimary(agent([model('primary')]), TENANT)).resolves.toEqual({ available: true });
+  });
+
+  it('admitPrimary: refused primary, autoSwitch ON, returns the refusal reason (no throw)', async () => {
+    refused = { primary: 'NOT_IN_PLAN' };
+    await expect(make().admitPrimary(agent([model('primary')], true), TENANT)).resolves.toEqual({ available: false, reason: 'NOT_IN_PLAN' });
+  });
+
+  it('admitPrimary: refused primary, autoSwitch OFF, throws the same 409 resolveFromAgent throws', async () => {
+    refused = { primary: 'MODEL_OPTED_OUT' };
+    const error = await make()
+      .admitPrimary(agent([model('primary')], false), TENANT)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ModelUnavailableException);
+    expect((error as ModelUnavailableException).getResponse()).toMatchObject({ code: 'MODEL_VETOED' });
+  });
+
   it('selected model not in plan, autoSwitch OFF: MODEL_NOT_IN_PLAN', async () => {
     refused = { primary: 'NOT_IN_PLAN' };
     await expect(make().resolveFromAgent(agent([model('primary')], false), TENANT)).rejects.toMatchObject({ response: { code: 'MODEL_NOT_IN_PLAN' } });
@@ -124,5 +143,30 @@ describe('TASK-1166 TextAgentResolverService — availability at every tier', ()
     const spec = await make().resolveFromAgent(agent([model('platform-a')]), TENANT);
     expect(spec.primary.modelSlug).toBe('platform-a');
     expect(spec.fallback.chain.map((c) => c.modelSlug)).toEqual(['platform-b']);
+  });
+
+  // TASK-1188 Phase 2 follow-up — an unwired gate used to admit every model (`if (!gate) return { available: true }`).
+  describe.each([
+    ['no availabilityFor on the credential resolver', () => ({ resolve: vi.fn() })],
+    ['availabilityFor answers null (repositories unwired)', () => ({ resolve: vi.fn(), availabilityFor: vi.fn(async () => null) })],
+  ])('an unwired gate (%s)', (_label, unwired) => {
+    const makeUnwired = () => {
+      const svc = new TextAgentResolverService({} as never, {} as never, unwired() as never, routing as never);
+      (svc as unknown as { logger: unknown }).logger = { warn: vi.fn() };
+      return svc;
+    };
+    const expectUnwired = (error: unknown) => {
+      expect((error as { getStatus(): number }).getStatus()).toBe(503);
+      expect((error as { getResponse(): unknown }).getResponse()).toMatchObject({ code: 'ELIGIBILITY_GATE_UNAVAILABLE' });
+    };
+
+    it('resolveFromAgent fails closed with 503 ELIGIBILITY_GATE_UNAVAILABLE', async () => {
+      expectUnwired(await makeUnwired().resolveFromAgent(agent([model('primary')]), TENANT).catch((e: unknown) => e));
+      expect(routing.resolveOrderedDefaults).not.toHaveBeenCalled();
+    });
+
+    it('admitPrimary fails closed with 503 ELIGIBILITY_GATE_UNAVAILABLE (never `available: true`)', async () => {
+      expectUnwired(await makeUnwired().admitPrimary(agent([model('primary')]), TENANT).catch((e: unknown) => e));
+    });
   });
 });

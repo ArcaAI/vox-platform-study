@@ -57,6 +57,8 @@ export enum ResourceType {
   // Config-plane core (kept in lock-step with the database enum in
   // audit.prisma; see resourceType.enum-parity.test.ts).
   AiProviderConnection = 'AiProviderConnection',
+  InferenceEngine = 'InferenceEngine',
+  ProviderSpendCap = 'ProviderSpendCap',
   TenantAiOptOut = 'TenantAiOptOut',
   AiRuntimeProfile = 'AiRuntimeProfile',
   // Gate-edit mining store (parity with audit.prisma; see

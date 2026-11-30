@@ -70,6 +70,7 @@ const RUNTIME_REASON_LABELS: Record<string, string> = {
   segmentation_unavailable: 'Turn refinement is off — speaker turns may be less precise',
   lexicon_unavailable: 'Vocabulary correction is off — raw recognised text is shown',
   gloss_unavailable: 'English gloss is off',
+  utterance_failed: 'One utterance could not be transcribed — its audio is kept, but no text was produced',
 };
 
 export function describeSessionWarning(warning: AsrSessionWarningWire): AsrDegradation {

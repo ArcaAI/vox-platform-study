@@ -75,7 +75,7 @@ async function stubProbe(page: Page, body: { ok: boolean; message: string; disco
   );
 }
 
-/** Steps 1 and 2: choose Custom (OpenAI-compatible), fill the connection, and run the (stubbed) test. */
+/** Steps 1 and 2: choose LM Studio (a registered engine type), fill the connection, and run the (stubbed) test. */
 async function typeAndConnect(page: Page): Promise<void> {
   await page.goto('/ai-providers/new');
   await expect(page.getByRole('heading', { level: 1, name: 'Register provider' })).toBeVisible();
@@ -84,9 +84,12 @@ async function typeAndConnect(page: Page): Promise<void> {
 
   const continueButton = page.getByRole('button', { name: 'Continue', exact: true });
   await expect(continueButton).toBeDisabled();
+  // TASK-1188 OD-7: the wizard offers only the self-hosted types with a REGISTERED engine behind
+  // them. The seed registers `lm-studio` (no `external-openai-compatible` engine), so "Custom" is no
+  // longer offered; LM Studio drives the same Connect → Test → Register steps.
   await page
     .getByRole('radiogroup', { name: 'Self-hosted' })
-    .getByLabel(/Custom \(OpenAI-compatible\)/)
+    .getByLabel(/LM Studio/)
     .check();
   await continueButton.click();
 
@@ -172,6 +175,13 @@ test.describe('retired engine routes redirect to the provider detail', () => {
   for (const engine of ENGINES) {
     test(`/ai-services/${engine} → /ai-providers/${engine}`, async ({ page }) => {
       await page.goto(`/ai-services/${engine}`);
+      // TASK-1188 OD-7: `/ai-services/llama-cpp` redirects only while a llama-cpp engine is
+      // registered; the seed registers none, so the route says so instead.
+      if (engine === 'llama-cpp') {
+        const notRegistered = page.getByText('llama.cpp is not registered');
+        await expect(notRegistered.or(page.getByRole('tab', { name: 'Overview' })).first()).toBeVisible();
+        if (await notRegistered.isVisible()) return;
+      }
       await expect(page).toHaveURL(new RegExp(`/ai-providers/${engine}(\\?.*)?$`));
       // The seed may or may not hold this engine: the screen settles on its tabs or says so.
       const settled = page.getByRole('tab', { name: 'Overview' }).or(page.getByText('Provider not found'));
@@ -249,7 +259,12 @@ test.describe('Register provider wizard (platform admin)', () => {
     await expect(page.getByText('Step 4 of 4 · Register models')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Choose models to register' })).toBeVisible();
     const table = page.getByRole('table', { name: 'Models to register' });
-    for (const id of ['e2e-llama-8b', 'e2e-qwen-7b']) await expect(table.getByRole('checkbox', { name: `Register ${id}` })).toBeChecked();
+    // F-8: nothing is pre-selected; the admin ticks what to register.
+    for (const id of ['e2e-llama-8b', 'e2e-qwen-7b']) {
+      const box = table.getByRole('checkbox', { name: `Register ${id}` });
+      await expect(box).not.toBeChecked();
+      await box.check();
+    }
     await expect(page.getByRole('group', { name: 'Who can use them' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Register provider only' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Register provider and 2 models$/ })).toBeVisible();
@@ -299,9 +314,10 @@ test.describe('Register provider wizard (platform admin)', () => {
       return route.abort();
     });
     await page.goto('/ai-providers/new');
+    // TASK-1188 OD-7: only registered engine types are offered (see `typeAndConnect`).
     await page
       .getByRole('radiogroup', { name: 'Self-hosted' })
-      .getByLabel(/Custom \(OpenAI-compatible\)/)
+      .getByLabel(/LM Studio/)
       .check();
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.getByRole('button', { name: 'Test connection', exact: true }).click();

@@ -125,7 +125,9 @@ export class SessionRemovalRetryService implements OnModuleDestroy {
       return;
     }
     try {
-      await this.sessionService.removeSession(sessionId, interrupted, tenantId);
+      // TASK-1184 W12 (F-E14-8) — every call here retries a removal that already failed once, so a
+      // retry that finds no summary closes the job row rather than leaving it to the 60-min reaper.
+      await this.sessionService.removeSession(sessionId, interrupted, tenantId, { retryAfterFailure: true });
       await this.cache.srem(SESSION_REMOVAL_RETRY_SET_KEY, sessionId).catch(() => {});
       this.logger.log({
         message: 'Session removal retry succeeded',

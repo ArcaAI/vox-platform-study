@@ -38,7 +38,7 @@ function build(
   const providerConnections = { resolveTenantCloudOverrides: vi.fn(async () => ({ overrides })) };
   const controller = new AiInferenceController(
     client as never,
-    { resolveDefault } as never,
+    { openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault } as never,
     { get: vi.fn((key: string) => (key === 'tenantId' ? 'tenant-1' : undefined)) } as never,
     undefined as never,
     { getRow: vi.fn(async () => ({ instructionsJson: ['billing', 'clinical'] })) } as never,

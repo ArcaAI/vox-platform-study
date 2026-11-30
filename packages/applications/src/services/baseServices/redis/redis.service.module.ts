@@ -4,11 +4,13 @@ import { RedisService } from './redis.service';
 import { IRedisService } from './IRedisService';
 import { ConfigModule, IConfigService } from '../_meta/config';
 import { RedisConfigurationException } from './redis-config.exception';
+import { bullmqConnection } from './connection/redis-client.factory';
+import { queueRegistration } from './connection/bullmq-prefix';
 
 @Module({})
 export class RedisServiceModule {
   static register(queueNames: string[]): DynamicModule {
-    const queueModules = queueNames.map((queueName) => BullModule.registerQueue({ name: queueName }));
+    const queueModules = queueNames.map((queueName) => BullModule.registerQueue(queueRegistration(queueName)));
 
     // const queueProviders: Provider[] = queueNames.map((queueName) => ({
     //     provide: `QUEUE_${queueName.toUpperCase()}`,
@@ -29,14 +31,11 @@ export class RedisServiceModule {
             }
 
             try {
-              const redisConfig = configService.getRedisConfig();
+              // TASK-1184 W1 — the `bullmq` role: options for standalone/sentinel, a Cluster instance for cluster.
+              const connection = bullmqConnection(configService.getRedisConnectionSpec(), { connectionName: 'hope-bullmq' });
 
               return {
-                connection: {
-                  host: redisConfig.host,
-                  port: redisConfig.port,
-                  password: redisConfig.password,
-                },
+                connection,
                 defaultJobOptions: {
                   attempts: 3,
                   backoff: {

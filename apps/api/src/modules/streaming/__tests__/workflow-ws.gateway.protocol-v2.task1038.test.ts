@@ -15,7 +15,10 @@ const TENANT = '10000000-0000-0000-0000-000000000001';
 const USER = '20000000-0000-0000-0000-000000000002';
 const RUN = '018f3a7c-5b84-7d19-9e63-0a2c8d5f7b43';
 const TS = '2026-10-04T10:00:00.000Z';
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 const status = (value: string) => ({ runId: RUN, slug: 'flow', workflowVersionNumber: 1, status: value, stages: [], startedAt: null, endedAt: null });
 
 function makeSocket() {
@@ -113,7 +116,12 @@ describe('WS run protocol v2', () => {
     await gateway.handleConnection(socket as never, url('') as never);
 
     const sent = socket.send.mock.calls.map((call) => JSON.parse(String(call[0])) as { event: string; id?: string });
-    expect(sent.map((frame) => frame.event)).toEqual(['workflow.run.progress', 'workflow.node.started', 'workflow.token.delta', 'workflow.run.completed']);
+    expect(sent.map((frame) => frame.event)).toEqual([
+      'workflow.run.progress',
+      'workflow.node.started',
+      'workflow.token.delta',
+      'workflow.run.completed',
+    ]);
     expect(sent[0].id).toBeUndefined();
     expect(sent.slice(1).every((frame) => typeof frame.id === 'string')).toBe(true);
     await hub.onModuleDestroy();

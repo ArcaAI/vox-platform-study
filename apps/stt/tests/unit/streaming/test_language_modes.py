@@ -23,7 +23,11 @@ def test_catalog_contains_expected_modes() -> None:
 
 def test_english_supported_by_every_engine() -> None:
     # "en" is in both the Whisper and Parakeet-v3 sets, so all engines serve it.
-    assert engines_supporting_mode("en") == [e.value for e in AiModelFormat]
+    # TASK-1184: the test-only synthetic engine is never a catalogue entry, so it is outside
+    # "every engine" (see CATALOG_ENGINES).
+    assert engines_supporting_mode("en") == [
+        e.value for e in AiModelFormat if e is not AiModelFormat.SYNTHETIC
+    ]
 
 
 def test_malayalam_unsupported_by_parakeet_nemo() -> None:

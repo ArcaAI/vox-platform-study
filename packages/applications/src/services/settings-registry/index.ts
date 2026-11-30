@@ -22,6 +22,10 @@ export * from './descriptors/platform-ops.descriptors';
 // effective-config service) and is intentionally not re-exported here.
 export * from './descriptors/platform-secrets.descriptors';
 export * from './descriptors/bootstrap-env.descriptors';
+export * from './descriptors/redis-topology.descriptors';
+// TASK-1184 W10b (F-E6-3) — the gateway readiness grace for the stream-ticket store.
+export * from './descriptors/gateway-readiness.descriptors';
+export * from './descriptors/stt-streaming-teardown.descriptors';
 export * from './descriptors/platform-knobs.descriptors';
 // TASK-932 — the feature-availability catalog: the matrix screen and its
 // endpoints select on `FEATURE_AVAILABILITY_CATEGORY`, and Lane N's console
@@ -44,6 +48,13 @@ export * from './descriptors/user-identity.descriptors';
 // `identity.autoProvision.*` keys above are on this barrel. W0 registered the descriptor in
 // `registry.ts` but nothing consumed it yet; this lane is the first consumer.
 export * from './descriptors/metering-compute.descriptors';
+// TASK-1184 W8 F6 — the text SSE relay's idle-read budget, read by the gateway by KEY with the
+// default as its fallback. NAMED, not `export *`: the pulled generation profile in the same file
+// stays off the barrel.
+export {
+  TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_DEFAULT,
+  TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_KEY,
+} from './descriptors/text-generation.descriptors';
 export * from './settings-registry-write.service';
 // TASK-932 R-6/D-6 -- the derived lock (bootstrap / credential / data-plane are
 // un-editable for everyone) and the tenant-visibility predicate behind R-1/D-5.

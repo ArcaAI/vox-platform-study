@@ -55,7 +55,7 @@ async def test_flagged_duplex_fallback_failure_unregisters_and_publishes_one_cod
     assert publish.await_args.kwargs == {"code": PLATFORM_DEFAULTS_OFF_CODE}
     assert "no other" in publish.await_args.args[0].lower()
     assert mgr._switch_controllers["s1"].platform_defaults_off_reported is True
-    mgr._redis.hset.assert_any_await("stt:session:s1", "platform_defaults_off_reported", "1")
+    mgr._redis.hset.assert_any_await("stt:{s1}:session", "platform_defaults_off_reported", "1")
 
 
 @pytest.mark.asyncio

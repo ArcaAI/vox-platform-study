@@ -20,6 +20,8 @@ from __future__ import annotations
 import io
 import json
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
 import structlog
@@ -132,11 +134,41 @@ class TestUnroutableEndpoint:
         assert resp.json()["alive"] is True
 
 
+@contextmanager
+def _hope_log_level(level: int) -> Iterator[None]:
+    """Pin `hope_obs`'s root level for the block, then put the previous level back.
+
+    `configure_logging` reads LOG_LEVEL only on the first call in a process and every later
+    call re-applies that stored level, so setting the env var alone is not enough. Only the
+    level is touched: resetting structlog would strand other tests' cached loggers.
+    """
+    import hope_obs.logging as _hope_logging
+
+    levels = _hope_logging._LEVELS
+    saved = (levels.bootstrap, levels.root)
+    levels.bootstrap = levels.root = level
+    _hope_logging._apply_levels()
+    try:
+        yield
+    finally:
+        levels.bootstrap, levels.root = saved
+        _hope_logging._apply_levels()
+
+
 class TestAccessLogAndRequestContext:
     """F-05/F-06: guardrail had no request-id middleware and no access log at
     all before this ticket. Both are `hope_obs.middleware`'s job now; these
     tests prove `create_app()` actually wires it, not just that `hope_obs`
     offers it (that guarantee is lane F's own suite)."""
+
+    @pytest.fixture(autouse=True)
+    def _isolated_logging(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+        # These tests assert on INFO `http.request` lines. CI sets LOG_LEVEL=error globally
+        # (.gitlab-ci.yml), which dropped every one of them there while the suite stayed
+        # green locally, so pin the level they test (as apps/stt's observability tests do).
+        monkeypatch.setenv("LOG_LEVEL", "info")
+        with _hope_log_level(logging.INFO):
+            yield
 
     async def test_request_emits_one_request_complete_line_with_request_id_and_duration_ms(
         self,

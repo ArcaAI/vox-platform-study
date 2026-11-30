@@ -31,6 +31,7 @@ import { QUEUE_CONCURRENCY } from '../../baseServices/redis/queue-concurrency';
 import { IAppSettingsService } from '../../baseServices/_meta/appSettings/IAppSettingsService';
 import { readModelPublisherTimeouts } from './model-publisher-timeouts.settings';
 import { runJobInContext } from '../../baseServices/observability/job-context';
+import { bullmqQueuePrefix } from '../../baseServices/redis/connection/bullmq-prefix';
 
 // Re-exported for the existing importers (tests, the API module); the constant moved to `../constants`.
 export { HOPE_MODELS_BUCKET };
@@ -134,7 +135,10 @@ export const MODEL_PUBLISHER_PROCESSOR_OPTIONS = Symbol('MODEL_PUBLISHER_PROCESS
 // TASK-993 lane D — concurrency is DECLARED, not inherited. Every processor
 // ran at bullmq's default of 1 because no `@Processor` passed options; the
 // number, and the Prisma-pool budget it fits inside, live in one table.
-@Processor(JobQueue.DownloadAiModel, { concurrency: QUEUE_CONCURRENCY[JobQueue.DownloadAiModel] })
+@Processor(JobQueue.DownloadAiModel, {
+  prefix: bullmqQueuePrefix(JobQueue.DownloadAiModel),
+  concurrency: QUEUE_CONCURRENCY[JobQueue.DownloadAiModel],
+})
 export class AiModelDownloadProcessor extends WorkerHost implements OnModuleInit {
   private readonly logger = new Logger(AiModelDownloadProcessor.name);
   private readonly stagingBaseDir: string;

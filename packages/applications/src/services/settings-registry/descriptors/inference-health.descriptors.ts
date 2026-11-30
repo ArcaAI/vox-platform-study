@@ -98,4 +98,14 @@ export const INFERENCE_HEALTH_SETTINGS: SettingDescriptor[] = [
     validate: wholeNumberIn(1, 10_000, 'The minimum'),
     default: INFERENCE_HEALTH_DEFAULTS.degradedMinAttempts,
   },
+  {
+    ...base,
+    key: INFERENCE_HEALTH_KEYS.engineDegradedAfterFailures,
+    dataType: 'number',
+    label: 'Engine degraded after failures',
+    description:
+      'Consecutive failed probes of a registered inference engine before it is marked DEGRADED (and refused by routing). One successful probe marks it HEALTHY again.',
+    validate: wholeNumberIn(1, 100, 'The failure count'),
+    default: INFERENCE_HEALTH_DEFAULTS.engineDegradedAfterFailures,
+  },
 ];

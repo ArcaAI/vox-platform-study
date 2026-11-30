@@ -57,6 +57,12 @@ const REASON_GUIDANCE: Record<string, string> = {
   'not-in-plan': 'Not in your plan',
   'model-opted-out': 'switched off for your hospital',
   'provider-opted-out': 'switched off with its provider',
+  // TASK-1188 — a reached monthly spend cap (C-4: greyed until next month or a raised cap), a suspended connection,
+  // and the engine checks (C-5).
+  'spend-cap-reached': 'monthly spend cap reached',
+  'connection-suspended': 'its provider connection is suspended',
+  'engine-not-registered': 'its server is not set up yet',
+  'engine-unhealthy': 'its server is down right now',
 };
 
 /** The catalogue rows carry the two flags (`notInPlan`, `optedOut`); the shared type predates them. */
@@ -71,7 +77,7 @@ export function isModelBlocked(model: CatalogueModel): boolean {
   return (
     flagged.notInPlan === true ||
     flagged.optedOut === true ||
-    ['not-in-plan', 'model-opted-out', 'provider-opted-out'].includes(model.unusableReason ?? '')
+    ['not-in-plan', 'model-opted-out', 'provider-opted-out', 'spend-cap-reached'].includes(model.unusableReason ?? '')
   );
 }
 
@@ -145,7 +151,7 @@ export function fallbackModelOptionLabel(model: CatalogueModel, providers: reado
   return connection ? `${model.name} · ${connection}` : model.name;
 }
 
-function modelLabel(model: CatalogueModel): string {
+export function modelLabel(model: CatalogueModel): string {
   // A tenant's own account or server has no platform-measured readiness to show.
   const tenantOwned = model.providerClass === 'cloud-byo' || (model.providerClass as string) === 'tenant-self-host';
   const readiness = tenantOwned ? '' : ` · ${modelReadinessLabel(model)}`;
@@ -270,6 +276,9 @@ export function ModelPicker({ id, label = 'Model', task, value, onChange, disabl
             <Badge variant={selected.usable ? 'secondary' : 'destructive'}>{modelReadinessLabel(selected)}</Badge>
             {selected.readinessCheckedAt ? <span className="text-xs">as of {formatDateTime(selected.readinessCheckedAt)}</span> : null}
           </FieldDescription>
+        ) : value ? (
+          // TASK-1188 J3 — the catalogue omits a model not published to this tenant; the binding stays, unlisted.
+          <FieldDescription>The model this was set to is not available to your organization. Choose another one.</FieldDescription>
         ) : null}
       </Field>
     </div>

@@ -78,7 +78,26 @@ type SttKnob = {
   description: string;
   category: string;
   killSwitch?: boolean;
+  validate?: (value: unknown) => string | void;
 };
+
+/** TASK-1184 W8 — a whole number of seconds, at least `min`. */
+function wholeSecondsAtLeast(min: number): (value: unknown) => string | void {
+  return (value: unknown) => {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < min) {
+      return `Must be a whole number of seconds, at least ${min}.`;
+    }
+  };
+}
+
+/** TASK-1184 W8 A6 — a whole number in `[min, max]`. */
+function wholeNumberBetween(min: number, max: number): (value: unknown) => string | void {
+  return (value: unknown) => {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+      return `Must be a whole number from ${min} to ${max}.`;
+    }
+  };
+}
 
 const KNOBS: Record<string, SttKnob> = {
   // ── cloud engine connections: NOTHING is declared here any more ──────────
@@ -284,6 +303,24 @@ const KNOBS: Record<string, SttKnob> = {
     category: 'STT Transcription',
   },
 
+  // ── fleet capacity (TASK-1184 W4) ─────────────────────────────────────────
+  // The live-session limit of the WHOLE STT fleet, enforced by Redis leases every worker
+  // shares (`apps/stt/src/stt/streaming/fleet_admission.py`). 0 is "no fixed number": the
+  // fleet admits up to the sum of the capacities its LIVE workers declare (each worker's
+  // execution profile, or `stt.streaming.maxConcurrent`), so it grows and shrinks with the
+  // pods. A number belongs here only once measured (the §5.6 knee at 70–80 %), never guessed.
+  'stt.capacity.maxStreams': {
+    dataType: 'number',
+    default: 0,
+    label: 'Live transcription: fleet session limit',
+    description:
+      'The most live-transcription sessions the whole speech service fleet admits at once. A new session past it is ' +
+      'refused (HTTP 429 with Retry-After; on the socket, close 1013). 0 = no fixed limit: the fleet admits up to the ' +
+      'sum of what its running workers declare they can hold. Set it from a measured load test, at 70–80 % of the ' +
+      'point where latency breaks down.',
+    category: 'STT Streaming',
+  },
+
   // ── streaming ────────────────────────────────────────────────────────────
   'stt.streaming.maxBatchSize': {
     dataType: 'number',
@@ -404,20 +441,70 @@ const KNOBS: Record<string, SttKnob> = {
     description: "How long to wait for a session's inference worker to drain and stop, on both graceful removal " + 'and force-finalize.',
     category: 'STT Streaming',
   },
+  // TASK-1184 W8 (OD-W7-24a) — the heartbeat also renews every session's fenced lease, whose TTL
+  // is the heartbeat TTL. TTL >= 3 x interval: a descriptor validates one value, so apps/stt
+  // raises a smaller TTL to 3 x the interval at start (the cross-field half of the rule).
   'stt.streaming.workerHeartbeatS': {
     dataType: 'number',
-    default: 10,
+    default: 5,
     label: 'Worker heartbeat interval (s)',
-    description: 'Interval between worker heartbeat extensions in Redis.',
+    description:
+      'How often a speech worker renews its session leases, refreshes its heartbeat key and re-asserts its admission slots. ' +
+      'The heartbeat TTL must stay at least 3 times this value.',
     category: 'STT Streaming',
+    validate: wholeSecondsAtLeast(1),
   },
   'stt.streaming.workerHeartbeatTtlS': {
     dataType: 'number',
-    default: 30,
+    default: 15,
     label: 'Worker heartbeat TTL (s)',
     description:
-      'TTL for the worker heartbeat key. Must stay comfortably above the heartbeat interval, or a ' + 'healthy worker is reaped between beats.',
+      'TTL of the worker heartbeat key and of every session lease it holds: a worker silent this long is presumed dead and ' +
+      'its sessions are taken over. Must be at least 3 times the heartbeat interval; a smaller value is raised to that.',
     category: 'STT Streaming',
+    validate: wholeSecondsAtLeast(3),
+  },
+  'stt.streaming.orphanSweepIntervalS': {
+    dataType: 'number',
+    default: 10,
+    label: 'Orphan sweep interval (s)',
+    description:
+      'How often a speech worker runs its maintenance: it looks for sessions whose worker is gone and takes over its fair ' +
+      'share, frees leaked capacity slots, and reports teardown summaries nobody collected. Runs apart from the heartbeat.',
+    category: 'STT Streaming',
+    validate: wholeSecondsAtLeast(1),
+  },
+  // TASK-1184 W8 A6 (#74) — an orphan no worker can rebuild is retried with a back-off that
+  // doubles from the sweep interval up to this cap, and ended as unrecoverable at the bound.
+  'stt.streaming.recoveryMaxAttempts': {
+    dataType: 'number',
+    default: 5,
+    label: 'Orphan rebuild attempts',
+    description:
+      'How many failed rebuilds of an orphaned streaming session are allowed before it is ended as unrecoverable ' +
+      '(its keys then expire). Between attempts the wait doubles from the orphan sweep interval.',
+    category: 'STT Streaming',
+    validate: wholeNumberBetween(1, 50),
+  },
+  'stt.streaming.recoveryBackoffCapS': {
+    dataType: 'number',
+    default: 300,
+    label: 'Orphan rebuild back-off cap (s)',
+    description: 'The longest wait between two rebuild attempts of an orphaned streaming session.',
+    category: 'STT Streaming',
+    validate: wholeNumberBetween(10, 3600),
+  },
+  // TASK-1184 W8 A7 (#77) — the sweep reads the open-session index; the full keyspace pass is
+  // the slow safety net for sessions the index lacks.
+  'stt.streaming.recoveryFullScanIntervalS': {
+    dataType: 'number',
+    default: 600,
+    label: 'Recovery full-scan interval (s)',
+    description:
+      'How often a speech worker walks every session key, not only the open-session index, to find orphaned sessions the ' +
+      'index lacks (for example ones created before it existed). Every sweep in between reads the index only.',
+    category: 'STT Streaming',
+    validate: wholeNumberBetween(60, 86400),
   },
   'stt.streaming.audioStreamMaxlen': {
     dataType: 'number',
@@ -608,6 +695,7 @@ export const STT_RUNTIME_PULL_SETTINGS: SettingDescriptor[] = Object.entries(KNO
   consumedBy: ['stt'],
   category: knob.category,
   ...(knob.killSwitch ? { killSwitch: true } : {}),
+  ...(knob.validate ? { validate: knob.validate } : {}),
   label: knob.label,
   description: knob.description,
   default: knob.default,
@@ -659,6 +747,101 @@ export const STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING: SettingDescriptor 
   },
 };
 
+/** TASK-1184 W4 — the fleet session limit (a pull-route knob above, read by `apps/stt`). */
+export const STT_CAPACITY_MAX_STREAMS_KEY = 'stt.capacity.maxStreams';
+
+/** TASK-1184 W4 — one tenant's share of the fleet (tenant → SYSTEM, resolved by the gateway). */
+export const STT_CAPACITY_PER_TENANT_MAX_STREAMS_KEY = 'stt.capacity.perTenantMaxStreams';
+
+/**
+ * TASK-1184 W4 (OD-4 / OD-19) — how many live-transcription sessions ONE tenant may hold across
+ * the whole STT fleet.
+ *
+ * - tenant → SYSTEM, widened on ABSENCE only (`maxScope: 'tenant'`): a tenant row is that tenant's
+ *   share; the SYSTEM row is the share of every tenant with no row of its own.
+ * - `globalOnly`: the fleet is shared GPU capacity, so a tenant's share is the PLATFORM admin's
+ *   to set, per tenant. A tenant admin raising its own share would take it from every other tenant.
+ * - No `consumedBy` (D-1): a tenant-varying key never rides the platform pull snapshot. The gateway
+ *   resolves it per session (`resolveSttTenantMaxStreams`) and pushes it on the STT create body
+ *   (`tenant_max_streams`).
+ * - `default: 0` = no per-tenant cap (the fleet limit alone binds). No number is guessed here: the
+ *   platform default comes from measurement (§5.6), written as the SYSTEM row.
+ * - `open-to-default`: an unreadable value admits under the fleet limit rather than refusing every
+ *   session of the tenant.
+ */
+export const STT_CAPACITY_PER_TENANT_MAX_STREAMS_SETTING: SettingDescriptor = {
+  key: STT_CAPACITY_PER_TENANT_MAX_STREAMS_KEY,
+  tier: 'global-kv',
+  dataType: 'number',
+  sensitivity: 'internal',
+  maxScope: 'tenant',
+  editableBy: 'GlobalSetting',
+  globalOnly: true,
+  failMode: 'open-to-default',
+  default: 0,
+  category: 'STT Streaming',
+  label: 'Live transcription: sessions per tenant',
+  description:
+    "The most live-transcription sessions one tenant may hold at once across the whole speech service fleet. A tenant's " +
+    'own value wins; tenants without one get the platform value. 0 = no per-tenant limit (only the fleet limit applies). ' +
+    'A session past it is refused (HTTP 429 with Retry-After; on the socket, close 1013), and other tenants are not affected.',
+  validate: (value: unknown) => {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+      return 'Must be a whole number of 0 or more (0 = no per-tenant limit).';
+    }
+  },
+};
+
+/** TASK-1184 W8 F9 (OD-W7-47) — the store-memory admission threshold (read by the gateway). */
+export const STT_CAPACITY_STORE_MEMORY_FRACTION_KEY = 'stt.capacity.storeMemoryMaxFraction';
+
+/** The bounds a platform admin may set the threshold within (inclusive). */
+export const STT_CAPACITY_STORE_MEMORY_FRACTION_BOUNDS = { min: 0.5, max: 0.95 } as const;
+
+/** Whether `value` is a threshold the gateway may apply. */
+export function isSttStoreMemoryFraction(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= STT_CAPACITY_STORE_MEMORY_FRACTION_BOUNDS.min &&
+    value <= STT_CAPACITY_STORE_MEMORY_FRACTION_BOUNDS.max
+  );
+}
+
+/**
+ * TASK-1184 W8 F9 (OD-W7-47, E-9 r2) — refuse NEW live-transcription sessions while the realtime
+ * store (Valkey/Redis) has used this fraction of its `maxmemory` or more.
+ *
+ * - SYSTEM only (`maxScope: 'system'`, `globalOnly`): the store is shared by every tenant, so its
+ *   head-room is the platform admin's to set; a per-tenant value would let one tenant fill it.
+ * - Read by the GATEWAY on every create (`SttStoreMemoryAdmission`), so no `consumedBy`.
+ * - `open-to-default`: an unreadable or out-of-bounds row is the default, never "refuse everyone".
+ * - Default 0.8 (owner, OD-W7-47): room for the backlog of the sessions already admitted to keep
+ *   growing while the consumers catch up, without reaching noeviction OOM.
+ */
+export const STT_CAPACITY_STORE_MEMORY_FRACTION_SETTING: SettingDescriptor = {
+  key: STT_CAPACITY_STORE_MEMORY_FRACTION_KEY,
+  tier: 'global-kv',
+  dataType: 'number',
+  sensitivity: 'internal',
+  maxScope: 'system',
+  editableBy: 'GlobalSetting',
+  globalOnly: true,
+  failMode: 'open-to-default',
+  default: 0.8,
+  category: 'STT Streaming',
+  label: 'Live transcription: store memory limit for new sessions',
+  description:
+    'New live-transcription sessions are refused (HTTP 429 STT_CAPACITY_EXCEEDED, scope store_memory, with Retry-After) while ' +
+    'the realtime store has used this fraction of its maxmemory or more. Sessions already running, and resumes, are never ' +
+    'refused. A store with no maxmemory, or one whose memory cannot be read, never refuses. From 0.5 to 0.95.',
+  validate: (value: unknown) => {
+    if (!isSttStoreMemoryFraction(value)) {
+      return `Must be a number from ${STT_CAPACITY_STORE_MEMORY_FRACTION_BOUNDS.min} to ${STT_CAPACITY_STORE_MEMORY_FRACTION_BOUNDS.max}.`;
+    }
+  },
+};
+
 const CAPTURE_MODES: readonly unknown[] = ['RAW_AND_PROCESSED', 'RAW_ONLY', 'PROCESSED_ONLY', 'NONE'];
 
 /**
@@ -687,12 +870,79 @@ export const STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING: SettingDescriptor = {
 };
 
 /**
- * Everything this file declares: the pull-route knobs, plus the two gateway-read keys above.
+ * Everything this file declares: the pull-route knobs, plus the four gateway-read keys above.
  * `registry.ts` assembles THIS list; the pull-route governance asserts on
  * {@link STT_RUNTIME_PULL_SETTINGS}.
  */
+// ── TASK-1184 W5 — the batch-STT Temporal worker's governed values ─────────────────────
+// Read once at worker start over the stt pull route (`stt/transcription/temporal/client.py`).
+// The Transit mount + key name are CONFIGURATION, not a literal or an env var (rule 00): only what
+// AUTHENTICATES to Vault (`VAULT_ADDR`, the `hope-stt` AppRole) stays in env. A worker that cannot
+// resolve them with encryption on refuses to start; the shutdown budget is tuning and fails safe.
+export const STT_BATCH_TEMPORAL_TRANSIT_MOUNT_KEY = 'stt.batch.temporal.transitMount';
+export const STT_BATCH_TEMPORAL_TRANSIT_KEY_NAME_KEY = 'stt.batch.temporal.transitKeyName';
+export const STT_BATCH_TEMPORAL_GRACEFUL_SHUTDOWN_SECONDS_KEY = 'stt.batch.temporal.gracefulShutdownSeconds';
+
+/** One Vault path segment: no slash, no dot-dot, so a value can never point outside its mount. */
+const VAULT_PATH_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+const vaultSegmentProblem = (value: unknown): string | void =>
+  typeof value === 'string' && VAULT_PATH_SEGMENT.test(value) ? undefined : 'Letters, digits, "_" and "-" only (one Vault path segment).';
+
+const batchTemporalPull = (
+  entry: Pick<SettingDescriptor, 'key' | 'dataType' | 'label' | 'description' | 'default' | 'validate'>,
+): SettingDescriptor => ({
+  ...entry,
+  tier: 'global-kv',
+  sensitivity: 'internal',
+  maxScope: 'system',
+  editableBy: 'all',
+  globalOnly: true,
+  failMode: 'open-to-default',
+  consumedBy: ['stt'],
+  category: 'STT Transcription',
+});
+
+export const STT_BATCH_TEMPORAL_PULL_SETTINGS: SettingDescriptor[] = [
+  batchTemporalPull({
+    key: STT_BATCH_TEMPORAL_TRANSIT_MOUNT_KEY,
+    dataType: 'string',
+    label: 'Batch transcription: Vault Transit mount',
+    description:
+      'The Vault Transit mount the batch Temporal worker envelope-encrypts its workflow payloads with. The worker’s ' +
+      'AppRole (`hope-stt`) must be granted `datakey/wrapped` and `decrypt` on the key below under this mount. Read at ' +
+      'worker start.',
+    default: 'transit',
+    validate: vaultSegmentProblem,
+  }),
+  batchTemporalPull({
+    key: STT_BATCH_TEMPORAL_TRANSIT_KEY_NAME_KEY,
+    dataType: 'string',
+    label: 'Batch transcription: Vault Transit key',
+    description:
+      'The Transit key that wraps the batch worker’s payload data keys. Defaults to `hope-temporal`, the key the ' +
+      'harness already uses, so one Temporal namespace and one codec server cover both. Read at worker start.',
+    default: 'hope-temporal',
+    validate: vaultSegmentProblem,
+  }),
+  batchTemporalPull({
+    key: STT_BATCH_TEMPORAL_GRACEFUL_SHUTDOWN_SECONDS_KEY,
+    dataType: 'number',
+    label: 'Batch transcription: worker shutdown grace (seconds)',
+    description:
+      'How long a stopping batch worker lets running jobs finish before it stops them at a chunk boundary; another ' +
+      'worker then resumes them from their checkpoint. The pod’s termination grace period must be longer. Read at ' +
+      'worker start.',
+    default: 120,
+    validate: (value: unknown) =>
+      typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 3_600 ? undefined : 'Must be a whole number from 0 to 3600.',
+  }),
+];
+
 export const STT_RUNTIME_SETTINGS: SettingDescriptor[] = [
   ...STT_RUNTIME_PULL_SETTINGS,
   STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING,
   STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING,
+  STT_CAPACITY_PER_TENANT_MAX_STREAMS_SETTING,
+  STT_CAPACITY_STORE_MEMORY_FRACTION_SETTING,
+  ...STT_BATCH_TEMPORAL_PULL_SETTINGS,
 ];

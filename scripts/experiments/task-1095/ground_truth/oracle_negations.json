@@ -1,0 +1,16 @@
+{
+  "_note": "ORACLE negation facts for the ledger_first_plus_negations variant, hand-derived from script.json (what the patient denied) and cited to each captured plan's own transcript segment labels. Used only when no DB-extracted file exists in inputs/negations/<id>.json (see extract_negations.py). Fact ids E1-F9x are rig-local and never collide with the plan's own ledger ids.",
+  "new_visit": [
+    {"factId": "E1-F91", "statement": "Chest tightness does not radiate to the arm.", "citations": ["S4"]},
+    {"factId": "E1-F92", "statement": "No sweating.", "citations": ["S5"]},
+    {"factId": "E1-F93", "statement": "No fainting.", "citations": ["S5"]},
+    {"factId": "E1-F94", "statement": "No palpitations.", "citations": ["S5"]},
+    {"factId": "E1-F95", "statement": "No chest pain at rest or at night.", "citations": ["S5"]},
+    {"factId": "E1-F96", "statement": "No orthopnoea (one pillow is enough).", "citations": ["S7"]}
+  ],
+  "revisit": [
+    {"factId": "E1-F91", "statement": "No stomach upset with aspirin.", "citations": ["S3"]},
+    {"factId": "E1-F92", "statement": "No black stools.", "citations": ["S3"]},
+    {"factId": "E1-F93", "statement": "No bleeding gums.", "citations": ["S3"]}
+  ]
+}

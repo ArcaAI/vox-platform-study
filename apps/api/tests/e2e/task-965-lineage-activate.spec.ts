@@ -355,10 +355,13 @@ test.describe('TASK-965 — agent lineage register and activate (OD-965-1, OD-96
     expect(lineages.count, '`count` counts lineages, never version rows').toBeLessThanOrEqual(rows.length);
     for (const row of lineages.data) {
       expect(slugsFromVersions.has(row.slug), `${row.slug} is a real slug of this tenant`).toBe(true);
+      // TASK-1157 (3a2447fab) added `workflowCount` — the ACTIVE published workflows that run this slug
+      // in a step — to the summary, so the exact shape names it too.
       expect(row.assignment, 'the "Serves" summary is on every row').toEqual({
         tenantDefault: expect.any(Boolean),
         departmentCount: expect.any(Number),
         selectorCount: expect.any(Number),
+        workflowCount: expect.any(Number),
       });
       const activeRow = rows.find((candidate) => candidate.slug === row.slug && candidate.status === 'PUBLISHED' && candidate.isActive);
       if (row.active) {

@@ -72,7 +72,7 @@ Rekor transparency log). A manual run can force images with `images: all` or a l
 - Vault/OIDC secret loading: tests use disposable Postgres/Redis with per-run credentials.
 - `stt-quality-gate`, `harness-eval-gate`: these need a live GPU stack or LM Studio,
   which has no GitHub-hosted equivalent.
-- `warm-up-base-images`: specific to the old self-hosted runner.
+- `buildx-housekeeping`: specific to the old self-hosted runner.
 - The dev-2.x `SKIP_TESTS` overrides: use the `skip_tests` input on a manual run instead.
 
 **Settings checklist** (everything is off until set):

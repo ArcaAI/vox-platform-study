@@ -283,16 +283,20 @@ services:
         environment:
             REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_password}
         # Minimal Redis config for local development.
-        # At-rest: persistence is DISABLED here (--appendonly no
-        # + --save "") so nothing is written to disk — the safest posture if Redis
-        # ever caches PHI. If a deployment must enable RDB/AOF persistence, put the
-        # Redis data dir on a LUKS-encrypted volume (see the at-rest runbook).
+        # At-rest: AOF is ON (--appendonly yes, everysec) because the gateway's audio
+        # acks wait for WAITAOF at sttStreaming.audioDurabilityLevel=local, which an
+        # AOF-off server can never meet (TASK-1184 W2d / E-3, owner decision
+        # 2026-11-21). RDB stays off (--save ""). The AOF lives in this container's
+        # own filesystem (no volume), so it is gone with the container. A deployment
+        # that persists Redis to a real disk keeps the data dir on a LUKS-encrypted
+        # volume (see the at-rest runbook).
         command: >
             redis-server
             ${REDIS_PASSWORD:+--requirepass ${REDIS_PASSWORD:-redis_password}}
             --maxmemory 64mb
             --maxmemory-policy allkeys-lru
-            --appendonly no
+            --appendonly yes
+            --appendfsync everysec
             --save ""
         healthcheck:
             test: ['CMD', 'sh', '-c', 'redis-cli ${REDIS_PASSWORD:+-a ${REDIS_PASSWORD:-redis_password}} ping']

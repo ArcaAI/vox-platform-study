@@ -11,6 +11,10 @@ import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { ErrorBanner, ErrorState } from '@/shared/state/error-state';
+import { ByoActivityCard, ProviderLatencyCard } from '@/shared/ai-platform/inference-quality-panels';
+import { SpendCapTable } from '@/shared/ai-platform/spend-cap-list';
+import { useMySpendCaps } from '@/shared/ai-platform/spend-caps';
+import { useProviderDirectory } from '@/shared/ai-platform/use-provider-directory';
 import { useTenantUsage } from '../api';
 import type { TenantUsage } from '../api';
 import { RecentActivityCard, ServicesStrip } from './platform-dashboard';
@@ -85,6 +89,40 @@ function FootprintCard({ usage }: { usage: ReturnType<typeof useTenantUsage> }) 
 }
 
 /**
+ * TASK-1188 C-4 / H4 — the tenant's own monthly spend caps on the platform's providers, with this month's spend
+ * against each. Read-only: a platform admin sets them.
+ */
+function MySpendCapsCard({ tenantId }: { tenantId: string | null }) {
+  const caps = useMySpendCaps();
+  const directory = useProviderDirectory(tenantId ?? '', Boolean(tenantId) && (caps.data?.length ?? 0) > 0);
+  const rows = caps.data ?? [];
+  return (
+    <Card className="gap-3">
+      <CardHeader>
+        <SectionTitle>Spend caps</SectionTitle>
+        <p className="text-muted-foreground text-xs">
+          Monthly limits on what you spend on the platform’s providers. When one is reached, requests move to the next model in the inference order. Calls on your own keys never count.
+        </p>
+      </CardHeader>
+      <CardContent>
+        {caps.isPending ? (
+          <div role="status" aria-label="Loading spend caps" className="flex flex-col gap-2">
+            <Skeleton className="h-6 w-full" />
+            <Skeleton className="h-6 w-full" />
+          </div>
+        ) : caps.isError ? (
+          <ErrorState title={'Couldn’t load spend caps'} error={caps.error} onRetry={() => void caps.refetch()} />
+        ) : rows.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No spend cap is set for your organization.</p>
+        ) : (
+          <SpendCapTable caps={rows} entries={directory.entries} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
  * Tenant Dashboard (`/dashboard` for a non-elevated session — TASK-954).
  *
  * Everything on it is a read the gateway already serves a tenant admin, scoped
@@ -139,6 +177,12 @@ export function TenantDashboard() {
           {/* No "Audit Logs" link: `/audit-logs` is a tier-10-19 screen a tenant admin cannot open. */}
           <RecentActivityCard />
         </div>
+        {/* TASK-1188 G3 / H6 — the tenant's OWN latency per provider and BYO calls (`tenants/me/*`). */}
+        <MySpendCapsCard tenantId={tenantId} />
+        <section aria-label="AI quality" className="flex flex-col gap-4">
+          <ProviderLatencyCard source={{ scope: 'me' }} />
+          <ByoActivityCard source={{ scope: 'me' }} />
+        </section>
       </div>
     </ScreenTemplate>
   );

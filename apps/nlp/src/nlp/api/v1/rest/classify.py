@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from nlp.api.model_selection import model_required
 from nlp.api.tenant import TENANT_HEADER, assert_tenant_matches_header
 from nlp.core.bounds import enforce_input_cap, get_bounds
 from nlp.core.concurrency import ResizableSemaphore
@@ -133,7 +134,7 @@ async def classify_text(
     # a missing/unloadable model fails closed with HTTP 503.
     enforce_input_cap("classify_text", request.text)
     if not request.model_name:
-        raise HTTPException(status_code=503, detail="Text classification model not available")
+        raise model_required("text classification")
 
     try:
         async with pinned_text_classifier(request.model_name, request.model_path) as service:
@@ -182,10 +183,10 @@ async def classify_text_multi_label(
     """
     enforce_input_cap("classify_text_multi_label", request.text)
     # model_name (gateway-injected AiModel.sourceUri) is required;
-    # a missing/unloadable model fails closed with HTTP 503, mirroring
-    # /classify/text's posture exactly.
+    # a missing/unloadable model fails closed with HTTP 503 (unloadable) / 400
+    # MODEL_REQUIRED (none named), mirroring /classify/text's posture exactly.
     if not request.model_name:
-        raise HTTPException(status_code=503, detail="Text classification model not available")
+        raise model_required("text classification")
 
     try:
         async with pinned_text_classifier(request.model_name, request.model_path) as service:
@@ -244,7 +245,7 @@ async def classify_tokens(
     # The NER result cache is tenant-keyed; callers send X-Tenant-Id on this hop.
     tenant_id = http_request.headers.get(TENANT_HEADER)
     if not request.model_name:
-        raise HTTPException(status_code=503, detail="Token classification model not available")
+        raise model_required("token classification")
 
     try:
         async with pinned_token_classifier(request.model_name, request.model_path) as service:
@@ -366,6 +367,7 @@ async def classify_topic(
                 provider=provider,
                 model=model,
                 provider_override=connection,
+                deployment_kind=request.text_deployment_kind,
             )
         return TopicClassificationResponse(
             predicted_topic=generated.label,
@@ -433,6 +435,7 @@ async def classify_intent(
                 provider=provider,
                 model=model,
                 provider_override=connection,
+                deployment_kind=request.text_deployment_kind,
             )
         return IntentClassificationResponse(
             predicted_intent=generated.label,

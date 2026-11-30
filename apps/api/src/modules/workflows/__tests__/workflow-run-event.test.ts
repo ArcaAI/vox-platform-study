@@ -127,6 +127,7 @@ describe('runEventStreamKey', () => {
   it('matches the producer’s own key, byte for byte', () => {
     // Pinned against `run_events.py`'s `run_event_stream_key`. Two spellings of one key is a
     // stream that silently carries nothing.
-    expect(runEventStreamKey('run-1')).toBe('wf:run:run-1:events');
+    // Updated by TASK-1184 W5b: the run id is the Redis Cluster hash tag (harness `run_event_stream_key` agrees).
+    expect(runEventStreamKey('run-1')).toBe('wf:run:{run-1}:events');
   });
 });

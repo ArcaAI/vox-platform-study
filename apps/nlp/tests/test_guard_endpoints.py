@@ -22,9 +22,11 @@ GUARD_MODEL = "fastino/gliguard-LLMGuardrails-300M"
 
 
 def test_pii_requires_a_caller_supplied_model(client):
-    """No model id ⇒ 503. `apps/nlp` never names a model of its own."""
+    """No model id ⇒ 400 MODEL_REQUIRED. `apps/nlp` never names a model of its own."""
     body = {"text": "Email a@b.com", "labels": ["email"], "tenant_id": TENANT}
-    assert client.post("/api/v1/guard/pii", json=body).status_code == 503
+    r = client.post("/api/v1/guard/pii", json=body)
+    assert r.status_code == 400
+    assert r.json()["code"] == "MODEL_REQUIRED"
 
 
 def test_pii_requires_a_caller_supplied_taxonomy(client):
@@ -41,7 +43,7 @@ def test_pii_requires_a_tenant(client):
 
 def test_classify_requires_model_and_schema(client):
     base = {"text": "hi", "tenant_id": TENANT}
-    assert client.post("/api/v1/guard/classify", json={**base, "tasks": {}}).status_code == 503
+    assert client.post("/api/v1/guard/classify", json={**base, "tasks": {}}).status_code == 400
     assert (
         client.post(
             "/api/v1/guard/classify", json={**base, "model_name": GUARD_MODEL, "tasks": {}}
@@ -52,7 +54,7 @@ def test_classify_requires_model_and_schema(client):
 
 def test_entailment_requires_a_model(client):
     body = {"pairs": [{"document": "d", "claim": "c"}], "tenant_id": TENANT}
-    assert client.post("/api/v1/guard/entailment", json=body).status_code == 503
+    assert client.post("/api/v1/guard/entailment", json=body).status_code == 400
 
 
 # ── span offsets survive the network hop byte-exactly ────────────────────

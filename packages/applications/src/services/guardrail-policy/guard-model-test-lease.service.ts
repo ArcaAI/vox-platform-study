@@ -13,6 +13,11 @@ import { TenantSettingsService } from '../settings-registry/tenant-settings.serv
 import { GUARD_TASK_KEYS } from './guard-model-capability';
 
 export const GUARD_TEST_LEASE_PREFIX = 'guardrail:model-test-lease:';
+/**
+ * TASK-1184 (lab F-A7-2) — the SET of leased `aiModelId`s the sweep reads, so it never walks the keyspace (a SCAN every
+ * 5 s on every gateway pod cost DBSIZE/200 calls). Outside the lease prefix, so a lease SCAN never returns it.
+ */
+export const GUARD_TEST_LEASE_INDEX_KEY = 'guardrail:model-test-leases';
 const SWEEP_INTERVAL_MS = 5_000;
 const LOAD_POLL_MS = 1_000;
 /** How long a test waits on a load (an API bound: the load itself carries on, and its lease still ends it). */
@@ -72,8 +77,9 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
   onModuleInit(): void {
     this.timer = setInterval(() => void this.sweep(), SWEEP_INTERVAL_MS);
     this.timer.unref?.();
-    // A lease that expired while no gateway was running ends now, not a tick later.
-    void this.sweep();
+    // A lease that expired while no gateway was running ends now, not a tick later. The boot sweep is the one SCAN: it
+    // adopts leases written before the index existed (or whose index write was lost), then every sweep reads the index.
+    void this.adoptUnindexed().then(() => this.sweep());
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -88,11 +94,11 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
     const owner = !(await this.redis.exists(key));
     if (owner) await this.open(target);
     const { status, body } = await this.residency.load({ service: target.service, modelRef: target.modelRef }).catch(async (error: unknown) => {
-      if (owner) await this.redis.del(key);
+      if (owner) await this.drop(target.aiModelId);
       throw error;
     });
     if (status === 200 || !body.operationId) {
-      if (owner) await this.redis.del(key);
+      if (owner) await this.drop(target.aiModelId);
       return;
     }
     await this.settle(target, body.operationId);
@@ -172,7 +178,7 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
       const operation = await this.residency.getOperation(operationId);
       if (operation.status === 'succeeded') return;
       if (operation.status === 'failed') {
-        await this.redis.del(leaseKey(target.aiModelId));
+        await this.drop(target.aiModelId);
         throw new ConflictException({
           code: operation.error?.code ?? 'LOAD_FAILED',
           message: operation.error?.message ?? `'${target.slug}' did not load.`,
@@ -187,9 +193,25 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
   }
 
   private async leases(): Promise<GuardTestLease[]> {
-    const keys = await this.redis.scan(`${GUARD_TEST_LEASE_PREFIX}*`);
-    const leases = await Promise.all(keys.map((key) => this.read(key)));
+    const ids = await this.redis.smembers(GUARD_TEST_LEASE_INDEX_KEY);
+    const leases = await Promise.all(ids.map((aiModelId) => this.read(leaseKey(aiModelId))));
     return leases.filter((lease): lease is GuardTestLease => lease !== null);
+  }
+
+  /** Index every lease key the index does not list. Never throws: the next boot tries again. */
+  private async adoptUnindexed(): Promise<void> {
+    try {
+      const keys = await this.redis.scan(`${GUARD_TEST_LEASE_PREFIX}*`);
+      await Promise.all(keys.map((key) => this.redis.sadd(GUARD_TEST_LEASE_INDEX_KEY, key.slice(GUARD_TEST_LEASE_PREFIX.length))));
+    } catch (error) {
+      this.logger.warn({ message: 'guardrail.model_test.adopt_failed', error: error instanceof Error ? error.name : 'unknown' });
+    }
+  }
+
+  /** The lease key and its index entry go together; the index entry last, so a reader never misses a live lease. */
+  private async drop(aiModelId: string): Promise<void> {
+    await this.redis.del(leaseKey(aiModelId));
+    await this.redis.srem(GUARD_TEST_LEASE_INDEX_KEY, aiModelId);
   }
 
   private async read(key: string): Promise<GuardTestLease | null> {
@@ -197,8 +219,10 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
     return raw ? (JSON.parse(raw) as GuardTestLease) : null;
   }
 
-  private write(lease: GuardTestLease): Promise<void> {
-    return this.redis.set(leaseKey(lease.aiModelId), JSON.stringify(lease));
+  /** The index entry first, so a sweep that reads the index can never miss a lease that exists. */
+  private async write(lease: GuardTestLease): Promise<void> {
+    await this.redis.sadd(GUARD_TEST_LEASE_INDEX_KEY, lease.aiModelId);
+    await this.redis.set(leaseKey(lease.aiModelId), JSON.stringify(lease));
   }
 
   /** A failure leaves the lease in place, so the next sweep retries: it is never read as "safe to forget". */
@@ -223,7 +247,7 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
   }
 
   private async finish(lease: GuardTestLease, outcome: string): Promise<void> {
-    await this.redis.del(leaseKey(lease.aiModelId));
+    await this.drop(lease.aiModelId);
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: lease.aiModelId,
       data: { surface: 'guardrail.model-test', modelSlug: lease.slug, service: lease.service, openedBy: lease.actor.id, outcome },

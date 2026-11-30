@@ -84,6 +84,20 @@ const TOP_TENANTS = {
   tenants: [{ tenantId: 'tnt-9', costMicros: '9000000' }],
 };
 
+/** TASK-1188 G3 — the cross-tenant latency table and (H6) the working tenant's BYO calls. */
+const PROVIDER_LATENCY = {
+  from: '2026-11-16T00:00:00.000Z',
+  to: '2026-11-23T00:00:00.000Z',
+  rows: [
+    { tenantId: 'tnt-9', provider: 'openai', attempts: 500, errors: 5, errorRatePct: 1, p50LatencyMs: 700, p95LatencyMs: 2500, p50TtftMs: 200, p95TtftMs: 600 },
+    { tenantId: 'tnt-1', provider: 'vllm', attempts: 90, errors: 0, errorRatePct: 0, p50LatencyMs: 300, p95LatencyMs: 900, p50TtftMs: null, p95TtftMs: null },
+  ],
+  limit: 50,
+  offset: 0,
+  hasMore: false,
+};
+const BYO_ACTIVITY = { from: PROVIDER_LATENCY.from, to: PROVIDER_LATENCY.to, data: [], nextCursor: null, hasMore: false, limit: 25 };
+
 interface StubConfig {
   session?: typeof SESSION;
   summary?: unknown;
@@ -100,6 +114,9 @@ function stubFetch({ session = SESSION, summary = SUMMARY, timeseries = TIMESERI
       if (path === '/api/hope/admin/usage/cost-per-encounter') return Response.json(COST_PER_ENCOUNTER);
       if (path === '/api/hope/admin/usage/top-tenants') return Response.json(TOP_TENANTS);
       if (path === '/api/hope/admin/usage/timeseries') return Response.json(timeseries);
+      if (path === '/api/hope/admin/usage/provider-latency') return Response.json(PROVIDER_LATENCY);
+      if (path === '/api/hope/admin/usage/byo-activity') return Response.json(BYO_ACTIVITY);
+      if (path === '/api/hope/admin/tenants') return Response.json({ data: [{ id: 'tnt-9', name: 'Kayal Health', key: 'kayal' }], count: 1, limit: 500, page: 0 });
       throw new Error(`Unhandled fetch: ${path}`);
     }),
   );
@@ -141,6 +158,18 @@ describe('ConsumptionCostScreen', () => {
     renderWithProviders(<ConsumptionCostScreen />);
 
     expect(await screen.findByText('Select a working tenant')).toBeDefined();
+  });
+
+  it('shows latency and errors per tenant and provider, and the working tenant’s BYO calls (TASK-1188 G3 / H6)', async () => {
+    stubFetch();
+    renderWithProviders(<ConsumptionCostScreen />);
+
+    const latency = await screen.findByRole('table', { name: 'Latency and errors by tenant and provider' });
+    const rows = within(latency).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    await waitFor(() => expect(rows[0]!.textContent).toContain('Kayal Health'));
+    expect(rows[0]!.textContent).toContain('2.5 s');
+    expect(await screen.findByText('No calls on the tenant’s own providers in the last 7 days.')).toBeDefined();
   });
 
   it('has no axe violations with the cost panels rendered', async () => {

@@ -94,8 +94,8 @@ class TestRestRoutesFailClosed:
             "/api/v1/diagnosis/suggestions",
             json={"text": "headache and fever", "model_name": "db/dx", "tenant_id": "t-1"},
         )
-        assert response.status_code == 503
-        assert response.json()["error"] == "Diagnosis NER model selection is unresolved"
+        assert response.status_code == 400
+        assert response.json()["code"] == "MODEL_REQUIRED"
 
     def test_diagnosis_still_refuses_a_missing_disease_model(self, client) -> None:
         response = client.post(
@@ -106,8 +106,8 @@ class TestRestRoutesFailClosed:
                 "tenant_id": "t-1",
             },
         )
-        assert response.status_code == 503
-        assert response.json()["error"] == "Diagnosis classification model selection is unresolved"
+        assert response.status_code == 400
+        assert response.json()["code"] == "MODEL_REQUIRED"
 
 
 @pytest.fixture()
@@ -139,7 +139,7 @@ class TestWebSocketRoutesCarrySelectionAndTenant:
             socket.send_text(json.dumps({"text": "aspirin 100mg", "tenant_id": "t-1"}))
             message = socket.receive_json()
         assert message["type"] == "error"
-        assert "503" in json.dumps(message["data"])
+        assert "400" in json.dumps(message["data"])
 
     def test_token_socket_refuses_a_message_with_no_tenant(self, ws_client) -> None:
         client = ws_client
@@ -155,4 +155,4 @@ class TestWebSocketRoutesCarrySelectionAndTenant:
             socket.send_text(json.dumps({"text": "discharge summary", "tenant_id": "t-1"}))
             message = socket.receive_json()
         assert message["type"] == "error"
-        assert "503" in json.dumps(message["data"])
+        assert "400" in json.dumps(message["data"])

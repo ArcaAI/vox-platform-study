@@ -343,6 +343,30 @@ export class StreamReconnectPolicyResponse {
 
   @ApiProperty({ description: 'How long the gateway keeps a dropped session resumable (ms)' })
   resumeGraceMs!: number;
+
+  /** TASK-1184 W8 E1 (OD-W7-34) — additive: a client that receives no value uses 10 000 ms. */
+  @ApiProperty({
+    description:
+      'While audio the client sent is still unacknowledged, how long it waits for any inbound frame before it treats ' +
+      'the socket as dead, closes it and resumes (ms)',
+  })
+  ackStallTimeoutMs!: number;
+
+  /** TASK-1184 W8 E2 (OD-W7-37) — additive: a client that receives no value uses 5 000 ms. */
+  @ApiProperty({
+    description:
+      'How long the client waits, from opening a connect or reconnect attempt, for the gateway to report the session ' +
+      'ready before it abandons that attempt and counts it as failed (ms)',
+  })
+  connectTimeoutMs!: number;
+
+  /** TASK-1184 OD-W7-60 (F-E6-11) — additive: a client that receives no value uses 15 000 ms. */
+  @ApiProperty({
+    description:
+      'How long a connected client may receive nothing before it sends {"type":"ping"} and waits ackStallTimeoutMs ' +
+      'for any inbound frame; with none it treats the socket as dead, closes it and resumes (ms)',
+  })
+  idlePingIntervalMs!: number;
 }
 
 export class StreamSessionResponse {

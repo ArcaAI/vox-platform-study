@@ -56,8 +56,18 @@ export interface ModelLifecycle {
  *  - `routing-policy`     `AiRoutingPolicy.modelId`
  *  - `residency-policy`   `ModelResidencyPolicy.aiModelId`
  *  - `voice-profile`      `UserVoiceProfile.modelId` (which holds the model SLUG)
+ *  - `workflow`           TASK-1188 J5 — a `WorkflowDefinition` whose graph names the model by `modelSlug`, or
+ *                         names (by `agentRef.slug`, same tenant) an agent bound to it as primary or fallback
  */
-export const MODEL_REFERRER_KINDS = ['agent', 'agent-fallback', 'agent-asr-submodel', 'routing-policy', 'residency-policy', 'voice-profile'] as const;
+export const MODEL_REFERRER_KINDS = [
+  'agent',
+  'agent-fallback',
+  'agent-asr-submodel',
+  'routing-policy',
+  'residency-policy',
+  'voice-profile',
+  'workflow',
+] as const;
 export type ModelReferrerKind = (typeof MODEL_REFERRER_KINDS)[number];
 
 export interface ModelReferrer {

@@ -11,6 +11,7 @@ import { FactLedgerListener } from './fact-ledger.listener';
 import { TranscriptRecordServiceModule } from '../transcript-record/transcript-record.service.module';
 import { AiActivityRunServiceModule } from '../../ai-activity-run/ai-activity-run.service.module';
 import { FactLedgerPolicyModule } from './fact-ledger-policy.module';
+import { queueRegistration } from '../../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * The per-encounter fact ledger + encounter recap producer.
@@ -32,7 +33,7 @@ import { FactLedgerPolicyModule } from './fact-ledger-policy.module';
     TenantLockModule,
     // TASK-1177 — whether to build, and which extractor (workflow → tenant → SYSTEM → on).
     FactLedgerPolicyModule,
-    BullModule.registerQueue({ name: JobQueue.ExtractFactLedger }),
+    BullModule.registerQueue(queueRegistration(JobQueue.ExtractFactLedger)),
   ],
   providers: [FactLedgerService, FactLedgerQueue, FactLedgerProcessor, FactLedgerListener],
   exports: [FactLedgerService, FactLedgerQueue, FactLedgerPolicyModule],

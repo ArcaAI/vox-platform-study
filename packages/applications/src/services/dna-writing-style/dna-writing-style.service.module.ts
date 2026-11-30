@@ -26,6 +26,7 @@ import { DnaMemoryStore } from './dna-memory.store';
 import { DnaMemoryCaptureService } from './dna-memory-capture.service';
 import { DnaMemoryAdminService } from './dna-memory-admin.service';
 import { WritingStyleResolutionModule } from './resolution/writing-style-resolution.module';
+import { queueRegistration } from '../baseServices/redis/connection/bullmq-prefix';
 
 @Module({
   imports: [
@@ -69,7 +70,7 @@ import { WritingStyleResolutionModule } from './resolution/writing-style-resolut
     // a lost DNA emission would be visible only in a log line, which is the exact finding that
     // counter exists to answer.
     MetricsServiceModule,
-    BullModule.registerQueue({ name: JobQueue.GenerateDnaReport }),
+    BullModule.registerQueue(queueRegistration(JobQueue.GenerateDnaReport)),
     // TASK-1034 — the tenant → SYSTEM cascade for `dna-regen.*` (+ the registry write lane the
     // schedule route uses), and Redis for the scheduler's per-tenant last-run record.
     EffectiveSettingsModule,

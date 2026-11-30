@@ -10,6 +10,9 @@ import { describe, expect, it } from 'vitest';
 import { isTenantVisibleSetting } from '../../../settings-registry/catalog-visibility';
 import { HOPE_SETTINGS_REGISTRY } from '../../../settings-registry/registry';
 import {
+  STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY,
+  STT_CLIENT_CONNECT_TIMEOUT_MS_KEY,
+  STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY,
   STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
   STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
   STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
@@ -18,7 +21,18 @@ import {
 } from '../../../settings-registry/descriptors/stt-gateway.descriptors';
 import { resolveSttReconnectPolicy } from '../stt-reconnect-policy';
 
-const CLIENT_KEYS = [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY, STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY, STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY];
+// TASK-1184 W8 E1 (OD-W7-34) — the ack-stall liveness timeout is the fourth client key, governed
+// exactly like the three reconnect keys.
+const CLIENT_KEYS = [
+  STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
+  STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
+  STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
+  STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY,
+  // TASK-1184 W8 E2 (OD-W7-37) — the connect/handshake timeout is the fifth, governed the same way.
+  STT_CLIENT_CONNECT_TIMEOUT_MS_KEY,
+  // TASK-1184 OD-W7-60 (F-E6-11) — the idle ping interval is the sixth, governed the same way.
+  STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY,
+];
 
 /**
  * A `TenantSettingsService.resolve` double with the real cascade semantics: tenant row (only when
@@ -68,11 +82,14 @@ describe('BUG-066 OD-2 — reconnect policy descriptors', () => {
     expect(descriptor.globalOnly).toBe(true);
   });
 
-  it('SYSTEM defaults are today’s 5 attempts / 1 s / 15 s cap / 15 s grace — a retiering, not a re-tuning', () => {
+  it('SYSTEM defaults are 5 attempts / 1 s / 15 s cap / 60 s grace (grace raised by TASK-1184 W2e, OD-W7-19)', () => {
     expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY).default).toBe(5);
     expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY).default).toBe(1_000);
     expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY).default).toBe(15_000);
-    expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_RESUME_GRACE_MS_KEY).default).toBe(15_000);
+    expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_RESUME_GRACE_MS_KEY).default).toBe(60_000);
+    expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY).default).toBe(10_000);
+    expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_CLIENT_CONNECT_TIMEOUT_MS_KEY).default).toBe(10_000);
+    expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY).default).toBe(15_000);
     for (const key of [...CLIENT_KEYS, STT_RESUME_GRACE_MS_KEY]) {
       expect(HOPE_SETTINGS_REGISTRY.getOrThrow(key).default).toBe(STT_GATEWAY_DEFAULTS[key as keyof typeof STT_GATEWAY_DEFAULTS]);
     }
@@ -82,6 +99,9 @@ describe('BUG-066 OD-2 — reconnect policy descriptors', () => {
     [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY, [0, 11, 2.5, -1], [1, 10]],
     [STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY, [249, 10_001, 0], [250, 10_000]],
     [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY, [249, 30_001], [250, 30_000]],
+    [STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY, [1_999, 60_001, 2_500.5, 0], [2_000, 60_000]],
+    [STT_CLIENT_CONNECT_TIMEOUT_MS_KEY, [999, 30_001, 1_500.5, 0], [1_000, 30_000]],
+    [STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY, [4_999, 60_001, 5_000.5, 0], [5_000, 60_000]],
     [STT_RESUME_GRACE_MS_KEY, [0, -1, 1.5, 2 ** 31], [1, 2 ** 31 - 1]],
   ])('%s refuses out-of-bounds writes and accepts its edges', (key, refused, accepted) => {
     const validate = HOPE_SETTINGS_REGISTRY.getOrThrow(key).validate!;
@@ -93,8 +113,19 @@ describe('BUG-066 OD-2 — reconnect policy descriptors', () => {
 describe('BUG-066 OD-2 — resolveSttReconnectPolicy', () => {
   it('absent everywhere → the SYSTEM defaults', () => {
     const resolved = resolveSttReconnectPolicy(settingsWith({}), 'tenant-a');
-    expect(resolved.policy).toEqual({ maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000, resumeGraceMs: 15_000 });
+    expect(resolved.policy).toEqual({
+      maxAttempts: 5,
+      baseDelayMs: 1_000,
+      maxDelayMs: 15_000,
+      resumeGraceMs: 60_000,
+      ackStallTimeoutMs: 10_000,
+      connectTimeoutMs: 10_000,
+      idlePingIntervalMs: 15_000,
+    });
     expect(resolved.sources.resumeGraceMs).toBe('code-default');
+    expect(resolved.sources.ackStallTimeoutMs).toBe('code-default');
+    expect(resolved.sources.connectTimeoutMs).toBe('code-default');
+    expect(resolved.sources.idlePingIntervalMs).toBe('code-default');
   });
 
   it('a SYSTEM row applies to a tenant with no opinion', () => {
@@ -153,8 +184,83 @@ describe('BUG-066 OD-2 — resolveSttReconnectPolicy', () => {
       maxAttempts: 10,
       baseDelayMs: 250,
       maxDelayMs: 30_000,
-      resumeGraceMs: 15_000,
+      resumeGraceMs: 60_000,
+      ackStallTimeoutMs: 10_000,
+      connectTimeoutMs: 10_000,
+      idlePingIntervalMs: 15_000,
     });
+  });
+
+  it('ackStallTimeoutMs cascades tenant → SYSTEM → code default, per tenant', () => {
+    const settings = settingsWith({
+      system: { [STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY]: 20_000 },
+      tenants: { 'tenant-a': { [STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY]: 5_000 } },
+    });
+    const a = resolveSttReconnectPolicy(settings, 'tenant-a');
+    expect(a.policy.ackStallTimeoutMs).toBe(5_000);
+    expect(a.sources.ackStallTimeoutMs).toBe('tenant');
+    const b = resolveSttReconnectPolicy(settings, 'tenant-b');
+    expect(b.policy.ackStallTimeoutMs).toBe(20_000);
+    expect(b.sources.ackStallTimeoutMs).toBe('system');
+    expect(resolveSttReconnectPolicy(settingsWith({}), 'tenant-a').policy.ackStallTimeoutMs).toBe(10_000);
+  });
+
+  it('a stored ackStallTimeoutMs outside 2 s .. 60 s is clamped', () => {
+    expect(
+      resolveSttReconnectPolicy(settingsWith({ tenants: { 'tenant-a': { [STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY]: 500 } } }), 'tenant-a').policy
+        .ackStallTimeoutMs,
+    ).toBe(2_000);
+    expect(
+      resolveSttReconnectPolicy(settingsWith({ system: { [STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY]: 10 ** 9 } }), 'tenant-a').policy.ackStallTimeoutMs,
+    ).toBe(60_000);
+  });
+
+  it('connectTimeoutMs cascades tenant → SYSTEM → code default, per tenant (TASK-1184 W8 E2)', () => {
+    const settings = settingsWith({
+      system: { [STT_CLIENT_CONNECT_TIMEOUT_MS_KEY]: 8_000 },
+      tenants: { 'tenant-a': { [STT_CLIENT_CONNECT_TIMEOUT_MS_KEY]: 3_000 } },
+    });
+    const a = resolveSttReconnectPolicy(settings, 'tenant-a');
+    expect(a.policy.connectTimeoutMs).toBe(3_000);
+    expect(a.sources.connectTimeoutMs).toBe('tenant');
+    const b = resolveSttReconnectPolicy(settings, 'tenant-b');
+    expect(b.policy.connectTimeoutMs).toBe(8_000);
+    expect(b.sources.connectTimeoutMs).toBe('system');
+    expect(resolveSttReconnectPolicy(settingsWith({}), 'tenant-a').policy.connectTimeoutMs).toBe(10_000);
+  });
+
+  it('a stored connectTimeoutMs outside 1 s .. 30 s is clamped', () => {
+    expect(
+      resolveSttReconnectPolicy(settingsWith({ tenants: { 'tenant-a': { [STT_CLIENT_CONNECT_TIMEOUT_MS_KEY]: 500 } } }), 'tenant-a').policy
+        .connectTimeoutMs,
+    ).toBe(1_000);
+    expect(
+      resolveSttReconnectPolicy(settingsWith({ system: { [STT_CLIENT_CONNECT_TIMEOUT_MS_KEY]: 10 ** 9 } }), 'tenant-a').policy.connectTimeoutMs,
+    ).toBe(30_000);
+  });
+
+  it('idlePingIntervalMs cascades tenant → SYSTEM → code default, per tenant (TASK-1184 OD-W7-60)', () => {
+    const settings = settingsWith({
+      system: { [STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY]: 30_000 },
+      tenants: { 'tenant-a': { [STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY]: 8_000 } },
+    });
+    const a = resolveSttReconnectPolicy(settings, 'tenant-a');
+    expect(a.policy.idlePingIntervalMs).toBe(8_000);
+    expect(a.sources.idlePingIntervalMs).toBe('tenant');
+    const b = resolveSttReconnectPolicy(settings, 'tenant-b');
+    expect(b.policy.idlePingIntervalMs).toBe(30_000);
+    expect(b.sources.idlePingIntervalMs).toBe('system');
+    expect(resolveSttReconnectPolicy(settingsWith({}), 'tenant-a').policy.idlePingIntervalMs).toBe(15_000);
+  });
+
+  it('a stored idlePingIntervalMs outside 5 s .. 60 s is clamped', () => {
+    expect(
+      resolveSttReconnectPolicy(settingsWith({ tenants: { 'tenant-a': { [STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY]: 1_000 } } }), 'tenant-a').policy
+        .idlePingIntervalMs,
+    ).toBe(5_000);
+    expect(
+      resolveSttReconnectPolicy(settingsWith({ system: { [STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY]: 10 ** 9 } }), 'tenant-a').policy.idlePingIntervalMs,
+    ).toBe(60_000);
   });
 
   it('a cap below the base delay is raised to the base — the backoff never shrinks', () => {

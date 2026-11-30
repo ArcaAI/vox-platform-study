@@ -50,7 +50,9 @@ AI_MODEL_SOURCE_KNOWN_EXTRAS = {"KSERVE"}
 #: selects the engine through ``libraryName``, so no AiModel row ever carries it.
 #: ``openai-compatible`` (TASK-1150, C-3/C-4) is the same kind of value for a tenant's own
 #: OpenAI-compatible server.
-AI_MODEL_FORMAT_KNOWN_EXTRAS = {"vllm", "openai-compatible"}
+#: ``synthetic`` (TASK-1184) is the TEST-ONLY lab engine: never a Prisma value, never seeded,
+#: reachable only through the ``STT_SYNTHETIC_ASR`` deployment switch and refused in production.
+AI_MODEL_FORMAT_KNOWN_EXTRAS = {"vllm", "openai-compatible", "synthetic"}
 
 
 def _prisma_enum_values(name: str) -> set[str]:

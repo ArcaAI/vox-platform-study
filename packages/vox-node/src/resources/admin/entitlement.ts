@@ -12,13 +12,16 @@ import { encodePathSegment } from '../../core/url';
 import { AdminResource } from './admin-resource';
 import type { AdminRequestOptions, IfMatchPrecondition } from './admin-resource';
 import type {
+  CreateProviderSpendCapRequest,
   EntitlementCapabilitiesResponse,
   EntitlementsEnabledResponse,
   PlanEntitlementResponse,
+  ProviderSpendCapResponse,
   SetEnforcementEnabledRequest,
   TenantEntitlementResponse,
   TriggerDowngradeRequest,
   UpdatePlanEntitlementRequest,
+  UpdateProviderSpendCapRequest,
   UpsertTenantEntitlementRequest,
 } from './schemas';
 
@@ -29,8 +32,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controller EntitlementsAdminController
- * (10 routes). Several controllers sharing one scope share one
+ * Backed by controllers EntitlementsAdminController, ProviderSpendCapAdminController
+ * (15 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -192,6 +195,92 @@ export class AdminEntitlementResource extends AdminResource {
     return this.requestWithPrecondition<TenantEntitlementResponse>({
       method: 'PUT',
       path: `admin/entitlements/tenants/${encodePathSegment(String(tenantId))}/override`,
+      body,
+      ifMatch: options.ifMatch,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * List a tenant's provider spend caps with this month's platform-funded spend.
+   *
+   * Each cap carries `spentMicros`, `spentPct` and `reached` for the current UTC month. Platform administrators read any tenant.
+   *
+   * `GET /api/v1/admin/tenants/{tenantId}/spend-caps` — `ProviderSpendCapAdminController.list`.
+   */
+  list(tenantId: string, options: AdminRequestOptions = {}): Promise<ProviderSpendCapResponse[]> {
+    return this.request<ProviderSpendCapResponse[]>({
+      method: 'GET',
+      path: `admin/tenants/${encodePathSegment(String(tenantId))}/spend-caps`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Create a provider spend cap for a tenant (platform administrators only).
+   *
+   * Caps the tenant’s platform-funded spend (SELL side, integer micros) at `(service, provider)`, or at one platform connection of it (`connectionId`, which must be a SYSTEM connection of that service and provider). At most one provider-wide cap exists per (tenant, service, provider): a second is 409 `SPEND_CAP_DUPLICATE`. Spend = this month’s daily usage rollups + today’s ledger; BYO spend and the BYO overhead line never count.
+   *
+   * `POST /api/v1/admin/tenants/{tenantId}/spend-caps` — `ProviderSpendCapAdminController.create`.
+   */
+  create(tenantId: string, body: CreateProviderSpendCapRequest, options: AdminRequestOptions = {}): Promise<ProviderSpendCapResponse> {
+    return this.request<ProviderSpendCapResponse>({
+      method: 'POST',
+      path: `admin/tenants/${encodePathSegment(String(tenantId))}/spend-caps`,
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Delete a provider spend cap (soft delete; platform administrators only).
+   *
+   * `DELETE /api/v1/admin/tenants/{tenantId}/spend-caps/{capId}` — `ProviderSpendCapAdminController.remove`.
+   */
+  remove(tenantId: string, capId: string, options: AdminRequestOptions = {}): Promise<unknown> {
+    return this.request<unknown>({
+      method: 'DELETE',
+      path: `admin/tenants/${encodePathSegment(String(tenantId))}/spend-caps/${encodePathSegment(String(capId))}`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Read one provider spend cap (its `version` is the ETag for PATCH).
+   *
+   * `GET /api/v1/admin/tenants/{tenantId}/spend-caps/{capId}` — `ProviderSpendCapAdminController.get`.
+   */
+  get(tenantId: string, capId: string, options: AdminRequestOptions = {}): Promise<ProviderSpendCapResponse> {
+    return this.request<ProviderSpendCapResponse>({
+      method: 'GET',
+      path: `admin/tenants/${encodePathSegment(String(tenantId))}/spend-caps/${encodePathSegment(String(capId))}`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Edit a provider spend cap: amount, thresholds, or switch it off/on (platform administrators only).
+   *
+   * Optimistic concurrency is ENFORCED: the `If-Match` header (RFC 7232) is REQUIRED and carries the version read from the cap GET; it overrides the body `expectedVersion`. Drift is 412; a missing header is 428. The target (service, provider, connection) is the cap’s identity and is not editable.
+   *
+   * `PATCH /api/v1/admin/tenants/{tenantId}/spend-caps/{capId}` — `ProviderSpendCapAdminController.update`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  update(
+    tenantId: string,
+    capId: string,
+    body: UpdateProviderSpendCapRequest,
+    options: AdminRequestOptions & { ifMatch: IfMatchPrecondition },
+  ): Promise<ProviderSpendCapResponse> {
+    return this.requestWithPrecondition<ProviderSpendCapResponse>({
+      method: 'PATCH',
+      path: `admin/tenants/${encodePathSegment(String(tenantId))}/spend-caps/${encodePathSegment(String(capId))}`,
       body,
       ifMatch: options.ifMatch,
       signal: options.signal,

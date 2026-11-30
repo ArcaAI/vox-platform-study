@@ -28,7 +28,12 @@ function make() {
 }
 
 const sysEvents = () => eventEmitter.emit.mock.calls.filter(([type]) => type === SysEventType.ResourceUpdated).map(([, payload]) => payload);
-const pushedFrames = () => cache.eval.mock.calls.map((call) => JSON.parse(call.find((arg) => typeof arg === 'string' && arg.startsWith('{')) as string));
+// TASK-1184 W5b — a publish runs one script per slot; the per-consultation frames are the calls whose
+// first key is the consultation buffer (the tenant half follows on its own keys).
+const pushedFrames = () =>
+  cache.eval.mock.calls
+    .filter((call) => String(call[2]).startsWith('consultation:lifecycle:'))
+    .map((call) => JSON.parse(call.find((arg) => typeof arg === 'string' && arg.startsWith('{')) as string));
 
 beforeEach(() => {
   vi.clearAllMocks();

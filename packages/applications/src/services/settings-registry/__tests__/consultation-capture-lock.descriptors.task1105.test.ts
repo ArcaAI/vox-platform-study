@@ -46,13 +46,13 @@ describe('TASK-1105 — capture-lock settings descriptors', () => {
     expect(d.globalOnly).not.toBe(true);
   });
 
-  it('leaseSeconds: number, platform-only, default 45 — at least twice the default WS resume grace', () => {
-    expect(CONSULTATION_CAPTURE_LEASE_SECONDS_DEFAULT).toBe(45);
+  it('leaseSeconds: number, platform-only, default 180 — three times the default WS resume grace (TASK-1184 OD-W7-19a)', () => {
+    expect(CONSULTATION_CAPTURE_LEASE_SECONDS_DEFAULT).toBe(180);
     expect(HOPE_SETTINGS_REGISTRY.getOrThrow(CONSULTATION_CAPTURE_LEASE_SECONDS_KEY)).toMatchObject({
       dataType: 'number',
       maxScope: 'system',
       globalOnly: true,
-      default: 45,
+      default: 180,
     });
     expect(CONSULTATION_CAPTURE_LEASE_SECONDS_DEFAULT * 1000).toBeGreaterThanOrEqual(2 * Number(STT_GATEWAY_DEFAULTS[STT_RESUME_GRACE_MS_KEY]));
   });

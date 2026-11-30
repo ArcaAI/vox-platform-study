@@ -10,6 +10,7 @@ ASR engines supported:
 """
 
 import asyncio
+import functools
 import inspect
 import io
 import json
@@ -43,7 +44,7 @@ from ..core.exceptions import (
     TranscriptionError,
 )
 from ..core.initial_prompt import compose_prompt
-from ..core.metering import BYTE_SOURCE_APP, BYTE_SOURCE_WIRE, normalize_device
+from ..core.metering import BYTE_SOURCE_APP, BYTE_SOURCE_WIRE, DEVICE_CUDA, normalize_device
 from ..core.metrics import (
     record_transcription,
     record_transcription_error,
@@ -443,6 +444,7 @@ class BatchTranscriptionService:
         provider_overrides: dict[str, Any] | None = None,
         model_configs: dict[str, AiModelConfig] | None = None,
         voice_profiles: list[dict[str, Any]] | None = None,
+        decode_memo: Any | None = None,
     ) -> TranscriptionResult:
         """
         Transcribe audio file with optional speaker diarization.
@@ -475,6 +477,10 @@ class BatchTranscriptionService:
                 filtered by the gateway to the agent's speaker-embedding model. Seeded on
                 the speaker tracker so a matched segment carries the enrolled label;
                 everything else stays ``Speaker N``.
+            decode_memo: TASK-1184 — the Temporal activity's chunk-level decode checkpoints
+                (``decode_memo.EngineDecodeMemo``). Every ASR decode call goes through it, so a
+                retried attempt reads back the chunks a killed one finished. ``None`` (the
+                Dramatiq path) decodes directly, exactly as before.
 
         Returns:
             TranscriptionResult with timing metrics in metadata["timing"]
@@ -658,21 +664,27 @@ class BatchTranscriptionService:
                         inline_diarization_config=inline_diarization_config,
                         segment_merge_config=spec.postprocessing.segment_merge,
                         tenant_id=tenant_id,
+                        **({"decode_memo": decode_memo} if decode_memo is not None else {}),
                     )
                 else:
                     # Full-audio ASR (no VAD, no segments detected, or a Sarvam job whose
                     # per-segment calls would each become an async batch job — BUG-058)
-                    raw_result = await self._run_inference(
-                        processed.samples,
-                        processed.sample_rate,
-                        asr_model,
-                        spec.inference,
-                        progress_callback=lambda p: update_progress(35 + int(p * 0.4)),
-                        chunk_callback=effective_chunk_cb,
-                        first_word_hook=_on_first_word,
-                        prompt=compose_prompt(initial_prompt, None),
-                        initial_prompt=initial_prompt,
-                        tenant_id=tenant_id,
+                    # TASK-1184 — the whole file is ONE decode chunk on this path.
+                    raw_result = await self._decode(
+                        decode_memo,
+                        (0, len(processed.samples)),
+                        lambda: self._run_inference(
+                            processed.samples,
+                            processed.sample_rate,
+                            asr_model,
+                            spec.inference,
+                            progress_callback=lambda p: update_progress(35 + int(p * 0.4)),
+                            chunk_callback=effective_chunk_cb,
+                            first_word_hook=_on_first_word,
+                            prompt=compose_prompt(initial_prompt, None),
+                            initial_prompt=initial_prompt,
+                            tenant_id=tenant_id,
+                        ),
                     )
 
             timing.inference_seconds = time.time() - inference_start
@@ -830,7 +842,11 @@ class BatchTranscriptionService:
             # ----------------------------------------------------------
             logger.debug("stt.batch.postprocessing", extra={"job": redact_id(job_id)})
             postprocess_start = time.time()
-            result = self._postprocess(
+            # Off the event loop: punctuation is CPU-bound and synchronous (76–103 s for a
+            # 52-min transcript), and the Temporal activity heartbeats from this loop, so
+            # running it inline starved the heartbeat and cancelled the job (F-T2R-1).
+            result = await asyncio.to_thread(
+                self._postprocess,
                 raw_result,
                 spec.postprocessing,
                 processed.duration_seconds,
@@ -863,6 +879,9 @@ class BatchTranscriptionService:
             result.request_bytes = raw_result.request_bytes
             result.response_bytes = raw_result.response_bytes
             result.byte_source = raw_result.byte_source
+            # TASK-1188 P3-OD-2 — a remote engine's measured decode time (the vLLM pool).
+            result.engine_ms = raw_result.engine_ms
+            result.engine_device = raw_result.engine_device
             result.metadata["job_id"] = job_id
             result.metadata["pipeline"] = pipeline_config.slug
             result.metadata["timing"] = timing
@@ -1476,6 +1495,21 @@ class BatchTranscriptionService:
 
         return translated or None
 
+    @staticmethod
+    async def _decode(
+        decode_memo: Any | None,
+        bounds: tuple[int, int],
+        call: Callable[[], Awaitable[RawTranscription]],
+    ) -> RawTranscription:
+        """TASK-1184 — one ASR decode call, through the job's decode memo when there is one.
+
+        Without a memo (the Dramatiq path) this is the call itself. With one (the Temporal
+        activity), a chunk a previous attempt already decoded is read back instead.
+        """
+        if decode_memo is None:
+            return await call()
+        return cast(RawTranscription, await decode_memo.run(bounds, call))
+
     async def _run_per_segment_inference(
         self,
         samples: np.ndarray,
@@ -1492,6 +1526,7 @@ class BatchTranscriptionService:
         inline_diarization_config: Any | None = None,
         segment_merge_config: Any | None = None,
         tenant_id: str | None = None,
+        decode_memo: Any | None = None,
     ) -> RawTranscription:
         """Run ASR inference on each VAD speech segment independently.
 
@@ -1732,14 +1767,19 @@ class BatchTranscriptionService:
                         break
 
                     try:
-                        sub_result = await self._run_inference(
-                            sub_audio,
-                            sample_rate,
-                            model,
-                            config,
-                            prompt=segment_prompt,
-                            initial_prompt=initial_prompt,
-                            tenant_id=tenant_id,
+                        sub_result = await self._decode(
+                            decode_memo,
+                            (start_sample + sub_offset, start_sample + sub_end),
+                            functools.partial(
+                                self._run_inference,
+                                sub_audio,
+                                sample_rate,
+                                model,
+                                config,
+                                prompt=segment_prompt,
+                                initial_prompt=initial_prompt,
+                                tenant_id=tenant_id,
+                            ),
                         )
                     except Exception as e:
                         logger.warning(
@@ -1845,14 +1885,19 @@ class BatchTranscriptionService:
             else:
                 # ---- Short segment: single inference call ----
                 try:
-                    seg_result = await self._run_inference(
-                        segment_audio,
-                        sample_rate,
-                        model,
-                        config,
-                        prompt=segment_prompt,
-                        initial_prompt=initial_prompt,
-                        tenant_id=tenant_id,
+                    seg_result = await self._decode(
+                        decode_memo,
+                        (start_sample, end_sample),
+                        functools.partial(
+                            self._run_inference,
+                            segment_audio,
+                            sample_rate,
+                            model,
+                            config,
+                            prompt=segment_prompt,
+                            initial_prompt=initial_prompt,
+                            tenant_id=tenant_id,
+                        ),
                     )
                 except Exception as e:
                     logger.warning(
@@ -2427,12 +2472,19 @@ class BatchTranscriptionService:
         )
         if progress_callback:
             progress_callback(1.0)
-        # Platform hardware: no third-party bytes (TASK-959 §4.2), so none recorded.
+        # TASK-1188 P3-OD-1/2 — the pool's wire bytes, and its own measured decode time as the
+        # GPU figure (the vLLM pools run on GPUs; this service's wall clock stays its CPU).
+        engine_ms = result.get("engine_ms")
         return RawTranscription(
             text=result["text"],
             language=result.get("language") or language,
             word_timestamps=[],
             segments=result["segments"],
+            request_bytes=result.get("request_bytes"),
+            response_bytes=result.get("response_bytes"),
+            byte_source=result.get("byte_source"),
+            engine_ms=engine_ms,
+            engine_device=DEVICE_CUDA if engine_ms is not None else None,
         )
 
     async def _run_openai_compatible_inference(

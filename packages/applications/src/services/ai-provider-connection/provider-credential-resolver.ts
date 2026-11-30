@@ -2,18 +2,21 @@ import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common'
 import {
   AiModelRepository,
   AiProviderConnectionRepository,
+  InferenceEngineRepository,
   ResourceStatusType,
   SYSTEM_TENANT_ID,
   TenantAiOptOutRepository,
   TenantRepository,
 } from '@arcaai/domains';
 import { QuotaExceededException } from '@arcaai/exceptions';
-import { ModelAvailabilityReader, TenantModelGate } from '../ai-model/model-availability';
+import { ClsService } from 'nestjs-cls';
+import { EligibilityGateUnavailableException, EngineServingReader, ModelAvailabilityReader, TenantModelGate } from '../ai-model/model-availability';
 import { AiProviderConnectionService } from './ai-provider-connection.service';
 import { PLATFORM_DEFAULT_CAPABILITY } from './assert-provider-available';
 import { ProviderService, isCloudByoProvider, isSlugAddressedSystemRow, isTenantSelfHostProvider, mayTenantHold } from './constants';
 import { ProviderFunding, ProviderOverride, ResolveConnectionOptions } from './IProviderConnectionService';
 import { ProviderVetoedException } from './provider-vetoed.exception';
+import { ProviderSpendMeter } from '../provider-spend-cap/provider-spend-meter';
 
 /**
  * ONE resolved credential, with the identity of the row that supplied it.
@@ -91,22 +94,61 @@ export class ProviderCredentialResolver {
     @Optional() private readonly tenantRepository?: TenantRepository,
     @Optional() private readonly optOutRepository?: TenantAiOptOutRepository,
     @Optional() private readonly modelRepository?: AiModelRepository,
+    // TASK-1188 C-5 — the engine registry rows behind a candidate's serving connection. Optional and
+    // trailing like the four above; absent ⇒ `availabilityFor` fails closed (503).
+    @Optional() private readonly engineRepository?: InferenceEngineRepository,
+    // TASK-1188 C-5 — pins the engine reads (SYSTEM rows only) to a nested SYSTEM scope, so a gate
+    // opened where the CLS store holds no tenant (a SYSTEM job, a service-token route) still reads them.
+    @Optional() private readonly cls?: ClsService,
+    // TASK-1188 C-4 — the tenant's reached provider spend caps (`SPEND_CAP_REACHED`). Optional and
+    // trailing like the others; absent ⇒ `availabilityFor` fails closed (503).
+    @Optional() private readonly spendMeter?: ProviderSpendMeter,
   ) {}
 
   /**
    * TASK-1166 — the gate an inference resolution holds for ONE tenant: plan, opt-outs and
-   * suspended connections loaded once, built-in rows read in batches. `null` when the
-   * repositories are not wired (a unit fixture), in which case nothing is filtered.
+   * suspended connections loaded once, built-in rows read in batches.
+   * TASK-1188 C-5 — plus the engine behind each candidate's serving connection
+   * (`ENGINE_NOT_REGISTERED` / `ENGINE_UNHEALTHY`), read in batches; those are SYSTEM rows, read in a
+   * nested SYSTEM-pinned scope (a copy of the caller's, which is left untouched).
+   * TASK-1188 Phase 2 follow-up — FAILS CLOSED: a repository that is not wired (including the engine
+   * registry) is a 503 `ELIGIBILITY_GATE_UNAVAILABLE`, never a gate that admits everything.
+   * TASK-1188 C-4 — plus the tenant's reached spend caps (`SPEND_CAP_REACHED`), read once with the
+   * context (cached per tenant by the meter); an unwired meter fails closed the same way.
    */
-  async availabilityFor(tenantId: string): Promise<TenantModelGate | null> {
-    if (!this.connectionRepository || !this.tenantRepository || !this.optOutRepository || !this.modelRepository) return null;
+  async availabilityFor(tenantId: string): Promise<TenantModelGate> {
+    if (
+      !this.connectionRepository ||
+      !this.tenantRepository ||
+      !this.optOutRepository ||
+      !this.modelRepository ||
+      !this.engineRepository ||
+      !this.spendMeter
+    ) {
+      throw new EligibilityGateUnavailableException('ProviderCredentialResolver.availabilityFor: a gate repository is not wired');
+    }
     const reader = new ModelAvailabilityReader({
       tenants: this.tenantRepository,
       optOuts: this.optOutRepository as never,
       connections: this.connectionRepository as never,
       models: this.modelRepository as never,
+      spendCaps: this.spendMeter,
     });
-    return new TenantModelGate(await reader.load(tenantId), reader);
+    const cls = this.cls;
+    const engines = new EngineServingReader({
+      connections: this.connectionRepository as never,
+      engines: this.engineRepository,
+      ...(cls
+        ? {
+            runInScope: <T>(fn: () => Promise<T>) =>
+              cls.run(async () => {
+                cls.set('tenantId', SYSTEM_TENANT_ID);
+                return fn();
+              }),
+          }
+        : {}),
+    });
+    return new TenantModelGate(await reader.load(tenantId), reader, engines);
   }
 
   async resolve(

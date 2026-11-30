@@ -7,7 +7,8 @@
  *    audited super-admin override of a medical-scope refusal, is covered by the TASK-1131 test.
  *  - A clean body approves exactly as before.
  */
-import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { OptimisticConcurrencyException } from '@arcaai/exceptions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PromptManagementService } from '../prompt-management.service';
 
@@ -259,6 +260,62 @@ describe('approveTemplate — authoring-time screening (OD-4)', () => {
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ServiceUnavailableException);
     expect((error as ServiceUnavailableException).getResponse()).toMatchObject({ code: 'PROMPT_SCREENING_UNAVAILABLE' });
+    expect(templateRepo.updateWithVersion).not.toHaveBeenCalled();
+  });
+
+  // The API e2e (`agentic-policy.spec.ts`, OD-3) reads a 503 on a tenant-owned approve as "the privilege
+  // gate passed": that holds only while the gate runs BEFORE the screen. This pins the order.
+  it('a caller without manage:PromptTemplate is refused 403 before the body is screened', async () => {
+    const holder = cls.get.getMockImplementation();
+    cls.get.mockImplementation((key: string) => {
+      if (key === 'user') return { id: 'clinician-1', roles: [] };
+      if (key === 'tenantId') return TENANT;
+      if (key === 'userAbility') return { can: () => false };
+      return null;
+    });
+    try {
+      registry.screenAndRegister.mockResolvedValue(refused('PROMPT_SCREENING_UNAVAILABLE'));
+      const error = await makeService()
+        .approveTemplate('tpl-1', { expectedVersion: 2 } as never)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(registry.screenAndRegister).not.toHaveBeenCalled();
+    } finally {
+      cls.get.mockImplementation(holder!);
+    }
+  });
+
+  // RFC 7232 / the house OCC contract (If-Match drift → 412): the precondition is checked before the
+  // screen, which writes verdict rows and may call the LLM judge. A stale client used to get 503 (or
+  // the screen's 409) and the screen's side effects instead of "refetch".
+  it('a stale expectedVersion is 412 before the body is screened', async () => {
+    registry.screenAndRegister.mockResolvedValue(refused('PROMPT_SCREENING_UNAVAILABLE'));
+    const error = await makeService()
+      .approveTemplate('tpl-1', { expectedVersion: 1 } as never)
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(OptimisticConcurrencyException);
+    expect(registry.screenAndRegister).not.toHaveBeenCalled();
+    expect(templateRepo.updateWithVersion).not.toHaveBeenCalled();
+  });
+
+  // The idempotent APPROVED+pinned short-circuit answers 200 without writing; a stale If-Match must
+  // still be told to refetch (owner, 2026-11-20: "make it 412"), not get a silent 200.
+  it('a stale expectedVersion on an already APPROVED and pinned template is 412, not the idempotent 200', async () => {
+    templateRepo.findById.mockResolvedValue({ ...template(), status: 'APPROVED', approvedVersionNumber: 1 });
+    versionRepo.findLatestVersion.mockResolvedValueOnce({ versionNumber: 1 } as never);
+    const error = await makeService()
+      .approveTemplate('tpl-1', { expectedVersion: 1 } as never)
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(OptimisticConcurrencyException);
+    expect(templateRepo.updateWithVersion).not.toHaveBeenCalled();
+  });
+
+  it('a current expectedVersion on an already APPROVED and pinned template is still the idempotent 200', async () => {
+    templateRepo.findById.mockResolvedValue({ ...template(), status: 'APPROVED', approvedVersionNumber: 1 });
+    versionRepo.findLatestVersion.mockResolvedValueOnce({ versionNumber: 1 } as never);
+    const response = await makeService().approveTemplate('tpl-1', { expectedVersion: 2 } as never);
+    expect(response.status).toBe('APPROVED');
+    expect(registry.screenAndRegister).not.toHaveBeenCalled();
     expect(templateRepo.updateWithVersion).not.toHaveBeenCalled();
   });
 });

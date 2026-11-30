@@ -1080,6 +1080,30 @@ describe('SttInternalService', () => {
         expect(input.common.attributesJson.device).toBeUndefined();
       });
 
+      // TASK-1188 P3-OD-2 — the vLLM pool's own measured decode time (`engineMs` on `engineDevice`)
+      // is the GPU figure; `processingTimeSeconds` on `device` stays this service's own CPU.
+      it('appends the vLLM measured decode as a GPU_SECOND row beside the service CPU_SECOND (TASK-1188)', async () => {
+        processingJob('job-vllm');
+
+        await service.completeJob('job-vllm', {
+          resultText: 'text',
+          durationSeconds: 42.5,
+          processingTimeSeconds: 3.2,
+          engine: 'vllm',
+          deployment: 'SELF_HOSTED',
+          device: 'cpu',
+          engineMs: 1840,
+          engineDevice: 'cuda',
+        });
+
+        const [input] = mockUsageLedgerService.recordUsage.mock.calls[0];
+        expect(input.units).toEqual([
+          { unit: 'AUDIO_SECOND', quantity: 42.5 },
+          { unit: 'CPU_SECOND', quantity: '3.200', attributesJson: { device: 'cpu' } },
+          { unit: 'GPU_SECOND', quantity: '1.840', attributesJson: { device: 'cuda' } },
+        ]);
+      });
+
       it('appends a CPU_SECOND row for `cpu`, and `mps` counts as a GPU', async () => {
         processingJob('job-cpu');
         await service.completeJob('job-cpu', {

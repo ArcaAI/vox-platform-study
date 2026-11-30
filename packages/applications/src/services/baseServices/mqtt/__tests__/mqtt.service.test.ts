@@ -31,6 +31,7 @@ vi.mock('mqtt', () => {
 
 // Import mocked module
 import { connect } from 'mqtt';
+import { standaloneRedisSpec } from '../../redis/connection/redis-connection-spec';
 
 describe('MqttService', () => {
   let service: MqttService;
@@ -57,7 +58,7 @@ describe('MqttService', () => {
         MQTT_PASS: config.MQTT_PASS ?? 'testpass',
       }),
       isRedisConfigured: vi.fn().mockReturnValue(false),
-      getRedisConfig: vi.fn().mockReturnValue({ host: 'localhost', port: 6379 }),
+      getRedisConnectionSpec: vi.fn().mockReturnValue(standaloneRedisSpec({ host: 'localhost', port: 6379 })),
     }) as unknown as IConfigService;
 
   beforeEach(() => {

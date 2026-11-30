@@ -27,7 +27,7 @@ scripts/fetch-images.sh -t sha-<sha8> --registry 127.0.0.1:5055 --gzip
 | Registry (LAN, plain HTTP — what CI pushes to) | `10.10.1.110:5050` (GitLab, VM 410) |
 | Registry (tunnel, HTTPS — **do not pull through it**) | `registry.taphuynh.dev` |
 | Image name | `<registry>/arca/hope-v2/<service>:<tag>` |
-| Tags every build pushes | `sha-<sha8>` always; plus `dev-<sha8>` on `dev-*` branches, or `ALL-x.y.z` on a release tag |
+| Tags every build pushes | `sha-<sha8>` only; plus `ALL-x.y.z` on a release tag. Promotes push no tag. The registry keeps the 5 newest builds per image (TASK-1189) |
 | Service list | `.github/services.json` (16 promotable services; `python-base` only with `--include-base`) |
 | Download script | `scripts/fetch-images.sh` (`--help` for every flag) |
 

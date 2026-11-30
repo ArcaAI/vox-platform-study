@@ -14,6 +14,7 @@ import {
   CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT,
   CONSULTATION_REALTIME_ENTITY_STOPLIST_KEY,
 } from '../../../settings-registry/descriptors/consultation-realtime.descriptors';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const CID = 'consultation-1079-r14-chips';
 
@@ -38,7 +39,7 @@ function buildService(settings?: { resolveEffective: (key: string, ctx: unknown)
   );
   const resolveDefault = vi.fn(async () => ({ model: { sourceUri: 'blaze999/Medical-NER', metaData: { labelTaxonomy: { stoplist: ['sugars'] } } } }));
   Object.assign(service as object, {
-    routingPolicies: { resolveDefault },
+    routingPolicies: { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault },
     cls: { run: (cb: () => unknown) => cb(), set: vi.fn(), get: vi.fn() },
     ...(settings ? { effectiveSettings: settings } : {}),
   });

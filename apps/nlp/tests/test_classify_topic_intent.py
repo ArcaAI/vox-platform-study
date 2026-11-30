@@ -33,6 +33,7 @@ class _FakeExternalTextClient:
         provider: str | None = None,
         model: str | None = None,
         provider_override: dict | None = None,
+        deployment_kind: str | None = None,  # TASK-1188
     ) -> GeneratedLabel:
         # TASK-957 F-7b — the routes now read the label AND what the delegated
         # generation cost off one call.

@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { HarnessInternalService } from './harness-internal.service';
 import { NoteCitationPolicyModule } from '../note-composition/note-citation-policy.module';
+import { FactLedgerPolicyModule } from '../fact-ledger/fact-ledger-policy.module';
 import { HarnessAssuranceServiceModule } from './harness-assurance.service.module';
 import { HarnessProgressServiceModule } from './harness-progress.service.module';
 import { HarnessAuditServiceModule } from '../../harness-audit';
@@ -41,6 +42,8 @@ import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module'
     NoteCompositionServiceModule,
     // TASK-1183 — persistDraft stores the note without inline citations when the policy is off.
     NoteCitationPolicyModule,
+    // TASK-1183 OD-8 — the recorded-facts block follows the fact-ledger policy.
+    FactLedgerPolicyModule,
     // The processing axis (summarizing / awaiting review) and the content lock.
     ConsultationLifecycleGateModule,
     TenantLockModule,

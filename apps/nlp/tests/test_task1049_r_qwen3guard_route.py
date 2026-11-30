@@ -149,11 +149,11 @@ def test_a_body_tenant_that_contradicts_the_header_is_refused(client, monkeypatc
     assert _post(client, tenant_id=other).status_code == 400
 
 
-def test_an_unresolved_model_is_503(client, monkeypatch):
+def test_a_request_naming_no_model_is_400(client, monkeypatch):
     import nlp.api.v1.rest.guard as guard
 
     monkeypatch.setattr(guard, "_acquire_judge", _boom)
-    assert _post(client, model_name=None).status_code == 503
+    assert _post(client, model_name=None).status_code == 400
 
 
 def test_an_unknown_protocol_is_503(client, monkeypatch):

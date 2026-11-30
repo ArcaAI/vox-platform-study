@@ -11,6 +11,7 @@ import { ModelStoreFactory } from './model-store';
 import { AiModelUnregisterService } from './model-unregister.service';
 import { publisherCancelFlagsProvider } from './publisher-cancel-flags';
 import { ModelUsageReader } from '../lifecycle/model-usage.reader';
+import { queueRegistration } from '../../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * AiModelPublisherWorkerModule — the CONSUMER half of the model publisher
@@ -36,7 +37,7 @@ import { ModelUsageReader } from '../lifecycle/model-usage.reader';
     CommonServiceModule,
     CoreDatabaseModule,
     AiProviderConnectionServiceModule,
-    BullModule.registerQueue({ name: JobQueue.DownloadAiModel }),
+    BullModule.registerQueue(queueRegistration(JobQueue.DownloadAiModel)),
   ],
   providers: [
     AiModelDownloadProcessor,

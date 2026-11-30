@@ -14,6 +14,7 @@ import type { ResolvedAgent } from '@arcaai/types';
 import { AGENT_IO_DEFAULTS } from '@arcaai/workflow-contract';
 import { AgentInvocationService } from '../agent-invocation.service';
 import { asInputBlock } from './compose-expectations';
+import { admittingTextResolver } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
 const post = vi.fn();
@@ -25,7 +26,7 @@ const enrichment = {
   applyGuardrailDecision: vi.fn((body: Record<string, unknown>) => body),
 } as never;
 
-const service = () => new AgentInvocationService(httpService, configService, enrichment);
+const service = () => new AgentInvocationService(httpService, configService, enrichment, undefined, undefined, undefined, undefined, undefined, admittingTextResolver() as never);
 
 /** The pre-1036 default every already-published agent carries frozen. */
 const LEGACY_INPUT_SCHEMA = {

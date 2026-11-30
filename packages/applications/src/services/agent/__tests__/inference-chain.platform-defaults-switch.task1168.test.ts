@@ -14,6 +14,7 @@ import { readFollowPlatformDefaults } from '../inference-policy';
 import { PlatformDefaultsOffException } from '../platform-defaults-off.exception';
 import { TextAgentResolverService } from '../text-agent-resolver.service';
 import { TtsAgentResolverService } from '../tts-agent-resolver.service';
+import { permissiveAvailabilityFor, permissiveModelGate } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 const FOLLOW = 'inference.platformDefaults.follow';
@@ -86,7 +87,7 @@ describe('readFollowPlatformDefaults — the effective value for one tenant and 
 describe('resolveTaskDefaultModels — followPlatformDefaults', () => {
   it.each(TASKS)('%s: absent, the platform tier is included exactly as today (AC-1)', async (task) => {
     const r = orderedRouting([ent('t1', TENANT)], [ent('s1')]);
-    const out = await resolveTaskDefaultModels(r as never, TENANT, task, { warn: vi.fn() });
+    const out = await resolveTaskDefaultModels(r as never, TENANT, task, { warn: vi.fn() }, { gate: permissiveModelGate() });
     expect(out.map((d) => [d.kind, d.model.slug])).toEqual([
       ['tenant-default', 't1'],
       ['platform-default', 's1'],
@@ -96,16 +97,16 @@ describe('resolveTaskDefaultModels — followPlatformDefaults', () => {
   it.each(TASKS)('%s: off, the platform tier is left out, the tenant tier kept, and the log says why (AC-2, AC-4)', async (task) => {
     const warn = vi.fn();
     const r = orderedRouting([ent('t1', TENANT)], [ent('s1')]);
-    const out = await resolveTaskDefaultModels(r as never, TENANT, task, { warn }, { followPlatformDefaults: false });
+    const out = await resolveTaskDefaultModels(r as never, TENANT, task, { warn }, { gate: permissiveModelGate(), followPlatformDefaults: false });
     expect(out.map((d) => [d.kind, d.model.slug])).toEqual([['tenant-default', 't1']]);
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ reason: 'platform-defaults-off', tenantId: TENANT, taskKey: task }));
   });
 
   it.each(TASKS)('%s: off, the switch counts only when it dropped a platform model', async (task) => {
-    const dropped = await resolveTaskDefaults(orderedRouting([], [ent('s1')]) as never, TENANT, task, { warn: vi.fn() }, { followPlatformDefaults: false });
+    const dropped = await resolveTaskDefaults(orderedRouting([], [ent('s1')]) as never, TENANT, task, { warn: vi.fn() }, { gate: permissiveModelGate(), followPlatformDefaults: false });
     expect(dropped).toMatchObject({ defaults: [], platformDefaultsDropped: true });
     const warn = vi.fn();
-    const nothing = await resolveTaskDefaults(orderedRouting([ent('t1', TENANT)], []) as never, TENANT, task, { warn }, { followPlatformDefaults: false });
+    const nothing = await resolveTaskDefaults(orderedRouting([ent('t1', TENANT)], []) as never, TENANT, task, { warn }, { gate: permissiveModelGate(), followPlatformDefaults: false });
     expect(nothing.platformDefaultsDropped).toBe(false);
     expect(nothing.defaults.map((d) => d.kind)).toEqual(['tenant-default']);
     expect(warn).not.toHaveBeenCalledWith(expect.objectContaining({ reason: 'platform-defaults-off' }));
@@ -117,7 +118,7 @@ describe('resolveTaskDefaultModels — followPlatformDefaults', () => {
         o.noWiden ? { source: 'tenant', model: ent('t1', TENANT) } : { source: 'system', model: ent('s1') },
       ),
     };
-    const out = await resolveTaskDefaults(r as never, TENANT, 'stt.transcribe', { warn: vi.fn() }, { followPlatformDefaults: false });
+    const out = await resolveTaskDefaults(r as never, TENANT, 'stt.transcribe', { warn: vi.fn() }, { gate: permissiveModelGate(), followPlatformDefaults: false });
     expect(out.defaults.map((d) => d.kind)).toEqual(['tenant-default']);
     expect(out.platformDefaultsDropped).toBe(true);
   });
@@ -177,7 +178,7 @@ const singleRouting = (tenant: unknown, platform: unknown) => ({
 describe('TextAgentResolverService — the switch (text.generation)', () => {
   const tenantRow = row({ slug: 'tenant-default-llm', provider: 'openai', tenantId: TENANT, deploymentKind: 'CLOUD', sourceConnectionId: 'conn-2' });
   const platformRow = row({ slug: 'lms-gemma', provider: 'lm-studio', tenantId: SYSTEM_TENANT_ID, deploymentKind: 'SELF_HOSTED' });
-  const credentials = { resolve: vi.fn() };
+  const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn() };
   const warn = vi.fn();
 
   const make = (routing: unknown, settings: unknown) => {
@@ -271,6 +272,7 @@ describe('AsrAgentResolverService — the switch (stt.transcribe)', () => {
 
   const make = (settings: unknown) => {
     const credentials = {
+      availabilityFor: permissiveAvailabilityFor(),
       resolve: vi.fn(async (_s: string, provider: string, _t: string, options?: { connectionId?: string }) => ({
         override: { api_key: 'k', funding: 'tenant' },
         fundingTier: 'tenant',
@@ -349,6 +351,7 @@ describe('TtsAgentResolverService — the switch (tts.synthesize)', () => {
   const make = (settings: unknown, election: { tenant: unknown; platform: unknown } = { tenant: tenantRow, platform: platformRow }, primaryUp = true) => {
     const warn = vi.fn();
     const credentials = {
+      availabilityFor: permissiveAvailabilityFor(),
       resolve: vi.fn(async (_s: string, provider: string) =>
         !primaryUp && provider === 'openai-compatible'
           ? null

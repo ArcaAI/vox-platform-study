@@ -7,6 +7,7 @@
  *   - `consumeTicket(ticket)` atomically GET + DEL and returns the stored
  *     record, or `null` if the key is missing / already consumed / expired.
  */
+import { ServiceUnavailableException } from '@nestjs/common';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { StreamTicketService, STREAM_TICKET_KEY_PREFIX, STREAM_TICKET_TTL_SECONDS } from '../stream-ticket.service';
 
@@ -15,6 +16,8 @@ function createMockCache() {
   return {
     store,
     get: vi.fn(async (key: string) => store.get(key) ?? null),
+    // TASK-1184 W8 E6 — `IRedisCacheService` gained the strict read; this service does not use it.
+    getStrict: vi.fn(async (key: string) => store.get(key) ?? null),
     setex: vi.fn(async (key: string, _ttl: number, value: string) => {
       store.set(key, value);
     }),
@@ -92,6 +95,72 @@ describe('StreamTicketService', () => {
       await service.issueTicket({ userId: 'u', scope: 's' });
       const stored = JSON.parse([...cache.store.values()][0]);
       expect(stored.tenantId).toBeNull();
+    });
+
+    // TASK-1184 W2e (OD-W7-19, F-ab) — `setex` is fail-soft: disconnected or erroring, it returns
+    // silently. A ticket that was never stored is rejected 4401 at the handshake, so the write is
+    // read back and a missing ticket is a retryable 503, never a phantom ticket.
+    describe('W2e — the write is checked (AC-A1)', () => {
+      it('throws ServiceUnavailableException (503) when setex silently stored nothing', async () => {
+        cache.setex.mockImplementation(async () => undefined);
+        const error = await service.issueTicket({ userId: 'u', tenantId: 't', scope: 's' }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ServiceUnavailableException);
+        expect((error as ServiceUnavailableException).getStatus()).toBe(503);
+      });
+
+      it('throws 503 when the read-back returns a different value than the one just written', async () => {
+        cache.get.mockImplementation(async () => '{"userId":"someone-else"}');
+        await expect(service.issueTicket({ userId: 'u', scope: 's' })).rejects.toBeInstanceOf(ServiceUnavailableException);
+      });
+
+      it('throws 503 when the client is disconnected (setex and get both fail soft)', async () => {
+        cache.isConnected.mockReturnValue(false);
+        cache.setex.mockImplementation(async () => undefined);
+        cache.get.mockImplementation(async () => null);
+        await expect(service.issueTicket({ userId: 'u', scope: 's' })).rejects.toBeInstanceOf(ServiceUnavailableException);
+      });
+
+      it('reads back the exact key it wrote and returns the ticket when the value matches', async () => {
+        const issued = await service.issueTicket({ userId: 'u', scope: 's' });
+        const key = `${STREAM_TICKET_KEY_PREFIX}${issued.ticket}`;
+        expect(cache.get).toHaveBeenCalledWith(key);
+        expect(cache.get).toHaveBeenCalledTimes(1);
+        expect(cache.store.get(key)).toBeDefined();
+      });
+    });
+  });
+
+  describe('isStoreAvailable (AC-A2)', () => {
+    it('delegates to cache.isConnected()', () => {
+      cache.isConnected.mockReturnValue(true);
+      expect(service.isStoreAvailable()).toBe(true);
+      cache.isConnected.mockReturnValue(false);
+      expect(service.isStoreAvailable()).toBe(false);
+    });
+  });
+
+  // TASK-1184 W10b (F-E6-3) — the readiness probe of THIS service's own cache connection.
+  describe('pingStore (W10b readiness)', () => {
+    it("PINGs the ticket store's own connection, and is false when the PING fails", async () => {
+      const ping = vi.fn(async () => true);
+      const svc = new StreamTicketService({ ...cache, ping });
+      expect(await svc.pingStore()).toBe(true);
+      ping.mockResolvedValueOnce(false);
+      expect(await svc.pingStore()).toBe(false);
+      expect(ping).toHaveBeenCalledTimes(2);
+    });
+
+    it('is false without sending anything while the connection is down', async () => {
+      const ping = vi.fn(async () => true);
+      cache.isConnected.mockReturnValue(false);
+      expect(await new StreamTicketService({ ...cache, ping }).pingStore()).toBe(false);
+      expect(ping).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the connection state for a cache without ping, and never throws', async () => {
+      expect(await service.pingStore()).toBe(true);
+      const svc = new StreamTicketService({ ...cache, ping: vi.fn(async () => Promise.reject(new Error('boom'))) });
+      expect(await svc.pingStore()).toBe(false);
     });
   });
 

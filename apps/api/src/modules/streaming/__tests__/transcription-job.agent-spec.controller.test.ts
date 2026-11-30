@@ -178,11 +178,11 @@ describe('create (JSON) — agent path', () => {
 });
 
 describe('transcribeFile — agent path', () => {
-  const file = wavFixture(300);
+  const file = () => wavFixture(300); // fresh per call: the route deletes its spooled upload (TASK-1184)
 
   it('creates an agent-keyed job (agentVersionId + resolvedSpec) and dispatches the spec — no pipeline id anywhere', async () => {
     const { controller, m } = build();
-    const out = await controller.transcribeFile(file, { agentSlug: 'platform-transcription', language: 'en' } as never);
+    const out = await controller.transcribeFile(file(), { agentSlug: 'platform-transcription', language: 'en' } as never);
     expect(m.asrResolver.resolve).toHaveBeenCalledWith({
       tenantId: 'tenant-1',
       agentSlug: 'platform-transcription',
@@ -201,7 +201,7 @@ describe('transcribeFile — agent path', () => {
 
   it('never puts credentials in the job row or the queue message', async () => {
     const { controller, m } = build();
-    await controller.transcribeFile(file, {} as never);
+    await controller.transcribeFile(file(), {} as never);
     expect(JSON.stringify(m.jobService.createBatchJob.mock.calls[0][0])).not.toContain('api_key');
     expect(JSON.stringify(m.realtimeService.dispatchDramatiqJob.mock.calls[0][0])).not.toContain('api_key');
   });

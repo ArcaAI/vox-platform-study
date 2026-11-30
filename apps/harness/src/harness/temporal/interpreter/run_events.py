@@ -55,7 +55,9 @@ from harness.temporal.interpreter.run_protocol import (
     RUN_APPEND_LUA,
     RUN_STREAM_MAX_LEN,
     RunProtocolError,
+    RunStreamLayout,
     build_run_append,
+    resolve_run_stream_layout,
 )
 
 logger = structlog.get_logger(__name__)
@@ -77,10 +79,14 @@ RUN_EVENT_STREAM_KEY_PREFIX = "wf:run:"
 # re-snapshotting rather than by silently losing tokens.
 RUN_EVENT_STREAM_MAX_LEN = 10_000
 
+#: TASK-1184 W5b — how many settled run layouts one producer remembers (oldest dropped first).
+_LAYOUT_CACHE_MAX = 4096
+
 
 def run_event_stream_key(run_id: str) -> str:
-    """The Redis Stream key carrying one run's events (pure)."""
-    return f"{RUN_EVENT_STREAM_KEY_PREFIX}{run_id}:events"
+    """The Redis Stream key carrying one run's events (pure). TASK-1184 W5b: the run id is the
+    Cluster hash tag, the same key as ``run_protocol.run_events_key``."""
+    return f"{RUN_EVENT_STREAM_KEY_PREFIX}{{{run_id}}}:events"
 
 
 # ---------------------------------------------------------------------------
@@ -146,6 +152,9 @@ class RunEventProducer:
         self._redis = redis
         self._max_len = max_len
         self._script: Any | None = None
+        # TASK-1184 W5b — the SETTLED key layout of each run this producer appended to
+        # (``resolve_run_stream_layout``). Bounded: a worker appends to a handful of live runs.
+        self._layouts: dict[str, RunStreamLayout] = {}
 
     async def append(
         self,
@@ -165,6 +174,7 @@ class RunEventProducer:
         """
         if self._redis is None or not run_id:
             return None
+        layout = await self._layout(run_id)
         try:
             command = build_run_append(
                 run_id=run_id,
@@ -176,6 +186,7 @@ class RunEventProducer:
                 retention_seconds=retention_seconds,
                 max_len=self._max_len,
                 allow_missing_retention=allow_missing_retention,
+                layout=layout,
             )
         except RunProtocolError as exc:
             logger.warning(
@@ -202,6 +213,32 @@ class RunEventProducer:
             return int(reply[0])
         except (TypeError, ValueError, IndexError):
             return None
+
+    async def _layout(self, run_id: str) -> RunStreamLayout:
+        """The run's key layout (W5b): a run that already lives under the pre-W5b keys stays there
+        (W5B-LEGACY-KEYS). A settled answer is cached; a failed probe appends tagged."""
+        cached = self._layouts.get(run_id)
+        if cached is not None:
+            return cached
+
+        redis = self._redis
+        if redis is None:
+            return "tagged"
+
+        async def _exists(key: str) -> bool:
+            return bool(await redis.exists(key))
+
+        try:
+            layout, settled = await resolve_run_stream_layout(run_id, _exists)
+        except (
+            Exception
+        ):  # noqa: BLE001 — a probe failure is the append's own failure, logged there
+            return "tagged"
+        if settled:
+            if len(self._layouts) >= _LAYOUT_CACHE_MAX:
+                self._layouts.pop(next(iter(self._layouts)))
+            self._layouts[run_id] = layout
+        return layout
 
     async def text_delta(self, *, run_id: str, node_id: str, field: str, text: str) -> int | None:
         """``output.text.delta`` — no dedupe key: a retried model call produces different text,

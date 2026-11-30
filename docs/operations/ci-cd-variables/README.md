@@ -25,6 +25,7 @@ Precedence: a project or group CI/CD variable overrides the `variables:` default
 | `REGISTRY` | `10.10.1.110:5050` | every build, scan, sign and mirror job (push side) |
 | `PUBLIC_REGISTRY_HOST` | `registry.taphuynh.dev` | `promote.sh`: the host the cluster pulls from, pinned into overlays |
 | `KUSTOMIZE_IMAGE` | `registry.k8s.io/kustomize/kustomize:v5.4.3` | `promote-*` (point at an internal mirror to drop the external pull) |
+| `BUILD_CACHE_SUFFIX` | empty | every image build: appended to the layer-cache repo (`<svc>/cache<suffix>`). Set per pipeline (`git push -o ci.variable=BUILD_CACHE_SUFFIX=-r2`) to start fresh caches when a cache repo references blobs the registry lost (`blob unknown to registry` on push) |
 
 ### Promotion (deployment repo)
 
@@ -56,7 +57,6 @@ Staging and prod have no defaults. An unset value skips its check with a log lin
 | Variable | Default | Notes |
 |---|---|---|
 | `GITHUB_BACKUP_REPO` | `github.com/4bits-vn/project-hope-v2.git` | host/owner/name, no scheme, no credentials |
-| `GITHUB_BACKUP_BRANCH` | `back-up` | force-pushed on every dev, staging and `v*` pipeline |
 | `GITHUB_BACKUP_USER`, `GITHUB_BACKUP_TOKEN` | from Vault (`github-backup` set) | never in YAML |
 
 ## GitHub

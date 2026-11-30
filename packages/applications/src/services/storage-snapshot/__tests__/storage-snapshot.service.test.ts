@@ -18,7 +18,17 @@ const DAY = new Date('2026-09-12T08:30:00.000Z');
 /** The day's LAST MILLISECOND: `truncateToDay(occurredAt)` in the drainer must land on 2026-09-12, not the 13th. */
 const DAY_END = new Date('2026-09-12T23:59:59.999Z');
 
-const TEXT_TABLES = ['ContextItem', 'ContextItemVersion', 'DocumentSection', 'NamedEntity', 'Highlight', 'KnowledgeChunk', 'TranscriptionJob'];
+const TEXT_TABLES = [
+  'ContextItem',
+  'ContextItemVersion',
+  'DocumentSection',
+  'NamedEntity',
+  'Highlight',
+  'KnowledgeChunk',
+  'TranscriptionJob',
+  // TASK-1188 H1 (disk) — the composed prompt each LLM call was sent, kept for incident reconstruction.
+  'ComposedPromptRecord',
+];
 const CLAIM_CHECK_TABLES = ['AgentTrajectoryStep', 'WorkflowRun'];
 
 type RawRow = { tenantId: string; bytes: bigint | number | null };
@@ -173,7 +183,7 @@ describe('StorageSnapshotService.snapshotTenant — the emitted row contract', (
 });
 
 describe('StorageSnapshotService — the SQL it issues', () => {
-  it('runs exactly one aggregate per text table, naming all seven', async () => {
+  it('runs exactly one aggregate per text table, naming all eight', async () => {
     const { service, queryRaw } = makeService(emptyFixture());
 
     await service.snapshotTenant('t1', DAY);
@@ -182,6 +192,17 @@ describe('StorageSnapshotService — the SQL it issues', () => {
     for (const table of TEXT_TABLES) {
       expect(statements.filter((sql) => sql.includes(`"core"."${table}"`))).toHaveLength(1);
     }
+  });
+
+  it('counts the composed-prompt record the platform keeps per LLM call — both ciphertexts (TASK-1188 H1 disk)', async () => {
+    const { service, queryRaw } = makeService(emptyFixture());
+
+    await service.snapshotTenant('t1', DAY);
+    const composed = queryRaw.mock.calls.map((call: [string]) => call[0]).find((sql) => sql.includes('"core"."ComposedPromptRecord"'));
+
+    expect(composed).toBeDefined();
+    expect(composed).toContain('pg_column_size("systemCiphertext")');
+    expect(composed).toContain('pg_column_size("userCiphertext")');
   });
 
   it('runs one aggregate per claim-check table, over payloadRef.size and resultRef.resultRef.size', async () => {

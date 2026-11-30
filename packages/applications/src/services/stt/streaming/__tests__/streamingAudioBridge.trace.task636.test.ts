@@ -1,4 +1,7 @@
 /**
+ * TASK-1184 W5b: STT session keys are `stt:{<sid>}:audio|result|control` (Cluster hash tag);
+ * the key literals below were updated from the pre-W5b `stt:<kind>:<sid>` names.
+ *
  * Trace context survives the gateway's Redis Streams hops.
  *
  * The gateway is BOTH a producer and a consumer on this boundary:
@@ -32,6 +35,7 @@ import {
 } from '@opentelemetry/api';
 import { StreamingAudioBridgeService } from '../streamingAudioBridge.service';
 import { injectTraceCarrier } from '../../../baseServices/observability/trace-propagation';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 const GOLDEN_TRACE_ID = '4bf92f3577b34da6a3ce929d0e0e4736';
 const GOLDEN_SPAN_ID = '00f067aa0ba902b7';
@@ -131,7 +135,7 @@ vi.mock('ioredis', () => ({ default: MockRedis }));
 function createMockConfigService() {
   return {
     isRedisConfigured: vi.fn().mockReturnValue(true),
-    getRedisConfig: vi.fn().mockReturnValue({ host: 'localhost', port: 6379, password: undefined }),
+    getRedisConnectionSpec: vi.fn().mockReturnValue(standaloneRedisSpec({ host: 'localhost', port: 6379, password: undefined })),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;
 }
@@ -240,14 +244,12 @@ describe('StreamingAudioBridgeService trace propagation', () => {
   describe('subscribeToResults (the return leg)', () => {
     /** One `stt:result` entry as ioredis returns it: flat [k, v, k, v]. */
     function resultEntry(fields: string[]) {
-      return [['stt:result:s-1', [['1-0', fields]]]];
+      return [['stt:{s-1}:result', [['1-0', fields]]]];
     }
 
     it('emits the transcript under the STT producer trace context', async () => {
       propagation.setGlobalPropagator(new TestW3CPropagator());
-      mockXreadgroup.mockResolvedValueOnce(
-        resultEntry(['type', 'segment', 'text', 'hello', 'is_final', '1', 'traceparent', GOLDEN_TRACEPARENT]),
-      );
+      mockXreadgroup.mockResolvedValueOnce(resultEntry(['type', 'segment', 'text', 'hello', 'is_final', '1', 'traceparent', GOLDEN_TRACEPARENT]));
 
       let observedTraceId: string | undefined;
       const sub = service.subscribeToResults('s-1').subscribe(() => {
@@ -264,9 +266,7 @@ describe('StreamingAudioBridgeService trace propagation', () => {
       // and `packages/stt`'s transport hop drops unknown transcript fields
       // anyway. Propagation terminates at the gateway on purpose.
       propagation.setGlobalPropagator(new TestW3CPropagator());
-      mockXreadgroup.mockResolvedValueOnce(
-        resultEntry(['type', 'segment', 'text', 'hello', 'is_final', '1', 'traceparent', GOLDEN_TRACEPARENT]),
-      );
+      mockXreadgroup.mockResolvedValueOnce(resultEntry(['type', 'segment', 'text', 'hello', 'is_final', '1', 'traceparent', GOLDEN_TRACEPARENT]));
 
       const msg = (await firstValueFrom(service.subscribeToResults('s-1'))) as Record<string, unknown>;
 

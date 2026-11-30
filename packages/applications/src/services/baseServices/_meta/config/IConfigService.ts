@@ -1,4 +1,5 @@
 import { IAppConfig } from '@arcaai/domains';
+import type { RedisConnectionSpec } from '../../redis/connection/redis-connection-spec';
 
 /**
  * Gateway app config (IAppConfig; STT_URL).
@@ -64,11 +65,12 @@ export interface IConfigService {
   isRedisConfigured(): boolean;
 
   /**
-   * Gets Redis configuration with validation
-   * @returns Redis configuration object
+   * TASK-1184 W1 (OD-7) — the ONE Redis connection spec (standalone · sentinel ·
+   * cluster). Every client is built from it through the role factories in
+   * `baseServices/redis/connection`; nothing reads `REDIS_*` directly.
    * @throws Error if Redis configuration is invalid
    */
-  getRedisConfig(): { host: string; port: number; password?: string };
+  getRedisConnectionSpec(): RedisConnectionSpec;
 }
 
 export const IConfigService = Symbol('IConfigService');

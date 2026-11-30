@@ -40,21 +40,26 @@ export function useRegisterFromProvider() {
   return useMutation({ mutationFn: (body: RegisterFromProviderRequest) => registerFromProvider(body), onSuccess: invalidate });
 }
 
-/** The dry run: who loses the model if it were limited to `plans`. Writes nothing. */
-export function useAvailabilityImpact(id: string | null, plans: readonly AiPlan[], enabled = true) {
+/**
+ * The dry run: who loses the model if it were limited to `plans` (and, TASK-1188 C-3, published to `tenants`;
+ * omitted = unchanged). Writes nothing.
+ */
+export function useAvailabilityImpact(id: string | null, plans: readonly AiPlan[], enabled = true, tenants?: readonly string[]) {
   return useQuery({
-    queryKey: aiModelKeys.availabilityImpact(id ?? '', plans),
-    queryFn: () => changeModelAvailability(id as string, [...plans], true),
+    queryKey: aiModelKeys.availabilityImpact(id ?? '', plans, tenants),
+    queryFn: () => changeModelAvailability(id as string, [...plans], true, tenants === undefined ? {} : { limitedToTenants: tenants }),
     enabled: !!id && enabled,
     retry: false,
     staleTime: 0,
   });
 }
 
+/** The write. `version` is the row version read when the editor opened: a change made since is a 412, not an overwrite. */
 export function useApplyAvailability() {
   const invalidate = useInvalidateRegistryAndCatalogue();
   return useMutation({
-    mutationFn: ({ id, plans }: { id: string; plans: AiPlan[] }) => changeModelAvailability(id, plans, false),
+    mutationFn: ({ id, plans, tenants, version }: { id: string; plans: AiPlan[]; tenants?: readonly string[]; version?: number }) =>
+      changeModelAvailability(id, plans, false, { limitedToTenants: tenants, expectedVersion: version }),
     onSuccess: invalidate,
   });
 }

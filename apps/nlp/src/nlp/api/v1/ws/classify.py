@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisco
 from hope_obs import redact_id
 
 from nlp.api.middleware.auth import enforce_service_token_ws
+from nlp.api.model_selection import model_required
 from nlp.api.tenant import TENANT_HEADER, assert_tenant_matches_header
 from nlp.core.concurrency import get_inference_semaphore
 from nlp.core.inference_attempts import ModelCall
@@ -48,13 +49,7 @@ def _require_selection(payload: Any, header_tenant: str | None, what: str) -> No
             ),
         )
     if not (payload.model_name or "").strip():
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                f"{what} model selection is unresolved. apps/nlp names no model of its "
-                "own — the caller resolves it from AiRoutingPolicy (fail-closed)."
-            ),
-        )
+        raise model_required(what)
 
 
 def _bounded(

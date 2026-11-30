@@ -23,7 +23,6 @@ from typing import Any
 from uuid import uuid4
 
 from harness.core.inference_attempts import emit_attempt, endpoint_host
-from harness.core.llm_egress import is_local_direct_transport
 from harness.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -39,6 +38,9 @@ class JudgeAttribution:
     request_id: str | None = None
     funding: str | None = None
     connection_id: str | None = None
+    #: TASK-1188 J2 — the judge candidate's locality as the gateway resolved it. Only an
+    #: explicit ``local`` is local; absent or anything else is recorded as cloud.
+    locality: str | None = None
 
 
 def attribute_judge(judge: Any, attribution: JudgeAttribution) -> None:
@@ -63,7 +65,7 @@ def _write(
         attribution = getattr(client, "attempt_attribution", None) or JudgeAttribution(tenant_id="")
         config = client._config
         provider = str(getattr(config.provider, "value", config.provider))
-        locality = "local" if is_local_direct_transport(provider) else "cloud"
+        locality = "local" if attribution.locality == "local" else "cloud"
         funding = attribution.funding if attribution.funding == "tenant" else "platform"
         stats = (client.last_stats or {}) if status == "ok" else {}
         # The class only: the transport's own message can quote the prompt. A wrapped failure names

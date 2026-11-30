@@ -33,6 +33,7 @@ import { agentTagsSatisfy, canonicalAgentTags } from '@arcaai/workflow-contract'
 import { AgentResolverService } from '../../agent/agent-resolver.service';
 import { TextAgentResolverService } from '../../agent/text-agent-resolver.service';
 import { HarnessPolicyService, TEXT_PHASE_TAG_KEY, textPhaseSelectorTags } from '../harness-policy.service';
+import { gateOnlyCredentials } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 
@@ -131,7 +132,7 @@ function chain(rows: Row[]) {
     aiModelRepository as never,
     assignments as never,
   );
-  const textAgents = new TextAgentResolverService(agents, assignments as never);
+  const textAgents = new TextAgentResolverService(agents, assignments as never, gateOnlyCredentials() as never);
   const policy = new HarnessPolicyService(
     policyRepository as never,
     { create: vi.fn() } as never,

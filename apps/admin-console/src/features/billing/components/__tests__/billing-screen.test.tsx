@@ -69,7 +69,34 @@ interface StubConfig {
   session?: typeof SESSION;
   invoices?: unknown;
   rateCard?: unknown;
+  detail?: unknown;
+  computed?: unknown;
 }
+
+/**
+ * TASK-1188 H5 / OD-19 — BYO platform-side usage: a priced unit is an OVERHEAD line; an unpriced one is
+ * `notionalOverhead`, which only the compute-draft response carries (a re-read reports an empty list).
+ */
+const OVERHEAD_LINE = {
+  id: 'l3',
+  kind: 'OVERHEAD',
+  capability: 'LLM',
+  unit: 'CPU_SECOND',
+  quantity: '1200',
+  includedAllowance: null,
+  overageQuantity: null,
+  unitPriceMicros: '50',
+  amountMicros: '60000',
+  description: 'LLM BYO platform CPU',
+};
+const DETAIL_WITH_OVERHEAD = { ...INVOICE_DETAIL, lines: [...INVOICE_DETAIL.lines, OVERHEAD_LINE], notionalOverhead: [] };
+const COMPUTED_WITH_NOTIONAL = {
+  ...DETAIL_WITH_OVERHEAD,
+  notionalOverhead: [
+    { capability: 'LLM', unit: 'EGRESS_BYTE', quantity: '5242880' },
+    { capability: 'STT', unit: 'INGRESS_BYTE', quantity: '1048576' },
+  ],
+};
 
 const RATE_ROWS = [
   {
@@ -113,7 +140,7 @@ const RATE_ROWS = [
 
 const supersedeCalls: Array<{ body: Record<string, unknown>; ifMatch: string | null }> = [];
 
-function stubFetch({ session = SESSION, invoices = INVOICES, rateCard = RATE_ROWS }: StubConfig = {}) {
+function stubFetch({ session = SESSION, invoices = INVOICES, rateCard = RATE_ROWS, detail = INVOICE_DETAIL, computed = INVOICE_DETAIL }: StubConfig = {}) {
   supersedeCalls.length = 0;
   vi.stubGlobal(
     'fetch',
@@ -121,7 +148,8 @@ function stubFetch({ session = SESSION, invoices = INVOICES, rateCard = RATE_ROW
       const path = String(input).split('?')[0];
       if (path === '/api/auth/session') return Response.json(session);
       if (path === '/api/hope/admin/billing/invoices/spend-status') return Response.json(SPEND);
-      if (path === '/api/hope/admin/billing/invoices/inv-1') return Response.json(INVOICE_DETAIL, { headers: { ETag: '"1"' } });
+      if (path === '/api/hope/admin/billing/invoices/inv-1') return Response.json(detail, { headers: { ETag: '"1"' } });
+      if (path === '/api/hope/admin/billing/invoices/compute-draft') return Response.json(computed, { status: 201 });
       if (path === '/api/hope/admin/billing/invoices') return Response.json(invoices);
       if (path === '/api/hope/admin/billing/rate-card') return Response.json(rateCard);
       if (path === '/api/hope/admin/billing/rate-card/rate-1/supersede') {
@@ -160,6 +188,31 @@ describe('BillingScreen', () => {
     expect(await screen.findByText('STARTER plan fee — 31/31 days')).toBeDefined();
     expect(await screen.findByRole('button', { name: 'Finalize' })).toBeDefined();
     expect(await screen.findByRole('button', { name: 'Void' })).toBeDefined();
+  });
+
+  it('names an OVERHEAD line in plain words, with its unit (TASK-1188 H5)', async () => {
+    stubFetch({ detail: DETAIL_WITH_OVERHEAD });
+    renderWithProviders(<BillingScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'View' }));
+    const lines = await screen.findByRole('table', { name: 'Invoice line items' });
+    await waitFor(() => expect(lines.textContent).toContain('LLM BYO platform CPU'));
+    expect(lines.textContent).toContain('Platform overhead (own providers)');
+    expect(lines.textContent).toContain('Plan fee');
+    expect(lines.textContent).toContain('CPU seconds');
+    expect(lines.textContent).not.toContain('OVERHEAD');
+  });
+
+  it('shows the unpriced BYO platform usage of a computed draft as not billed (TASK-1188 OD-19)', async () => {
+    stubFetch({ detail: DETAIL_WITH_OVERHEAD, computed: COMPUTED_WITH_NOTIONAL });
+    renderWithProviders(<BillingScreen />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Compute draft' }));
+    const notional = await screen.findByRole('table', { name: 'Platform usage on own providers, not billed' });
+    expect(notional.textContent).toContain('Bytes sent');
+    expect(notional.textContent).toContain('5 MB');
+    expect(notional.textContent).toContain('Bytes received');
+    expect(notional.textContent).toContain('STT');
   });
 
   it('shows the empty state when the tenant has no invoices', async () => {

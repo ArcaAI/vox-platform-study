@@ -1,0 +1,4 @@
+SYNTHETIC LAB REPORT (test data, no real patient)
+ECG: Normal sinus rhythm, rate 80/min, no ST-T changes.
+Troponin I (hs): 12 ng/L (reference < 34 ng/L).
+HbA1c: 9.2 %.

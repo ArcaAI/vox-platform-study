@@ -21,6 +21,7 @@ import { NotFoundException } from '@nestjs/common';
 import { AgentTask, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { TextAgentResolverService } from '../text-agent-resolver.service';
+import { permissiveAvailabilityFor } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 const CONNECTION_1 = 'conn-openai-default';
@@ -68,7 +69,7 @@ const agent = (models: ResolvedAgentModel[]): ResolvedAgent => ({
 
 const agents = { resolve: vi.fn() };
 const assignments = { resolve: vi.fn() };
-const credentials = { resolve: vi.fn() };
+const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn() };
 const make = (): TextAgentResolverService => new TextAgentResolverService(agents as never, assignments as never, credentials as never);
 
 /** One override entry per connection id — what `ProviderCredentialResolver` returns for a by-id resolve. */

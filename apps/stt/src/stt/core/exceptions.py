@@ -339,10 +339,45 @@ class ValidationError(STTServiceError):
 class SessionManagerDrainingError(STTServiceError):
     """Raised by SessionManager.create_session() when this worker process has
     been marked draining (a PLANNED scale-down, distinct from the ordinary
-    "at capacity" ``None`` return CapacityGuard produces) — see
+    "at capacity" ``StreamingCapacityExceededError``) — see
     """
 
     error_code = "SESSION_MANAGER_DRAINING"
+
+
+class StreamingCapacityExceededError(STTServiceError):
+    """TASK-1184 W4 (AC-5) — a new streaming session is refused for capacity.
+
+    ``scope`` names what is full: ``fleet`` (every STT worker together),
+    ``tenant`` (this tenant's share, ``stt.capacity.perTenantMaxStreams``) or
+    ``worker`` (this process's local bound). ``used`` / ``limit`` belong to that
+    scope. The create route answers 429 + ``Retry-After`` with :meth:`detail`; the
+    gateway maps it to its own 429 and the WS path to close 1013 (OD-16).
+    """
+
+    error_code = "STT_CAPACITY_EXCEEDED"
+
+    def __init__(self, *, scope: str, used: int, limit: int, retry_after_s: int) -> None:
+        super().__init__(
+            f"Live transcription is at capacity ({scope}: {used}/{limit}); "
+            f"retry in {retry_after_s} s",
+            details={"scope": scope, "used": used, "limit": limit},
+        )
+        self.scope = scope
+        self.used = used
+        self.limit = limit
+        self.retry_after_s = retry_after_s
+
+    def detail(self) -> dict[str, Any]:
+        """The 429 body's ``detail`` — the wire contract the gateway reads."""
+        return {
+            "code": self.error_code,
+            "scope": self.scope,
+            "used": self.used,
+            "limit": self.limit,
+            "retryAfterSeconds": self.retry_after_s,
+            "message": self.message,
+        }
 
 
 # =============================================================================

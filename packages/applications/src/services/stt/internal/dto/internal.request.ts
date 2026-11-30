@@ -337,6 +337,31 @@ export class InternalCompleteJobRequest {
   @IsIn([...BYTE_SOURCES])
   byteSource?: ByteSource;
 
+  // TASK-1188 P3-OD-2 — a REMOTE engine's own measured decode time (the vLLM ASR pool's
+  // `x_hope.decode_ms`) and its device. Sent only when measured; `processingTimeSeconds` on `device`
+  // stays this service's own occupancy. Declared because `forbidNonWhitelisted` would 400 the callback.
+  @ApiPropertyOptional({
+    description:
+      "TASK-1188 — the remote engine's own MEASURED busy time for this job in milliseconds (vLLM `x_hope.decode_ms`, summed over windows). " +
+      'Becomes a GPU_SECOND (cuda/mps) or CPU_SECOND row on `engineDevice`, beside the row `processingTimeSeconds` makes on `device`. ' +
+      'Absent when the engine measured none.',
+    example: 1840,
+  })
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  engineMs?: number;
+
+  @ApiPropertyOptional({
+    description: 'TASK-1188 — the device `engineMs` was spent on. Absent alongside `engineMs`.',
+    enum: COMPUTE_DEVICES,
+    example: 'cuda',
+  })
+  @IsString()
+  @IsOptional()
+  @IsIn([...COMPUTE_DEVICES])
+  engineDevice?: ComputeDevice;
+
   @ApiPropertyOptional({
     description:
       'TASK-1004 — the language RECEIPT for this job: the mode requested and who declared it, and what the serving engine applied (`requested_mode`, `source`, `applied_mode`, `engine`, `provider`, `params`, `degraded`, `reason` — inner keys snake_case, as `apps/stt` builds it). Persisted camelCase and answered as `languageResolution` on every job read. Absent from a worker that predates it; a malformed one is dropped, never fails the completion.',

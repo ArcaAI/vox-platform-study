@@ -60,6 +60,20 @@ export interface IAppConfig {
   REDIS_HOST: string;
   REDIS_PORT: number;
   REDIS_PASS: string;
+  /**
+   * TASK-1184 W1 (OD-7) — the structured connection spec. Optional so an unset
+   * mode stays today's standalone `REDIS_HOST`/`REDIS_PORT`; parsed by
+   * `parseRedisConnectionSpec` in `@arcaai/applications`.
+   */
+  REDIS_MODE?: string;
+  REDIS_ENDPOINTS?: string;
+  REDIS_SENTINEL_NAME?: string;
+  /** Sentinel ACL user (valkey-helm Sentinels refuse `default`). Unset = password-only AUTH. */
+  REDIS_SENTINEL_USERNAME?: string;
+  REDIS_TLS?: string;
+  REDIS_NAT_MAP?: string;
+  /** Secret path (SecretsService overlay, env fallback) — never logged. */
+  REDIS_SENTINEL_PASS?: string;
 
   //=========== DATABASE ============//
   /**

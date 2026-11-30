@@ -25,6 +25,9 @@ import { TenantLockModule } from '../../tenant-checkpoint/lock/tenant-lock.modul
 import { ConsultationLifecycleGateModule } from '../lifecycle/lifecycle.module';
 import { ContextMedicalJudgeServiceModule } from '../../guardrail-context-judge/context-medical-judge.service.module';
 import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module';
+import { queueRegistration } from '../../baseServices/redis/connection/bullmq-prefix';
+import { UsageLedgerServiceModule } from '../../usageLedger/usage-ledger.service.module';
+import { AiActivityRunServiceModule } from '../../ai-activity-run/ai-activity-run.service.module';
 
 @Module({
   imports: [
@@ -71,6 +74,12 @@ import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module'
     // TASK-1059 C-0 — the runtime context medical judge the pre-summary processor runs before it
     // assembles the prompt (a leaf module: no cycle).
     ContextMedicalJudgeServiceModule,
+    // TASK-1188 J6 — `IUsageLedgerService` + `IComputeDeviceResolver`: the pre-summary processor meters
+    // its served TEXT call. Both are injected `@Optional()`, so without this import the job ran unmetered.
+    UsageLedgerServiceModule,
+    // TASK-1188 H6 — `IAiActivityRunServiceToken`: the pre-summary job records its PRE_SUMMARY run.
+    // Injected `@Optional()`; a leaf module (CoreDatabaseModule only), so no cycle.
+    AiActivityRunServiceModule,
     EventEmitterModule, // Required for @OnEvent handlers and EventEmitter2 injection
     RedisCacheModule.register(), // For job status storage and pub/sub
     // TASK-1038 B3a (G14) — `HarnessGatewayService.cancelDocumentWorkflow` cancels a SUMMARY job.
@@ -81,7 +90,7 @@ import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module'
     // boundary (kept, non-signable helper generator — see
     // `GenerateComprehensiveSummary`/`ComprehensiveSummaryProcessor` were removed by
     // TASK-1006 — the comprehensive summary now runs synchronously on the agent plane.
-    BullModule.registerQueue({ name: JobQueue.GeneratePreSummary }),
+    BullModule.registerQueue(queueRegistration(JobQueue.GeneratePreSummary)),
   ],
   providers: [
     RedisSubscriberService, // Dedicated Redis subscriber for SSE pub/sub

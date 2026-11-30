@@ -21,6 +21,7 @@ nothing to the other half.
 | `src/hope_env/cpu.py` | `resolve_cpu_allowance`, `effective_cpu_quota` — cgroup-aware CPU allowance (v1 and v2) |
 | `src/hope_env/build_info.py` | `BuildInfo`, `BuildInfoReader` — reads the Dockerfile-baked build-identity contract, mirroring the TS reader |
 | `src/hope_env/service_registration.py` | `start_registration`/`stop_registration` — self-registration + heartbeat client |
+| `src/hope_env/redis_connection.py` | TASK-1184 W1 — the Redis connection spec (`redis_spec_from_env`: standalone · sentinel · cluster, same variables as the TS `parseRedisConnectionSpec`) and role factories `create_redis` (command · blocking-reader · pubsub) / `create_sync_redis` (Dramatiq broker), with the `redis-py#3874` Sentinel re-resolve workaround. Needs the `redis` extra; never imported by the root package |
 | `src/hope_env/placeholders.py` | `PLACEHOLDER_SENTINEL`, `is_placeholder`, `real_secret`, `first_real_secret` — the `CHANGE_ME` unfilled-secret sentinel |
 | `tests/` | pytest suite: `test_load_env.py`, `test_settings_sources.py`, `test_cpu.py`, `test_build_info.py`, `test_service_registration.py`, `test_placeholders.py` |
 

@@ -43,7 +43,7 @@
  * Any future `TenantOwnedResourceModelName` addition MUST extend
  * `resolveResource` here AND the union in `tenant-owned-resource.decorator.ts`.
  */
-import { CallHandler, ExecutionContext, Inject, Injectable, NestInterceptor, NotFoundException } from '@nestjs/common';
+import { CallHandler, ExecutionContext, Inject, Injectable, NestInterceptor, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ClsService } from 'nestjs-cls';
 import { Observable } from 'rxjs';
@@ -56,11 +56,17 @@ import {
   TranscriptionJobRepository,
   UserVoiceProfileRepository,
 } from '@arcaai/domains';
-import { StreamSessionTenantBindingService } from './stream-session-tenant-binding.service';
+import { StreamSessionTenantBindingService, streamSessionLookupFailure, type StreamSessionBinding } from './stream-session-tenant-binding.service';
 import { TENANT_OWNED_RESOURCE_KEY, type TenantOwnedResourceOptions } from './tenant-owned-resource.decorator';
+import { DOWNSTREAM_RETRY_AFTER_SECONDS } from '../filters/downstream-error';
 
 /** Generic 404 used everywhere (DEF-C3 no-existence-leak). */
 const RESOURCE_NOT_FOUND = 'Resource not found';
+
+interface RetryAfterResponse {
+  setHeader?: (name: string, value: string) => void;
+  getHeader?: (name: string) => unknown;
+}
 
 @Injectable()
 export class TenantOwnedResourceInterceptor implements NestInterceptor {
@@ -128,7 +134,7 @@ export class TenantOwnedResourceInterceptor implements NestInterceptor {
       throw new NotFoundException(RESOURCE_NOT_FOUND);
     }
 
-    await this.assertOwnership(opts, paramValue, callerTenantId);
+    await this.assertOwnership(opts, paramValue, callerTenantId, context);
   }
 
   /**
@@ -152,7 +158,12 @@ export class TenantOwnedResourceInterceptor implements NestInterceptor {
     return typeof serviceAccountId === 'string' && serviceAccountId.length > 0 ? serviceAccountId : undefined;
   }
 
-  private async assertOwnership(opts: TenantOwnedResourceOptions, paramValue: string, callerTenantId: string): Promise<void> {
+  private async assertOwnership(
+    opts: TenantOwnedResourceOptions,
+    paramValue: string,
+    callerTenantId: string,
+    context: ExecutionContext,
+  ): Promise<void> {
     switch (opts.modelName) {
       case 'TenantBucket':
         await this.assertTenantBucket(opts, paramValue, callerTenantId);
@@ -178,7 +189,7 @@ export class TenantOwnedResourceInterceptor implements NestInterceptor {
         // SessionId → { tenantId, userId } lookup via the
         // gateway-side binding service (the session itself lives in
         // STT / Redis, not Prisma — there is no repository to call).
-        await this.assertStreamSessionOwnership(paramValue, callerTenantId, opts.allowFinalized === true);
+        await this.assertStreamSessionOwnership(paramValue, callerTenantId, opts.allowFinalized === true, context);
         return;
       default:
         // Exhaustiveness — the union covers every branch. Throwing the
@@ -210,11 +221,34 @@ export class TenantOwnedResourceInterceptor implements NestInterceptor {
    * There is deliberately no super-admin bypass: a live clinical audio socket
    * is precisely the surface where a silent extra listener is the harm.
    */
-  private async assertStreamSessionOwnership(sessionId: string, callerTenantId: string, allowFinalized = false): Promise<void> {
-    const live = await this.streamSessionTenantBinding.lookupBinding(sessionId);
+  private async assertStreamSessionOwnership(
+    sessionId: string,
+    callerTenantId: string,
+    allowFinalized: boolean,
+    context: ExecutionContext,
+  ): Promise<void> {
     // BUG-036 — the owner's DELETE after a stop finds the live binding already cleared; it may fall
     // back to the finalized marker, under exactly the same tenant + owner comparison below.
-    const binding = live ?? (allowFinalized ? await this.streamSessionTenantBinding.lookupFinalized(sessionId) : null);
+    //
+    // TASK-1184 W8 E6 — a store that cannot answer is a retryable 503 + `Retry-After`, never the 404
+    // of a real miss (vox reads a refresh 404 as fatal and abandons a live session). On DELETE both
+    // records are read together, so whether an outage surfaces never depends on which one exists:
+    // the 503 is no existence oracle, and it is decided before any tenant or owner comparison.
+    let live: StreamSessionBinding | null;
+    let finalized: StreamSessionBinding | null;
+    try {
+      [live, finalized] = await Promise.all([
+        this.streamSessionTenantBinding.lookupBinding(sessionId),
+        allowFinalized ? this.streamSessionTenantBinding.lookupFinalized(sessionId) : Promise.resolve(null),
+      ]);
+    } catch (err) {
+      const failure = streamSessionLookupFailure(err);
+      if (failure instanceof ServiceUnavailableException) {
+        setRetryAfter(context.switchToHttp().getResponse<RetryAfterResponse | undefined>());
+      }
+      throw failure;
+    }
+    const binding = live ?? finalized;
     if (binding === null || binding.tenantId !== callerTenantId) {
       throw new NotFoundException(RESOURCE_NOT_FOUND);
     }
@@ -321,4 +355,15 @@ export class TenantOwnedResourceInterceptor implements NestInterceptor {
       throw err;
     }
   }
+}
+
+/**
+ * TASK-1184 W8 E6 — `Retry-After` on the store-outage 503, from the same seconds source the
+ * `ExceptionInterceptor` uses for every other 503 (that interceptor would add it too; setting it here
+ * also covers the SSE guard, which runs before any interceptor). An upstream value is kept.
+ */
+function setRetryAfter(response: RetryAfterResponse | undefined): void {
+  if (typeof response?.setHeader !== 'function') return;
+  if (typeof response.getHeader === 'function' && response.getHeader('Retry-After') !== undefined) return;
+  response.setHeader('Retry-After', String(DOWNSTREAM_RETRY_AFTER_SECONDS));
 }

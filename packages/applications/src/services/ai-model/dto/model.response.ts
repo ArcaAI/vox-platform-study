@@ -155,6 +155,15 @@ export class ModelResponse {
   limitedToPlans!: TenantPlan[];
 
   @ApiPropertyOptional({
+    description:
+      'TASK-1188 C-3 — the tenants the model is published to; empty = every tenant. Present on the platform-admin registry reads ' +
+      'only: it names other tenants, so a tenant-reachable read never carries it.',
+    isArray: true,
+    type: String,
+  })
+  limitedToTenants?: string[];
+
+  @ApiPropertyOptional({
     description: 'Context window in tokens (`_metadata.capabilities.contextLength`), as registered; null when the row declares none.',
     nullable: true,
     type: Number,

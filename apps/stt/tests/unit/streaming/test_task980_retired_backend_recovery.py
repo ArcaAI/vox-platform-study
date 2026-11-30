@@ -55,8 +55,8 @@ async def test_recovery_skips_a_persisted_spec_that_names_the_retired_backend() 
     retired["audioFrontEnd"]["diarization"]["backend"] = "sortformer"
 
     hashes = {
-        "stt:session:s-retired": _meta("s-retired", retired),
-        "stt:session:s-healthy": _meta("s-healthy", healthy),
+        "stt:{s-retired}:session": _meta("s-retired", retired),
+        "stt:{s-healthy}:session": _meta("s-healthy", healthy),
     }
 
     mgr = MagicMock(spec=SessionManager)

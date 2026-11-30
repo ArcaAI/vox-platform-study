@@ -19,6 +19,7 @@ import { LiveDocumentationService } from '../live-documentation.service';
 import { CONSULTATION_REALTIME_GRAPH_EXECUTOR_KEY } from '../../consultation-gates.constants';
 import { DEFAULT_LIVE_TOOL_PLAN, type FrozenLiveAgentSnapshot } from '../live-agent.port';
 import type { LiveSummaryEventDto } from '../dto/live-summary.dto';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const CID = 'consultation-1059-ner';
 const TENANT = 'tenant-1059-ner';
@@ -83,7 +84,7 @@ async function flushOnce(options: { graph: boolean; text: 'fails' | 'note-with-c
         key === CONSULTATION_REALTIME_GRAPH_EXECUTOR_KEY ? { value: options.graph, sourceScope: 'tenant' } : { value: undefined, sourceScope: 'code-default' },
       ),
     } as never,
-    { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
+    { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
     { run: vi.fn((cb: () => unknown) => cb()), set: vi.fn(), get: vi.fn() } as never,
     { resolveForSession: vi.fn().mockResolvedValue(snapshot()) } as never,
     undefined,

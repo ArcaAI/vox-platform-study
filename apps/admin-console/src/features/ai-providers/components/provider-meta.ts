@@ -407,6 +407,8 @@ export const PROVIDERS_BY_SERVICE: Record<ProviderService, readonly ProviderMeta
   vector: VECTOR_PROVIDERS,
   'model-registry': MODEL_REGISTRY_PROVIDERS,
   deployment: DEPLOYMENT_PROVIDERS,
+  // TASK-1188 P3-OD-5 — no credential card: the one `nlp:hope-nlp` row is engine-owned, keyless, endpoint-less.
+  nlp: [],
 };
 
 /** The class of one card, with the historical default applied. */

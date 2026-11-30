@@ -13,6 +13,9 @@ import {
   lifecycleChannel,
   LIFECYCLE_REPLAY_SIZE,
   liveChannel,
+  liveReplayKey,
+  liveSeqKey,
+  replayKey,
 } from '../lifecycle-event.publisher';
 
 const tenantId = `it-${randomUUID()}`;
@@ -67,7 +70,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   const keys = await redis.keys(`consultation:*${consultationId}*`);
-  const liveKeys = await redis.keys(`consultation:live:it-*`);
+  const liveKeys = await redis.keys(`consultation:live:*it-*`);
   const toDelete = [...keys, ...liveKeys.filter((key) => key.includes(tenantId) || key.includes(otherTenantId))];
   if (toDelete.length > 0) await redis.del(...toDelete);
   await listener.quit();
@@ -101,7 +104,7 @@ describe('the tenant stream on a real Redis', () => {
     const publisher = makePublisher();
     const before = await publisher.currentLiveSeq(tenantId);
     await Promise.all(Array.from({ length: 20 }, () => publisher.publish(subject(), 'processing_changed')));
-    const buffered = await redis.lrange(`${liveChannel(tenantId)}:replay`, -20, -1);
+    const buffered = await redis.lrange(liveReplayKey(tenantId), -20, -1);
     expect(buffered.map((raw) => JSON.parse(raw).seq)).toEqual(Array.from({ length: 20 }, (_, i) => before + i + 1));
   });
 
@@ -117,10 +120,10 @@ describe('the tenant stream on a real Redis', () => {
   });
 
   it('trims each buffer to its own size and sets a TTL on every key', async () => {
-    expect(await redis.llen(`${lifecycleChannel(consultationId)}:replay`)).toBeLessThanOrEqual(LIFECYCLE_REPLAY_SIZE);
-    expect(await redis.llen(`${liveChannel(tenantId)}:replay`)).toBeLessThanOrEqual(CONSULTATION_LIVE_REPLAY_SIZE);
-    expect(await redis.ttl(`${liveChannel(tenantId)}:replay`)).toBeGreaterThan(0);
-    expect(await redis.ttl(`${liveChannel(tenantId)}:seq`)).toBeGreaterThan(0);
+    expect(await redis.llen(replayKey(consultationId))).toBeLessThanOrEqual(LIFECYCLE_REPLAY_SIZE);
+    expect(await redis.llen(liveReplayKey(tenantId))).toBeLessThanOrEqual(CONSULTATION_LIVE_REPLAY_SIZE);
+    expect(await redis.ttl(liveReplayKey(tenantId))).toBeGreaterThan(0);
+    expect(await redis.ttl(liveSeqKey(tenantId))).toBeGreaterThan(0);
   });
 
   it('lets one activity frame through per consultation in the throttle window', async () => {
@@ -130,7 +133,7 @@ describe('the tenant stream on a real Redis', () => {
     await publisher.onSegmentsStored(stored as never);
     await publisher.onSegmentsStored(stored as never);
     expect(await publisher.currentLiveSeq(tenantId)).toBe(before + 1);
-    const [last] = await redis.lrange(`${liveChannel(tenantId)}:replay`, -1, -1);
+    const [last] = await redis.lrange(liveReplayKey(tenantId), -1, -1);
     expect(JSON.parse(last)).toMatchObject({ type: 'activity', consultationId, seq: before + 1 });
     expect(await redis.pttl(`consultation:live:activity:${consultationId}`)).toBeGreaterThan(0);
     // The per-consultation stream saw none of them.
@@ -140,15 +143,15 @@ describe('the tenant stream on a real Redis', () => {
   it('numbers a governing run frame on the tenant stream alone, and buffers it for replay', async () => {
     const publisher = makePublisher();
     const before = await publisher.currentLiveSeq(tenantId);
-    const perConsultation = await redis.llen(`${lifecycleChannel(consultationId)}:replay`);
+    const perConsultation = await redis.llen(replayKey(consultationId));
     const at = new Date().toISOString();
 
     await publisher.publishGoverningRun({ tenantId, consultationId, governingRunStatus: 'FAILED', at });
 
     expect(await publisher.currentLiveSeq(tenantId)).toBe(before + 1);
-    const [last] = await redis.lrange(`${liveChannel(tenantId)}:replay`, -1, -1);
+    const [last] = await redis.lrange(liveReplayKey(tenantId), -1, -1);
     expect(JSON.parse(last)).toEqual({ type: 'governing_run', consultationId, governingRunStatus: 'FAILED', at, seq: before + 1 });
-    expect(await redis.llen(`${lifecycleChannel(consultationId)}:replay`)).toBe(perConsultation);
+    expect(await redis.llen(replayKey(consultationId))).toBe(perConsultation);
     await vi.waitFor(() =>
       expect(received.filter((entry) => entry.channel === liveChannel(tenantId)).map((entry) => entry.frame.type)).toContain('governing_run'),
     );
@@ -186,7 +189,7 @@ describe('the tenant stream on a real Redis', () => {
     expect((await read(head - 2)).map((frame) => frame.seq)).toEqual([head - 1, head]);
     expect(await read(head)).toEqual([]);
 
-    await redis.ltrim(`${liveChannel(tenantId)}:replay`, -1, -1);
+    await redis.ltrim(liveReplayKey(tenantId), -1, -1);
     expect(await read(head - 5)).toEqual([expect.objectContaining({ type: 'resync', seq: head })]);
     expect(await read(head + 100)).toEqual([expect.objectContaining({ type: 'resync', seq: head })]);
   });

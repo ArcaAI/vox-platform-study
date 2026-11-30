@@ -3509,6 +3509,13 @@
             ],
             "type": "string"
           },
+          "limitedToTenants": {
+            "description": "TASK-1188 C-3 — tenants this SYSTEM connection is published to; empty = every tenant. Present only on a platform admin's read of the SYSTEM tier: the list names other tenants, so no tenant-facing read carries it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "managedBy": {
             "description": "TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier.",
             "enum": [
@@ -3575,7 +3582,8 @@
               "rerank",
               "vector",
               "model-registry",
-              "deployment"
+              "deployment",
+              "nlp"
             ],
             "example": "llm",
             "type": "string"
@@ -4916,7 +4924,7 @@
       "AvailabilityImpact": {
         "properties": {
           "agentCount": {
-            "description": "Agents in those tenants bound to the model (selected or fallback).",
+            "description": "Agents in those tenants whose selected model is the model.",
             "type": "number"
           },
           "agents": {
@@ -4926,7 +4934,7 @@
             "type": "array"
           },
           "tenantCount": {
-            "description": "Tenants whose plan loses the model.",
+            "description": "Tenants that lose the model (allowed before the change, not after).",
             "type": "number"
           },
           "tenants": {
@@ -4934,13 +4942,25 @@
               "$ref": "#/components/schemas/AvailabilityImpactTenant"
             },
             "type": "array"
+          },
+          "workflowCount": {
+            "description": "TASK-1188 J5 — workflow definitions in those tenants bound to the model.",
+            "type": "number"
+          },
+          "workflows": {
+            "items": {
+              "$ref": "#/components/schemas/AvailabilityImpactWorkflow"
+            },
+            "type": "array"
           }
         },
         "required": [
           "tenantCount",
           "agentCount",
+          "workflowCount",
           "tenants",
-          "agents"
+          "agents",
+          "workflows"
         ],
         "type": "object"
       },
@@ -4980,6 +5000,25 @@
           "id",
           "name",
           "plan"
+        ],
+        "type": "object"
+      },
+      "AvailabilityImpactWorkflow": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -5089,7 +5128,8 @@
             "enum": [
               "PLAN_FEE",
               "OVERAGE",
-              "ADJUSTMENT"
+              "ADJUSTMENT",
+              "OVERHEAD"
             ],
             "type": "string"
           },
@@ -5099,7 +5139,7 @@
             "type": "string"
           },
           "quantity": {
-            "description": "PLAN_FEE: billed days · OVERAGE: whole-period billable usage of the unit.",
+            "description": "PLAN_FEE: billed days · OVERAGE: whole-period billable usage of the unit · OVERHEAD: the BYO platform-side quantity billed.",
             "nullable": true,
             "type": "string"
           },
@@ -5125,7 +5165,7 @@
             "type": "string"
           },
           "unitPriceMicros": {
-            "description": "PLAN_FEE: full-period fee · OVERAGE: the SELL rate applied. Integer micros.",
+            "description": "PLAN_FEE: full-period fee · OVERAGE / OVERHEAD: the SELL rate applied. Integer micros.",
             "nullable": true,
             "type": "string"
           }
@@ -5175,6 +5215,13 @@
           "lines": {
             "items": {
               "$ref": "#/components/schemas/BillingInvoiceLineResponse"
+            },
+            "type": "array"
+          },
+          "notionalOverhead": {
+            "description": "TASK-1188 OD-19 — the platform CPU and network a tenant-funded (BYO) call consumed, for units the SELL card holds no rate for: shown as notional, never a line. Priced units are OVERHEAD lines instead. Known at computation time only: a persisted invoice re-read reports an empty list; the compute-draft response is authoritative.",
+            "items": {
+              "$ref": "#/components/schemas/BillingNotionalOverheadResponse"
             },
             "type": "array"
           },
@@ -5250,6 +5297,7 @@
           "version",
           "planFeeBasis",
           "byokNotionalCostMicros",
+          "notionalOverhead",
           "rateCardVersions",
           "lines",
           "adjustments",
@@ -5299,6 +5347,53 @@
           "currency",
           "totalMicros",
           "version"
+        ],
+        "type": "object"
+      },
+      "BillingNotionalOverheadResponse": {
+        "properties": {
+          "capability": {
+            "enum": [
+              "STT",
+              "LLM",
+              "NLP",
+              "TTS",
+              "EMBEDDING",
+              "STORAGE",
+              "WORKFLOW"
+            ],
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Whole-period quantity on BYO-funded calls, decimal string.",
+            "type": "string"
+          },
+          "unit": {
+            "description": "CPU_SECOND, EGRESS_BYTE or INGRESS_BYTE.",
+            "enum": [
+              "INPUT_TOKEN",
+              "OUTPUT_TOKEN",
+              "CACHE_READ_TOKEN",
+              "CACHE_WRITE_TOKEN",
+              "REASONING_TOKEN",
+              "AUDIO_SECOND",
+              "SESSION_SECOND",
+              "CHARACTER",
+              "TEXT_UNIT",
+              "REQUEST",
+              "GPU_SECOND",
+              "CPU_SECOND",
+              "EGRESS_BYTE",
+              "INGRESS_BYTE",
+              "STORAGE_GB_DAY"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "capability",
+          "unit",
+          "quantity"
         ],
         "type": "object"
       },
@@ -5717,6 +5812,158 @@
           "succeeded",
           "failed",
           "results"
+        ],
+        "type": "object"
+      },
+      "ByoActivityItemResponse": {
+        "properties": {
+          "agentSlug": {
+            "description": "The agent the call ran for, when known.",
+            "nullable": true,
+            "type": "string"
+          },
+          "connectionId": {
+            "description": "The tenant connection that was spent.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cpuSeconds": {
+            "description": "Platform CPU seconds the service reported for the attempt.",
+            "nullable": true,
+            "type": "number"
+          },
+          "deployment": {
+            "nullable": true,
+            "type": "string"
+          },
+          "errorClass": {
+            "description": "Error class name, never a message.",
+            "nullable": true,
+            "type": "string"
+          },
+          "evaluationIds": {
+            "description": "GuardrailEvaluation ids of the request, oldest first.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Attempt id.",
+            "type": "string"
+          },
+          "inboundDecision": {
+            "description": "Latest INBOUND guardrail decision of the request (ALLOW | WARN | BLOCK | UNVERIFIED); null when none was recorded.",
+            "nullable": true,
+            "type": "string"
+          },
+          "inputTokens": {
+            "nullable": true,
+            "type": "number"
+          },
+          "locality": {
+            "description": "local | cloud.",
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "nullable": true,
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "outboundDecision": {
+            "description": "Latest OUTBOUND guardrail decision of the request; null when none was recorded.",
+            "nullable": true,
+            "type": "string"
+          },
+          "outputTokens": {
+            "nullable": true,
+            "type": "number"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "requestBytes": {
+            "description": "Bytes sent to the endpoint (platform network).",
+            "nullable": true,
+            "type": "number"
+          },
+          "requestId": {
+            "description": "Request id the attempt and its guardrail evaluations share.",
+            "type": "string"
+          },
+          "responseBytes": {
+            "description": "Bytes received from the endpoint (platform network).",
+            "nullable": true,
+            "type": "number"
+          },
+          "service": {
+            "description": "Service that made the call (text, stt, tts, nlp, guardrail).",
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "status": {
+            "description": "ok | error | timeout | …",
+            "type": "string"
+          },
+          "totalMs": {
+            "nullable": true,
+            "type": "number"
+          },
+          "ttftMs": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "requestId",
+          "startedAt",
+          "service",
+          "operation",
+          "provider",
+          "status",
+          "evaluationIds"
+        ],
+        "type": "object"
+      },
+      "ByoActivityPageResponse": {
+        "properties": {
+          "data": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ByoActivityItemResponse"
+            },
+            "type": "array"
+          },
+          "from": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "description": "Opaque keyset cursor for the next page.",
+            "nullable": true,
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "data",
+          "hasMore",
+          "limit"
         ],
         "type": "object"
       },
@@ -7119,6 +7366,81 @@
         "required": [
           "tenantId",
           "period"
+        ],
+        "type": "object"
+      },
+      "ConnectionAvailabilityChangeResponse": {
+        "properties": {
+          "applied": {
+            "description": "False for a dry run.",
+            "type": "boolean"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/AvailabilityImpact"
+          },
+          "limitedToTenants": {
+            "description": "The tenants the connection is published to after the change (empty = every tenant).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "models": {
+            "description": "The built-in models served on the connection, which the change applies to.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionAvailabilityModel"
+            },
+            "type": "array"
+          },
+          "previousLimitedToTenants": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The row version after the change (unchanged by a dry run).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "connectionId",
+          "service",
+          "provider",
+          "slug",
+          "limitedToTenants",
+          "previousLimitedToTenants",
+          "models",
+          "applied",
+          "version",
+          "impact"
+        ],
+        "type": "object"
+      },
+      "ConnectionAvailabilityModel": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug"
         ],
         "type": "object"
       },
@@ -10792,6 +11114,53 @@
           "name",
           "content",
           "category"
+        ],
+        "type": "object"
+      },
+      "CreateProviderSpendCapRequest": {
+        "properties": {
+          "connectionId": {
+            "description": "A SYSTEM (platform) connection of this (service, provider) to cap on its own. Omit (or null) to cap every platform connection of the provider; at most one such provider-wide cap exists per (tenant, service, provider).",
+            "nullable": true,
+            "type": "string"
+          },
+          "monthlyCapMicros": {
+            "description": "The monthly cap in integer micros of the tenant’s billing currency, on the SELL side (what the tenant is charged).",
+            "example": 250000000,
+            "type": "number"
+          },
+          "notifyAtPct": {
+            "description": "Percent thresholds (1–100) at which the tenant’s admins are notified, once per threshold per month. Default `[80, 100]`.",
+            "example": [
+              80,
+              100
+            ],
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "provider": {
+            "description": "The provider id within the service (as on the connection), e.g. `azure`.",
+            "example": "azure",
+            "type": "string"
+          },
+          "service": {
+            "description": "The connection service the capped spend is served on.",
+            "enum": [
+              "llm",
+              "stt",
+              "tts",
+              "embeddings"
+            ],
+            "example": "llm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "provider",
+          "monthlyCapMicros"
         ],
         "type": "object"
       },
@@ -19587,6 +19956,16 @@
             "nullable": true,
             "type": "string"
           },
+          "judgeDeploymentKind": {
+            "description": "Elected judge model's deployment kind (SELF_HOSTED | CLOUD | BYOK); null = no election, the harness treats the judge as cloud.",
+            "enum": [
+              "SELF_HOSTED",
+              "CLOUD",
+              "BYOK"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "judgeModel": {
             "description": "LLM-as-judge model id (null = harness env/code default).",
             "nullable": true,
@@ -21097,6 +21476,156 @@
           "failurePct",
           "p95LatencyMs",
           "gpuSeconds"
+        ],
+        "type": "object"
+      },
+      "InferenceEngineHealthProbe": {
+        "properties": {
+          "expectStatus": {
+            "description": "HTTP status a healthy engine answers with.",
+            "example": 200,
+            "type": "number"
+          },
+          "path": {
+            "description": "Path probed on the engine connection `baseUrl` (absolute path, no host).",
+            "example": "/v1/models",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "expectStatus"
+        ],
+        "type": "object"
+      },
+      "InferenceEngineResponse": {
+        "properties": {
+          "acceptedFormats": {
+            "items": {
+              "enum": [
+                "SAFETENSOR",
+                "ONNX",
+                "NEMO",
+                "PYTORCH",
+                "CTRANSLATE2",
+                "FASTER_WHISPER",
+                "MLX",
+                "GGUF",
+                "ONNX_OPTIMUM",
+                "AZURE_SPEECH",
+                "AZURE_FOUNDRY",
+                "PARAKEET_CPP",
+                "CLOUD_API",
+                "WHISPER_CPP",
+                "SARVAM",
+                "OPENAI"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "connectionId": {
+            "description": "The SYSTEM self-hosted connection this engine owns.",
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "engineType": {
+            "enum": [
+              "vllm",
+              "lmstudio",
+              "ollama",
+              "llama-cpp",
+              "stt",
+              "tts",
+              "nlp",
+              "guardrail",
+              "text",
+              "external-openai-compatible"
+            ],
+            "type": "string"
+          },
+          "healthProbe": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InferenceEngineHealthProbe"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "placed",
+              "external"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "servedTasks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REGISTERED",
+              "HEALTHY",
+              "DEGRADED",
+              "RETIRED"
+            ],
+            "type": "string"
+          },
+          "statusChangedAt": {
+            "description": "ISO timestamp of the last status transition.",
+            "nullable": true,
+            "type": "string"
+          },
+          "statusDetail": {
+            "description": "`{ errorClass, httpStatus, consecutiveFailures }` only.",
+            "nullable": true,
+            "type": "object"
+          },
+          "tenantId": {
+            "description": "Always the SYSTEM tenant.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "version": {
+            "description": "Optimistic-concurrency version; send it back as If-Match.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "slug",
+          "name",
+          "engineType",
+          "servedTasks",
+          "acceptedFormats",
+          "mode",
+          "healthProbe",
+          "status",
+          "statusChangedAt",
+          "statusDetail",
+          "connectionId",
+          "version",
+          "createdAt",
+          "updatedAt"
         ],
         "type": "object"
       },
@@ -23997,6 +24526,13 @@
             },
             "type": "array"
           },
+          "limitedToTenants": {
+            "description": "TASK-1188 C-3 — the tenants the model is published to after the change (empty = every tenant).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "losingPlans": {
             "description": "Plans that could use the model before and cannot after.",
             "items": {
@@ -24008,6 +24544,12 @@
             "type": "string"
           },
           "previousLimitedToPlans": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "previousLimitedToTenants": {
             "items": {
               "type": "string"
             },
@@ -24027,6 +24569,8 @@
           "limitedToPlans",
           "previousLimitedToPlans",
           "losingPlans",
+          "limitedToTenants",
+          "previousLimitedToTenants",
           "applied",
           "version",
           "impact"
@@ -24313,7 +24857,8 @@
               "agent-asr-submodel",
               "routing-policy",
               "residency-policy",
-              "voice-profile"
+              "voice-profile",
+              "workflow"
             ],
             "type": "string"
           },
@@ -27167,6 +27712,13 @@
             },
             "type": "array"
           },
+          "limitedToTenants": {
+            "description": "TASK-1188 C-3 — the tenants the model is published to; empty = every tenant. Present on the platform-admin registry reads only: it names other tenants, so a tenant-reachable read never carries it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "localPath": {
             "description": "DERIVED, never stored (TASK-890 §3.11): `/mnt/models-bucket/` + `bucketPrefix`, plus `primaryObject` for a single-file loader. Read by every service resolver as the highest-precedence weight location; null when the row has no bucket identity, which is the signal to fall back to `sourceUri` scheme dispatch.",
             "type": "string"
@@ -28634,7 +29186,8 @@
               "NOTE_FAILED",
               "GATE_ABANDONED",
               "AI_PROVIDER",
-              "VERSION_CASCADE_HELD"
+              "VERSION_CASCADE_HELD",
+              "PLATFORM_ALERT"
             ],
             "type": "string"
           },
@@ -30413,6 +30966,13 @@
             ],
             "type": "string"
           },
+          "limitedToTenants": {
+            "description": "TASK-1188 C-3 — tenants this SYSTEM connection is published to; empty = every tenant. Present only on a platform admin's read of the SYSTEM tier: the list names other tenants, so no tenant-facing read carries it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "managedBy": {
             "description": "TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier.",
             "enum": [
@@ -30491,7 +31051,8 @@
               "rerank",
               "vector",
               "model-registry",
-              "deployment"
+              "deployment",
+              "nlp"
             ],
             "example": "llm",
             "type": "string"
@@ -30580,7 +31141,8 @@
               "rerank",
               "vector",
               "model-registry",
-              "deployment"
+              "deployment",
+              "nlp"
             ],
             "type": "string"
           },
@@ -32241,6 +32803,200 @@
         ],
         "type": "object"
       },
+      "ProviderLatencyResponse": {
+        "properties": {
+          "from": {
+            "description": "Window start (inclusive), ISO.",
+            "type": "string"
+          },
+          "hasMore": {
+            "description": "True when another page follows at `offset + limit`.",
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "rows": {
+            "description": "Busiest first (attempts desc).",
+            "items": {
+              "$ref": "#/components/schemas/ProviderLatencyRowResponse"
+            },
+            "type": "array"
+          },
+          "to": {
+            "description": "Window end (exclusive), ISO.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "rows",
+          "limit",
+          "offset",
+          "hasMore"
+        ],
+        "type": "object"
+      },
+      "ProviderLatencyRowResponse": {
+        "properties": {
+          "attempts": {
+            "description": "Attempts in the window, failed ones included (a retried call is several attempts).",
+            "type": "number"
+          },
+          "errorRatePct": {
+            "description": "errors / attempts × 100, one decimal; null with no attempts.",
+            "nullable": true,
+            "type": "number"
+          },
+          "errors": {
+            "description": "Attempts whose status is 'error' or 'timeout'.",
+            "type": "number"
+          },
+          "p50LatencyMs": {
+            "description": "Median total attempt latency (ms).",
+            "nullable": true,
+            "type": "number"
+          },
+          "p50TtftMs": {
+            "description": "Median time to first token (ms); streaming attempts only.",
+            "nullable": true,
+            "type": "number"
+          },
+          "p95LatencyMs": {
+            "description": "95th percentile total attempt latency (ms).",
+            "nullable": true,
+            "type": "number"
+          },
+          "p95TtftMs": {
+            "description": "95th percentile time to first token (ms); streaming attempts only.",
+            "nullable": true,
+            "type": "number"
+          },
+          "provider": {
+            "description": "Ledger provider slug of the attempts (e.g. openai, lm-studio, openai-compatible).",
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "provider",
+          "attempts",
+          "errors",
+          "errorRatePct",
+          "p50LatencyMs",
+          "p95LatencyMs",
+          "p50TtftMs",
+          "p95TtftMs"
+        ],
+        "type": "object"
+      },
+      "ProviderSpendCapResponse": {
+        "properties": {
+          "connectionId": {
+            "description": "The capped SYSTEM connection; null = every platform connection of the provider.",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastNotifiedPct": {
+            "description": "Highest threshold already notified in `lastNotifiedPeriod`.",
+            "nullable": true,
+            "type": "number"
+          },
+          "lastNotifiedPeriod": {
+            "example": "2026-11",
+            "nullable": true,
+            "type": "string"
+          },
+          "monthlyCapMicros": {
+            "description": "Monthly cap, integer micros (SELL side).",
+            "type": "number"
+          },
+          "notifyAtPct": {
+            "example": [
+              80,
+              100
+            ],
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "period": {
+            "description": "The month the spend figures cover, `YYYY-MM` (UTC).",
+            "example": "2026-11",
+            "type": "string"
+          },
+          "provider": {
+            "example": "azure",
+            "type": "string"
+          },
+          "reached": {
+            "description": "True while the cap is reached: platform-funded candidates on it are refused (`SPEND_CAP_REACHED`).",
+            "type": "boolean"
+          },
+          "resourceStatus": {
+            "enum": [
+              "ENABLED",
+              "DISABLED",
+              "DELETED"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "example": "llm",
+            "type": "string"
+          },
+          "spentMicros": {
+            "description": "Month-to-date platform-funded spend against this cap, integer micros; null while the cap is disabled.",
+            "nullable": true,
+            "type": "number"
+          },
+          "spentPct": {
+            "description": "Whole percent of the cap spent (may exceed 100); null while disabled.",
+            "nullable": true,
+            "type": "number"
+          },
+          "tenantId": {
+            "description": "The capped tenant.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "version": {
+            "description": "Optimistic-concurrency version (also the ETag).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "service",
+          "provider",
+          "monthlyCapMicros",
+          "notifyAtPct",
+          "resourceStatus",
+          "period",
+          "reached",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "ProvisionTenantAdminBlock": {
         "properties": {
           "email": {
@@ -32914,7 +33670,8 @@
               "NOTE_FAILED",
               "GATE_ABANDONED",
               "AI_PROVIDER",
-              "VERSION_CASCADE_HELD"
+              "VERSION_CASCADE_HELD",
+              "PLATFORM_ALERT"
             ],
             "type": "string"
           },
@@ -33247,6 +34004,34 @@
         ],
         "type": "object"
       },
+      "ReferenceSetModelFlagResponse": {
+        "properties": {
+          "agentSlug": {
+            "type": "string"
+          },
+          "binding": {
+            "enum": [
+              "primary",
+              "fallback"
+            ],
+            "type": "string"
+          },
+          "modelSlug": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "The gate reason, e.g. `NOT_PUBLISHED`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agentSlug",
+          "modelSlug",
+          "binding",
+          "reason"
+        ],
+        "type": "object"
+      },
       "ReferenceSetSummaryResponse": {
         "properties": {
           "kinds": {
@@ -33264,6 +34049,13 @@
             ],
             "type": "string"
           },
+          "modelFlags": {
+            "description": "TASK-1188 J4 — agents this run cloned that are bound (primary or fallback) to a model the tenant may not use, with the gate reason (`NOT_PUBLISHED`, `NOT_IN_PLAN`, …). They were cloned all the same; the tenant admins are notified.",
+            "items": {
+              "$ref": "#/components/schemas/ReferenceSetModelFlagResponse"
+            },
+            "type": "array"
+          },
           "tenantId": {
             "description": "The tenant the run acted on.",
             "type": "string"
@@ -33280,7 +34072,8 @@
           "tenantId",
           "mode",
           "kinds",
-          "warnings"
+          "warnings",
+          "modelFlags"
         ],
         "type": "object"
       },
@@ -33377,6 +34170,11 @@
           },
           "description": {
             "description": "Description.",
+            "type": "string"
+          },
+          "engineSlug": {
+            "description": "TASK-1188 B1 — the registered inference engine that serves this model. The model is bound to the engine's own connection (`sourceConnectionId`), and a `format` the engine does not load is refused 400 `FORMAT_NOT_SERVED_BY_ENGINE`.",
+            "example": "lm-studio",
             "type": "string"
           },
           "format": {
@@ -33587,6 +34385,11 @@
       },
       "RegisterFromPathRequest": {
         "properties": {
+          "engineSlug": {
+            "description": "TASK-1188 B1 — the registered inference engine that serves this model. The model is bound to the engine's own connection (`sourceConnectionId`), and a `format` the engine does not load is refused 400 `FORMAT_NOT_SERVED_BY_ENGINE`.",
+            "example": "lm-studio",
+            "type": "string"
+          },
           "format": {
             "enum": [
               "SAFETENSOR",
@@ -33731,7 +34534,12 @@
       "RegisterFromProviderRequest": {
         "properties": {
           "connectionId": {
-            "description": "The platform (SYSTEM) self-hosted provider connection the models are served by.",
+            "description": "The platform (SYSTEM) self-hosted provider connection the models are served by. Required unless `engineSlug` is sent; when both are sent they must name the same connection.",
+            "type": "string"
+          },
+          "engineSlug": {
+            "description": "TASK-1188 B1 — the registered inference engine serving these models; its own connection is used.",
+            "example": "llama-pool",
             "type": "string"
           },
           "models": {
@@ -33743,7 +34551,6 @@
           }
         },
         "required": [
-          "connectionId",
           "models"
         ],
         "type": "object"
@@ -33765,6 +34572,181 @@
         "required": [
           "connectionId",
           "models"
+        ],
+        "type": "object"
+      },
+      "RegisterInferenceEngineConnectionRequest": {
+        "properties": {
+          "apiKey": {
+            "description": "Bearer key, when the engine requires one. Stored encrypted; never echoed.",
+            "type": "string"
+          },
+          "baseUrl": {
+            "description": "Address of the engine (OpenAI-compatible base URL).",
+            "example": "http://hope-lmstudio-2:1234/v1",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "description": "Whether the connection serves once created. Default true.",
+            "type": "boolean"
+          },
+          "extraJson": {
+            "description": "Non-secret extras (`authMode`, ...), as on `PUT admin/providers/:service/:slug`.",
+            "type": "object"
+          },
+          "maxConcurrent": {
+            "description": "Concurrent requests the platform may keep open against the engine.",
+            "minimum": 1,
+            "type": "number"
+          },
+          "name": {
+            "description": "Display name of the connection. Defaults to the engine name.",
+            "type": "string"
+          },
+          "providerType": {
+            "description": "Adapter type of the connection. Defaults from `engineType` (vllm → hope-vllm, lmstudio → lm-studio, ...).",
+            "enum": [
+              "ollama",
+              "lm-studio",
+              "hope-vllm",
+              "hope-llama-cpp",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "description": "Capability the connection serves.",
+            "enum": [
+              "llm",
+              "stt",
+              "tts"
+            ],
+            "example": "llm",
+            "type": "string"
+          },
+          "slug": {
+            "description": "Connection slug. Defaults to the engine slug.",
+            "example": "lmstudio-gpu-2",
+            "type": "string"
+          },
+          "timeoutS": {
+            "description": "Per-request timeout in seconds.",
+            "maximum": 3600,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "service",
+          "baseUrl"
+        ],
+        "type": "object"
+      },
+      "RegisterInferenceEngineRequest": {
+        "properties": {
+          "acceptedFormats": {
+            "description": "Artifact formats the engine can load. A registration outside this list is refused.",
+            "items": {
+              "enum": [
+                "SAFETENSOR",
+                "ONNX",
+                "NEMO",
+                "PYTORCH",
+                "CTRANSLATE2",
+                "FASTER_WHISPER",
+                "MLX",
+                "GGUF",
+                "ONNX_OPTIMUM",
+                "AZURE_SPEECH",
+                "AZURE_FOUNDRY",
+                "PARAKEET_CPP",
+                "CLOUD_API",
+                "WHISPER_CPP",
+                "SARVAM",
+                "OPENAI"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "connection": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RegisterInferenceEngineConnectionRequest"
+              }
+            ],
+            "description": "The SYSTEM self-hosted connection to create with the engine, in the same transaction."
+          },
+          "connectionId": {
+            "description": "Link an EXISTING SYSTEM self-hosted connection instead of creating one.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "engineType": {
+            "description": "Engine kind.",
+            "enum": [
+              "vllm",
+              "lmstudio",
+              "ollama",
+              "llama-cpp",
+              "stt",
+              "tts",
+              "nlp",
+              "guardrail",
+              "text",
+              "external-openai-compatible"
+            ],
+            "type": "string"
+          },
+          "healthProbe": {
+            "$ref": "#/components/schemas/InferenceEngineHealthProbe"
+          },
+          "mode": {
+            "description": "`placed` = platform-deployed workload; `external` = an endpoint the platform does not deploy.",
+            "enum": [
+              "placed",
+              "external"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name.",
+            "type": "string"
+          },
+          "servedTasks": {
+            "description": "Capability keys the engine serves.",
+            "example": [
+              "llm"
+            ],
+            "items": {
+              "enum": [
+                "llm",
+                "stt",
+                "tts",
+                "embeddings",
+                "rerank",
+                "vector",
+                "model-registry",
+                "deployment",
+                "nlp"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "description": "Engine identity, immutable. 2-63 lowercase letters, digits, hyphens.",
+            "example": "lmstudio-gpu-2",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "engineType",
+          "servedTasks",
+          "acceptedFormats",
+          "mode"
         ],
         "type": "object"
       },
@@ -36551,6 +37533,33 @@
         ],
         "type": "object"
       },
+      "SetConnectionAvailabilityRequest": {
+        "properties": {
+          "dryRun": {
+            "default": false,
+            "description": "Return the impact (tenants, agents and workflows that lose the models) without writing.",
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "description": "The row version the client read. The `If-Match` header overrides it.",
+            "type": "number"
+          },
+          "limitedToTenants": {
+            "description": "The tenants this row is published to. Empty = every tenant; a tenant outside a non-empty list never sees the model in its catalogue or pickers and is never served it at any inference tier (`NOT_PUBLISHED`). Omitted = unchanged. SYSTEM is 400 `TENANT_NOT_PUBLISHABLE`; an unknown id is 400 `TENANT_NOT_FOUND`.",
+            "example": [
+              "11111111-1111-1111-1111-111111111111"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "limitedToTenants"
+        ],
+        "type": "object"
+      },
       "SetDirectoryCredentialsRequest": {
         "properties": {
           "credentials": {
@@ -36626,7 +37635,7 @@
             "type": "number"
           },
           "limitedToPlans": {
-            "description": "The plans this built-in model is limited to. Empty = every tenant. Any value outside the plans is 400 `PLAN_NOT_OFFERED`.",
+            "description": "The plans this built-in model is limited to. Empty = every plan. Omitted = unchanged. Any value outside the plans is 400 `PLAN_NOT_OFFERED`.",
             "example": [
               "PRO",
               "ENTERPRISE"
@@ -36640,11 +37649,18 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "limitedToTenants": {
+            "description": "The tenants this row is published to. Empty = every tenant; a tenant outside a non-empty list never sees the model in its catalogue or pickers and is never served it at any inference tier (`NOT_PUBLISHED`). Omitted = unchanged. SYSTEM is 400 `TENANT_NOT_PUBLISHABLE`; an unknown id is 400 `TENANT_NOT_FOUND`.",
+            "example": [
+              "11111111-1111-1111-1111-111111111111"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
-        "required": [
-          "limitedToPlans"
-        ],
         "type": "object"
       },
       "SetPlatformDefaultRequest": {
@@ -37372,8 +38388,20 @@
       },
       "StreamReconnectPolicyResponse": {
         "properties": {
+          "ackStallTimeoutMs": {
+            "description": "While audio the client sent is still unacknowledged, how long it waits for any inbound frame before it treats the socket as dead, closes it and resumes (ms)",
+            "type": "number"
+          },
           "baseDelayMs": {
             "description": "Wait before the first reconnect attempt (ms); doubles per attempt",
+            "type": "number"
+          },
+          "connectTimeoutMs": {
+            "description": "How long the client waits, from opening a connect or reconnect attempt, for the gateway to report the session ready before it abandons that attempt and counts it as failed (ms)",
+            "type": "number"
+          },
+          "idlePingIntervalMs": {
+            "description": "How long a connected client may receive nothing before it sends {\"type\":\"ping\"} and waits ackStallTimeoutMs for any inbound frame; with none it treats the socket as dead, closes it and resumes (ms)",
             "type": "number"
           },
           "maxAttempts": {
@@ -37393,7 +38421,10 @@
           "maxAttempts",
           "baseDelayMs",
           "maxDelayMs",
-          "resumeGraceMs"
+          "resumeGraceMs",
+          "ackStallTimeoutMs",
+          "connectTimeoutMs",
+          "idlePingIntervalMs"
         ],
         "type": "object"
       },
@@ -41283,6 +42314,71 @@
         },
         "type": "object"
       },
+      "UpdateInferenceEngineRequest": {
+        "properties": {
+          "acceptedFormats": {
+            "items": {
+              "enum": [
+                "SAFETENSOR",
+                "ONNX",
+                "NEMO",
+                "PYTORCH",
+                "CTRANSLATE2",
+                "FASTER_WHISPER",
+                "MLX",
+                "GGUF",
+                "ONNX_OPTIMUM",
+                "AZURE_SPEECH",
+                "AZURE_FOUNDRY",
+                "PARAKEET_CPP",
+                "CLOUD_API",
+                "WHISPER_CPP",
+                "SARVAM",
+                "OPENAI"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "expectedVersion": {
+            "description": "Expected `_version` when no If-Match header is sent.",
+            "type": "number"
+          },
+          "healthProbe": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InferenceEngineHealthProbe"
+              }
+            ],
+            "description": "`null` clears it.",
+            "nullable": true,
+            "type": "object"
+          },
+          "name": {
+            "description": "Display name; `null` clears it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "servedTasks": {
+            "items": {
+              "enum": [
+                "llm",
+                "stt",
+                "tts",
+                "embeddings",
+                "rerank",
+                "vector",
+                "model-registry",
+                "deployment",
+                "nlp"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "UpdateLiveDocEngineConfigRequest": {
         "properties": {
           "enabled": {
@@ -42000,6 +43096,43 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "UpdateProviderSpendCapRequest": {
+        "properties": {
+          "expectedVersion": {
+            "description": "The version read from the cap GET. The `If-Match` header overrides it when both are sent; drift is 412.",
+            "example": 3,
+            "type": "number"
+          },
+          "monthlyCapMicros": {
+            "description": "The monthly cap in integer micros (SELL side).",
+            "example": 500000000,
+            "type": "number"
+          },
+          "notifyAtPct": {
+            "description": "Percent thresholds (1–100) that notify the tenant’s admins.",
+            "example": [
+              80,
+              100
+            ],
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "resourceStatus": {
+            "description": "Switch the cap off (`DISABLED`) or back on (`ENABLED`). A disabled cap refuses nothing.",
+            "enum": [
+              "ENABLED",
+              "DISABLED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
         "type": "object"
       },
       "UpdateRateLimitRuleRequest": {
@@ -42864,7 +43997,8 @@
               "rerank",
               "vector",
               "model-registry",
-              "deployment"
+              "deployment",
+              "nlp"
             ],
             "example": "llm",
             "type": "string"
@@ -49863,6 +50997,82 @@
         ]
       }
     },
+    "/api/v1/admin/ai-models/connections/{connectionId}/availability": {
+      "patch": {
+        "description": "Sets `limitedToTenants` on a SYSTEM provider connection: an empty list publishes it to every tenant; otherwise a tenant outside the list never sees a model served on it in its catalogue or pickers and is never served one at any inference tier (`NOT_PUBLISHED`). The response lists the built-in models the change applies to and the impact: the tenants that lose them and the agents and workflows in those tenants bound to them. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform administrators only, with no working tenant selected.",
+        "operationId": "AiModelAdminController_setConnectionAvailability",
+        "parameters": [
+          {
+            "description": "The SYSTEM provider connection id.",
+            "in": "path",
+            "name": "connectionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the row version the client read.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"7\"",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetConnectionAvailabilityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionAvailabilityChangeResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "The SYSTEM tenant on the list (`TENANT_NOT_PUBLISHABLE`), an id that is no tenant (`TENANT_NOT_FOUND`), or a malformed body."
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected."
+          },
+          "404": {
+            "description": "No SYSTEM connection with this id (a tenant’s own connection is never published)."
+          },
+          "412": {
+            "description": "The row changed since it was read — re-fetch and try again."
+          },
+          "428": {
+            "description": "The `If-Match` header is missing."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Publish a platform connection to a list of tenants (with a dry run of the impact)",
+        "tags": [
+          "admin-ai-models"
+        ]
+      }
+    },
     "/api/v1/admin/ai-models/discovery": {
       "get": {
         "description": "Returns every server-managed model known to either side, each tagged `registered`, `discovered` or `registered-missing-on-server`, plus per-provider probe outcomes and the probe timestamp. A provider whose probe did not succeed degrades its registry rows to `registered`/`unknown` — never to a false \"missing\".",
@@ -50861,7 +52071,7 @@
     },
     "/api/v1/admin/ai-models/{id}/availability": {
       "patch": {
-        "description": "Sets `limitedToPlans` on a built-in model: an empty list makes it available to every tenant; otherwise only tenants on the listed plans (`STARTER`, `PRO`, `ENTERPRISE`) may use it, and every other tenant sees it as `notInPlan` in the catalogue and is never served it at any inference tier. The response states the impact: the plans that lose the model, the tenants on them, and the agents in those tenants bound to it. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform administrators only, with no working tenant selected.",
+        "description": "Sets `limitedToPlans` on a built-in model: an empty list makes it available to every tenant; otherwise only tenants on the listed plans (`STARTER`, `PRO`, `ENTERPRISE`) may use it, and every other tenant sees it as `notInPlan` in the catalogue and is never served it at any inference tier. The response states the impact: the plans that lose the model, the tenants on them, and the agents in those tenants bound to it. TASK-1188: `limitedToTenants` publishes it to a list of tenants (empty = every tenant; a tenant outside the list never sees it and is never served it, `NOT_PUBLISHED`); either list may be omitted (unchanged), and the impact also lists the workflows bound to it. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform administrators only, with no working tenant selected.",
         "operationId": "AiModelAdminController_setAvailability",
         "parameters": [
           {
@@ -50906,7 +52116,7 @@
             "description": ""
           },
           "400": {
-            "description": "A plan outside STARTER / PRO / ENTERPRISE (`PLAN_NOT_OFFERED`), or a malformed body."
+            "description": "A plan outside STARTER / PRO / ENTERPRISE (`PLAN_NOT_OFFERED`), the SYSTEM tenant on the list (`TENANT_NOT_PUBLISHABLE`), an id that is no tenant (`TENANT_NOT_FOUND`), or a malformed body."
           },
           "403": {
             "description": "Not a platform administrator, or a working tenant is selected."
@@ -50929,7 +52139,7 @@
             "service-account": []
           }
         ],
-        "summary": "Limit a built-in model to plans (with a dry run of the impact)",
+        "summary": "Limit a built-in model to plans and publish it to tenants (with a dry run of the impact)",
         "tags": [
           "admin-ai-models"
         ]
@@ -52782,6 +53992,8 @@
                 "AiTaskDefault",
                 "McpServer",
                 "AiProviderConnection",
+                "InferenceEngine",
+                "ProviderSpendCap",
                 "TenantAiOptOut",
                 "AiRuntimeProfile",
                 "GateEditExemplar",
@@ -53036,6 +54248,8 @@
                 "AiTaskDefault",
                 "McpServer",
                 "AiProviderConnection",
+                "InferenceEngine",
+                "ProviderSpendCap",
                 "TenantAiOptOut",
                 "AiRuntimeProfile",
                 "GateEditExemplar",
@@ -53291,6 +54505,8 @@
                 "AiTaskDefault",
                 "McpServer",
                 "AiProviderConnection",
+                "InferenceEngine",
+                "ProviderSpendCap",
                 "TenantAiOptOut",
                 "AiRuntimeProfile",
                 "GateEditExemplar",
@@ -63819,6 +65035,102 @@
         ]
       }
     },
+    "/api/v1/admin/inference-engines": {
+      "get": {
+        "description": "Every SYSTEM engine that is not RETIRED (REGISTERED, HEALTHY, DEGRADED), slug order; `includeRetired=true` adds the retired ones. HEALTHY / DEGRADED are written by the scheduled connection health probe with hysteresis.",
+        "operationId": "InferenceEngineRegistryController_list",
+        "parameters": [
+          {
+            "description": "Include RETIRED engines (the console lists registered rows only, OD-7).",
+            "in": "query",
+            "name": "includeRetired",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InferenceEngineResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "The caller is not a platform administrator."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List the registered inference engines",
+        "tags": [
+          "admin-inference-engines"
+        ]
+      },
+      "post": {
+        "description": "Send exactly one of `connection` (CREATE the SYSTEM self-hosted connection the engine owns — `openai-compatible` + `providerType`, through the same create path and validation as `PUT admin/providers/:service/:slug` — in the SAME transaction as the engine) or `connectionId` (LINK an existing SYSTEM self-hosted connection no other engine owns). The engine starts REGISTERED.",
+        "operationId": "InferenceEngineRegistryController_register",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterInferenceEngineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferenceEngineResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`ENGINE_CONNECTION_REQUIRED` (neither or both), `ENGINE_CONNECTION_NOT_SELF_HOSTED` (a cloud vendor or tenant row), `ENGINE_CONNECTION_MISMATCH` (the connection serves a task outside `servedTasks`), or a connection-plane refusal (`CONNECTION_*`)."
+          },
+          "404": {
+            "description": "`ENGINE_CONNECTION_NOT_FOUND`, or the caller is not a platform administrator."
+          },
+          "409": {
+            "description": "`ENGINE_SLUG_TAKEN` or `ENGINE_CONNECTION_TAKEN`."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Register an inference engine",
+        "tags": [
+          "admin-inference-engines"
+        ]
+      }
+    },
     "/api/v1/admin/inference-engines/lm-studio/models/{modelKey}/load": {
       "post": {
         "description": "Resolves `contextLength` / `flashAttention` request -> model row -> platform default (widening only on absence), refuses an incoherent profile with 400 and an over-budget load with 409 `VRAM_BUDGET_EXCEEDED` unless `force: true`, then loads over LM Studio REST v1 with the DOCUMENTED keys only — the engine answers 400 `unrecognized_keys` to anything else (`ttl`, `identifier`, `gpu`), so this body accepts nothing else either. REST load is NOT idempotent (a second load of a loaded key creates `<key>:2`, a second full copy in VRAM), so the gateway lists first and answers `already_loaded` with the existing instance. Loads are serialised per engine: a concurrent one is 409 `LOAD_IN_PROGRESS`. SYNCHRONOUS — the response is sent when the engine has finished (a 5 GB model took ~100 s), with the configuration the engine reports it applied. Decode slots, KV-cache quantization and GPU placement have no REST key; they are the pod`s own boot values.",
@@ -63917,6 +65229,168 @@
           }
         ],
         "summary": "Read what the LM Studio engine is currently serving, and on what VRAM",
+        "tags": [
+          "admin-inference-engines"
+        ]
+      }
+    },
+    "/api/v1/admin/inference-engines/{id}": {
+      "get": {
+        "description": "The engine row, its status and the id of the SYSTEM connection it owns.",
+        "operationId": "InferenceEngineRegistryController_get",
+        "parameters": [
+          {
+            "description": "Engine id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferenceEngineResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "`ENGINE_NOT_FOUND`, or the caller is not a platform administrator."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Read one inference engine",
+        "tags": [
+          "admin-inference-engines"
+        ]
+      },
+      "patch": {
+        "description": "Edits `name`, `servedTasks`, `acceptedFormats` and `healthProbe`. Slug, type, mode and the owned connection are immutable. `If-Match` is REQUIRED (428 without it) and overrides the body `expectedVersion`; version drift is 412.",
+        "operationId": "InferenceEngineRegistryController_update",
+        "parameters": [
+          {
+            "description": "Engine id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the version the client read (e.g. `\"3\"`).",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"3\"",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInferenceEngineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferenceEngineResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`ENGINE_NO_CHANGES`, or a field outside the vocabulary."
+          },
+          "404": {
+            "description": "`ENGINE_NOT_FOUND`, or the caller is not a platform administrator."
+          },
+          "409": {
+            "description": "`ENGINE_RETIRED` — a retired engine is not edited."
+          },
+          "412": {
+            "description": "Optimistic concurrency conflict — re-fetch and retry with the new version."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Update an inference engine under optimistic concurrency",
+        "tags": [
+          "admin-inference-engines"
+        ]
+      }
+    },
+    "/api/v1/admin/inference-engines/{id}/retire": {
+      "post": {
+        "description": "Sets the engine RETIRED and disables the SYSTEM connection it owns, in one transaction. Routing then refuses it (`ENGINE_NOT_REGISTERED`) and consoles stop listing it. Idempotent: retiring a retired engine changes nothing.",
+        "operationId": "InferenceEngineRegistryController_retire",
+        "parameters": [
+          {
+            "description": "Engine id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferenceEngineResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "`ENGINE_NOT_FOUND`, or the caller is not a platform administrator."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Retire an inference engine",
         "tags": [
           "admin-inference-engines"
         ]
@@ -67808,7 +69282,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -67871,7 +69346,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -67937,7 +69413,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -68017,7 +69494,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -68087,7 +69565,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -68191,7 +69670,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -68270,7 +69750,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -68349,7 +69830,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -68440,7 +69922,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -68519,7 +70002,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -68608,7 +70092,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -68697,7 +70182,8 @@
                 "rerank",
                 "vector",
                 "model-registry",
-                "deployment"
+                "deployment",
+                "nlp"
               ],
               "type": "string"
             }
@@ -77556,6 +79042,294 @@
         ]
       }
     },
+    "/api/v1/admin/tenants/{tenantId}/spend-caps": {
+      "get": {
+        "description": "Each cap carries `spentMicros`, `spentPct` and `reached` for the current UTC month. Platform administrators read any tenant.",
+        "operationId": "ProviderSpendCapAdminController_list",
+        "parameters": [
+          {
+            "description": "The capped (customer) tenant.",
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderSpendCapResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "Another tenant (404-over-403)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List a tenant's provider spend caps with this month's platform-funded spend.",
+        "tags": [
+          "admin-entitlements"
+        ]
+      },
+      "post": {
+        "description": "Caps the tenant’s platform-funded spend (SELL side, integer micros) at `(service, provider)`, or at one platform connection of it (`connectionId`, which must be a SYSTEM connection of that service and provider). At most one provider-wide cap exists per (tenant, service, provider): a second is 409 `SPEND_CAP_DUPLICATE`. Spend = this month’s daily usage rollups + today’s ledger; BYO spend and the BYO overhead line never count.",
+        "operationId": "ProviderSpendCapAdminController_create",
+        "parameters": [
+          {
+            "description": "The capped (customer) tenant.",
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProviderSpendCapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSpendCapResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`SPEND_CAP_INVALID_CONNECTION`, `SPEND_CAP_UNKNOWN_PROVIDER`, or an invalid body."
+          },
+          "403": {
+            "description": "`SPEND_CAP_PLATFORM_ADMIN_ONLY`, or `SPEND_CAP_SYSTEM_TENANT` (the platform is never capped)."
+          },
+          "404": {
+            "description": "Unknown tenant."
+          },
+          "409": {
+            "description": "`SPEND_CAP_DUPLICATE` — a cap on that target already exists."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Create a provider spend cap for a tenant (platform administrators only).",
+        "tags": [
+          "admin-entitlements"
+        ]
+      }
+    },
+    "/api/v1/admin/tenants/{tenantId}/spend-caps/{capId}": {
+      "delete": {
+        "operationId": "ProviderSpendCapAdminController_remove",
+        "parameters": [
+          {
+            "description": "The capped (customer) tenant.",
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The spend cap id.",
+            "in": "path",
+            "name": "capId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "403": {
+            "description": "`SPEND_CAP_PLATFORM_ADMIN_ONLY`."
+          },
+          "404": {
+            "description": "No such cap in that tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Delete a provider spend cap (soft delete; platform administrators only).",
+        "tags": [
+          "admin-entitlements"
+        ]
+      },
+      "get": {
+        "operationId": "ProviderSpendCapAdminController_get",
+        "parameters": [
+          {
+            "description": "The capped (customer) tenant.",
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The spend cap id.",
+            "in": "path",
+            "name": "capId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSpendCapResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "No such cap in that tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Read one provider spend cap (its `version` is the ETag for PATCH).",
+        "tags": [
+          "admin-entitlements"
+        ]
+      },
+      "patch": {
+        "description": "Optimistic concurrency is ENFORCED: the `If-Match` header (RFC 7232) is REQUIRED and carries the version read from the cap GET; it overrides the body `expectedVersion`. Drift is 412; a missing header is 428. The target (service, provider, connection) is the cap’s identity and is not editable.",
+        "operationId": "ProviderSpendCapAdminController_update",
+        "parameters": [
+          {
+            "description": "The capped (customer) tenant.",
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The spend cap id.",
+            "in": "path",
+            "name": "capId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the version the client read (e.g. `\"3\"`).",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProviderSpendCapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderSpendCapResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "No changes, or an invalid body."
+          },
+          "403": {
+            "description": "`SPEND_CAP_PLATFORM_ADMIN_ONLY`."
+          },
+          "404": {
+            "description": "No such cap in that tenant."
+          },
+          "412": {
+            "description": "Optimistic concurrency conflict — re-fetch and try again with the new version."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Edit a provider spend cap: amount, thresholds, or switch it off/on (platform administrators only).",
+        "tags": [
+          "admin-entitlements"
+        ]
+      }
+    },
     "/api/v1/admin/text-generations/generate": {
       "post": {
         "description": "The platform LLM playground path: the same text-generation pipeline as `POST text-generations/generate` (sync or streaming), with the caller-pinned `provider` and `model` forwarded untouched. The business route refuses both fields (`MODEL_PINNING_NOT_ALLOWED`) because a business caller selects a model only through an Agent. Omitting `model` resolves the working tenant's TEXT_GENERATION agent. Platform administrators only.",
@@ -77610,6 +79384,86 @@
         ]
       }
     },
+    "/api/v1/admin/usage/byo-activity": {
+      "get": {
+        "description": "TASK-1188 H6. Newest first, keyset-paginated, over `[from, to)` (default the last 7 days, at most 31). Scoped like `summary`: a super admin names `tenantId`; a tenant-bound caller is pinned to its own.",
+        "operationId": "AdminUsageController_byoActivity",
+        "parameters": [
+          {
+            "description": "Window start (inclusive), ISO 8601. Defaults to `to` minus 7 days.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Window end (exclusive), ISO 8601. Defaults to now. At most 31 days after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per page, 1-100 (default 25).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Platform-admin only: target tenant. Tenant admins are pinned to their own tenant.",
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ByoActivityPageResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "A tenant's BYO calls with the guardrail verdicts of each request (the platform admin's view of `tenants/me/byo-activity`).",
+        "tags": [
+          "admin-usage"
+        ]
+      }
+    },
     "/api/v1/admin/usage/cost-per-encounter": {
       "get": {
         "operationId": "AdminUsageController_costPerEncounter",
@@ -77655,6 +79509,87 @@
           }
         ],
         "summary": "p50/p90/p99 + count of the Σ INTERNAL-basis cost per consultation over a billing period.",
+        "tags": [
+          "admin-usage"
+        ]
+      }
+    },
+    "/api/v1/admin/usage/provider-latency": {
+      "get": {
+        "description": "TASK-1188 G3 (P3-OD-6). From the per-call inference attempt record over `[from, to)`: the last 7 days by default, at most 31 (400 beyond). One row per (tenant, provider), busiest first, offset-paginated (`limit` ≤ 100, `hasMore`). One grouped query per page.",
+        "operationId": "AdminUsageController_providerLatency",
+        "parameters": [
+          {
+            "description": "Window start (inclusive), ISO 8601. Defaults to `to` minus 7 days.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Window end (exclusive), ISO 8601. Defaults to now. At most 31 days after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Narrow to one tenant. Omitted: every tenant (super admin only).",
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per page, 1-100 (default 50).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Rows to skip, 0-10000 (default 0).",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderLatencyResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Per-tenant table of latency (p50/p95, total and first token) and error rate per provider. Without `tenantId` it reads every tenant (SUPER_ADMIN only).",
         "tags": [
           "admin-usage"
         ]
@@ -83820,6 +85755,12 @@
           },
           "413": {
             "description": "`CONTEXT_TOO_LARGE` — `context` exceeds 4096 bytes of canonical JSON"
+          },
+          "429": {
+            "description": "`STT_CAPACITY_EXCEEDED` — live transcription is at capacity: `scope` is `fleet` (every speech worker), `tenant` (this tenant's share, `stt.capacity.perTenantMaxStreams`), `worker`, or `store_memory` (the realtime store is at or above `stt.capacity.storeMemoryMaxFraction` of its maxmemory; `used`/`limit` are percent); `retryAfterSeconds` matches the `Retry-After` header. Also the tenant session / provider stream quotas (`DOMAIN.QUOTA_EXCEEDED`)."
+          },
+          "503": {
+            "description": "With `captureGroupId`: the stream-session store is unavailable, so the capture group could not be read. Retry after `Retry-After`."
           }
         },
         "security": [
@@ -83856,6 +85797,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "503": {
+            "description": "The stream-session store is unavailable, so ownership could not be checked. Retry after `Retry-After`."
           }
         },
         "security": [
@@ -83892,6 +85836,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "503": {
+            "description": "The session or ticket store is unavailable, so no ticket was issued. Retry after `Retry-After`."
           }
         },
         "security": [
@@ -83931,6 +85878,9 @@
           },
           "409": {
             "description": "The session's ASR agent declares no fallback engine, or the session is already on it."
+          },
+          "503": {
+            "description": "The stream-session store is unavailable, so ownership could not be checked. Retry after `Retry-After`."
           }
         },
         "security": [
@@ -83970,6 +85920,9 @@
           },
           "409": {
             "description": "The session is already on the primary pipeline, or the primary engine was never loaded."
+          },
+          "503": {
+            "description": "The stream-session store is unavailable, so ownership could not be checked. Retry after `Retry-After`."
           }
         },
         "security": [
@@ -84875,6 +86828,9 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "503": {
+            "description": "The session or ticket store is unavailable (an `stt_session:` scope reads the session store first), so no ticket was issued. Retry after `Retry-After`."
           }
         },
         "security": [
@@ -89403,6 +91359,9 @@
               }
             },
             "description": "`CONSULTATION_NOT_RECORDABLE` — APPROVED or closed (reopen it, or open a new consultation); `STT_SESSION_NOT_ACTIVE` — the named STT session is no longer live; `CONSULTATION_TRANSITION_ILLEGAL`. TASK-1105, only while the tenant opted in: `CONSULTATION_CAPTURE_HELD` (`consultation.capture.exclusive`) — another live session holds the capture; the body's `holder` names no session or person; retry with `takeover: true` to take it over. `CONSULTATION_STOP_FINAL` (`consultation.capture.stopIsFinal`) — the consultation is STOPPED with no staged next encounter; `open` it again for a new encounter, or `reopen` it. Nothing is written by either refusal."
+          },
+          "503": {
+            "description": "With `sessionIds`: the stream-session store is unavailable, so the sessions could not be checked. Retry after `Retry-After`."
           }
         },
         "security": [
@@ -91457,7 +93416,7 @@
             "description": "Service is ready"
           },
           "503": {
-            "description": "Service is not ready"
+            "description": "Service is not ready (starting, shutting down, Redis unreachable, or the stream ticket store unavailable)"
           }
         },
         "summary": "Readiness probe - is the service ready for traffic?",
@@ -91698,7 +93657,8 @@
                 "NOTE_FAILED",
                 "GATE_ABANDONED",
                 "AI_PROVIDER",
-                "VERSION_CASCADE_HELD"
+                "VERSION_CASCADE_HELD",
+                "PLATFORM_ALERT"
               ],
               "type": "string"
             }
@@ -92920,6 +94880,77 @@
         ]
       }
     },
+    "/api/v1/tenants/me/byo-activity": {
+      "get": {
+        "description": "TASK-1188 H6. Newest first, keyset-paginated (`cursor` = the previous page's `nextCursor`), over `[from, to)`: the last 7 days by default, at most 31. Each row: service, operation, provider, connection, model, agent, outcome, latency, tokens, bytes, platform CPU, and the inbound/outbound decisions with their evaluation ids. Ids and numbers only, never content. Under API-key authentication this resolves to the key's **tenant**.",
+        "operationId": "MyUsageController_byoActivity",
+        "parameters": [
+          {
+            "description": "Window start (inclusive), ISO 8601. Defaults to `to` minus 7 days.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Window end (exclusive), ISO 8601. Defaults to now. At most 31 days after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per page, 1-100 (default 25).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ByoActivityPageResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "The caller's own tenant's BYO calls (its own key or its own endpoint) with the guardrail verdicts of each request.",
+        "tags": [
+          "usage"
+        ]
+      }
+    },
     "/api/v1/tenants/me/config": {
       "get": {
         "description": "Under API-key authentication this resolves to the key's **tenant**.",
@@ -93309,6 +95340,43 @@
         ]
       }
     },
+    "/api/v1/tenants/me/spend-caps": {
+      "get": {
+        "description": "A cap set by the platform on platform-funded spend at a provider. While `reached`, that provider’s platform-funded models are unavailable to the tenant (`SPEND_CAP_REACHED`); the tenant's own (BYO) providers are never capped. Under API-key authentication this resolves to the key's **tenant**.",
+        "operationId": "MySpendCapsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderSpendCapResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "No tenant context."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "The caller's own provider spend caps, with this month's platform-funded spend against each.",
+        "tags": [
+          "usage"
+        ]
+      }
+    },
     "/api/v1/tenants/me/usage-burndown": {
       "get": {
         "description": "Under API-key authentication this resolves to the key's **tenant**.",
@@ -93346,6 +95414,56 @@
           }
         ],
         "summary": "Allowances vs month-to-date usage vs days elapsed, with a linear exceed projection. Defaults to the current UTC month.",
+        "tags": [
+          "usage"
+        ]
+      }
+    },
+    "/api/v1/tenants/me/usage-latency": {
+      "get": {
+        "description": "TASK-1188 G3. From the per-call inference attempt record over `[from, to)`: the last 7 days by default, at most 31 (400 beyond). One row per provider, busiest first. Under API-key authentication this resolves to the key's **tenant**.",
+        "operationId": "MyUsageController_latency",
+        "parameters": [
+          {
+            "description": "Window start (inclusive), ISO 8601. Defaults to `to` minus 7 days.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Window end (exclusive), ISO 8601. Defaults to now. At most 31 days after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderLatencyResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          }
+        ],
+        "summary": "Latency (p50/p95, total and first token) and error rate per provider for the caller's own tenant.",
         "tags": [
           "usage"
         ]
@@ -95774,7 +97892,7 @@
       "name": "admin-inference-attempts"
     },
     {
-      "description": "Platform control over the shared GPU serving engine: what is loaded, on which card, on how much VRAM — and the super-admin load/unload surface. Distinct from AI Services, which stays read-only.",
+      "description": "The SYSTEM inference-engine registry (one row per engine the platform runs, each owning its platform self-hosted connection), and platform control over the shared GPU serving engine: what is loaded, on which card, on how much VRAM — the super-admin load/unload surface. Distinct from AI Services, which stays read-only.",
       "name": "admin-inference-engines"
     },
     {
@@ -95964,6 +98082,10 @@
     {
       "description": "Service-to-service verification of governed prompt pieces for a harness text call. Excluded from the public reference; reachable only with an internal service token.",
       "name": "internal-governed-prompts"
+    },
+    {
+      "description": "Alertmanager webhook that turns page/ticket alerts into platform-admin inbox items. Excluded from the public reference; reachable only with the dedicated alertmanager-webhook token.",
+      "name": "internal-alerts"
     },
     {
       "description": "Liveness, readiness, and dependency health probes.",

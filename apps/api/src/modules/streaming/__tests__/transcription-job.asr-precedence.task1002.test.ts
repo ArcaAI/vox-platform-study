@@ -155,17 +155,17 @@ describe('TASK-1002 — createStreamSession forwards consultationId to the ASR r
 });
 
 describe('TASK-1002 — transcribeFile forwards consultationId to the ASR resolver', () => {
-  const file = wavFixture(300);
+  const file = () => wavFixture(300); // fresh per call: the route deletes its spooled upload (TASK-1184)
 
   it('passes consultationId through to the resolver', async () => {
     const { controller, m } = build();
-    await controller.transcribeFile(file, { consultationId: 'c-2' } as never);
+    await controller.transcribeFile(file(), { consultationId: 'c-2' } as never);
     expect(m.asrResolver.resolve).toHaveBeenCalledWith({ tenantId: 'tenant-1', agentSlug: null, departmentId: null, consultationId: 'c-2' });
   });
 
   it('no consultationId on the request → the resolver is called with consultationId: null', async () => {
     const { controller, m } = build();
-    await controller.transcribeFile(file, {} as never);
+    await controller.transcribeFile(file(), {} as never);
     expect(m.asrResolver.resolve).toHaveBeenCalledWith({ tenantId: 'tenant-1', agentSlug: null, departmentId: null, consultationId: null });
   });
 });

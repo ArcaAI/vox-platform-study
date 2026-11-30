@@ -30,6 +30,7 @@ import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { GuardrailPolicyService } from '../guardrail-policy.service';
 import { parseGuardrailPolicyKeyCatalogue } from '../policy-key-catalogue';
 import { realCatalogue } from './real-catalogue';
+import { permissivePlatformTaskGate } from '../../ai-model/__tests__/permissive-model-gate';
 
 const GLIGUARD = 'model-gliguard';
 const PG2 = 'model-pg2';
@@ -123,6 +124,7 @@ function makeService() {
     }),
   };
   const routing = {
+    openPlatformTaskGate: permissivePlatformTaskGate(),
     resolveDefault: vi.fn(async (_t: string, taskKey: string) => {
       const id = ELECTED[taskKey];
       return { tenantId: SYSTEM_TENANT_ID, taskKey, source: id ? 'system' : null, policy: id ? { id: `policy-${taskKey}`, modelId: id } : null, model: id ? store[id] : null };

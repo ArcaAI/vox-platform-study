@@ -6,6 +6,9 @@
 // window the client sizes its attempts to is the window the gateway actually holds.
 
 import {
+  STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY,
+  STT_CLIENT_CONNECT_TIMEOUT_MS_KEY,
+  STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY,
   STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
   STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
   STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
@@ -24,6 +27,12 @@ export interface SttReconnectPolicy {
   maxDelayMs: number;
   /** How long the gateway keeps a dropped session resumable. */
   resumeGraceMs: number;
+  /** TASK-1184 W8 E1 — with audio unacked, how long the client waits for any inbound frame before it resumes. */
+  ackStallTimeoutMs: number;
+  /** TASK-1184 W8 E2 — how long a client connect attempt may take to the gateway's `ready` before it is abandoned. */
+  connectTimeoutMs: number;
+  /** TASK-1184 OD-W7-60 — how long a ready client may hear nothing before it pings and arms the ack-stall timer. */
+  idlePingIntervalMs: number;
 }
 
 export interface ResolvedSttReconnectPolicy {
@@ -37,6 +46,9 @@ const FIELDS = {
   baseDelayMs: STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
   maxDelayMs: STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
   resumeGraceMs: STT_RESUME_GRACE_MS_KEY,
+  ackStallTimeoutMs: STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY,
+  connectTimeoutMs: STT_CLIENT_CONNECT_TIMEOUT_MS_KEY,
+  idlePingIntervalMs: STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY,
 } as const satisfies Record<keyof SttReconnectPolicy, keyof typeof STT_GATEWAY_DEFAULTS>;
 
 const CODE_DEFAULTS: SttReconnectPolicy = {
@@ -44,6 +56,9 @@ const CODE_DEFAULTS: SttReconnectPolicy = {
   baseDelayMs: STT_GATEWAY_DEFAULTS[STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY],
   maxDelayMs: STT_GATEWAY_DEFAULTS[STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY],
   resumeGraceMs: STT_GATEWAY_DEFAULTS[STT_RESUME_GRACE_MS_KEY],
+  ackStallTimeoutMs: STT_GATEWAY_DEFAULTS[STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY],
+  connectTimeoutMs: STT_GATEWAY_DEFAULTS[STT_CLIENT_CONNECT_TIMEOUT_MS_KEY],
+  idlePingIntervalMs: STT_GATEWAY_DEFAULTS[STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY],
 };
 
 /**

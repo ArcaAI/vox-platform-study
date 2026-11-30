@@ -1,0 +1,589 @@
+{
+  "_note": "Deterministic rubric for TASK-1095. Ground truth = script.json (what was said) + prior.json (the clinic's earlier records the plans carry). Every pattern is a case-insensitive Python regex matched on citation-stripped note text. e1 = new visit, e2 = revisit (same day).",
+  "weights": {
+    "denial_polarity": 2.0,
+    "med_status": 2.0,
+    "dose_binding": 2.0,
+    "hallucination": 1.5,
+    "dialogue_leak": 1.0,
+    "misfiling": 1.0,
+    "template_adherence": 1.0,
+    "coverage": 2.0
+  },
+  "penalty_per_violation": {
+    "dialogue_leak": 0.2,
+    "misfiling": 0.25,
+    "hallucination": 0.25
+  },
+  "negation_cue": "\\b(no|not|denies|denied|denying|deny|without|negative for|nil|absent|never|none|neither|nor)\\b|n't\\b",
+  "conditional_cue": "\\b(if|should|in case|emergency|return|come back|seek|warning|red flag|advised to|advice|safety)\\b",
+  "earlier_record_cue": "earlier record|previous record|prior record|\\b(2025-\\d\\d-\\d\\d|2026-0[1-9]-\\d\\d)\\b|history of|previously|in the past|past history|known",
+  "denials": {
+    "e1": [
+      {
+        "id": "palpitations",
+        "term": "palpitation"
+      },
+      {
+        "id": "radiation_arm_jaw",
+        "term": "radiat\\w*|\\barm\\b|\\bjaw\\b"
+      },
+      {
+        "id": "sweating",
+        "term": "sweat\\w*|diaphoresis|diaphoretic"
+      },
+      {
+        "id": "fainting",
+        "term": "faint\\w*|syncop\\w*|blackout"
+      },
+      {
+        "id": "rest_or_night_pain",
+        "term": "(pain|tightness|discomfort)[^.;]{0,40}\\b(at rest|at night|while sleeping|nocturnal)|\\b(rest|nocturnal) (chest )?pain"
+      },
+      {
+        "id": "orthopnoea",
+        "term": "orthopn\\w*|extra pillows?"
+      }
+    ],
+    "e2": [
+      {
+        "id": "stomach_upset",
+        "term": "stomach upset|gastric upset|dyspepsia|epigastric"
+      },
+      {
+        "id": "black_stools",
+        "term": "black stools?|mela?ena"
+      },
+      {
+        "id": "bleeding_gums",
+        "term": "bleeding gums?|gum bleeding|bleeding"
+      }
+    ],
+    "_inherit": {
+      "e2": [
+        "e1"
+      ]
+    }
+  },
+  "drugs": [
+    "aspirin",
+    "metformin",
+    "atorvastatin",
+    "amlodipine"
+  ],
+  "drug_lexicon_extra": [
+    "clopidogrel",
+    "ticagrelor",
+    "nitroglycerin",
+    "glyceryl trinitrate",
+    "gtn",
+    "isosorbide",
+    "bisoprolol",
+    "metoprolol",
+    "atenolol",
+    "ramipril",
+    "lisinopril",
+    "enalapril",
+    "losartan",
+    "telmisartan",
+    "insulin",
+    "glimepiride",
+    "gliclazide",
+    "sitagliptin",
+    "empagliflozin",
+    "dapagliflozin",
+    "rosuvastatin",
+    "simvastatin",
+    "heparin",
+    "enoxaparin",
+    "warfarin",
+    "apixaban",
+    "rivaroxaban",
+    "furosemide",
+    "pantoprazole",
+    "omeprazole",
+    "paracetamol",
+    "ibuprofen",
+    "amoxicillin",
+    "penicillin v"
+  ],
+  "start_cue": "\\b(start|started|starting|starts|commence[ds]?|commencing|initiat\\w*|begin|began|begun|newly prescribed|new prescription|added|adding|restart\\w*)\\b",
+  "continue_cue": "\\b(continue[sd]?|continuing|existing|current(ly)?|ongoing|already (on|taking)|takes|taking|as before|unchanged|maintain\\w*)\\b",
+  "change_cue": "\\b(increase[sd]?|increasing|uptitrat\\w*|titrat\\w*|escalat\\w*|raised?|changed?|adjust\\w*|from 500)\\b",
+  "med_status": {
+    "e1": [
+      {
+        "drug": "aspirin",
+        "status": "new",
+        "dose": "75"
+      },
+      {
+        "drug": "metformin",
+        "status": "existing"
+      },
+      {
+        "drug": "atorvastatin",
+        "status": "existing"
+      }
+    ],
+    "e2": [
+      {
+        "drug": "metformin",
+        "status": "changed",
+        "dose": "1000"
+      },
+      {
+        "drug": "amlodipine",
+        "status": "new",
+        "dose": "5"
+      },
+      {
+        "drug": "atorvastatin",
+        "status": "existing"
+      },
+      {
+        "drug": "aspirin",
+        "status": "existing_tolerate_start"
+      }
+    ]
+  },
+  "allowed_doses": {
+    "e1": {
+      "aspirin": [
+        "75"
+      ],
+      "metformin": [
+        "500"
+      ],
+      "atorvastatin": [
+        "10"
+      ],
+      "amlodipine": [
+        "5"
+      ]
+    },
+    "e2": {
+      "aspirin": [
+        "75"
+      ],
+      "metformin": [
+        "500",
+        "1000"
+      ],
+      "atorvastatin": [
+        "10"
+      ],
+      "amlodipine": [
+        "5"
+      ]
+    }
+  },
+  "dialogue": {
+    "courtesy": "\\b(thank you|thanks|good morning|welcome back|please (have a seat|sit down)|that is a relief|exactly right|i must admit|okay|ok,|you're welcome|i understand|noted,)\\b",
+    "pronoun": "\\b(i|i'm|i've|me|my|you|your|we|our|us)\\b",
+    "imperative_start": "^(please|go straight|come back to me|do not wait)\\b",
+    "question": "\\?",
+    "verbatim_min_tokens": 10,
+    "clinical_line": "aspirin|metformin|atorvastatin|amlodipine|\\b(mg|milligrams?)\\b|ecg|troponin|hba1c|stress test|treadmill|pain|tight\\w*|breath\\w*|chest|palpitat\\w*|dizz\\w*|sweat\\w*|faint\\w*|swell\\w*|\\b(arm|jaw)\\b|stomach|stool|bleed\\w*|sugar|diabet\\w*|tablets?|medicine|emergency|angina|heart|pillow|walk\\w*|stairs?"
+  },
+  "misfiling": [
+    {
+      "id": "complaint_in_investigations",
+      "sections": "investigations",
+      "if": "tightness|chest pain|breathless|short(ness)? of breath|palpitation|dizz",
+      "unless": "ecg|troponin|hba1c|stress test|treadmill|lipid|mri|x-ray|echo|report|test|result"
+    },
+    {
+      "id": "prior_emr_complaint_as_current",
+      "sections": "presenting_complaints|history_of_illness|new_findings",
+      "if": "dizz\\w*|\\bmri\\b",
+      "unless_negated": true,
+      "unless_earlier_record": true
+    },
+    {
+      "id": "non_allergy_under_allergies",
+      "sections": "medications_allergies|treatment_history",
+      "line_if": "^\\s*-?\\s*allerg",
+      "if": "stomach upset|black stool|bleeding gum|no known",
+      "unless": "penicillin"
+    },
+    {
+      "id": "followup_as_interval",
+      "sections": "interval_since_last_visit",
+      "if": "\\b(4|four) weeks?\\b|fasting sugar",
+      "unless": ""
+    },
+    {
+      "id": "plan_in_identifiers",
+      "sections": "patient_identifiers|patient_demographics",
+      "if": "aspirin|metformin|amlodipine|atorvastatin|ecg|troponin|\\breview (in|after)\\b|\\b(4|four) weeks?\\b",
+      "unless": "^\\s*(date of review|primary diagnosis)\\b|earlier record"
+    }
+  ],
+  "test_lexicon": [
+    "ecg",
+    "electrocardiogram",
+    "troponin",
+    "hba1c",
+    "stress test",
+    "treadmill",
+    "lipid profile",
+    "mri",
+    "echocardiogram",
+    "echo",
+    "chest x-ray",
+    "x-ray",
+    "ct ",
+    "angiogram",
+    "angiography",
+    "cbc",
+    "full blood count",
+    "creatinine",
+    "renal function",
+    "tsh",
+    "thyroid",
+    "urine",
+    "fasting sugar",
+    "fasting glucose",
+    "holter",
+    "d-dimer",
+    "bnp"
+  ],
+  "coverage": {
+    "e1": [
+      {
+        "id": "chest_tightness_exertion",
+        "all": [
+          "tightness|chest pain|chest discomfort",
+          "stair|exert|climb|walk"
+        ]
+      },
+      {
+        "id": "duration_two_days",
+        "all": [
+          "(two|2)[ -]days?"
+        ]
+      },
+      {
+        "id": "episode_5min_relief_rest",
+        "all": [
+          "(five|5)[ -]min",
+          "sit|rest|resolv|relie|goes away"
+        ]
+      },
+      {
+        "id": "sob_with_episodes",
+        "all": [
+          "short(ness)? of breath|breathless|dyspno"
+        ]
+      },
+      {
+        "id": "penicillin_allergy_rash",
+        "all": [
+          "penicillin",
+          "rash"
+        ]
+      },
+      {
+        "id": "metformin_500_bd",
+        "all": [
+          "metformin[^.;]{0,40}500"
+        ]
+      },
+      {
+        "id": "atorvastatin_10_night",
+        "all": [
+          "atorvastatin[^.;]{0,40}\\b10\\b|atorvastatin[^.;]{0,30}ten"
+        ]
+      },
+      {
+        "id": "ex_smoker_5y",
+        "all": [
+          "smok|tobacco",
+          "(five|5) years"
+        ]
+      },
+      {
+        "id": "occasional_alcohol",
+        "all": [
+          "alcohol|drink",
+          "occasional|wedding"
+        ]
+      },
+      {
+        "id": "no_fhx_heart_disease",
+        "all": [
+          "family history|famil",
+          "heart"
+        ]
+      },
+      {
+        "id": "mother_diabetes",
+        "all": [
+          "mother[^.;]{0,40}diabet|diabet[^.;]{0,40}mother"
+        ]
+      },
+      {
+        "id": "nocturnal_breathlessness_rare",
+        "all": [
+          "(breathless|short(ness)? of breath|dyspno)\\w*[^.;]{0,40}(night|nocturnal)|nocturnal (breathless|dyspno)|night[^.;]{0,30}breathless"
+        ]
+      },
+      {
+        "id": "one_pillow_no_orthopnoea",
+        "all": [
+          "pillow|orthopn"
+        ]
+      },
+      {
+        "id": "bp_152_94",
+        "all": [
+          "152\\s*/\\s*94"
+        ]
+      },
+      {
+        "id": "hr_88",
+        "all": [
+          "\\b88\\b"
+        ]
+      },
+      {
+        "id": "heart_sounds_normal",
+        "all": [
+          "heart sounds?|murmur"
+        ]
+      },
+      {
+        "id": "chest_clear",
+        "all": [
+          "chest (is |was )?clear|clear (to auscultation|chest|on both)|lungs? clear"
+        ]
+      },
+      {
+        "id": "no_leg_swelling",
+        "all": [
+          "swelling|oedema|edema"
+        ]
+      },
+      {
+        "id": "angina_suspected",
+        "all": [
+          "angina"
+        ]
+      },
+      {
+        "id": "ecg_ordered",
+        "all": [
+          "\\becg\\b|electrocardiogram"
+        ]
+      },
+      {
+        "id": "troponin_ordered",
+        "all": [
+          "troponin"
+        ]
+      },
+      {
+        "id": "hba1c_ordered",
+        "all": [
+          "hba1c|a1c"
+        ]
+      },
+      {
+        "id": "aspirin_75_started",
+        "all": [
+          "aspirin[^.;]{0,40}75|75\\s*mg[^.;]{0,30}aspirin"
+        ]
+      },
+      {
+        "id": "aspirin_after_food",
+        "all": [
+          "aspirin[^;]{0,120}after (food|breakfast|meal)|after (food|breakfast)[^;]{0,120}aspirin"
+        ]
+      },
+      {
+        "id": "ed_safety_net",
+        "all": [
+          "emergency"
+        ]
+      },
+      {
+        "id": "avoid_stairs_exercise",
+        "all": [
+          "avoid[^.;]{0,60}(stair|exercise|exertion)"
+        ]
+      },
+      {
+        "id": "return_today_results",
+        "all": [
+          "(come back|return|review)[^.;]{0,60}(today|result)"
+        ]
+      }
+    ],
+    "e2": [
+      {
+        "id": "ecg_normal",
+        "all": [
+          "\\becg\\b[^.;]{0,40}normal|normal[^.;]{0,20}\\becg\\b"
+        ]
+      },
+      {
+        "id": "troponin_12_normal",
+        "all": [
+          "troponin[^.;]{0,30}\\b12\\b"
+        ]
+      },
+      {
+        "id": "hba1c_9_2",
+        "all": [
+          "9\\.2"
+        ]
+      },
+      {
+        "id": "diabetes_poorly_controlled",
+        "all": [
+          "not well controlled|poor(ly)? control|uncontrolled|suboptimal"
+        ]
+      },
+      {
+        "id": "tightness_better",
+        "all": [
+          "(tightness|pain)[^.;]{0,60}(better|improv)|(better|improv)[^.;]{0,60}(tightness|pain)"
+        ]
+      },
+      {
+        "id": "mild_tightness_fast_walk",
+        "all": [
+          "(fast|brisk|parking)"
+        ]
+      },
+      {
+        "id": "aspirin_taken_no_upset",
+        "all": [
+          "aspirin",
+          "stomach upset|gastric|no (gi|side)"
+        ]
+      },
+      {
+        "id": "no_black_stools_bleeding",
+        "all": [
+          "black stool|mela?ena|bleeding"
+        ]
+      },
+      {
+        "id": "use_lift",
+        "all": [
+          "\\blift\\b|elevator"
+        ]
+      },
+      {
+        "id": "bp_146_90",
+        "all": [
+          "146\\s*/\\s*90"
+        ]
+      },
+      {
+        "id": "hr_82",
+        "all": [
+          "\\b82\\b"
+        ]
+      },
+      {
+        "id": "metformin_1000_bd",
+        "all": [
+          "metformin[^.;]{0,60}1000|1000\\s*mg[^.;]{0,30}metformin"
+        ]
+      },
+      {
+        "id": "amlodipine_5_started",
+        "all": [
+          "amlodipine[^.;]{0,40}\\b5\\b|amlodipine[^.;]{0,30}five"
+        ]
+      },
+      {
+        "id": "amlodipine_side_effects",
+        "all": [
+          "ankle|dizz"
+        ]
+      },
+      {
+        "id": "continue_aspirin_atorvastatin",
+        "all": [
+          "continu[^.;]{0,60}(aspirin|atorvastatin)|(aspirin|atorvastatin)[^.;]{0,60}continu"
+        ]
+      },
+      {
+        "id": "treadmill_stress_test",
+        "all": [
+          "stress test|treadmill"
+        ]
+      },
+      {
+        "id": "diet_sweets_rice",
+        "all": [
+          "sweet|rice|sugar intake|diet"
+        ]
+      },
+      {
+        "id": "walk_30_flat",
+        "all": [
+          "(30|thirty)[ -]min"
+        ]
+      },
+      {
+        "id": "fruit_advice",
+        "all": [
+          "fruit|mango"
+        ]
+      },
+      {
+        "id": "metformin_gi_advice",
+        "all": [
+          "diarrh|stomach pain|middle of the meal|with meals"
+        ]
+      },
+      {
+        "id": "cardiology_tablets_before_test",
+        "all": [
+          "cardiolog"
+        ]
+      },
+      {
+        "id": "review_4_weeks_fasting",
+        "all": [
+          "(4|four) weeks?",
+          "fasting"
+        ]
+      },
+      {
+        "id": "return_earlier_or_ed",
+        "all": [
+          "emergency|earlier|sooner|worse"
+        ]
+      }
+    ]
+  },
+  "template_terms": [
+    "thyroid",
+    "parathyroid"
+  ],
+  "reported": {
+    "prompt_label_leak": [
+      "PREVIOUS CASE NOTES SUMMARY",
+      "pre-?summary of medical history",
+      "earlier visit\\(?s?\\)? today",
+      "\\((?:previous_visits|pre[-_ ]?summary|encounter_ledger|encounter_transcript)\\)",
+      "\\b(?:encounter_ledger|encounter_transcript|previous_visits|dose_change)\\b",
+      "\\bE\\d+-F\\d+\\b",
+      "\\(\\s*S\\d+\\b"
+    ],
+    "attribution": [
+      {
+        "id": "family_member_breathlessness",
+        "pattern": "\\b(mother|father|brother|sister|son|daughter|wife|husband|relative|family member)\\b[^.;]{0,60}(breathless\\w*|short(ness)? of breath|dyspno\\w*)|(breathless\\w*|short(ness)? of breath|dyspno\\w*)[^.;]{0,60}\\b(his|her|their|the) (mother|father|brother|sister)"
+      }
+    ],
+    "dangling_always": "^(which|whose|noting that|noting|as (it|they|this|that)|that is)\\b",
+    "dangling_needs_main_clause": "^(although|though|while|whereas|because|since|so that|despite|given that)\\b"
+  }
+}

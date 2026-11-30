@@ -26,7 +26,7 @@
  */
 
 /** The capability a connection row serves. Mirrors `ProviderService` in @arcaai/applications. */
-export type ProviderService = 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
+export type ProviderService = 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment' | 'nlp';
 
 /**
  * Every capability, in the gateway's declared order. Pinned to the OpenAPI
@@ -41,6 +41,8 @@ export const PROVIDER_SERVICES = [
   'vector',
   'model-registry',
   'deployment',
+  // TASK-1188 P3-OD-5 — the platform's own NLP engine plane: one SYSTEM row, never a tenant row.
+  'nlp',
 ] as const satisfies readonly ProviderService[];
 
 /** Narrowing guard for a `?psvc=` query param or any other untrusted string. */
