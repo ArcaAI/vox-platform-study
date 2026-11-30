@@ -1,5 +1,11 @@
 # Tenant Admin User Guide
 
+Last verified: 2026-11-30 against `hope-v2@9454ba28f` (screenshots under `images/tenant-admin/` were
+captured earlier; where a caption and the screen differ, the screen and the text of this guide win).
+For a tour of every console screen (platform administration, playgrounds, AI providers), use the
+[Admin Console User Guide](./admin-console-user-guide.md); this guide is the tenant administrator's
+onboarding path through it.
+
 You are the administrator of a HOPE tenant. This guide walks the console, in the order a new
 tenant actually needs it: sign in, name your departments and clinicians, settle consent, declare
 what a consultation carries, publish it, point agents and workflows at it, issue a key to your
@@ -7,11 +13,15 @@ integrator, and watch the first consultations come through.
 
 Everything here is a click-path in the admin console. There is no code, and nothing to install.
 Your integrator's half — the credentials, the types, the calls — is
-[the Client-side Development & Integration Guide](./client-integration-guide.md).
+[the Client-side Development & Integration Guide](./client-integration-guide.md); the life of a
+consultation (statuses, auto-close, reopen) is in the
+[Consultation Session Lifecycle](./consultation-session-lifecycle.md).
 
 One habit worth forming now: **changes take effect the moment you publish them.** Consultations
 opened after a publish use the new version; ones already open do not change under a clinician's
 hands.
+
+Contents: [Sign in and orient](#1-sign-in-and-orient) · [Departments — the code your integrator sends](#2-departments--the-code-your-integrator-sends) · [Clinicians and auto-provisioning](#3-clinicians-and-auto-provisioning) · [Consent and the PHI posture, before the first consultation](#4-consent-and-the-phi-posture-before-the-first-consultation) · [Define the context schema](#5-define-the-context-schema) · [Publish, and read what it will do](#6-publish-and-read-what-it-will-do) · [Agents per department](#7-agents-per-department) · [Workflows](#8-workflows) · [Issue an API key](#9-issue-an-api-key) · [Watch a consultation](#10-watch-a-consultation) · [What each refusal means to your integrator](#11-what-each-refusal-means-to-your-integrator) · [Troubleshooting — five symptoms and the screen that answers](#12-troubleshooting--five-symptoms-and-the-screen-that-answers) · [Related](#related)
 
 ---
 
@@ -20,14 +30,16 @@ hands.
 Open the console and sign in with your administrator account.
 
 ![Sign-in screen](./images/tenant-admin/01-sign-in.png)
-_The sign-in screen. Fill in Username and Password; put your organization's short code in "Tenant key (optional for super admins)" so you land in your own tenant._
+_The sign-in screen. Fill in Username and Password; put your organization's short code in "Tenant key or ID (optional for super admins)" so you land in your own tenant._
 
-The left rail groups everything by domain — **Tenancy**, **Knowledge & Agents**, **Clinical**,
-**Workflow & Harness**, **Identity & Access**. The rest of this guide names the screen you want in
-that rail.
+The left rail groups everything by domain — **Overview**, **Tenancy**, **Platform Ops**,
+**AI Platform**, **Knowledge & Agents**, **Clinical**, **Workflow & Harness**, **Identity & Access**
+and **Playground**. A domain appears only when at least one of its screens is open to you
+(**Workflow & Harness** also needs the platform's console feature switch). The rest of this guide
+names the screen you want in that rail.
 
 If you are a platform administrator rather than a tenant administrator, you also have to pick which
-tenant you are acting on. Once you do, a banner reading _"Acting on «Your Tenant»"_ appears on
+tenant you are acting on. Once you do, a banner reading _"Acting on: «Your Tenant»"_ appears on
 every screen that changes data. If you see that banner naming a tenant you did not expect, stop and
 switch before you touch anything.
 
@@ -50,6 +62,10 @@ Practical advice:
   configuration, and renaming one breaks every request that still sends the old value.
 - Create a department for every clinic area that needs its own note. Two areas that write the same
   note do not need two departments.
+- A department also has a **Note generation trigger** (*Manual*, *Automatic on stop*, or *Inherit*,
+  which follows the tenant setting): whether the note is written when the doctor stops recording, or
+  only when the doctor presses Generate Summary.
+- A consultation's department is fixed when it opens: changing it afterwards is refused (`DEPARTMENT_FIXED_AT_OPEN`).
 - Tell your integrator the code list as soon as it is settled. An unknown code is refused at the
   moment a consultation is opened, so a typo shows up as "no consultation was created", not as a
   quiet fallback.
@@ -356,15 +372,20 @@ A failed run adds a plain sentence and the raw reason underneath:
 That raw line is the one to send your integrator — it names exactly what was wrong. **View run**
 opens the run itself, where you can see which step failed.
 
-### How long a finished consultation waits for sign-off
+### How long an unsigned consultation stays open
 
-Once the doctor stops recording and the final note is ready, the consultation waits for the
-doctor's approval (in ALaaS: **Save** or **Submit**). If nobody approves in time, it is closed
-**unsigned** (`CLOSED_INCOMPLETE`) — the doctor can still sign it later, or resume recording.
+Once the doctor stops recording and the note is ready, the consultation waits for the doctor's
+approval (in ALaaS: **Copy to EMR**, edited or as generated — a plain _Save_ keeps only a draft). If
+nobody touches the consultation for long enough, HOPE closes it **unsigned**
+(`CLOSED_INCOMPLETE`, reason _Auto_) — the doctor can still sign it later or reopen it.
 
-**Settings → Consultation Pipeline → Consultation completion timeout (minutes)** sets how long it
-waits for your tenant. Leave it unset to follow the platform default (5 minutes); **Reset** returns
-to the default. The whole life of a consultation, and what each state means, is in the
+**Platform Ops → Settings registry → _Consultation auto-close_** sets this for your tenant, either
+as _idle for N hours_ (15 minutes to 7 days; platform default 12 hours) or as _a time of day_ in
+your consultation-day time zone. Leave it unset to follow the platform default; **Reset** returns
+to it. The settings *Allow reopening a completed consultation*, *Exclusive capture* and *Stop is
+final* sit beside it. The older *Consultation completion timeout* setting is deprecated and no
+longer read. The Harness policy screen shows the derived wait read-only. The whole life of a
+consultation, and what each state means, is in the
 [Consultation Session Lifecycle](consultation-session-lifecycle.md) guide.
 
 ---
@@ -421,5 +442,7 @@ Two rules that resolve most of the remaining confusion:
 ## Related
 
 - [Client-side Development & Integration Guide](./client-integration-guide.md) — your integrator's half
+- [Admin Console User Guide](./admin-console-user-guide.md) — every screen, including the platform-admin ones
+- [Consultation Session Lifecycle](./consultation-session-lifecycle.md) — statuses, auto-close, reopen
 - The console's own **Developer** page carries the same refusal codes and key presets, rendered live
   from the platform, plus the commands your integrator runs

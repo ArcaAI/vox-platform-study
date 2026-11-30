@@ -1,5 +1,7 @@
 # Research Report: Whisper ONNX Runtime & Optimum Inference Optimization (2025–2026)
 
+> Status: historical research; the browser SDK no longer runs in-browser models (SDK 4.0.0), ASR is server-side. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-02-12  
 **Topic**: Whisper model inference optimization using ONNX Runtime and Hugging Face Optimum  
 **Scope**: Production best practices, batched inference, per-call overhead, faster-whisper comparison, CPU/Apple Silicon tuning

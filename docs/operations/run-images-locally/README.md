@@ -1,8 +1,9 @@
 # Running a HOPE image anywhere, including your laptop
 
-## Summary
-
-A HOPE image holds code and build identity only. Every environment value (hosts, origins, credentials, endpoints) is given when the container starts, so the image CI built for dev also runs on staging, prod, on-prem and `localhost`. This page shows how, and how to check that an image really carries no environment value. Source: TASK-1184 (follow-up to BUG-101 / issue #101).
+Purpose: a HOPE image holds code and build identity only; every environment value is given when the container starts, so the image CI built for dev also runs on staging, prod, on-prem and `localhost`.
+This page shows how, and how to check that an image carries no environment value (TASK-1184).
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (Dockerfiles, `.github/services.json`, `.gitlab/ci/verify-deploy.sh`); the admin-console and gateway checks in the dated table below were run on 2026-11-20 and not repeated.
+See also: [ci-cd-variables](../ci-cd-variables/README.md#runtime-values-in-the-deployment-repo) · [`infrastructure/README.md`](../../../infrastructure/README.md) · [deployment/README.md](../deployment/README.md)
 
 ## The contract
 
@@ -12,14 +13,14 @@ A HOPE image holds code and build identity only. Every environment value (hosts,
 - `/app/build-info.json` (version, commit) is the only thing CI bakes in. It is identity, not configuration.
 - The one bootstrap default left is `TEMPORAL_ADDRESS=temporal:7233` in `apps/harness/Dockerfile`, a transport address that any `-e TEMPORAL_ADDRESS=...` overrides.
 
-Where each environment's values live in a cluster: `docs/operations/ci-cd-variables/README.md` (runtime section). The same names work as `docker run -e`.
+Where each environment's values live in a cluster: [ci-cd-variables](../ci-cd-variables/README.md#runtime-values-in-the-deployment-repo). The same names work as `docker run -e`.
 
 ## Get an image
 
-From a registry (CI pushes every build as `sha-<sha8>` only; dev runs one of them; only the 5 newest builds are kept; log in first):
+From the registry (CI pushes every build as `sha-<sha8>` only; only the 5 newest builds per image are kept; log in first; the host is the `PUBLIC_REGISTRY_HOST` variable in [ci-cd-variables](../ci-cd-variables/README.md#registry-and-images)):
 
 ```bash
-docker pull registry.taphuynh.dev/arca/hope-v2/admin-console:sha-<sha8>
+docker pull <registry-host>/arca/hope-v2/admin-console:sha-<sha8>
 ```
 
 Or build it from a checkout, as CI does. Every `BUILD_*` argument is required, because the last layer writes `build-info.json`:
@@ -33,7 +34,7 @@ docker build --load -f apps/admin-console/Dockerfile -t local/hope-admin-console
   --build-arg BUILD_CI_PIPELINE_ID= --build-arg BUILD_CI_PIPELINE_URL= .
 ```
 
-Dockerfile and build context of every image: `.github/services.json`. Use `--load` when your default builder is not the local daemon (a `docker-container` buildx builder keeps the image in its own cache).
+Dockerfile and build context of every image: [`.github/services.json`](../../../.github/services.json). Use `--load` when your default builder is not the local daemon (a `docker-container` buildx builder keeps the image in its own cache).
 
 ## Admin console
 
@@ -55,7 +56,7 @@ docker run --rm -p 3000:3000 \
   local/hope-admin-console:dev
 ```
 
-The two gateway values differ on a laptop: the container reaches the host as `host.docker.internal`, but your browser reaches it as `localhost`. On-prem, issue #101's deployment would set `CONSOLE_GATEWAY_ORIGIN=http://192.168.112.6:32458`.
+The two gateway values differ on a laptop: the container reaches the host as `host.docker.internal`, but your browser reaches it as `localhost`. On-prem you would set `CONSOLE_GATEWAY_ORIGIN` to the gateway's address as the browser reaches it, for example `http://<gateway-host>:<port>`.
 
 Check what the browser will be told:
 
@@ -65,7 +66,7 @@ curl -s http://localhost:3000/login | grep -o '__HOPE_RUNTIME_CONFIG__=[^;]*' | 
 
 ## Gateway and Python services
 
-They need the data plane: Postgres, Redis, Vault, Temporal, MinIO, Qdrant. Start it with `pnpm infra:dev:up` (see `infrastructure/README.md`), then give the container the same variables `pnpm stack:dev` uses, with the hosts rewritten for the container:
+They need the data plane: Postgres, Redis, Vault, Temporal, MinIO, Qdrant. Start it with `pnpm infra:dev:up` (see [`infrastructure/README.md`](../../../infrastructure/README.md)), then give the container the same variables `pnpm stack:dev` uses, with the hosts rewritten for the container:
 
 ```bash
 sed 's/localhost/host.docker.internal/g; s/127\.0\.0\.1/host.docker.internal/g' .env.dev > "$HOME/.hope-api.docker.env"
@@ -78,18 +79,18 @@ The converted file holds your dev credentials, so it is written OUTSIDE the chec
 
 ```bash
 docker run --rm --entrypoint sh local/hope-admin-console:dev \
-  -c "grep -rlE 'taphuynh\.dev|localhost:8868' /app/apps/admin-console/.next/static | wc -l"   # 0
+  -c "grep -rlE '<your-domain>|localhost:8868' /app/apps/admin-console/.next/static | wc -l"   # 0
 docker image inspect local/hope-api:dev --format '{{json .Config.Env}}'                          # no hosts
 ```
 
-After a deploy, CI checks the running environment the same way (`.gitlab/ci/verify-deploy.sh`). It confirms the gateway serves the promoted build and that the console names this environment's gateway.
+After a deploy, CI checks the running environment the same way ([`verify-deploy.sh`](../../../.gitlab/ci/verify-deploy.sh)). It confirms the gateway serves the promoted build and that the console names this environment's gateway.
 
 ## Verified (2026-11-20, TASK-1184)
 
 | Check | Result |
 |---|---|
 | `admin-console` built from `55d77ea12`, bundle grep | 0 files |
-| Same image, `CONSOLE_GATEWAY_ORIGIN=http://192.168.112.6:32458` | `/login` serves `{"gatewayOrigin":"http://192.168.112.6:32458"}`; `/api/health` healthy |
+| Same image, `CONSOLE_GATEWAY_ORIGIN` set | `/login` serves the configured `gatewayOrigin`; `/api/health` healthy |
 | Same image, variable unset | `/login` serves `{}` (same-origin) |
 | `verify-deploy.sh` against both containers | passes on the right origin; fails, naming both origins, on a wrong one |
 | `api` image with no data plane | exits at start, naming the missing variable (fail closed) |

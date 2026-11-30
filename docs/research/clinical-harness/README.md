@@ -1,5 +1,7 @@
 # Clinical Documentation Harness Research — a dated research archive
 
+> Status: current research reference for the Clinical Documentation Harness (dated 2026-06, engineering research, not legal advice). Status checked 2026-11-30; body is as written at its date.
+
 Detailed, fully-cited research backing the Clinical Documentation Harness design, produced
 2026-06-02 (5 parallel deep-research agents) plus a 2026-06-05 addition (SOTA harness
 implementation). This is a point-in-time research record, not current guidance — each document is

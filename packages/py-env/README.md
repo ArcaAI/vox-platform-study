@@ -5,6 +5,8 @@ One implementation of the monorepo's env-file contract for the six Python servic
 their own justification for a separate package: container-aware CPU allowance, build-identity
 reading, and service self-registration/heartbeat.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 Before TASK-558 the Python services each carried their own copy of `_load_dotenv_into_environ()`
 (four near-identical bodies) or a bare `dotenv.load_dotenv()`. Every copy walked the tree
 collecting `.env` only — never `.env.dev`. The TypeScript gateway, meanwhile, reads `.env.dev`
@@ -22,6 +24,8 @@ nothing to the other half.
 | `src/hope_env/build_info.py` | `BuildInfo`, `BuildInfoReader` — reads the Dockerfile-baked build-identity contract, mirroring the TS reader |
 | `src/hope_env/service_registration.py` | `start_registration`/`stop_registration` — self-registration + heartbeat client |
 | `src/hope_env/redis_connection.py` | TASK-1184 W1 — the Redis connection spec (`redis_spec_from_env`: standalone · sentinel · cluster, same variables as the TS `parseRedisConnectionSpec`) and role factories `create_redis` (command · blocking-reader · pubsub) / `create_sync_redis` (Dramatiq broker), with the `redis-py#3874` Sentinel re-resolve workaround. Needs the `redis` extra; never imported by the root package |
+| `src/hope_env/redis_keys.py` | TASK-1184 W5b — Redis Cluster key slots (`key_hash_slot`, `assert_same_slot`) and the Cluster-aware keyspace walk; the Python half of the gateway's `redis-slot.ts` / `redis-scan.ts` |
+| `src/hope_env/vault_transit.py` | Vault transit data-key client (AppRole) shared by the harness and the batch-STT worker for Temporal payload envelope encryption (TASK-1108, TASK-1184) |
 | `src/hope_env/placeholders.py` | `PLACEHOLDER_SENTINEL`, `is_placeholder`, `real_secret`, `first_real_secret` — the `CHANGE_ME` unfilled-secret sentinel |
 | `tests/` | pytest suite: `test_load_env.py`, `test_settings_sources.py`, `test_cpu.py`, `test_build_info.py`, `test_service_registration.py`, `test_placeholders.py` |
 
@@ -170,6 +174,10 @@ Every credential-bearing field across the six services is typed `SecretStr`, so 
 A `uv` workspace member (root `pyproject.toml`) and an editable install in the shared conda env
 `arcaenv` (`scripts/setup-python-env.sh`). Every service declares it as
 `hope-env = { workspace = true }`.
+
+## Used by
+
+All of `apps/{stt,text,guardrail,nlp,harness,tts,vllm}` (declared in each `pyproject.toml`; `vllm` by path, the rest as `{ workspace = true }`).
 
 ## Related
 

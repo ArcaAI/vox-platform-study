@@ -1,9 +1,11 @@
-# Model Retention & Lifecycle — Operator Runbook
+# Model retention and lifecycle: operator runbook
 
-**Owner**: Platform / Inference · **Introduced**: 2026-07-21 · **Last updated**: 2026-07-20 · **Last verified**: 2026-07-21
+Purpose: how HOPE decides when a model is loaded, how long it stays resident, and how an operator changes that at runtime without a redeploy.
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (settings descriptors in
+[`service-runtime.descriptors.ts`](../../../packages/applications/src/services/settings-registry/descriptors/service-runtime.descriptors.ts); service sources not re-read).
+See also: [inference README](README.md) · [py-runtime-models README](../../../packages/py-runtime-models/README.md) · [`model-and-config-plane.md`](../../architecture/model-and-config-plane.md)
 
-How HOPE decides when a model is loaded, how long it stays resident, and how an
-operator changes that at runtime **without a redeploy**.
+Contents: [1 Summary](#1-the-one-paragraph-version) · [2 Settings keys](#2-settings-keys) · [3 Owners](#3-who-owns-retention-for-which-engine) · [4 Eviction](#4-eviction-order-and-the-two-guards) · [5 VRAM](#5-vram-awareness) · [6 Metrics](#6-dashboard--metrics) · [7 tts](#7-tts-engines-load-lazily) · [8 Runbook](#8-runbook--common-tasks)
 
 ---
 
@@ -41,8 +43,7 @@ All keys are `globalOnly`, `tier: global-kv`, system-scoped (never tenant-set).
 ### 2a. Which services actually read these keys
 
 Set a key here and it reaches every service in this table within one refresh
-window, with no redeploy. **That is all six** — in earlier builds,
-guardrail, harness and tts silently ignored the console and ran on env.
+window, with no redeploy. All six read the control plane.
 
 | Service | Reads the control plane | Client | Refresh trigger |
 |---|---|---|---|
@@ -70,19 +71,10 @@ gateway is unreachable): `GUARDRAIL_V2_MODEL_CACHE_TTL_S` /
 > TTL — the service clamps it to 3600. Setting `30` clamps up to 60. This is
 > deliberate: E6 specifies a 1-hour maximum retention.
 
-### ⚠️ The 600 s default is a change from the previous behaviour
+### The default and how to restore a longer one
 
-stt, guardrail and nlp previously ran a **3600 s** idle TTL; nlp's was
-hardcoded with no knob at all. HOPE adopts the program-approved OD-5 default
-of **600 s** for every service. Expect **more frequent model reloads** on
-low-traffic deployments after this ships.
-
-Per-service `maxModels` defaults are unchanged (behaviour-preserving) — only the
-TTL default moved.
-
-**Rollback is a settings change, not a deploy**: set
-`<svc>.modelCache.ttlSeconds = 3600` to restore the old behaviour. It takes
-effect within one refresh window.
+The default idle TTL is 600 s for every service (program decision OD-5). To keep models resident longer on a low-traffic deployment, set
+`<svc>.modelCache.ttlSeconds` up to the 3600 s maximum; it takes effect within one refresh window. Per-service `maxModels` defaults are in §2.
 
 ---
 
@@ -208,24 +200,12 @@ ttlSeconds` change lands within ~60 s **of the worker**, and if the worker is
 down it lands when the worker comes back, not when the API restarts.
 
 
-## 7. tts: the health-semantics change
+## 7. tts engines load lazily
 
-Local TTS engines (Kokoro, IndicParler, IndicF5) used to load at boot and
-register **only if** the load succeeded. They now register unconditionally and
-load on first use.
-
-**What changed for you:** a broken/missing model file used to show up as a
-*missing provider* at boot. It now shows up as a **503 on the first synth
-request** for that voice.
-
-To restore fail-at-boot: set `TTS_WARMUP_ENABLED=true`. The engine warms during
-startup again — but it still registers either way, so a failure is loud in the
-logs rather than silently removing a route.
-
-**Completion note.** All three engines were made lazy, but initially only
-**Kokoro** sat behind the cache, so IndicParler and IndicF5 loaded on first use and
-then stayed resident forever. All three are now TTL-unloaded on the same terms,
-and each zeroes its `tts_model_loaded{model=…}` gauge on release.
+Local TTS engines (Kokoro, IndicParler, IndicF5) register unconditionally and load on first use. A broken or missing model file therefore
+shows up as a **503 on the first synth request** for that voice, not as a missing provider at boot. Set `TTS_WARMUP_ENABLED=true` to warm
+the engines during startup; they register either way, so a failure is loud in the logs. All three engines are TTL-unloaded on the same
+terms and zero their `tts_model_loaded{model=...}` gauge on release.
 
 ---
 
@@ -255,8 +235,7 @@ and restart `pnpm worker:dev` — or just wait: the worker sweeps every
 60 s and releases it once idle past `harness.modelCache.ttlSeconds`.
 
 **"I changed `ttlSeconds` in the console and nothing happened."**
-First check §2a — in earlier builds, guardrail / harness / tts did not read the
-control plane at all. On a build that has it: the refresh is **read-triggered**,
+The refresh is **read-triggered**,
 so a service with no traffic has not polled yet — issue one request (or, for
 harness, wait one 60 s worker tick). If it still has not moved, the fetch is
 failing and the service is on its env fallback: check the service log for
@@ -272,6 +251,6 @@ launch-time-resident engine (vLLM / llama.cpp server) instead.
 
 ## 9. Related
 
-- Contract + conformance clauses: `packages/py-runtime-models/README.md`
+- Contract + conformance clauses: [`packages/py-runtime-models/README.md`](../../../packages/py-runtime-models/README.md)
 - Ollama: <https://docs.ollama.com/faq> · LM Studio:
   <https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict>

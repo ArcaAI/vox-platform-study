@@ -1,9 +1,11 @@
 # Serving LM Studio from a MinIO bucket with an s3fs sidecar
 
+> Status: research, not adopted as written; the serving model is `hope-v2-deployment` `docs/models-bucket-mount-runbook.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-09-01
 **Topic**: Mounting the `hope-models` MinIO bucket into `hope-lmstudio` so the weights live in object storage only, linked to `~/.lmstudio/models`
 **Outcome**: **WORKING in-cluster** — s3fs sidecar Running with 0 restarts, all four model prefixes readable, symlink tree built. One unrelated blocker remains (§7).
-**Prior art**: [TASK-835](../../implementation/TASK-835-S3-Mounted-Model-Store/README.md) (mount-mechanism spike), [TASK-836](../../implementation/TASK-836-MLflow-Registry-vLLM-Metal/README.md)
+**Prior art**: [TASK-835](../../archive/TASK-835-S3-Mounted-Model-Store/README.md) (mount-mechanism spike), [TASK-836](../../archive/TASK-836-MLflow-Registry-vLLM-Metal/README.md)
 **Companion**: [mlflow-vllm-minio-onprem-inference-2026-09.md](./mlflow-vllm-minio-onprem-inference-2026-09.md)
 
 ---

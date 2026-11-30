@@ -1,7 +1,10 @@
-# API Documentation Pipeline
+# API documentation pipeline
 
-How the HOPE API documents itself, which command to run when, and what to do when one of them
-fails. Introduced by TASK-783.
+Purpose: how the HOPE API documents itself, which command to run when, and what to do when one fails (TASK-783, [README](../archive/TASK-783-Developer-Api-Documentation-Portal/README.md)).
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (root `package.json` scripts, `.gitlab/ci/validate.yml`, `scripts/check-openapi-coverage.ts`, `scripts/gen-api-portal.ts`); the commands were not run for this review.
+See also: [`05-nestjs-api.md`](../../.claude/rules/05-nestjs-api.md) · [versioning.md](versioning.md) · [ci-gates.md](testing/ci-gates.md#validate-stage)
+
+Contents: [Quick reference](#script-quick-reference) · [Shape](#the-shape-of-it) · [One rule](#the-one-rule) · [Recipes](#recipes) · [Scripts](#the-scripts-in-detail) · [Adding a route](#adding-or-changing-a-route) · [Audience](#how-the-audience-split-is-decided) · [Access](#who-can-read-the-portal) · [Local](#viewing-it-locally) · [Versioning](#versioning-contract-vs-build) · [Renderer](#renderer) · [CI](#ci-gates) · [Ratchet](#the-description-debt) · [Deprecating](#deprecating-a-route) · [Troubleshooting](#troubleshooting)
 
 **If you only read one thing:** after changing anything about a route — its path, verb, DTOs,
 guards, or Swagger decorators — run this and commit everything it touches.
@@ -42,8 +45,8 @@ if the ~20s matters; the four-command line at the top of this page is the one to
 files. Running `api:portal` against a stale `openapi.json` produces projections that are
 internally consistent and wrong.
 
-**None of these run under `pnpm verify`** (`lint:all && typecheck:all && test`). They are their
-own CI jobs, so a green local `verify` says nothing about documentation drift — run the gates.
+**None of the API artifact gates run under `pnpm verify`** (`lint:all`, `typecheck:all`, `docs:check`, `test`; `docs:check` covers the integrator guides, not these artifacts). They are their
+own CI jobs, so a green local `verify` says nothing about documentation drift: run the gates.
 
 ---
 
@@ -303,8 +306,8 @@ Two different numbers, deliberately not merged:
   per machine and fail the gate on a clean tree. It is also the correct reading of OpenAPI's
   `info.version`: it describes the *document*, not the deployment.
 - **The build** is a property of the running image and is read from it. The portal footer shows
-  the gateway's own `GET /health` version. See `versioning.md` and
-  `.claude/rules/09-infrastructure-devops.md` §Release Versioning.
+  the gateway's own `GET /health` version. See [versioning.md](versioning.md) and
+  [`09-infrastructure-devops.md`](../../.claude/rules/09-infrastructure-devops.md#release-versioning--build-metadata-task-648).
 
 ## Renderer
 
@@ -339,11 +342,10 @@ a local equivalent, so nothing here should ever surprise you in a pipeline:
 
 ## The description debt
 
-As of 2026-08-20: **412 of 587 operations carry a summary and nothing else**, and 290 declare no
-4xx response.
+Many operations carry a summary and nothing else, and many declare no 4xx response.
 
 These are **ratcheted**, not merely reported. `QUALITY_RATCHET` in
-`scripts/check-openapi-coverage.ts` records the worst the repo is allowed to be; the gate fails if
+[`scripts/check-openapi-coverage.ts`](../../scripts/check-openapi-coverage.ts) records the worst the repo is allowed to be; the gate fails if
 a change makes any of them larger. Failing on the absolute counts today would block every
 unrelated change, and a gate that has to be bypassed is not a gate — a ratchet is the version that
 can actually be switched on, and it puts the debt in the diff instead of in a report nobody reads.
@@ -384,5 +386,5 @@ Never remove a route silently.
   Documentation Surface definition of done
 - `.claude/rules/13-nextjs-apps.md` — the admin console's routing, BFF, and quality gates
 - `.claude/rules/08-vox-sdk.md` — `@arcaai/vox-node` and its generated admin surface
-- `docs/operations/versioning.md` — release tags and build identity
-- `docs/implementation/TASK-783-Developer-Api-Documentation-Portal/README.md` — the ticket
+- [versioning.md](versioning.md) — release tags and build identity
+- [TASK-783 README](../archive/TASK-783-Developer-Api-Documentation-Portal/README.md) — the ticket

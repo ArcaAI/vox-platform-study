@@ -5,7 +5,7 @@
 - RETIRED design record (TASK-833): a 3-node Raft Vault with a Transit seal Vault and Vault Agent injection. Not deployed anywhere; kept for its reviewed design and for mechanism reference. Do not apply it.
 - Live replacement: single in-cluster `hope-vault` (file storage, Shamir seal, `vault-bootstrap` sidecar, AppRole with raw `secret_id_ttl=720h`/`num_uses=0` in Secret `hope-vault-approle`, no injector). Runbook: deployment repo `docs/vault-fresh-cluster-bootstrap.md`; model summary: [`docs/operations/vault/README.md`](../../../docs/operations/vault/README.md) §1.
 - The wrapped single-use `secret_id` / injector delivery described below is the TARGET hardened design, not what the cluster does today.
-- Last verified: 2026-11-19 against deployment repo 99a847d (live-model statements only). The retired design itself was not re-run (Not verified: needs the retired VMs / a kind cluster).
+- Last verified: 2026-11-30 against hope-v2@9454ba2 and deployment repo 96ba0be (live-model statements only). The retired design itself was not re-run (Not verified: needs the retired VMs / a kind cluster).
 
 
 > # RETIRED — SUPERSEDED, AND THE HARDWARE IS BEING DESTROYED (TASK-833, 2026-08-30)

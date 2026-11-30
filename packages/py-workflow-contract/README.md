@@ -3,6 +3,8 @@
 The Python mirror of `@arcaai/workflow-contract`'s `compiledConfig` contract — the CONSUMER half
 only. Consumed by `apps/harness`'s Temporal workflow interpreter.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 Normative machine artifact (the one both languages mirror):
 [`compiled-config.schema.json`](../workflow-contract/schemas/compiled-config.schema.json).
 
@@ -98,6 +100,10 @@ away silently.
 - The original design writeup for this contract (TASK-716) has since been archived along with the
   rest of that ticket's docs; this README and the normative schema are the current source of
   truth.
+
+## Used by
+
+`apps/harness`'s Temporal interpreter (`apps/harness/src/harness/temporal/interpreter/compiled_config.py`), reached through the harness pytest/uv `pythonpath` entry for `packages/py-workflow-contract/src` rather than a declared `pyproject.toml` dependency.
 
 ## Related
 

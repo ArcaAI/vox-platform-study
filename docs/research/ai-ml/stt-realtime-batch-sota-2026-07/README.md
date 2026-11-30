@@ -1,5 +1,7 @@
 # STT Realtime + Batch SOTA (2026-07) Research — captured source material
 
+> Status: historical assessment dated 2026-07-10; the SOTA ticket track has moved on (see `docs/architecture/vllm-whisper-serving.md` and the STT tickets in `docs/implementation/`). Status checked 2026-11-30; body is as written at its date.
+
 A dated research archive: the complete source material behind
 [`../stt-realtime-batch-sota-assessment-2026-07.md`](../stt-realtime-batch-sota-assessment-2026-07.md)
 (the synthesis/report), produced 2026-07-10 by a 17-agent research/mapping fleet (5 top-level

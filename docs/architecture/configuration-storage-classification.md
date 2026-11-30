@@ -1,14 +1,14 @@
 # Configuration Storage Classification — where an admin-controllable variable lives
 
-|                   |                                                                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Owner**         | Platform Engineering                                                                                                                       |
-| **Introduced**    | 2026-08-19                                                                                                                                 |
-| **Last verified** | 2026-08-19, against `packages/applications/src/services/settings-registry/**` and `packages/applications/src/services/baseServices/_meta/` |
+Where an admin-controllable variable lives, who may edit it, and what happens when nothing supplies a value.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f (`packages/applications/src/services/settings-registry/**`, `packages/applications/src/services/baseServices/_meta/`)
+
+See also: [model-and-config-plane.md](./model-and-config-plane.md) · [environment-configuration-reference.md](./environment-configuration-reference.md) · [development-patterns-and-standards.md](./development-patterns-and-standards.md#18-config-plane-service-patterns)
 
 The normative answer to one question: **given a variable an administrator can change, where does it live, who may edit it, and what happens when nothing supplies a value?**
 
-This document is the framework. The _model/inference_ side of the same control plane — which model runs a task, where its provider lives, how long weights stay resident — is [model-and-config-plane.md](./model-and-config-plane.md). The seven-tier operational view (what belongs in env at all, config caches, `failMode`) is `.claude/rules/09-infrastructure-devops.md` §Configuration Tiers. The per-variable env reference is [environment-configuration-reference.md](./environment-configuration-reference.md).
+This document is the framework. The _model/inference_ side of the same control plane — which model runs a task, where its provider lives, how long weights stay resident — is [model-and-config-plane.md](./model-and-config-plane.md). The seven-tier operational view (what belongs in env at all, config caches, `failMode`) is [`.claude/rules/09-infrastructure-devops.md`](../../.claude/rules/09-infrastructure-devops.md) §Configuration Tiers. The per-variable env reference is [environment-configuration-reference.md](./environment-configuration-reference.md).
 
 > **Source of truth.** Every rule below is derived from the code cited beside it — the settings registry, the write service, the secret-field helpers and the AppSettings cache. It cites no implementation tickets: if the code changes, this document is wrong and the code is right.
 
@@ -59,7 +59,7 @@ For `env` and `vault-kv` descriptors, the variable NAME is mechanical, never han
 | `failMode`    | **required** — see below                                                                                   |
 | `default`     | the code default, last fallback in the cascade · `sampleValue` is generator-only and never read at runtime |
 
-Feature modules contribute descriptor arrays under `settings-registry/descriptors/` (pipeline, storage, tts, model defaults, guardrail policy, harness loop, metering, entitlements, service runtime, platform secrets, feature flags, …); `registry.ts` assembles them once at module load into `HOPE_SETTINGS_REGISTRY`. **Registering a descriptor is the only step needed to make a key governed and writable** — there is no per-key allow-list anywhere.
+Feature modules contribute descriptor arrays under `settings-registry/descriptors/` (one file per family — e.g. storage, tts-runtime, platform-defaults, text-guardrail-policy, harness-loop, metering, entitlements, service-runtime, platform-secrets, feature-availability, workflow-runs); `registry.ts` assembles them once at module load into `HOPE_SETTINGS_REGISTRY`. **Registering a descriptor is the only step needed to make a key governed and writable** — there is no per-key allow-list anywhere.
 
 ### `failMode` is declared, never decided at the call site
 
@@ -139,5 +139,5 @@ Both publish and subscribe degrade to a no-op + WARN rather than throwing when R
 - [model-and-config-plane.md](./model-and-config-plane.md) — model selection, provider/BYO credentials, runtime profiles, retention
 - [environment-configuration-reference.md](./environment-configuration-reference.md) — the per-variable env reference
 - [data-and-domain-model.md](./data-and-domain-model.md) — the persisted models behind these tiers
-- [../development-patterns-and-standards.md](../development-patterns-and-standards.md) §1.8, §6.10 — the code-level patterns
+- [development-patterns-and-standards.md](./development-patterns-and-standards.md#18-config-plane-service-patterns) §1.8, §6.10 — the code-level patterns
 - `.claude/rules/09-infrastructure-devops.md` §Configuration Tiers — the operational rules, incl. tenant-first resolution and BYO

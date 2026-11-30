@@ -1,0 +1,5 @@
+# name  version  url  sha256  (verified 2026-11-20; install with `helm upgrade -i` from the checked archive)
+longhorn               1.12.2  https://github.com/longhorn/charts/releases/download/longhorn-1.12.2/longhorn-1.12.2.tgz                                    3514c3a802ec910b3e97698f0b816c038d66547e1bf3d1a4ebad44a9f5b8ac8a
+chaos-mesh             2.8.8   https://charts.chaos-mesh.org/chaos-mesh-2.8.8.tgz                                                                            35f3caded3d33428d0864eb6d6ece97a5d859a1c0a6e49020fb4d07dd3676bdf
+kube-prometheus-stack  93.4.1  https://github.com/prometheus-community/helm-charts/releases/download/kube-prometheus-stack-93.4.1/kube-prometheus-stack-93.4.1.tgz  cfddb322e54c43ec947b1592f134219bb5f60e503c60b665a87279c1c5d965e0
+gpu-operator             v26.7.2  https://helm.ngc.nvidia.com/nvidia/charts/gpu-operator-v26.7.2.tgz                                    a94a88628a90fac1df8d47469baf14dd352126553f30fd1ecd8e182516ae1bf6

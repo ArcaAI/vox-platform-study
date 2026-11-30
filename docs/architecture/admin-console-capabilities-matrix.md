@@ -1,18 +1,14 @@
 # Admin Console — Capabilities Matrix & Figma Frame Ledger
 
-Recorded 2026-08-16, capturing the state of the console as of 2026-07-04. Several rules
-(`12-design-workflow.md` §3, `13-nextjs-apps.md` §Routing) point agents here for it.
+The ledger of allocated Figma frame numbers (01–40) for admin-console screens, with the capability matrix they were allocated from.
 
-**What this still is:** the authoritative ledger of which Figma frame numbers (01–40) are already
-allocated and to what, per the naming grammar in `12-design-workflow.md` §3. New screens take the
-next unused number in their tier range — never renumber or reuse one of these.
+Last verified: 2026-11-30 against hope-v2@9454ba28f (frame allocations and retirements; the matrix rows are the 2026-07-04 snapshot)
 
-**What this is NOT:** an exhaustive or current route list. It predates the
-governance-console IA expansion and everything shipped after 2026-07-04 (AI operations, billing,
-releases, tools & MCP, agentic policy, DB studio, playground, etc.). For the current, authoritative
-route inventory, read `apps/admin-console/src/shared/navigation/nav-config.ts` (per
-`apps/admin-console/README.md`: "43 routes across four tiers ... the authoritative route
-inventory").
+See also: [`.claude/rules/12-design-workflow.md`](../../.claude/rules/12-design-workflow.md) · [`.claude/rules/13-nextjs-apps.md`](../../.claude/rules/13-nextjs-apps.md) · [`apps/admin-console/README.md`](../../apps/admin-console/README.md)
+
+**What this is:** the authoritative ledger of which Figma frame numbers are already allocated and to what, per the naming grammar in `12-design-workflow.md` §3. New screens take the next unused number in their tier range — never renumber or reuse one, retired frames included.
+
+**What this is NOT:** a current route list. The matrix below is the 2026-07-04 snapshot (33 rows); most screens shipped since (AI operations, AI providers and services, billing, releases, tools & MCP, agentic policy, agents and workflow studio, guardrails, consent, context schemas, document templates, DB studio, playground, …) are not in it. The current route inventory is the navigation config, [`nav-config.ts`](../../apps/admin-console/src/shared/navigation/nav-config.ts), and the `page.tsx` files under `apps/admin-console/src/app/`.
 
 ## Capabilities Matrix (tiers 10–49, as of 2026-07-04 — 33 rows)
 
@@ -56,12 +52,12 @@ inventory").
 | 24  | Storage browser (tenant data plane) | `/storage`                  |                                        |
 | 25  | Prompt templates / agents           | `/agents`                   |                                        |
 | 26  | DNA writing style administration    | `/dna-writing-styles`       |                                        |
-| 27  | Audio (ASR) pipelines               | `/audio/pipelines`          | RETIRED (TASK-1006) — ASR is an Agent |
+| 27  | Audio (ASR) pipelines               | `/audio/pipelines`          | RETIRED ([TASK-1006](../archive/TASK-1006-Legacy-And-Compat-Removal-Agents-Workflows-Only/README.md)) — ASR is an Agent |
 | 28  | Transcription jobs (admin view)     | `/audio/transcription-jobs` |                                        |
 | 29  | Harness policy & live config        | `/harness/policy`           | Global-default row is super-admin only |
 | 30  | Harness observability               | `/harness/observability`    |                                        |
 | 31  | Harness workflow operations         | `/harness/workflows`        |                                        |
-| 32  | Realtime pipeline policy (cascade)  | `/harness/pipeline-policy`  | RETIRED (TASK-882/861) — workflow node flags |
+| 32  | Realtime pipeline policy (cascade)  | `/harness/pipeline-policy`  | RETIRED ([TASK-882](../archive/TASK-882-Pipeline-Workflow-Harness-Repoints/README.md)/861) — workflow node flags |
 | 33  | Consultations (admin view)          | `/consultations`            |                                        |
 
 ## Figma Frame Map — allocated frames 01–40

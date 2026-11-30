@@ -1,5 +1,7 @@
 # Deploy HashiCorp Vault — VM 430 / 431 / 432 (3-node HA Cluster)
 
+> Status: superseded by `docs/operations/vault/README.md` (live model) and `hope-v2-deployment` `docs/vault-fresh-cluster-bootstrap.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: SUPERSEDED — this file (dated 2026-05-24) describes a Shamir 5-of-3 unseal design, but the actual deployment (vault-ha-deployment 2026-08-07) uses a Raft-based cluster with Transit auto-unseal on dedicated VM 434 (vault-seal). The real infrastructure is live but implements a different architecture than documented here.
 
 **Date**: 2026-05-24

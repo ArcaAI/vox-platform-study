@@ -1,9 +1,11 @@
-# HOPE Test Strategy & QA/QC Plan
+# HOPE test strategy and QA/QC plan
 
-The formal quality plan: scope, test levels, roles, entry/exit criteria, coverage policy, defect
-handling, and release readiness. This is the governance layer; the mechanics live in
-[`environment-setup.md`](environment-setup.md), [`test-execution.md`](test-execution.md), and
-[`ci-gates.md`](ci-gates.md). Verified 2026-07-28.
+Purpose: the quality plan: scope, test levels, roles, entry/exit criteria, coverage policy, defect handling and release readiness.
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (`vitest.config.ts`, `.gitlab/ci/test.yml`). Governance layer only; mechanics are in
+[environment-setup.md](environment-setup.md), [test-execution.md](test-execution.md) and [ci-gates.md](ci-gates.md).
+See also: [testing index](README.md) · [`01-development-workflow.md`](../../../.claude/rules/01-development-workflow.md)
+
+Contents: [1 Scope](#1-purpose--scope) · [2 Levels](#2-test-levels-the-pyramid) · [3 TDD](#3-methodology--tdd-mandatory-for-non-trivial-change) · [4 Roles](#4-roles--responsibilities) · [5 Entry](#5-entry-criteria-before-a-suite-run-counts) · [6 Exit](#6-exit-criteria-a-change-is-done) · [7 Coverage](#7-coverage-policy) · [8 Release readiness](#8-release-readiness-checklist) · [9 Defects](#9-defect-management) · [10 Data](#10-test-data--environment-hygiene)
 
 ## 1. Purpose & scope
 
@@ -16,20 +18,19 @@ drives clinical documentation, testing must protect four properties above all:
 3. **Clinical safety** — guardrails, summarization faithfulness, and NER correctness on medical text.
 4. **Auth & access control** — deny-by-default authorization on every route.
 
-In scope: all packages under `packages/*`, all apps under `apps/*`. Out of scope for automated CI:
-live-infra integration/E2E and the harness eval gate run only behind opt-in flags (see [`ci-gates.md`](ci-gates.md)).
+In scope: all packages under `packages/*`, all apps under `apps/*`. Live-infra API E2E, the harness eval gate and the STT quality gate run in CI only behind opt-in flags (see [ci-gates.md](ci-gates.md#test-stage)).
 
 ## 2. Test levels (the pyramid)
 
 | Level | Owner layer | Framework | Location | Runs in CI |
 |---|---|---|---|---|
-| **Unit** | every package/app | Vitest / pytest | colocated `__tests__/` · `*.test.ts` · `apps/<svc>/…/tests/` | yes (TS blocking; Python mixed) |
+| **Unit** | every package/app | Vitest / pytest | colocated `__tests__/` · `*.test.ts` · `apps/<svc>/…/tests/` | yes (blocking) |
 | **Contract** | gateway ↔ Python services | Vitest + Zod | `tests/contracts/` | yes (with unit) |
 | **Cross-tenant** | tenancy boundary | Vitest | `tests/cross-tenant/` + per-package imports | yes (with unit) |
 | **Integration** | DB-backed services | Vitest (forks, live test DB) | `**/integration/**` | opt-in / local |
-| **API E2E** | gateway HTTP surface | Playwright | `apps/api/tests/e2e/*.spec.ts` | opt-in (`RUN_INFRA_TESTS`) |
+| **API E2E** | gateway HTTP surface | Playwright | `apps/api/tests/e2e/*.spec.ts` | one spec, opt-in (`RUN_INFRA_TESTS`); full suite local |
 | **SDK E2E** | `@arcaai/vox` consultation API | Playwright | `tests/e2e/sdk/` | manual (no CI alias) |
-| **Component (UI)** | `@arcaai/ui` | Playwright CT | `packages/ui` | opt-in (`RUN_UI_CT`) |
+| **Component (UI)** | `@arcaai/ui` | Playwright CT | `packages/ui` | yes, blocking when `packages/ui` changes |
 | **Eval gate** | harness summarization quality | pytest + promptfoo | `apps/harness/eval/` | opt-in (`RUN_INFRA_TESTS`) |
 
 **Bias toward the base of the pyramid.** Unit + contract + cross-tenant are cheap, hermetic, and
@@ -78,10 +79,9 @@ gate (build + test) green before advancing. See the layer-gate table in the work
 
 ## 7. Coverage policy
 
-- **Collected everywhere, thresholds not yet hard-enforced in config.** Root Vitest coverage uses
-  the `istanbul` provider (reporters `text/json/html/lcov` → `./coverage`) over a scoped include list
-  (`applications, domains, logger, exceptions, pipeline, agentic-sdk-v2, stt`). Python
-  services print `--cov-report=term-missing`; text/guardrail also emit html+xml.
+- **Collected everywhere, thresholds not enforced in config.** Root Vitest coverage is configured in `vitest.config.ts` (`istanbul`
+  provider, reporters `text/json/html/lcov` to `./coverage`, scoped include list); `scripts/gate.sh` uses the V8 provider on forks.
+  Python services print `--cov-report=term-missing`; text and guardrail also emit html and xml.
 - **Target regime (aspirational gates until wired into CI):**
   - Domain + application layers (business logic): **≥ 85 %** line coverage; every public service
     method and factory path exercised.
@@ -89,18 +89,17 @@ gate (build + test) green before advancing. See the layer-gate table in the work
     tenant, missing permission) — coverage percentage is secondary to having the negative test.
   - New code in a PR should not lower the package's existing coverage.
 - **Coverage is a floor, not the goal.** A high number with no cross-tenant / OCC / safety negative
-  tests does not meet exit criteria. See `testing-anti-patterns` skill.
+  tests does not meet exit criteria.
 
 ## 8. Release readiness checklist
 
 Run before tagging a release or promoting to prod (extends the CI blocking set with the opt-in and
 advisory jobs):
 
-- [ ] Full local `pnpm verify` green.
-- [ ] CI pipeline green including opt-in jobs: run with `RUN_INFRA_TESTS=true` and `RUN_UI_CT=true`.
-- [ ] Advisory Python jobs (stt, text, guardrail, nlp) reviewed and green — do not ship on a red
-      advisory job without an explicit, recorded waiver.
-- [ ] API E2E (`test-api-e2e`) green against a booted gateway.
+- [ ] The close-stage gate green (`pnpm turbo run build lint typecheck test --filter=...[<base>]` plus the risk-flag gates; `pnpm verify` for a repo-wide change).
+- [ ] CI pipeline green on a branch that runs tests (not `dev-2.2` / `dev-2.3`, which set `SKIP_TESTS`), including the opt-in jobs: run with `RUN_INFRA_TESTS=true` (and `RUN_A11Y_E2E=true` for console UI changes).
+- [ ] Advisory jobs (`test-api-e2e`, `harness-eval-gate`, `stt-quality-gate`) reviewed: do not ship on a red advisory job without an explicit, recorded waiver.
+- [ ] Full API E2E green against a booted gateway (`pnpm test:e2e`).
 - [ ] Harness eval gate (`harness-eval-gate`) within thresholds (PDSQI-9 / faithfulness / ICC on
       `curated_v1`).
 - [ ] Migrations reviewed; `test:db:reset` reproduces a clean, seedable schema.
@@ -117,18 +116,16 @@ advisory jobs):
 | **Major** | Feature impaired, workaround exists | Scheduled before next release |
 | **Minor** | Cosmetic / low-impact | Backlog |
 
-- Reproduce with a **failing test first** (root-cause, not symptom — see `systematic-debugging` /
-  `root-cause-tracing` skills), then fix to green. That test becomes the regression guard.
-- For data-path bugs, add validation at every layer the data crosses (`defense-in-depth` skill) so
-  the class of bug becomes structurally impossible, not merely patched.
+- Reproduce with a **failing test first** (root cause, not symptom), then fix to green. That test becomes the regression guard.
+- For data-path bugs, add validation at every layer the data crosses so the class of bug becomes structurally impossible, not merely patched.
 - Track each defect against a ticket; record the fix + evidence in that ticket's README
   (append to Change History for fixes to existing tickets).
 
 ## 10. Test data & environment hygiene
 
 - Test data is **synthetic and deterministic** — fixtures under `tests/fixtures/`, the two-tenant
-  cross-tenant fixture under `tests/cross-tenant/`, reserved seed UUID prefixes (`00000000-…` SYSTEM,
-  `50000000-…` default tenant, `60000000-…` system user, `70000000-…` API keys). **No PHI or real
+  cross-tenant fixture under `tests/cross-tenant/`, reserved seed UUID prefixes (see
+  [environment-setup.md](environment-setup.md#4-schema-and-seed-for-the-test-database)). **No PHI or real
   patient data in any test.**
 - The test DB is throwaway (tmpfs, non-dev ports); the integration setup refuses to run unless
   `DATABASE_URL` contains "test".
@@ -136,14 +133,12 @@ advisory jobs):
 
 ## 11. Historical QA artifacts
 
-Archived per-feature E2E QA specs live under `docs/archive/` (`QA-001`…`QA-008`: consultation
-workflow, admin user management, RBAC, departments/prompts, system monitoring, pipelines/tenant
-config, SDK DX, frontend UI/navigation). They are historical references, not the current gate; this
-document supersedes them for governance.
+Archived per-feature E2E QA specs (`QA-001` to `QA-008`) live under `docs/archive/`, for example
+[QA-001](../../archive/QA-001-Doctor-Consultation-Workflow-E2E/README.md). They are historical references, not the current gate.
 
 ## 12. Related references
 
 - [`tests/README.md`](../../../tests/README.md) — structural test-tree reference.
 - [`scripts/README.md`](../../../scripts/README.md) — full script inventory + port table.
 - [`.claude/rules/01-development-workflow.md`](../../../.claude/rules/01-development-workflow.md) — lifecycle, TDD, layer gates.
-- [`docs/development-patterns-and-standards.md`](../../development-patterns-and-standards.md) — verified code patterns.
+- [`development-patterns-and-standards.md`](../../architecture/development-patterns-and-standards.md): verified code patterns.

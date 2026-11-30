@@ -9,6 +9,8 @@ notifications/webhooks/subscriptions had "no public controller" — all three no
 controllers; split into PO8/PO9/PO10). Legacy row **34d** (MCP registry + agent-trajectory RBAC)
 is split across two already-migrated files — see PO11.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f
+
 Route paths are relative to the global prefix `/api/v1`. Test shorthand is defined in
 [`index.md`](./index.md#test-location-shorthand). `—` means verified-absent.
 
@@ -57,7 +59,7 @@ The raw key/value + secrets store. The **typed control plane** over it
 | App / service | `apps/api` + Prometheus |
 | Key modules | `apps/api/src/modules/{monitoring,platform-metrics,health}`; `packages/applications/src/services/platform-metrics` |
 | Prisma models | — (Prometheus / Redis-backed telemetry) |
-| Key API endpoints | `@Controller('monitoring')` (`@CanAny(['manage','all'],['read','TenantTelemetry'])`): `GET uptime`, `GET uptime/:service`, `GET heartbeats/:service`, `GET sessions`. `@Controller('admin/platform')` (`@CanManage('PlatformMetrics')`): `GET metrics`, `GET sockets`, `GET consumption`. `@Controller('health')`: `GET live`/`ready`/`startup`/`''` (`@Public()`), `GET services`, `GET services/:serviceKey` (`@CanAny(['manage','all'],['read','TenantTelemetry'])`). Prometheus `GET /metrics` (unprefixed — the only global-prefix exclusion) |
+| Key API endpoints | `@Controller('admin/monitoring')` (`@CanAny(['manage','all'],['read','TenantTelemetry'])`): `GET uptime`, `GET uptime/:service`, `GET heartbeats/:service`, `GET sessions`. `@Controller('admin/platform')` (`@CanManage('PlatformMetrics')`): `GET metrics`, `GET sockets`, `GET consumption`. `@Controller('health')`: `GET live`/`ready`/`startup`/`''` (`@Public()`), `GET services`, `GET services/:serviceKey` (`@CanAny(['manage','all'],['read','TenantTelemetry'])`). Prometheus `GET /metrics` (unprefixed — the only global-prefix exclusion) |
 | Console | `apps/admin-console` features `monitoring` (`monitoring-screen`, `dev-service-down-hint`; route `/monitoring`) and `platform` (`platform-dashboard`; route `(global)/dashboard`), both tier 10–19 global |
 | Tests | unit(app): `platform-metrics/__tests__/*` (`platform-metrics.service`, `consumption-rollup`, `socket-registry.service`, `tenant-telemetry.scope`); unit(console): `monitoring/components/__tests__/{monitoring-screen,dev-service-down-hint}.test.tsx`; e2e: `health.spec.ts`, `monitoring.spec.ts`, `platform-runtime-metrics.spec.ts`, `platform-dashboard-monitoring.spec.ts` |
 
@@ -90,9 +92,9 @@ The raw key/value + secrets store. The **typed control plane** over it
 | App / service | `apps/api` + `apps/admin-console` |
 | Key modules | `apps/api/src/modules/ai-service-admin` (`ai-service-admin.controller.ts`, `ai-service-proxy.client.ts`), `apps/api/src/modules/agentic-admin` (`agentic-admin.controller.ts`); `packages/applications/src/services/agentic-instructions` |
 | Prisma models | — (proxied upstream reads; `HarnessPolicy` aggregate for instructions) |
-| Key API endpoints | `@Controller('admin/ai-services')` (class `@Authorize(['manage','all'])`): `GET guardrail/status`, `GET guardrail/config`, `GET nlp/status`. `@Controller('admin/agentic')` (class `@Authorize()`): `GET instructions` (`@CanManage('HarnessPolicy')` — deliberately borrows the `HarnessPolicy` subject) |
-| Console | `apps/admin-console` feature `ai-services` (`ai-services-screen`, `guardrail-panel`, `nlp-panel`, `instructions-panel`); route `/ai-services` (tier 10–19, global). Guardrail/NLP payloads are upstream-owned and rendered defensively (unknown-shape degradation) |
-| Tests | unit(api): `ai-service-admin/__tests__/*`, `agentic-admin/__tests__/*`; unit(app): `agentic-instructions/__tests__/agentic-instructions.service.test.ts`; unit(console): `ai-services/components/__tests__/ai-services-screen.test.tsx` (incl. axe + degradation) |
+| Key API endpoints | `@Controller('admin/ai-services')` (`manage:all`): `GET guardrail/status`, `GET guardrail/config`, `GET nlp/status`, `GET hope-services`, `GET readiness`, `POST readiness/refresh`, `GET mlflow/{status,experiments,registered-models,model-versions}`. `@Controller('admin/agentic')`: `GET instructions` (`manage:HarnessPolicy` — deliberately borrows the `HarnessPolicy` subject) |
+| Console | `/ai-services` is retired and redirects: guardrail / NLP status render on `features/ai-providers` (`/ai-providers/hope/{guardrail,nlp}`), instructions are a tab of `features/agentic-policy` (`/agentic-policy?tab=instructions`) |
+| Tests | unit(api): `ai-service-admin/__tests__/*`, `agentic-admin/__tests__/*`; unit(app): `agentic-instructions/__tests__/agentic-instructions.service.test.ts`; unit(console): `ai-service-admin/__tests__/ai-service-hope-services.controller.task1168.test.ts` |
 
 ### PO8 — Notifications — legacy row 29 (split; the "no controller" note is stale)
 
@@ -138,5 +140,3 @@ Legacy row 34d is split across two already-migrated domain files; it is **not** 
 - **`/admin/settings` is shared.** PO2 (`global-setting`, raw store) and TP6 (`settings-catalog`, typed control plane, in [`tenancy-provisioning.md`](./tenancy-provisioning.md)) mount on the same base — see the disambiguation there.
 - **The `(global)/dashboard` route is its own feature.** PO4's `admin/platform/*` metrics feed both the `monitoring` feature and the `platform` feature (`features/platform/components/platform-dashboard.tsx`), which backs the `(global)/dashboard` route; both are inventoried in [`admin-console.md`](./admin-console.md).
 - **Ops e2e is partial.** PO5/PO6 lean on `super-admin-ops-surfaces.spec.ts` (marked partial in the legacy matrix) plus unit coverage.
-
-Last verified: 2026-07-22

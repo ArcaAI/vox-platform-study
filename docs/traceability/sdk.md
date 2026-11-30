@@ -2,9 +2,11 @@
 
 The `@arcaai/vox` browser consultation SDK and the audio packages it composes: capture →
 backend streaming STT → live documentation, driven from the browser against the gateway's
-session / WS / SSE surfaces. The browser runs no model (SDK 4.0.0, TASK-1006): VAD, denoise,
+session / WS / SSE surfaces. The browser runs no model (SDK 4.0.0, [TASK-1006](../archive/TASK-1006-Legacy-And-Compat-Removal-Agents-Workflows-Only/README.md)): VAD, denoise,
 diarization and ASR are server-side, chosen by the tenant's published ASR Agent. Migrates legacy
 matrix row **35**.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f
 
 The SDK is a **client-side consumer** of capabilities documented in other domain files — it
 owns no gateway routes or Prisma models. Test shorthand is defined in
@@ -39,9 +41,7 @@ tenancy stays authoritative; the SDK's per-tenant namespacing is defense-in-dept
 ## Honest notes / gaps
 
 - **No server routes or models.** The SDK composes capabilities owned elsewhere; its "endpoints" are the gateway surfaces it consumes, cross-referenced above rather than re-owned.
-- **No in-browser models.** `@arcaai/vad`, `@arcaai/noise-filter`, `@arcaai/med-ner`, the `@arcaai/vox/plugins/med-ner` entry and the Whisper worker were deleted in 4.0.0 (TASK-1006); `audio.start({ agentSlug })` names the ASR Agent and the gateway resolves the rest (rule 08). Bundle-size figures are deliberately not cited (they drift).
+- **No in-browser models.** `@arcaai/vad`, `@arcaai/noise-filter`, `@arcaai/med-ner`, the `@arcaai/vox/plugins/med-ner` entry and the Whisper worker were deleted in 4.0.0 ([TASK-1006](../archive/TASK-1006-Legacy-And-Compat-Removal-Agents-Workflows-Only/README.md)); `audio.start({ agentSlug })` names the ASR Agent and the gateway resolves the rest (rule 08). Bundle-size figures are deliberately not cited (they drift).
 - **The console playground is a separate consumer.** The tier-50–59 playground screens (`apps/admin-console/src/features/playground-*`) consume this SDK; they are inventoried in [`admin-console.md`](./admin-console.md) (AC3) and, for the STT-backed ones, [`transcription.md`](./transcription.md).
 - **e2e depends on a live gateway.** `tests/e2e/sdk/sdk-api.e2e.spec.ts` and the package-local Playwright suite require the API on `http://localhost:8868` (`pnpm build && playwright test`).
-- **The integrator-facing documentation is one guide.** [`docs/guides/client-integration-guide.md`](../guides/client-integration-guide.md) covers both SDKs end to end — credentials, codegen, open, stream, the review gate, approve, close, completion signals — with chapter 10 mapping every server-side step to its browser equivalent. `docs/architecture/clinician-integration-guide.md` and `docs/consultation-context-schema-integration-guide.md` are pointer stubs to it. Every snippet longer than a few lines is a compiled file under `packages/vox-node/examples/`, type-checked by `pnpm --filter @arcaai/vox-node typecheck`; `pnpm docs:check` verifies every scope, refusal code and SDK method name the guides quote against the code.
-
-Last verified: 2026-09-29
+- **The integrator-facing documentation is one guide.** [`docs/guides/client-integration-guide.md`](../guides/client-integration-guide.md) covers both SDKs end to end — credentials, codegen, open, stream, the review gate, approve, close, completion signals — with chapter 10 mapping every server-side step to its browser equivalent. `docs/guides/client-integration-guide.md` and `docs/guides/client-integration-guide.md` are pointer stubs to it. Every snippet longer than a few lines is a compiled file under `packages/vox-node/examples/`, type-checked by `pnpm --filter @arcaai/vox-node typecheck`; `pnpm docs:check` verifies every scope, refusal code and SDK method name the guides quote against the code.

@@ -4,6 +4,9 @@ CI-built Docker image that wraps the proprietary LM Studio (`llmster`) CLI as a 
 CUDA-accelerated model server. Engine choice (LM Studio + vLLM, not llama.cpp) is an owner
 decision and is not open for re-litigation here.
 
+Last verified: 2026-11-30 against hope-v2@9454ba2 (file inventory, Dockerfile pins, CI job names)
+and hope-v2-deployment@96ba0be (`deployment/k8s/base/lmstudio.yaml`). Runtime behaviour was not re-run.
+
 > **CI IS THE ONLY BUILDER.** Owner directive, 2026-08-30. Do not run `docker build` for this
 > image on a workstation — see How it works for why that is a correctness rule here, not a
 > policy preference. Built by `.gitlab/ci/build.yml` -> `build-lmstudio`, gated by
@@ -275,9 +278,8 @@ production bundle behaves the same way.
   file is not in the build context.
 - **A directory name for an embedding model must not already carry the `text-embedding-` prefix**
   — LM Studio prepends it itself, so a pre-prefixed directory doubles it.
-- Deployment manifests for this image, and the fuller investigation ticket, are tracked outside
-  this repository's active documentation (the originating ticket has since moved to the
-  historical archive).
+- The deployment manifest for this image is `deployment/k8s/base/lmstudio.yaml` in
+  `arca/hope-v2-deployment` (in-cluster, `replicas: 1`, `nvidia.com/gpu: "4"`).
 
 ## Related
 

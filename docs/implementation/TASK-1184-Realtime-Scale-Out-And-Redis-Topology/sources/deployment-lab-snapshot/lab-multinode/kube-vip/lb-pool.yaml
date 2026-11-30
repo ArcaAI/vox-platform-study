@@ -1,0 +1,9 @@
+# LoadBalancer address pool for kube-vip-cloud-provider. 10.10.1.65-69 were free on vmbr1
+# on 2026-11-20 (no ping reply, not in any Proxmox VM config). The control-plane VIP is .60.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubevip
+  namespace: kube-system
+data:
+  range-global: 10.10.1.65-10.10.1.69

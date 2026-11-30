@@ -6,6 +6,8 @@ the generation path, and the two configuration surfaces that shape generation �
 ("agents") library with clinical approval governance, and the per-doctor DNA writing style.
 Migrates legacy matrix rows **14**, **15**, **24**, **25**, and **34b**.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f
+
 Route paths are relative to the global prefix `/api/v1`. Test shorthand is defined in
 [`index.md`](./index.md#test-location-shorthand). `—` means verified-absent.
 
@@ -22,7 +24,7 @@ summarization is in [`harness.md`](./harness.md).
 | App / service | `apps/api` + `apps/text` (port 8862) + BullMQ (`Generate*` queues) |
 | Key modules | `apps/api/src/modules/consultation` (summary routes on `consultation.controller.ts`); `packages/applications/src/services/consultation/summary` (`summary.service.ts`, `chain-summary.service.ts`, `text-generate.ts`, `content-diff.util.ts`, `summary.dto.mapper.ts`); `packages/applications/src/services/consultation/prompt` (`prompt-resolution.service.ts`, `prompt-assembly.service.ts`) |
 | Prisma models | `SummaryMeta`, `ContextItem` (`PRE_SUMMARY` / `RAW_SUMMARY` / `MODIFIED_SUMMARY` subtypes) — both `db_main/consultation.prisma` |
-| Key API endpoints | `POST /consultations/:id/summary/async`, `POST /consultations/:id/summary/pre-summary/async`, `POST /consultations/:id/summary/comprehensive[/async]`, `GET /consultations/:id/summary`, `GET /consultations/:id/summary/latest`, `GET /consultations/:id/summary/pre-summary/latest`, `PATCH /consultations/:id/summary/:summaryId`, `GET /consultations/:id/summary/:contextItemId/{versions,provenance,diff}`, `GET/POST /consultations/:id/summary/:contextItemId/tags`, `DELETE /consultations/:id/summary/:contextItemId/tags/:tagId`, `POST /consultations/:id/summary/:contextItemId/extract-entities` (Text/NLP-driven entity enrichment). TASK-1006 removed the bare synchronous `POST :id/summary` and `POST :id/summary/pre-summary` (`SummaryService.generateSummary`) — every summary now runs through the async/workflow plane. |
+| Key API endpoints | `POST /consultations/:id/summary/async`, `POST /consultations/:id/summary/pre-summary/async`, `POST /consultations/:id/summary/comprehensive[/async]`, `GET /consultations/:id/summary`, `GET /consultations/:id/summary/latest`, `GET /consultations/:id/summary/pre-summary/latest`, `PATCH /consultations/:id/summary/:summaryId`, `GET /consultations/:id/summary/:contextItemId/{versions,provenance,diff}`, `GET/POST /consultations/:id/summary/:contextItemId/tags`, `DELETE /consultations/:id/summary/:contextItemId/tags/:tagId`, `POST /consultations/:id/summary/:contextItemId/extract-entities` (Text/NLP-driven entity enrichment). [TASK-1006](../archive/TASK-1006-Legacy-And-Compat-Removal-Agents-Workflows-Only/README.md) removed the bare synchronous `POST :id/summary` and `POST :id/summary/pre-summary` (`SummaryService.generateSummary`) — every summary now runs through the async/workflow plane. |
 | Tests | unit(app): `consultation/summary/__tests__/*` (`summary.service`, `chain-summary.service`, `text-generate`, `content-diff.util`, `summary.service.provenance.task330`, `summary.service.edit-capture`, `summary.service.json-repair`, `summary.service.prompt-tier.task331`, `summary.service.preferred-prompt.task329`, `summary.service.trajectory`, `summary-meta.task329`); contract: `text.contract.test.ts`; py(text) |
 
 ### G2 — Text-generation proxy (raw LLM surface) — legacy row 15
@@ -32,7 +34,7 @@ summarization is in [`harness.md`](./harness.md).
 | App / service | `apps/api` + `apps/text` |
 | Key modules | `apps/api/src/modules/streaming` (`text-proxy.controller.ts`); `packages/applications/src/services/text/streaming` (`text-stream-consumer.service.ts` — Redis-Streams SSE resume) |
 | Prisma models | — (proxy; Text streams over Redis, resumes by message id) |
-| Key API endpoints | `@Controller('text')`: `POST /text/generate`, `POST /text/generate/assembled`, `GET /text/tasks/:taskId`, `POST /text/tasks/:taskId/cancel`, `GET /text/tasks/:taskId/stream` (SSE), `GET /text/providers`, `GET /text/guardrail-providers`. Text service side: `POST /api/v1/generate`, `GET /api/v1/tasks/*`, `GET /api/v1/providers`, SSE `/api/v1/stream` |
+| Key API endpoints | `@Controller('text-generations')`: `POST /text-generations/generate`, `POST /text-generations/generate/assembled`, `GET /text-generations/tasks/:taskId`, `POST /text-generations/tasks/:taskId/cancel`, `GET /text-generations/tasks/:taskId/stream` (SSE), `GET /text-generations/providers`, `GET /text-generations/guardrail-providers`. Text service side: `POST /api/v1/generate`, `GET /api/v1/tasks/*`, `GET /api/v1/providers`, SSE `/api/v1/stream` |
 | Console | consumed by the playground LLM surface |
 | Tests | unit(app): `text/streaming/__tests__/text-stream-consumer.service.test.ts`; e2e: `services-proxy.spec.ts`; py(text): `unit/*` |
 
@@ -91,5 +93,3 @@ Per-doctor stylistic fingerprint applied to generated documentation.
 - **Guardrail is a capability service shared with the medical-NLP domain (legacy row 18).** G3 records it only as it intercepts summarization; the standalone guardrail service surface (jobs, groundedness, medical-config) stays with the capability-services domain in the legacy matrix until that domain migrates.
 - **The summary approval step is documented in [`harness.md`](./harness.md), not here.** `POST /consultations/:id/summary/:contextItemId/approve` is the harness gate's attestation write, not a summarization primitive.
 - **`text.contract.test.ts` / `stt.contract.test.ts` are present** under `tests/contracts/` — note the legacy matrix's claim that the TTS contract was removed does not extend to the Text/STT contracts, which remain.
-
-Last verified: 2026-07-22

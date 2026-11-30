@@ -1,0 +1,4 @@
+{"spec":{"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxSurge":0,"maxUnavailable":1}},
+ "template":{"spec":{"affinity":{
+  "nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"In","values":["lab-cpu-2","lab-cpu-4"]}]}]}},
+  "podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"labelSelector":{"matchLabels":{"app":"APP"}},"topologyKey":"kubernetes.io/hostname"}]}}}}}}

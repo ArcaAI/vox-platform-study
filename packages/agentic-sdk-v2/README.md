@@ -1,12 +1,13 @@
 # @arcaai/vox — browser SDK for HOPE consultation workflows
 
-`packages/agentic-sdk-v2`, npm package `@arcaai/vox` (version 4.0.0). A browser-only React SDK:
+`packages/agentic-sdk-v2`, npm package `@arcaai/vox` (version 5.2.0, lockstep with the SDK family). A browser-only React SDK:
 a configuration-driven `AgenticProvider`, a unified `useArca()` hook plus focused domain hooks,
 real-time audio capture streamed to backend transcription, consultation/context/summary
 management against the `apps/api` gateway (port 8868), and multi-tenant-safe browser state
 (per-provider Zustand stores, namespaced persistence, cross-tab sync). Consumed by
-`apps/admin-console` (`apps/compat-playground` went with the compat entry). Peer deps: `react` / `react-dom`
-`^18.3.0 || ^19.0.4`.
+`apps/admin-console`. Peer deps: `react` / `react-dom` `^18.3.0 || ^19.0.4`; optional `@microsoft/clarity`, `@opentelemetry/api`, `highlight.run`.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
 
 ## Layout
 
@@ -18,7 +19,7 @@ management against the `apps/api` gateway (port 8868), and multi-tenant-safe bro
 | `src/store/`                              | `createAgenticStore`, `useArcaStore`, `useStoreApi`                                                                                                                                                                                                                                                                 |
 | `src/core/`                               | `AgenticClient`, `ConfigManager`/`ConfigSchema` (valibot), `PluginManager`, `TranscriptionPipeline`, `KnowledgePipeline`, `SttWebSocketClient`, `SSEClient`, `StreamingSessionManager`, `SharedConnectionManager`/`Worker`, `SimpleCrossTabSync`, `PersonalizationManager`, `ModelRegistry` (deprecated), `logger/` |
 | `src/types/`                              | Config, consultation, context, summary, STT types                                                                                                                                                                                                                                                                   |
-| `docs/API-Reference.md`                   | Maintained API reference (the compat and compat-batch references were deleted with the compat entry — TASK-1012)                                                                                                                                                                                                    |
+| `docs/API-Reference.md`                   | Maintained API reference                                                                                                                                                                                                    |
 | `e2e/`                                    | Playwright specs + fixtures                                                                                                                                                                                                                                                                                         |
 
 ## Commands
@@ -68,9 +69,9 @@ Selection is by `agentSlug`, never a pipeline/engine/model id: `useSelectableAsr
 the active session's governing workflow first, when it names a speech-to-text agent, otherwise the
 tenant admin's assignment (department, then tenant default). There is no other way to select an
 ASR engine from the browser SDK — `AudioStartOptions.pipelineId` and `audio.clientInference` were
-removed in TASK-1006 (R4), and the gateway answers 400 for a `pipelineId`. Since 4.0.1 no SDK path
-sends one: `@arcaai/stt`'s streaming provider still forwarded a caller-supplied `pipelineId` in
-4.0.0; it now ignores it (one console warning) and the option is removed in 5.0.0. The browser model
+removed in TASK-1006 (R4), and the gateway answers 400 for a `pipelineId`. No SDK path
+sends one: `@arcaai/stt`'s streaming provider ignores a caller-supplied `pipelineId` (one console
+warning; the option is typed but `@deprecated`). The browser model
 registry (`ModelRegistry`, `useArcaConfig().models` / `selectModel` / `selectSttTask`, the Whisper /
 Silero defaults) selects nothing and is `@deprecated` since 4.0.1.
 
@@ -81,7 +82,7 @@ packages were deleted, `@arcaai/stt`'s in-browser Whisper worker was removed, an
 Removed alongside them: `usePipelines`, `useArcaPipelines`, `useSttProviderToggle`, the
 `selectedPipelineId` user setting, `DEFAULT_LOCAL_CONFIG`, `LOCAL_TRANSCRIPTION_ENABLED`, and the
 compat `sttPipelineId` (use `sttAgentSlug`). Full history:
-`docs/operations/deprecation-register.md` SDK section.
+[`docs/operations/deprecation-register.md`](../../docs/operations/deprecation-register.md) SDK section.
 
 ### Live audio into a run — `useRunAudio` (TASK-1042)
 
@@ -169,8 +170,6 @@ of remembering it.
 - `useWritingStyleProvenance()` says which writing-style profile applies, never its text.
 - `useDocumentTemplatePreferences()` is the doctor's own per-visit-type bindings (`set` / `clear`
   carry `If-Match`). All reads fail open: `null` is unknown, not empty.
-- Refusals: the gateway code is on `error.context.code` (`error.code` is the status bucket), so test with
-  `isPersonalizationError(e, 'TEMPLATE_NOT_SELECTABLE')` from `@arcaai/vox` (not `isPersonalizationErrorCode(e.code)`).
 - Refusals: the gateway code is on `error.context.code` (`error.code` is the status bucket), so test with
   `isPersonalizationError(e, 'TEMPLATE_NOT_SELECTABLE')` from `@arcaai/vox` (not `isPersonalizationErrorCode(e.code)`).
 
@@ -297,6 +296,10 @@ await c.approve({ resolveHold: { noticeId, resolution: 'item_excluded' } });
 - Clarity's `event()` API accepts a name only (detail travels as tags), and Clarity has no
   stop/teardown API, so `shutdown()` revokes consent rather than truly stopping recording.
 
+## Used by
+
+`apps/admin-console` (dependency `@arcaai/vox`).
+
 ## Related
 
 - [`@arcaai/vox-node`](../vox-node/README.md) — the non-browser server sibling; owns the admin
@@ -306,6 +309,6 @@ await c.approve({ resolveHold: { noticeId, resolution: 'item_excluded' } });
   `@arcaai/med-ner` were deleted in TASK-1006 — the browser never runs a model.
 - [`docs/guides/client-integration-guide.md`](../../docs/guides/client-integration-guide.md) — the
   end-to-end integration guide; chapter 10 maps every server-side step to its browser equivalent.
-- `docs/API-Reference.md` — full generated signatures.
-- `.claude/rules/08-vox-sdk.md` — SDK architecture rules; `.claude/rules/07-react-ui.md` — React
+- [`docs/API-Reference.md`](docs/API-Reference.md) — full API reference.
+- [`.claude/rules/08-vox-sdk.md`](../../.claude/rules/08-vox-sdk.md) — SDK architecture rules; `.claude/rules/07-react-ui.md` — React
   component conventions.

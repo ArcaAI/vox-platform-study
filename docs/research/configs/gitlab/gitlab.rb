@@ -239,8 +239,8 @@ gitlab_rails['object_store']['proxy_download'] = true
 gitlab_rails['object_store']['connection'] = {
   'provider'              => 'AWS',
   'endpoint'              => 'https://10.10.1.102:9000',
-  'aws_access_key_id'     => 'Z10LR5DPC2GNBWTNU7M6',
-  'aws_secret_access_key' => '2n+Lc0fHpsO0O+b5qLCZEduUWzj5SeCrI2smF23O',
+  'aws_access_key_id'     => '<S3_ACCESS_KEY_ID>',
+  'aws_secret_access_key' => '<S3_SECRET_ACCESS_KEY>',
   'region'                => 'us-east-1',
   'path_style'            => true
 }
@@ -266,8 +266,8 @@ registry['database'] = {
 ### Registry on MinIO (separate from consolidated config)
 registry['storage'] = {
   's3' => {
-    'accesskey'      => 'Z10LR5DPC2GNBWTNU7M6',
-    'secretkey'      => '2n+Lc0fHpsO0O+b5qLCZEduUWzj5SeCrI2smF23O',
+    'accesskey'      => '<S3_ACCESS_KEY_ID>',
+    'secretkey'      => '<S3_SECRET_ACCESS_KEY>',
     'region'         => 'us-east-1',
     'regionendpoint' => 'https://10.10.1.102:9000',
     'bucket'         => 'gitlab-registry',
@@ -283,8 +283,8 @@ registry['env'] = { 'SSL_CERT_DIR' => '/etc/ssl/certs' }
 gitlab_rails['backup_upload_connection'] = {
   'provider'              => 'AWS',
   'endpoint'              => 'https://10.10.1.102:9000',
-  'aws_access_key_id'     => 'Z10LR5DPC2GNBWTNU7M6',
-  'aws_secret_access_key' => '2n+Lc0fHpsO0O+b5qLCZEduUWzj5SeCrI2smF23O',
+  'aws_access_key_id'     => '<S3_ACCESS_KEY_ID>',
+  'aws_secret_access_key' => '<S3_SECRET_ACCESS_KEY>',
   'region'                => 'us-east-1',
   'path_style'            => true
 }
@@ -328,8 +328,8 @@ gitlab_rails['omniauth_providers'] = [
       send_scope_to_token_endpoint: "false",
       pkce: true,
       client_options: {
-        identifier: "62d65a2f-879e-45e4-943b-446dd2d2d3ed",
-        secret: "g~H8Q~CPF~2eSIigoWDuc2EexoGHCFjtRXA8mauY",
+        identifier: "<AZURE_AD_CLIENT_ID>",
+        secret: "<AZURE_AD_CLIENT_SECRET>",
         redirect_uri: "https://git.taphuynh.dev/users/auth/openid_connect/callback"
       }
     }

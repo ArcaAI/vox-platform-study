@@ -1,5 +1,7 @@
 # Vault Transit Key Rotation & Rewrap — `hope-phi`
 
+> Status: superseded by `docs/operations/vault/README.md` (the Transit seal Vault was retired; live seal is Shamir 5/3 in-pod). Status checked 2026-11-30; body is as written at its date.
+
 **Status**: BUILT (PARTIAL) — Transit is live and in use for Vault auto-unseal (vault-ha-deployment 2026-08-07 confirms the Transit seal-Vault is operational with auto-unseal proven under hard power cycle). This runbook describes the operational procedures for key rotation; the infrastructure component is confirmed built, though routine key rotations are an operator responsibility not yet evidenced.
 
 **Audience**: SRE / Vault operators

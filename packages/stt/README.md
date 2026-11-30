@@ -1,12 +1,14 @@
 # @arcaai/stt — audio capture + backend streaming speech-to-text transport
 
-`packages/stt`, npm package `@arcaai/stt` (version 4.0.0). TASK-1006 (following TASK-865) removed
+`packages/stt`, npm package `@arcaai/stt` (version 5.2.0, lockstep with the SDK family). TASK-1006 (following TASK-865) removed
 the in-browser Whisper provider, its engines, its Web Worker, and the `useSTT` React hook — the
 browser never runs a model. Transcription is backend streaming ASR selected by the tenant's ASR
 Agent (`@arcaai/vox` `audio.start({ agentSlug })`). What remains is audio CAPTURE
 (`createAudioCapture`, worklet-based PCM with a `ScriptProcessorNode` fallback) and the STREAMING
 TRANSPORT to the backend (`RemoteSTTProvider`/`StreamingBackendSTTProvider` over `WebSocketClient`).
-Register row: `docs/operations/deprecation-register.md` SDK section.
+Register row: [`docs/operations/deprecation-register.md`](../../docs/operations/deprecation-register.md) SDK section.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
 
 A speech-to-text plugin for `@arcaai/room` (peer dependency) with two remote transport modes: a
 `RemoteSTTProvider` over a self-managed WebSocket, and a session-based streaming mode where the
@@ -16,16 +18,18 @@ source compatibility.
 
 The streaming session names the ASR Agent with `agentSlug`, or nothing (the gateway resolves the
 tenant's assignment). `pipelineId` on `STTStreamingTransport` / `StreamingRemoteProviderConfig` is
-**ignored and never sent since 4.0.1** (TASK-1012 — the gateway has answered 400 for it since
-TASK-1006; 4.0.0 still forwarded it). Setting it logs one console warning; it is removed in 5.0.0,
-and `StreamingBackendSTTProvider.getPipelineId()` now always returns `null`.
+**ignored and never sent** (the gateway has answered 400 for it since TASK-1006). The option is
+typed but `@deprecated` (`src/providers/StreamingBackendSTTProvider.ts`); setting it logs one
+console warning per process, and `StreamingBackendSTTProvider.getPipelineId()` always returns
+`null`. Its removal is announced in `CHANGELOG.md` but the type is still present at 5.2.0.
 
 ## Layout
 
 | Path             | What it holds                                                                                 |
 | ---------------- | --------------------------------------------------------------------------------------------- |
 | `src/core/`      | `STTProcessor` (+ `createSTT`), `AudioBufferManager`, worklet-based PCM capture with fallback |
-| `src/providers/` | `RemoteSTTProvider` (deprecated alias `BackendSTTProvider`), `StreamingBackendSTTProvider`    |
+| `src/providers/` | `BaseSTTProvider`, `RemoteSTTProvider` (deprecated alias `BackendSTTProvider`), `StreamingBackendSTTProvider` |
+| `src/utils/`     | `audioResampler`, `browserSupport` (`getSTTBrowserSupport`)                                   |
 | `src/worklets/`  | `stt-capture.worklet.ts` (AudioWorklet PCM capture)                                           |
 | `src/websocket/` | `WebSocketClient` (reconnect/backoff), `MessageHandler`                                       |
 | `e2e/`           | Playwright browser tests                                                                      |
@@ -35,9 +39,8 @@ Removed by TASK-1006: `src/engines/` (`WhisperEngine`, `WhisperWorkerEngine`, `B
 `src/providers/LocalSpeakerDiarizer.ts`, and every local-only type/util in `src/types/index.ts`
 (`WhisperModelSize`, `ComputeDevice`, `WhisperTask`, `LocalProviderConfig`, `ModelLoadProgress`,
 `isWhisperModelSize`, `normalizeModelId`, `parseModelId`, `resolveLocalWhisperModel`,
-`DEFAULT_LOCAL_WHISPER_SIZE`) and `src/utils/browserSupport.ts`
-(`isWebGPUSupported`/`isWebGPUAvailable`/`isTransformersJsSupported`/`getRecommendedDevice`/
-`getRecommendedProvider`/`isWebAssemblySupported`). `react`/`react-dom` are no longer dependencies
+`DEFAULT_LOCAL_WHISPER_SIZE`) and its WebGPU/Transformers.js helpers
+(`isWebGPUSupported`/`isTransformersJsSupported`/`getRecommendedDevice`/`getRecommendedProvider`). `react`/`react-dom` are no longer dependencies
 (only the removed `useSTT` hook needed them).
 
 ## Commands
@@ -107,9 +110,13 @@ await audioTrack.setProcessor(pipeline);
 transport the same way — see
 [The browser never runs a model](../room/README.md#the-browser-never-runs-a-model).
 
+## Used by
+
+`@arcaai/vox`, `apps/admin-console`.
+
 ## Related
 
 - [`@arcaai/room`](../room/README.md) — the `BaseProcessor`/`AudioTrack` contract this package
   implements.
 - [`@arcaai/vox`](../agentic-sdk-v2/README.md) — the SDK that drives the backend streaming path.
-- `.claude/rules/08-vox-sdk.md` — the owner directive that the browser never runs a model.
+- [`.claude/rules/08-vox-sdk.md`](../../.claude/rules/08-vox-sdk.md) — the owner directive that the browser never runs a model.

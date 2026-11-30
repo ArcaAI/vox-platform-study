@@ -1,5 +1,7 @@
 # 05 · India — Health-AI Regulation & Interoperability
 
+> Status: current research reference for the Clinical Documentation Harness (dated 2026-06, engineering research, not legal advice). Status checked 2026-11-30; body is as written at its date.
+
 > The India-first compliance surface for a clinical-documentation harness: data-protection (DPDP), the national
 > digital-health stack (ABDM/ABHA/FHIR), telemedicine rules, medical-device/SaMD classification, and AI governance.
 > **Headline:** India has **no AI-specific statute yet**, so obligations come from **DPDP Act 2023 + DPDP Rules 2025**,

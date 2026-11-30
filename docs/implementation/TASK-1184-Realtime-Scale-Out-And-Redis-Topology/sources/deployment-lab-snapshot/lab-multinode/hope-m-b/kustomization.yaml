@@ -1,0 +1,36 @@
+# TASK-1184 W7 E-11 COMMIT B (lab): commit A (hope-m-a) WITHOUT migration/postgres-from-statefulset, i.e. the
+# Postgres cutover of docs/data-tier-ha-s-to-m-postgres.md §5 step 5: hope-pg loses its replica stanza (promotion),
+# hope-postgres-rw/-ro select the CNPG primary/standbys, the old hope-postgres StatefulSet goes to 0 and the
+# pgBackRest CronJobs are suspended. The MinIO migration stays (commit C removes it). Lab only; applied by hand on
+# lab-srv-1 as the delta against hope-m-a, never via Argo. Kept as its own directory so commit A stays on record.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: hope-v2
+
+resources:
+  - ../../profile-s
+
+components:
+  - ../../../components/data-tier-ha
+  - ../lab-app
+  - ../../../components/data-tier-ha/migration/minio-side-by-side
+
+patches:
+  # Same as hope-m (OD-W7-5): the stand-in Transit seal Vault on lab-load, TLS from the lab-only CA.
+  - target: { kind: ConfigMap, name: hope-vault-seal }
+    patch: |
+      - op: replace
+        path: /data/seal.hcl
+        value: |
+          seal "transit" {
+            address         = "https://10.10.1.80:8200"
+            mount_path      = "transit/"
+            key_name        = "hope-vault-autounseal"
+            tls_ca_cert     = "/vault/seal-ca/ca.crt"
+            disable_renewal = "false"
+          }
+  # Same as hope-m (OD-W7-12): the distributed silo on the medisk-backed drives, off local-lvm.
+  - target: { kind: StatefulSet, name: hope-silo-ha }
+    patch: |
+      - { op: replace, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-medisk }

@@ -1,5 +1,7 @@
 # LAN traffic through Cloudflare — investigation, 2026-08-31
 
+> Status: historical incident write-up (keep its own status line below). Status checked 2026-11-30; body is as written at its date.
+
 **Status**: root cause confirmed · image-pull half FIXED · Rancher-websocket half OPEN
 **Scope**: CT 101 (tunnel) · VM 200 (k3s, 10.10.1.10) · VM 400 (Rancher + Argo, 10.10.1.100) · VM 410 (GitLab registry, 10.10.1.110)
 **Related**: [CT 101 tunnel](../deployments/deploy-ct101-cloudflare-tunnel.md) · [VM 200 k3s](../deployments/deploy-vm200-k3s-gpu.md) · [VM 400 master](../deployments/deploy-vm400-master.md) · [Network topology](./proxmox-network-topology-design.md)

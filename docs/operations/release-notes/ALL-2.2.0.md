@@ -1,5 +1,10 @@
 # Release note — `ALL-2.2.0`
 
+Purpose: the plain-language note for the `ALL-2.2.0` platform train, and the worked example for the release-note flow in [release-runbook.md](../release-runbook.md).
+Last verified: 2026-11-30 (point-in-time note for the tag cut 2026-09-11; its content was not re-audited against later code). See also: [versioning.md](../versioning.md) · [deprecation-register.md](../deprecation-register.md)
+
+Contents: [1 Tenant](#1-what-a-tenant-gets) · [2 Developer](#2-what-a-developer-gets) · [3 Breaking](#3-breaking-changes) · [4 Service accounts](#4-new-credential-class-service-accounts) · [5 Security](#5-security-fixes) · [6 Operational](#6-operational) · [7 Removals](#7-removals) · [8 Migrations](#8-migrations) · [9 Upgrade](#9-upgrade-checklist) · [10 Gaps](#10-known-gaps-carried-into-this-release)
+
 | | | | |
 |---|---|---|---|
 | **Train** | `ALL-2.2.0` (platform-wide) | **Tagged** | 2026-09-11 (`f4f88f1d6`) |
@@ -12,12 +17,9 @@
 > for that edit** — written for the person doing it, not for the machine. The tag is the
 > version; nothing here derives from a `package.json`.
 
-> **This note absorbs two earlier drafts.** `ALL-3.0.0.md` (drafted 2026-08-18) and
-> `ALL-4.0.0.md` (drafted 2026-09-07, "working name only") were both written against trains
-> that were never tagged, while the train that *was* tagged had no note at all. Their content
-> is merged here under the real tag, and both files are now superseded stubs. This retires the
-> `R1`/`ALL-4.0.0` placeholder naming that TASK-859 OD-2 left open **for the removals that have
-> already landed**; `R2`–`R4` are still unnamed.
+> **This note absorbs two earlier untagged drafts** (working names `ALL-3.0.0` and `ALL-4.0.0`, written
+> against trains that were never cut). Their content is merged here under the real tag. The `R1`
+> removals that already landed ship in this train; `R2`–`R4` are still unnamed.
 
 **Scope.** Everything between `ALL-2.1.0` and `ALL-2.2.0`: the API-plane hardening group
 (TASK-754…768), the AI platform consolidation program (TASK-859…865), wave 3a's configuration

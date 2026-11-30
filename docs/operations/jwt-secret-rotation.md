@@ -1,14 +1,11 @@
 # Rotating `JWT_SECRET_KEY`
 
-**Owner:** platform operations · **Status:** current as of 2026-09-10 (TASK-944)
+Purpose: the rotation contract for `JWT_SECRET_KEY`, the HS256 secret every HOPE access token is signed and verified with: what it costs and how to do it (TASK-944).
+Last verified: 2026-11-30 against hope-v2@dev-2.3 ([`resolveJwtSecret`](../../packages/applications/src/services/auth/jwt-secret.ts)); the procedure was not run against a cluster for this review.
+See also: [vault/README.md](vault/README.md#1-kv-layout-and-secret-pickup) · [`09-infrastructure-devops.md`](../../.claude/rules/09-infrastructure-devops.md#configuration-tiers-task-558--where-a-setting-belongs)
 
-`JWT_SECRET_KEY` is the HS256 secret every HOPE access token is signed and verified
-with. This page states the rotation contract, what it costs, and how to do it.
-
-It is the companion to `vault/README.md` §"Rotating a platform secret end to end",
-which covers the generic kv-v2 procedure. JWT is called out separately because it is
-the one platform secret whose two halves — sign and verify — are exercised by *every*
-request, so getting it wrong is an outage rather than a degraded hop.
+It is the companion to the generic kv-v2 pickup rules in [vault/README.md](vault/README.md#1-kv-layout-and-secret-pickup). JWT is called out separately because it is
+the one platform secret whose two halves, sign and verify, are exercised by *every* request, so getting it wrong is an outage rather than a degraded hop.
 
 ---
 
@@ -47,24 +44,6 @@ requirement makes forced re-login unacceptable — a long-running clinical sessi
 must not be interrupted mid-consultation, say — that is the trigger to revisit it, and
 the change is confined to `resolveJwtSecret` and its callers.
 
-### What this replaced
-
-Before TASK-944, `JwtStrategy` read the secret **once, in its constructor**, and handed
-passport the resulting string as `secretOrKey`. The mint paths re-resolved on every
-call. Measured on `hope-v2-dev` (2026-09-10) after writing a new value to Vault:
-
-- the sign path picked up the new secret within the SecretsService re-warm (~150 s);
-- the verify path never did.
-
-`POST /auth/login` therefore issued tokens that **every authenticated route rejected
-with 401**, and it stayed that way until `hope-api` was restarted. Proven inside the pod
-by HMAC-ing a freshly issued token against both candidate secrets: the new value had
-signed it, and the guard still refused it.
-
-`OidcStrategy` carried the same class of defect with the opposite sign: it substituted a
-hard-coded development string when the sync cache was cold, minting tokens no verifier
-would ever accept.
-
 ---
 
 ## Procedure
@@ -75,18 +54,20 @@ pnpm --filter @arcaai/applications build
 ./scripts/vault-seed-secrets.sh --dry-run --only JWT_SECRET_KEY --allow-non-dev
 
 # 1. Write the NEW value as a new kv-v2 version.
-printf '%s' "$NEW_VALUE" | vex vault-0 vault kv put secret/hope/JWT_SECRET_KEY value=-
+#    (exec into the Vault pod with a token; the cluster runbook is hope-v2-deployment -> docs/vault-fresh-cluster-bootstrap.md)
+printf '%s' "$NEW_VALUE" | kubectl -n hope-v2-dev exec -i hope-vault-0 -c vault -- vault kv put secret/hope/JWT_SECRET_KEY value=-
 
 # 2. Confirm the version moved.
-vex vault-0 vault kv metadata get secret/hope/JWT_SECRET_KEY | grep -E 'current_version'
+kubectl -n hope-v2-dev exec hope-vault-0 -c vault -- vault kv metadata get secret/hope/JWT_SECRET_KEY | grep -E 'current_version'
 
 # 3. Announce it, so every gateway node drops its cached entry NOW rather than at TTL.
 #    Any node's Redis will do — this is a fan-out channel, not a per-node call.
-kubectl -n hope-v2-dev exec deploy/hope-redis -- \
+#    (add Redis auth, e.g. REDISCLI_AUTH, if the instance requires a password)
+kubectl -n hope-v2-dev exec sts/hope-redis -- \
   redis-cli PUBLISH arca:secrets:invalidate '{"key":"JWT_SECRET_KEY"}'
 
 # 4. Verify the announcement had listeners. This MUST be >= your gateway replica count.
-kubectl -n hope-v2-dev exec deploy/hope-redis -- \
+kubectl -n hope-v2-dev exec sts/hope-redis -- \
   redis-cli PUBSUB NUMSUB arca:secrets:invalidate
 
 # 5. Prove sign and verify agree: mint a token and immediately use it.
@@ -97,8 +78,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://<api-host>/api/v1/user/me \
   -H "authorization: Bearer $TOKEN"     # expect 200, NOT 401
 ```
 
-Step 5 is the whole point: a 401 there is the exact signature of the defect this page
-documents, and it is the only check that exercises both halves against each other.
+Step 5 is the whole point: a 401 there means sign and verify disagree, and it is the only check that exercises both halves against each other.
 
 ### Expected user impact
 
@@ -115,18 +95,10 @@ and less observable. The subscriber is `SecretsInvalidationSubscriber`, register
 `SecretsModule.forRoot()`; it disables itself with a WARN line naming the channel when
 Redis is not configured or unreachable, so check the gateway logs for that line first.
 
-> This measured **0 subscribers** on the live cluster until TASK-944. The channel had
-> publishers and `SecretsService` had a consumer method, but nothing ever called it —
-> so the propagation path this runbook (and `vault/README.md`) described was inert, and
-> only the TTL backstop was real.
-
 ---
 
 ## Related
 
-- `docs/operations/vault/README.md` — the generic platform-secret rotation procedure,
-  AppRole `secret_id` rotation, and the Vault operator runbook.
-- `.claude/rules/09-infrastructure-devops.md` §Configuration Tiers — why `JWT_SECRET_KEY`
-  is `vault-kv` and why invalidation is the propagation path with TTL as the backstop.
-- `packages/applications/src/services/auth/jwt-secret.ts` — the resolver, and the
-  reasoning for it, in code.
+- [vault/README.md](vault/README.md#1-kv-layout-and-secret-pickup) — KV layout, cache and pickup, the Vault operator split
+- [`09-infrastructure-devops.md`](../../.claude/rules/09-infrastructure-devops.md#configuration-tiers-task-558--where-a-setting-belongs) — why `JWT_SECRET_KEY` is `vault-kv` and why invalidation is the propagation path with TTL as the backstop
+- [`jwt-secret.ts`](../../packages/applications/src/services/auth/jwt-secret.ts) — the resolver, and the reasoning for it, in code

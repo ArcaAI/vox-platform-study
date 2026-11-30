@@ -1,147 +1,53 @@
-# Temporal — operator runbook (backup/restore, daily ops)
+# Temporal: operator notes (local dev, health checks, where the rest lives)
 
-Backup/restore and daily operational checks for the durable-workflow substrate
-`HarnessDocWorkflow` (and future Temporal workflows) run on. This is explicitly an ops runbook,
-never a console CRUD screen or admin UI feature. The hosting decision is made and live: Temporal
-runs self-hosted in the k3s cluster (`hope-v2-dev`), and `hope-harness`/`hope-harness-worker`
-connect to it at `hope-temporal:7233` (`arca/hope-v2-deployment`'s `deployment/k8s/base/config/harness.env`)
-— not the unmanaged VM instance this runbook originally described as the live path.
+Purpose: how Temporal, the durable-workflow substrate for `HarnessDocWorkflow`, is run locally and checked day to day, and where its cluster-side operations are documented.
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (`infrastructure/docker/docker-compose.dev.yml`, `scripts/temporal-volume-hop.sh`, `scripts/harness-availability-report.py`) and `hope-v2-deployment`
+(`deployment/k8s/base/temporal.yaml`, `deployment/k8s/base/config/harness.env`); no cluster was read.
+See also: [`06-python-services.md`](../../../.claude/rules/06-python-services.md) · [vault/README.md](../vault/README.md#2-temporal-payload-encryption-key) · [observability/README.md](../observability/README.md)
 
-## Layout
+## Where things live
 
-This directory holds only this file.
+| Topic | Home |
+|---|---|
+| Cluster manifests (`hope-temporal`, `hope-temporal-ui`, image versions, shard count), Temporal address and namespace config | `hope-v2-deployment` → `deployment/k8s/base/temporal.yaml`, `deployment/k8s/base/config/harness.env` |
+| Backup and restore of the `temporal` and `temporal_visibility` databases (they share the in-cluster Postgres server with `hope` and `mlflow`) | `hope-v2-deployment` → `docs/database-backup-restore.md` |
+| Rebuilding Temporal onto a different history-shard count | `hope-v2-deployment` → `docs/temporal-rebuild-512-shards.md` |
+| Temporal on a laptop cluster | `hope-v2-deployment` → `docs/orbstack-local.md` |
+| Payload encryption key (`hope-temporal` transit key, `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION`) | [vault/README.md](../vault/README.md#2-temporal-payload-encryption-key) |
+| Workflow and activity rules, replay compatibility | [`06-python-services.md`](../../../.claude/rules/06-python-services.md) |
 
-## Commands
+Temporal's durable state lives entirely in those two databases: there is no separate Temporal-native backup to learn, and a Temporal-only restore must target them by name and not touch the
+application `hope` database. No CI job runs any backup or restore step.
 
-### Backup (fallback procedure — confirm the platform Postgres backup story first)
+## Local development
 
-```bash
-# Logical backup of both Temporal databases (custom format, restorable independently of the
-# app `hope`/`vox` database on the same server — do not conflate the three; a Temporal-only
-# restore must not touch application data).
-pg_dump --format=custom --no-owner --no-privileges \
-  --dbname="$TEMPORAL_DB_HOST" --username="$TEMPORAL_DB_USER" temporal \
-  --file=/backup/temporal-$(date +%Y%m%d%H%M).dump
-pg_dump --format=custom --no-owner --no-privileges \
-  --dbname="$TEMPORAL_DB_HOST" --username="$TEMPORAL_DB_USER" temporal_visibility \
-  --file=/backup/temporal-visibility-$(date +%Y%m%d%H%M).dump
+The Compose `temporal` profile ([`docker-compose.dev.yml`](../../../infrastructure/docker/docker-compose.dev.yml)) starts `temporal-admin-tools` (one-shot schema setup), `temporal` (shares `hope-postgres`, databases
+`temporal` and `temporal_visibility`), `temporal-create-namespace` (idempotent `default` namespace) and `temporal-ui`; versions are the compose defaults. It is part of the base dev infra tier
+(`pnpm infra:dev:up`; ports in [`infrastructure/README.md`](../../../infrastructure/README.md)). Local Temporal is disposable (a volume reset recreates it empty), so backup and restore do not apply;
+[`scripts/temporal-volume-hop.sh`](../../../scripts/temporal-volume-hop.sh) is the version-upgrade procedure for a persistent local volume, and `pnpm infra:dev:temporal-terminate-orphans`
+terminates workflows orphaned by a database reset (`pnpm db:all` runs it for you).
 
-# Verify the dump restores into a scratch database before trusting it.
-createdb temporal_restore_check
-pg_restore --dbname=temporal_restore_check /backup/temporal-$(date +%Y%m%d%H%M).dump
-dropdb temporal_restore_check
-```
+## Daily health checks
 
-### Restore
+`hope-harness` (FastAPI) and `hope-harness-worker` (the Temporal worker, a separate process) report Temporal reachability differently by design; do not conflate the two.
 
 ```bash
-# 1. Confirm the target Postgres instance is the one hope-temporal's Deployment env
-#    (TEMPORAL_DB_HOST/TEMPORAL_DB_USER/TEMPORAL_DB_PASSWORD, from hope-secrets) actually points
-#    at — restoring into the wrong instance silently orphans the live Deployment.
-
-# 2. Stop hope-temporal and hope-harness-worker before restoring (a worker actively polling the
-#    task queue during a restore can observe a half-restored visibility store and misbehave).
-kubectl -n hope-v2-dev scale deployment hope-temporal --replicas=0
-kubectl -n hope-v2-dev scale deployment hope-harness-worker --replicas=0
-
-# 3. Restore both databases from the chosen backup.
-pg_restore --clean --if-exists --dbname=temporal /backup/temporal-<timestamp>.dump
-pg_restore --clean --if-exists --dbname=temporal_visibility /backup/temporal-visibility-<timestamp>.dump
-
-# 4. Bring hope-temporal back first, confirm health, THEN hope-harness-worker.
-kubectl -n hope-v2-dev scale deployment hope-temporal --replicas=1
-# ... health check below ...
-kubectl -n hope-v2-dev scale deployment hope-harness-worker --replicas=1
-```
-
-**This procedure is authored, not drilled.** No restore rehearsal has been run against a real
-backup. Treat it as a starting point to validate on the next scheduled DR drill, not a tested
-runbook.
-
-### Daily ops / health checks
-
-`hope-harness` (FastAPI) and `hope-harness-worker` (the Temporal worker, a separate process per
-`.claude/rules/06-python-services.md` the Temporal section) report on Temporal reachability differently by
-design — do not conflate the two:
-
-```bash
-# 1. Harness FastAPI's own view — best-effort connect, comes up even if Temporal is down
-#    (apps/harness/src/harness/main.py, lifespan). A "harness.temporal_unavailable" log line here
-#    is a symptom, not a crash.
+# 1. Harness API's own view: best-effort connect at lifespan start, so it comes up even if Temporal is down.
+#    A "harness.temporal_unavailable" log line is a symptom, not a crash.
 kubectl -n hope-v2-dev logs deploy/hope-harness --tail=50 | grep -i temporal
 
-# 2. Worker health — hard-requires Temporal. Heartbeat-file liveness probe
-#    (arca/hope-v2-deployment's base/harness-worker.yaml).
+# 2. Worker health: hard-requires Temporal; heartbeat-file liveness probe (base/harness-worker.yaml in hope-v2-deployment).
 kubectl -n hope-v2-dev get pod -l app=hope-harness-worker
 
-# 3. Temporal server reachability: cross-reference the local-dev Grafana dashboard
-#    (infrastructure/grafana/dashboards/harness-temporal.json) and the local Prometheus rules
-#    (infrastructure/docker/configs/prometheus/rules/harness-temporal.rules.yml). In-cluster, the
-#    `TemporalDown` alert (arca/hope-v2-deployment's base/alert-rules.yaml, `up{job="temporal"} == 0`)
-#    now watches the connected instance, since harness points at hope-temporal:7233 — but see the
-#    observability README's gotcha on Alertmanager receivers before expecting this to page anyone.
-
-# 4. Duplicate-execution / 5xx / latency report — scripts/harness-availability-report.py.
-#    Requires a reachable Temporal server.
-~/miniconda3/envs/arcaenv/bin/python scripts/harness-availability-report.py --address <TEMPORAL_ADDRESS> --since-days 30
+# 3. Duplicate-execution / 5xx / latency report (needs a reachable Temporal server).
+python scripts/harness-availability-report.py --address <TEMPORAL_ADDRESS> --since-days 30
 ```
 
-## How it works
-
-### Local dev (Docker Compose `temporal` profile)
-
-```
-docker-compose.dev.yml (`temporal` profile)
-  temporal-admin-tools     -> schema setup, one-shot (temporalio/admin-tools, default 1.31.2)
-  temporal                 -> temporalio/server, default 1.31.2, shares hope-postgres
-                              (databases: temporal, temporal_visibility)
-  temporal-create-namespace -> idempotent `default` namespace bootstrap
-  temporal-ui              -> temporalio/ui, default 2.53.1
-```
-
-Local dev is disposable by design (`pnpm infra:dev:up` with `-v` recreates it from empty) — this
-runbook's backup/restore procedures do not apply to it. `scripts/temporal-volume-hop.sh` is the
-only local-dev Temporal runbook that matters, and it is a version-upgrade procedure, not a backup
-one.
-
-### In-cluster (self-hosted, live)
-
-```
-arca/hope-v2-deployment: deployment/k8s/base/temporal.yaml
-  hope-temporal     Deployment (temporalio/auto-setup:1.25.1) + Service (7233 grpc, 8233 http, 9090 metrics)
-  hope-temporal-ui  Deployment (temporalio/ui:2.34.0) + Service (8080 http)
-  Persistence: the SAME in-cluster Postgres server the app database uses — one Postgres server,
-    four logical databases (hope, temporal, temporal_visibility, mlflow); see
-    .claude/rules/09-infrastructure-devops.md "Cluster Deploys"
-  Postgres creds: hope-secrets -> TEMPORAL_DB_HOST / TEMPORAL_DB_USER / TEMPORAL_DB_PASSWORD
-```
-
-Temporal's durable state lives entirely in the `temporal` and `temporal_visibility` databases on
-that shared Postgres instance — there is no separate Temporal-native backup mechanism to learn,
-and no separate external Postgres HA cluster in the picture: back up that Postgres server
-correctly and Temporal's state is backed up. This repo does not yet document that server's own
-backup/restore procedure (there is no Postgres-specific runbook under
-[`../storage/`](../storage/), only [`../storage/minio-phi-backup.md`](../storage/minio-phi-backup.md))
-— confirm what exists before assuming the fallback procedure below is unnecessary.
+Dashboards and rules: the local Grafana dashboard `infrastructure/grafana/dashboards/harness-temporal.json` and local rule file
+`infrastructure/docker/configs/prometheus/rules/harness-temporal.rules.yml`; in-cluster the `TemporalDown` alert lives in `hope-v2-deployment` → `deployment/k8s/base/prometheus/platform.rules.yml`
+([alert delivery](../observability/README.md#alert-delivery)).
 
 ## Gotchas
 
-- **No CI job runs any part of this runbook.** No `.gitlab/ci/*.yml` job invokes
-  `pg_dump`/`pg_restore`/a Temporal backup step — this is a manual, operator-run procedure,
-  deliberately not automated into CI. If a scheduled backup job is added (e.g. a Kubernetes
-  `CronJob` running the `pg_dump` steps above on a schedule), record it here and in
-  `arca/hope-v2-deployment`'s own manifest tree.
-- **Workflow history retention** (how long a completed workflow's history stays queryable in
-  Temporal itself, independent of any Postgres-level backup) is namespace-scoped and not
-  documented as configured here — record the chosen retention period once it is set in the
-  deployment repo's namespace-creation step.
-- **A Temporal-only restore must not touch the app `hope`/`vox` database** even though all three
-  databases now share one Postgres server — restore `temporal`/`temporal_visibility` by name, not
-  by pointing a whole-instance restore at the server.
-
-## Related
-
-- [`../../../.claude/rules/06-python-services.md`](../../../.claude/rules/06-python-services.md) — Temporal workflow/activity rules, replay compatibility
-- [`../../../.claude/rules/09-infrastructure-devops.md`](../../../.claude/rules/09-infrastructure-devops.md) — the shared in-cluster Postgres server and cluster topology
-- [`../observability/README.md`](../observability/README.md) — alert rules (including `TemporalDown`) and why they don't yet page anyone
-- [`../storage/minio-phi-backup.md`](../storage/minio-phi-backup.md) — the platform's other durable-store backup runbook, for retention-policy comparison
+- Workflow-history retention is namespace-scoped and set in the `hope-v2-deployment` namespace bootstrap, not here.
+- A restore must stop `hope-temporal` and `hope-harness-worker` first (a worker polling during a restore can observe a half-restored visibility store); follow the deployment repo runbook above.

@@ -1,15 +1,10 @@
-# TTS Model Mirror — Indic Parler-TTS
+# TTS model mirror: Indic Parler-TTS
 
-Operator runbook for mirroring the gated `ai4bharat/indic-parler-tts` weights into the platform's
-internal, ungated model store so the TTS GPU pod loads them offline — no click-through gate, no
-personal `HF_TOKEN` at build or run time. Only needed to enable the self-hosted local Malayalam
-engine (Indic Parler-TTS) on the GPU cluster; the day-1 cloud path (Azure, Sarvam) does not need
-this. Dev/experiments may keep using the gated HF pull with a personal token.
-
-## Layout
-
-This directory holds only this file. The mirroring script it documents is
-`apps/tts/scripts/mirror_parler_weights.py`.
+Purpose: operator runbook for mirroring the gated `ai4bharat/indic-parler-tts` weights into the platform's internal model store so the TTS GPU pod loads them offline (no click-through gate,
+no personal `HF_TOKEN` at run time). Needed only for the self-hosted Malayalam engine on the GPU cluster; the cloud path (Azure, Sarvam) does not need it.
+Last verified: 2026-11-30 against hope-v2@dev-2.3 ([`mirror_parler_weights.py`](../../../apps/tts/scripts/mirror_parler_weights.py), `IndicParlerProvider.from_spec`, `deriveLocalPath`) and
+`hope-v2-deployment` → `deployment/k8s/base/tts-v2.yaml`; no cluster was read.
+See also: [inference README](../inference/README.md) · `hope-v2-deployment` → `docs/model-bucket-and-serving.md` (the shared bucket and s3fs mount)
 
 ## Commands
 
@@ -87,31 +82,25 @@ needed (verify on the first offline load).
 
 The platform's self-hosted model surfaces (STT, vLLM, LM Studio, and TTS) share ONE MinIO bucket,
 `hope-models`, mounted read-only into the `hope-tts` pod by an `s3fs` native sidecar at
-`/mnt/models-bucket` (`arca/hope-v2-deployment`'s `deployment/k8s/base/tts-v2.yaml`). There is no
-per-provider init-container that copies files to a node-local `hostPath` — the whole bucket is
-mounted into the pod directly, and there is no manifest-level per-engine enable flag either: the
-five `TTS_*_ENABLED` flags were deleted from the Deployment on 2026-09-07 (dev-2.2) — which engines
-load is entirely a **database** question now (`AiProviderConnection` / registry rows), never a
-manifest one.
+`/mnt/models-bucket` (`hope-v2-deployment` → `deployment/k8s/base/tts-v2.yaml`). There is no
+per-provider init-container that copies files to a node-local `hostPath`, and no manifest-level per-engine enable flag:
+which engines load is a **database** question (`AiProviderConnection` / registry rows), never a manifest one.
 
-`AiModel` no longer carries a `localPath` column (removed; see
-`packages/database/src/prisma/db_main/ai-model.prisma`). Instead:
+`AiModel` carries no `localPath` column ([`ai-model.prisma`](../../../packages/database/src/prisma/db_main/ai-model.prisma)); instead:
 
 - `AiModel.bucketPrefix` (relative to the `hope-models` bucket root) and, for a single-file
   artifact, `AiModel.primaryObject` are what an admin sets on the row.
 - `local_path` is DERIVED from those at request-resolve time
-  (`deriveLocalPath`/`derivedLocalPath` in `packages/applications/src/services/ai-model/constants.ts`),
+  ([`deriveLocalPath`](../../../packages/applications/src/services/ai-model/constants.ts) / `derivedLocalPath`),
   producing `/mnt/models-bucket/<bucketPrefix>[/<primaryObject>]` — the same mount path the s3fs
   sidecar already exposes, so no separate download step runs inside the pod.
-- `IndicParlerProvider.from_spec` (`apps/tts/src/tts/providers/indic_parler.py`) builds its
+- [`IndicParlerProvider.from_spec`](../../../apps/tts/src/tts/providers/indic_parler.py) builds its
   request-scoped config from the resolved candidate: the gated Hub id (`candidate.model.source_uri`),
   the ungated mirror (`candidate.model.local_path`), and the description-tokenizer mirror
   (`candidate.model.artifacts["descEncoderPath"]`, stored under the row's `_metadata`). Leaving
   `local_path`/the artifact path empty falls back to the gated Hub pull (dev only).
 
-There is no `TTS_PARLER_MODEL_PATH` / `TTS_PARLER_DESC_ENCODER_PATH` environment variable — both
-were retired onto the row (their `validation_alias` is a dead, tombstoned name; setting the env
-var has no effect).
+There is no `TTS_PARLER_MODEL_PATH` / `TTS_PARLER_DESC_ENCODER_PATH` environment variable: both live on the row, and setting the env var has no effect.
 
 ## Gotchas
 
@@ -130,5 +119,5 @@ var has no effect).
 
 ## Related
 
-- [`../inference/README.md`](../inference/README.md), [`../inference/serving-tier-cluster-deployment.md`](../inference/serving-tier-cluster-deployment.md) — the same `hope-models` bucket and `s3fs` sidecar pattern, used for vLLM and LM Studio
+- [`../inference/README.md`](../inference/README.md) — local serving and engine wiring; the same `hope-models` bucket and `s3fs` sidecar pattern serves vLLM and LM Studio (`hope-v2-deployment` → `docs/model-bucket-and-serving.md`)
 - [`../../../.claude/rules/06-python-services.md`](../../../.claude/rules/06-python-services.md) — per-tenant/per-service configuration rules for Python services

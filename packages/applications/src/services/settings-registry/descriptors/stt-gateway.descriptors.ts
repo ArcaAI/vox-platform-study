@@ -331,6 +331,18 @@ function ackIntervalProblem(value: unknown): string | void {
   }
 }
 
+/**
+ * TASK-1184 T-2 (2026-11-30) — the keepalive ping is the only traffic on an idle STT socket, and the
+ * Cloudflare / cloudflared edge cuts a stream silent for ~100 s (125 s measured on dev). The ceiling
+ * keeps a 10 s margin under the documented 100 s, so an idle socket is never closed by the edge.
+ */
+const MAX_WS_PING_INTERVAL_MS = 90_000;
+function wsPingIntervalProblem(value: unknown): string | void {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > MAX_WS_PING_INTERVAL_MS) {
+    return `Must be a whole number of milliseconds from 1 to ${MAX_WS_PING_INTERVAL_MS} (the edge closes a stream idle for ~100 s).`;
+  }
+}
+
 /** BUG-066 — the resume grace window is a timer: a positive whole number a `setTimeout` can hold. */
 function graceWindowProblem(value: unknown): string | void {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > MAX_TIMER_DELAY_MS) {
@@ -516,13 +528,15 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
     editableBy: 'GlobalSetting',
     globalOnly: true,
     failMode: 'open-to-default',
+    validate: wsPingIntervalProblem,
     category: 'Service Runtime',
     label: 'STT WS keepalive ping interval (ms)',
     description:
       'How often the gateway sends a WebSocket ping to each live STT socket. Detection of a HALF-OPEN client — one ' +
       'whose egress was firewalled, so TCP never closes — takes between one and two intervals. Before this existed ' +
       "such a client held its upstream STT session, its model pin and a GPU slot until STT's own 300 s idle reaper, " +
-      'up to ten minutes counting the reaper interval.',
+      'up to ten minutes counting the reaper interval. At most 90 000 ms: the ping is the only traffic on an idle ' +
+      'socket, and the Cloudflare edge closes a stream that is silent for about 100 s.',
     default: STT_GATEWAY_DEFAULTS[STT_WS_PING_INTERVAL_MS_KEY],
   },
   {

@@ -41,6 +41,15 @@
 
 Cross-experiment docs: `scaling-experiments-report.md` (the report), `multi-node-scaling-strategy.md`, `deployment-guide.md`.
 
+**Dev cluster checks after the lab** (dev, not the lab):
+- `traefik-dev-best-practices.md`: the Traefik review, T-1 to T-15. T-1, T-3 and T-4 were applied 2026-11-30 (deployment `fdbc150`, follow-up `7f29344`).
+- `T-2-traefik-stream-timeouts.md` (raw `T-2-raw/`): SSE and WebSocket past 60 s on dev, run 2026-11-30. PASS with a heartbeat, held 720 s; idle streams are cut at about 125 s at the edge.
+
+**Sources collected into this ticket on 2026-11-30.** These are copies; each folder's README names its source of truth.
+- `../sources/issue-89-*.md`, `../sources/task-1184-25-user-ha-deployment-sizing.md`: the research rounds, sizing and the issue #89 discussion and comment draft. They were copied from the agent hub with its frontmatter removed.
+- `../sources/lab-session-notes/`: the lab and wave sessions' hand-over notes, 2026-11-20 to 2026-11-30. Their only other copy was outside git.
+- `../sources/deployment-lab-snapshot/`: every `lab-multinode/` script, per-experiment README and `PATH-MAP.md`, plus the deployment-side lab, data-tier and inference docs. Taken at deployment `7f29344`, which stays the source of truth; `lab-secrets.sh` and `LAB-DRIFT.log` are read there. The `w7/<exp>` paths in the table resolve under `../sources/deployment-lab-snapshot/lab-multinode/`.
+
 **Dev cluster scripts used around the lab window** (not lab experiments):
 - `devstop-restore-2026-11-21.sh` brings hope-v2-dev on VM 200 back; it is run on VM 200.
 - `vm200-cleanup-2026-11-21.sh` is the owner-approved VM 200 disk cleanup.

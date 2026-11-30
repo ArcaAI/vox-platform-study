@@ -1,0 +1,24 @@
+# Longhorn 1.12.2, v1 data engine only (OD-23). Release `longhorn`, namespace `longhorn-system`.
+# Storage nodes are the agents (lab-cpu-*): servers carry CriticalAddonsOnly=true:NoExecute,
+# so longhorn-manager never lands there. Each agent has a 150 GB virtio data disk at /data.
+persistence:
+  createStorageClass: false   # the lab ships its own `longhorn-replicated` (storage/storageclasses.yaml)
+  defaultClass: false
+defaultSettings:
+  defaultDataPath: /data/longhorn
+  defaultReplicaCount: '{"v1":"2","v2":"2"}'   # 1.12 needs both keys; a v1-only map is ignored
+  nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod
+  replicaSoftAntiAffinity: "false"
+  storageOverProvisioningPercentage: "100"   # local-lvm is a thin pool shared with dev: no overcommit
+  storageMinimalAvailablePercentage: "25"
+  v1DataEngine: "true"
+  v2DataEngine: "false"
+  allowCollectingLonghornUsageMetrics: "false"
+  upgradeChecker: "false"
+longhornUI:
+  replicas: 1
+csi:
+  attacherReplicaCount: 1
+  provisionerReplicaCount: 1
+  resizerReplicaCount: 1
+  snapshotterReplicaCount: 1

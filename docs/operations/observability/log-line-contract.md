@@ -1,4 +1,7 @@
-# Log-line contract (TASK-1180)
+# Log-line contract
+
+Purpose: the frozen rule set for every HOPE log line (TASK-1180, [README](../../archive/TASK-1180-Logging-Gold-Standard/README.md)). Last verified: 2026-11-30 against hope-v2@dev-2.3 (`tests/contracts/log-line.fixture.json`) and the collector config in `hope-v2-deployment`.
+See also: [observability index](README.md) · [logs-runbook.md](logs-runbook.md) · [python-logging-and-tracing.md](python-logging-and-tracing.md)
 
 **One rule set for every HOPE log line**: gateway, Python services, workers, the admin-console server.
 The machine-readable half is `tests/contracts/log-line.fixture.json`. Every stack runs its own

@@ -1,5 +1,7 @@
 # 00 · Harness Engineering — Foundations
 
+> Status: current research reference for the Clinical Documentation Harness (dated 2026-06, engineering research, not legal advice). Status checked 2026-11-30; body is as written at its date.
+
 > What "harness engineering" is, the control model to adopt, the agent building blocks, and context-engineering
 > techniques. Source-grounded; the conceptual base for the HOPE Clinical Documentation Harness.
 

@@ -1,9 +1,11 @@
-# Test Execution Runbook
+# Test execution runbook
 
-Exact commands for the quality gate and for every test level — unit, integration, E2E, Python.
-Verified 2026-10-13 against root `package.json`, `scripts/gate.sh`, `vitest.config.ts`,
-`vitest.integration.config.ts` and the service `pyproject.toml`s (TASK-1067). Prepare the
-environment first — see [`environment-setup.md`](environment-setup.md).
+Purpose: exact commands for the quality gate and for every test level (unit, integration, E2E, Python).
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (root `package.json`, [`scripts/gate.sh`](../../../scripts/gate.sh), `vitest.config.ts`,
+`vitest.integration.config.ts`, the service `pyproject.toml`s). Prepare the environment first: [environment-setup.md](environment-setup.md).
+See also: [testing index](README.md) · [ci-gates.md](ci-gates.md) · [`01-development-workflow.md`](../../../.claude/rules/01-development-workflow.md#gate-ladder--each-stage-runs-once-re-run-only-what-a-later-change-invalidated)
+
+Contents: [1 Gate](#1-the-quality-gate--scriptsgatesh) · [2 Unit](#2-unit-tests-typescript-vitest) · [3 Integration](#3-integration-tests-typescript-live-test-db) · [4 E2E](#4-end-to-end-tests-playwright) · [5 Python](#5-python-tests-pytest) · [6 Coverage](#6-coverage) · [7 Troubleshooting](#7-troubleshooting) · [8 Evidence](#8-evidence-for-done)
 
 ## Which one do I run?
 
@@ -19,13 +21,14 @@ Unit tests and the gate need **no Docker**. Integration and E2E need the isolate
 
 ## 1. The quality gate — `scripts/gate.sh`
 
-The one command that decides whether the tree is shippable. Run it once, after everything is
-merged — not per lane (owner rule: sub-agents run only their own test files).
+A whole-tree gate for the orchestrator, run once after everything is merged, not per lane (sub-agents run only their own and related
+test files). The project's gate ladder (inner loop, handoff, close) is owned by
+[`01-development-workflow.md`](../../../.claude/rules/01-development-workflow.md); `scripts/gate.sh` is one way to run its close stage locally.
 
 ```bash
 scripts/gate.sh                 # full gate, coverage ON
 scripts/gate.sh --no-coverage   # full gate, ~4 min faster
-scripts/gate.sh --changed       # only suites touched since origin/dev-2.2, coverage OFF
+scripts/gate.sh --changed       # only suites touched since $GATE_BASE, coverage OFF
 scripts/gate.sh --keep-going    # don't stop after a red fast phase
 ```
 
@@ -37,7 +40,7 @@ scripts/gate.sh --keep-going    # don't stop after a red fast phase
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GATE_BASE` | `origin/dev-2.2` | what `--changed` diffs against (uncommitted edits count) |
+| `GATE_BASE` | `origin/dev-2.2` (script default; set `GATE_BASE=origin/dev-2.3` on the current line) | what `--changed` diffs against (uncommitted edits count) |
 | `GATE_LOG_DIR` | `$TMPDIR/hope-gate` | one `<step>.log` per step |
 | `GATE_COVERAGE_DIR` | `coverage/gate/` (gitignored) | coverage reports |
 | `GATE_STEP_TIMEOUT` | `900` | seconds; a hung step is killed and reported FAIL (rc 124) |
@@ -49,9 +52,9 @@ log. With coverage on, a `COVERAGE` table follows (lines / branches / functions 
 is 0 only when every step is green. A partial `--changed` run is a fast signal, never the final word.
 
 **What the gate does NOT run:** integration, E2E, STT/NLP/TTS Python suites, `packages/ui`
-(owner exclusion — run it only when you change it). Run those yourself when your change touches them.
+(owner exclusion: run it only when you change it). Run those yourself when your change touches them.
 
-## 2. Unit tests (TypeScript, Vitest 5)
+## 2. Unit tests (TypeScript, Vitest)
 
 | Command | Scope |
 |---|---|
@@ -59,7 +62,7 @@ is 0 only when every step is green. A partial `--changed` run is a fast signal, 
 | `pnpm test:unit:watch` · `pnpm test:unit:ui` | root project in watch mode / with the Vitest UI |
 | `pnpm --filter <pkg> test` | one package (correct cwd + config) — the fastest loop |
 | `pnpm exec dotenv -e .env.test -- npx vitest run <file>` | one file through the root config |
-| `pnpm exec dotenv -e .env.test -- npx vitest run --changed origin/dev-2.2` | only tests affected by your diff |
+| `pnpm exec dotenv -e .env.test -- npx vitest run --changed origin/dev-2.3` | only tests affected by your diff |
 
 The root `workspace` project (`vitest.config.ts`) runs on **`forks`** — one OS process per file.
 `threads` was tried (≈60 s faster) and reverted: the main Vitest process died under it with a V8

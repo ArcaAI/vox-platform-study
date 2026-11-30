@@ -1,6 +1,18 @@
 # @arcaai/mcp
 
-MCP server an agent uses to call the HOPE gateway. It speaks MCP on stdio, or Streamable HTTP on port **8870**.
+Purpose: MCP server an agent uses to call the HOPE gateway. It speaks MCP on stdio, or Streamable HTTP.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
+## Port & entry point
+
+| | |
+|---|---|
+| Port | `8870` (`MCP_PORT`, only with `MCP_TRANSPORT=http`; default transport is stdio). |
+| Entry | `src/index.ts` (`pnpm mcp:dev` / `pnpm mcp:start` after `pnpm mcp:build`) |
+| Dependencies | `apps/api` only (`HOPE_API_BASE_URL`, default gateway `:8868`); no DB or Vault access |
+
+## API surface
 
 The tool list is the gateway's own route catalog (`apps/api/route-manifest.json`), filtered by two choices:
 
@@ -13,18 +25,16 @@ The tool list is the gateway's own route catalog (`apps/api/route-manifest.json`
 
 The gateway stays the authority. A listed action can still return 403 when the account's abilities, tenant allow-list, or the key's bound user do not allow it.
 
-Four tools cover the catalog (716 generated actions: 75 platform, 641 tenant; the default deny list below hides some at runtime):
+Four tools cover the catalog (`src/catalog/actions.ts`, generated from the route manifest; the default deny list below hides some at runtime):
 
 - `hope_whoami` — tier, credential, tenant, scopes, read-only flag, and how many actions are callable
 - `hope_list_actions` — page through the actions this session may call
 - `hope_read` — call one GET action by id (`readOnlyHint: true`)
 - `hope_write` — call one POST / PUT / PATCH / DELETE action by id (`destructiveHint: true`, `idempotentHint: false`). Not registered in read-only mode
 
-`hope_invoke` was replaced by `hope_read` and `hope_write` in TASK-1187, so a client can approve writes separately.
-
 SSE and WebSocket streams are not in the catalog. A JSON tool result cannot carry those sockets.
 
-## Run
+## Run (dev / test / lint)
 
 Service account, platform admin, stdio (the usual Cursor / Claude desktop shape):
 
@@ -60,7 +70,7 @@ pnpm mcp:dev
 
 Set `MCP_TRANSPORT=http` to listen on `http://127.0.0.1:8870/mcp` (`MCP_HOST`, `MCP_PORT`). `GET /health` returns `{"status":"ok"}` without auth.
 
-## Security (TASK-1187)
+## Configuration (bootstrap env only)
 
 | Variable | Default | Effect |
 | --- | --- | --- |
@@ -96,7 +106,9 @@ pnpm mcp:catalog
 pnpm mcp:catalog:check
 ```
 
-## Checks
+## Tests
+
+Vitest in `src/__tests__/` (catalog, client, config, http, runtime, scope, server).
 
 ```bash
 pnpm mcp:test

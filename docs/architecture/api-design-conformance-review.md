@@ -1,11 +1,22 @@
 # API design conformance review — plane taxonomy & auth model
 
-|           |                                                                         |            |                          |
-| --------- | ----------------------------------------------------------------------- | ---------- | ------------------------ |
-| **Owner** | Platform / Architecture                                                 | **Date**   | 2026-08-18               |
-| **Scope** | `apps/api` — 104 HTTP controllers, 3 WS gateways, 605 HTTP/SSE handlers | **Status** | Review — no code changed |
+A dated review (2026-08-18) of `apps/api` against the plane and credential-class policy (P1–P3, A1–A3, R1–R3), with its findings and recommendations. The body below is the review as written; the table here records what happened to each finding.
 
-Evidence base: [api-controller-inventory.md](./api-controller-inventory.md) (re-verified against source 2026-08-18) and [api-controller-groupings.md](./api-controller-groupings.md).
+Last verified: 2026-11-30 against hope-v2@9454ba28f (status table only; the counts and citations in the body are as of 2026-08-18)
+
+See also: [api-controller-inventory.md](./api-controller-inventory.md) (the current surface) · [api-controller-groupings.md](./api-controller-groupings.md) · [api-request-pipeline.md](./api-request-pipeline.md)
+
+## Status of the findings (2026-11-30)
+
+| Finding | Outcome | Evidence today |
+|---|---|---|
+| 2.1 same-tenant live-session hijack on `/ws/stt/stream` | Resolved | A streaming session is owned by the principal that opened it; ticket mint, refresh, handshake and close compare against the owner ([vox-node-gateway-gaps.md](./vox-node-gateway-gaps.md#gateway-facts-the-sdk-relies-on)) |
+| 2.2 / 3.1 admin plane API-key reachable (A2) | Resolved | Every `/admin/*` controller carries `@ForbidApiKey()`, boot-audited |
+| 2.3 / 2.3b no machine path to administration; audit cannot attribute a machine | Resolved | The service-account credential class (`svc:*` scopes, `ServiceAccountTokenGuard`); `AuditLog.responsibleServiceAccountId` |
+| 2.4 / 3.3 18 business controllers forbid API keys (A1) | Resolved | Three reasoned exemptions only, `BUSINESS_PLANE_KEY_FORBIDDEN` |
+| 2.5 prefix misplacements (P1/P2) | Resolved | `MonitoringController` at `admin/monitoring`; health ops at `admin/health/services` |
+| 2.6 / 3.5 business-plane shape drift | Partly | The `ai` and `text` prefixes are gone (`text-analyses`, `safety-checks`, `text-generations`); singular/plural and "mine" shapes were not re-audited |
+| 3.6 enforce in CI, not review | Resolved | Boot audits in `apps/api/src/bootstrap/` plus `route-manifest.json` checks ([api-request-pipeline.md](./api-request-pipeline.md#boot-audits-fail-fast-authorization-gates)) |
 
 ---
 

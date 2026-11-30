@@ -7,12 +7,12 @@
 ## Summary
 
 - Prometheus rules + Grafana dashboard for the retired HA Vault blueprint (leader, quorum, autopilot, audit device); kept as a design record, not for use against `hope-vault`.
-- Last verified: 2026-11-19 (pointers only, against deployment repo 99a847d). The rules themselves were not re-run (Not verified: no HA cluster exists).
+- Last verified: 2026-11-30 (pointers only, against hope-v2@9454ba2 and deployment repo 96ba0be). The rules themselves were not re-run (Not verified: no HA cluster exists).
 - `alerts-app.yaml` depends on `arca_vault_*` metrics that the API still does not export (grep of `apps/` and `packages/` on `dev-2.3`: no matches).
 
 Prometheus rules and a Grafana dashboard for the retired HA Vault cluster blueprint (see
-[../README.md](../README.md) — never applied to the in-cluster Vault, which still has no seal
-alerting at the time of writing; see the banner above for what replaced it). Scraping itself is wired by the blueprint's **ServiceMonitor**
+[../README.md](../README.md) — never applied to the in-cluster Vault, which is covered by the
+deployment repo's `HopeVaultSealed` / `HopeVaultDown` rules instead; see the banner above). Scraping itself is wired by the blueprint's **ServiceMonitor**
 (`../manifests/service-monitor.yaml`), which scrapes every node (active + standby) at
 `/v1/sys/metrics?format=prometheus`.
 

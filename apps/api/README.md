@@ -1,11 +1,21 @@
-# API Gateway — NestJS entry point for HOPE
+# @arcaai/api — NestJS API gateway
 
-The `@arcaai/api` NestJS 11 application. It is the single entry point for every client
+Purpose: the `@arcaai/api` NestJS 11 application. It is the single entry point for every client
 (web, mobile, API-key integrator, service account): it terminates HTTP/WebSocket traffic on
 port 8868 under the `api/v1` global prefix, enforces auth/tenancy/consent, and proxies or
 health-monitors the six downstream Python services (STT, Text, Guardrail, NLP, Harness, TTS).
 Business logic lives one layer down in `@arcaai/applications`/`@arcaai/domains` — this app holds
 no Prisma access and no domain rules of its own.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
+## Port & entry point
+
+| | |
+|---|---|
+| Port | `8868` (`PORT`; e2e gateway on `8968` under `.env.test`) |
+| Gateway entry | `src/main.ts` (`dist/main.js`, started with `--import ./dist/instrumentation.js`) |
+| Worker entrypoints (same image) | `src/checkpoint-worker.main.ts` (tenant-checkpoint export/restore queues; `pnpm checkpoint:dev`), `src/model-publisher.main.ts` (`DownloadAiModel` queue; `pnpm publisher:dev`), `src/recording-backfill.main.ts`, `src/recording-cleanup.main.ts` (one-shot, bucket-scoped, destructive with `--apply`) |
 
 ## Layout
 
@@ -13,32 +23,32 @@ no Prisma access and no domain rules of its own.
 |---|---|
 | `src/main.ts` | Bootstrap: env load, global prefix, validation pipe, ETag interceptor, session cookie, security headers, and the boot-time audits (below) |
 | `src/app.module.ts` | Root module — global guards/interceptors/filters, and the import list for all feature modules |
-| `src/modules/` | 70 feature module directories (one per business/admin surface), each `<name>.controller.ts` + `<name>.module.ts` |
-| `src/bootstrap/` | The boot-time audit functions `main.ts` runs (route-permission, API-key/service-account scope, consent coverage, OCC coverage, CASL-enforce reachability, WS gateway ownership) |
-| `src/guards/` | `JwtAuthGuard`, `OidcAuthGuard`, `OriginTenantBindingGuard`, `PatientConsentGuard` |
+| `src/modules/` | 87 feature module directories (one per business/admin surface), each `<name>.controller.ts` + `<name>.module.ts` |
+| `src/bootstrap/` | The boot-time audit functions `main.ts` runs (route-permission, API-key/service-account scope, consent coverage, OCC coverage, CASL-enforce reachability, WS gateway ownership, JWT-secret placeholder, GenAI content capture) |
+| `src/guards/` | `JwtAuthGuard`, `OidcAuthGuard`, `TenantLockGuard`, `OriginTenantBindingGuard`, `PatientConsentGuard` (+ `internal-tenant-lock.guard.ts`) |
 | `src/interceptors/` | `ContextInterceptor`, `ExceptionInterceptor`, `MaintenanceInterceptor`, `ImpersonationAuditInterceptor`, `MetricsInterceptor`, `ETagInterceptor` |
 | `src/filters/` | `HttpExceptionEnvelopeFilter`, `DataNotFoundExceptionFilter`, `ConsentExceptionFilter` |
-| `src/decorators/` | `@RequiresIfMatch()`/`@ExpectedVersion()` (OCC), `@ApiEndpoint(...)`, `@ApiDeprecated()` |
-| `src/common/` | `TenantOwnedResourceSseGuard`/interceptor/decorator (404-over-403 for `@Sse()` routes), `redirect-shim.ts` (the 308 permanent-redirect helper for retired business-plane URIs) |
+| `src/decorators/` | `@RequiresIfMatch()`/`@ExpectedVersion()` (OCC), `@TenantLockExempt()`, `@ApiEndpoint(...)`, `@ApiDeprecated()` |
+| `src/common/` | `TenantOwnedResourceSseGuard`/interceptor/decorator (404-over-403 for `@Sse()` routes), `stream-session-tenant-binding.service.ts`, `gateway-http-agent.ts` |
 | `src/openapi/` | `tags.ts` (the `@ApiTags` taxonomy), `api-exclude-metadata.ts`, `operation-security.ts` |
-| `src/scripts/` | `emit-openapi.ts`, `emit-route-manifest.ts` — the offline generators behind `pnpm api:openapi`/`api:route-manifest` |
-| `src/config/` | `env.schema.ts`/`env.descriptors.ts` — the zod-validated env surface read via `apiEnv()` |
+| `src/scripts/` | `emit-openapi.ts`, `emit-route-manifest.ts` (the offline generators behind `pnpm api:openapi`/`api:route-manifest`), `cleanup-orphan-consultations.ts` |
+| `src/config/` | `env.schema.ts`/`env.descriptors.ts` — the zod-validated env surface read via `apiEnv()`; the bootstrap floor only |
 | `src/shared/` | `base-proxy.controller.ts` (currently unused by any controller), `tenant-scope.ts`, `table-export.ts` |
-| `tests/{unit,integration,e2e,helpers,setup}/` | Vitest unit/integration specs, Playwright e2e specs (147 `.spec.ts` files, including 21 `*cross-tenant*.spec.ts`), shared fixtures |
+| `tests/{unit,integration,e2e,helpers,setup}/` | Vitest unit/integration specs, Playwright e2e specs (205 `.spec.ts` files, including 42 `*cross-tenant*.spec.ts`), shared fixtures |
 | `test/` | Legacy Jest e2e scaffold (`app.e2e-spec.ts`, `jest-e2e.json`) — no script in `package.json` runs it; e2e is Playwright via `tests/e2e/` |
-| `route-manifest.json` | Generated authorization oracle — 749 routes as of this pass |
+| `route-manifest.json` | Generated authorization oracle — 937 routes |
 | `openapi.json` | Generated OpenAPI document |
 | `docs/` | Narrative docs — see `docs/README.md` in this directory for what is current |
 
-## Commands
+## Run (dev / test / lint)
 
 | Command | Effect |
 |---|---|
-| `pnpm api:dev` | `nest start --debug --watch` against this package only |
+| `pnpm api:dev` | `nest start --debug --watch` against this package only (inspector on `API_INSPECT_HOSTPORT`, default `127.0.0.1:9229`) |
 | `pnpm api:dev:watch` | Same, plus watches `@arcaai/applications` |
 | `pnpm api:build` | `nest build` + `tsc-alias` -> `dist/` |
-| `pnpm api:start` | `pnpm --filter @arcaai/api start` (runs the built `dist/main.js`) |
-| `pnpm api:test` | Vitest unit + integration suites |
+| `pnpm api:start` | Runs the built `dist/main.js` with OpenTelemetry instrumentation |
+| `pnpm api:test` / `api:test:watch` / `api:test:cov` | Vitest unit + integration suites |
 | `pnpm api:test:e2e` | Playwright e2e against a **live** gateway on port 8968 (`.env.test`) — start it first with `pnpm test:up:api` |
 | `pnpm api:lint` / `api:lint:fix` | ESLint over `{src,tests}` |
 | `pnpm api:typecheck` | `tsc --noEmit` |
@@ -50,13 +60,18 @@ no Prisma access and no domain rules of its own.
 | `pnpm --filter @arcaai/vox-node gen:admin` / `gen:admin:check` | Regenerate/verify the SDK's `hope.admin.*` surface from the same two artifacts |
 | `pnpm api:cleanup-orphan-consultations` | Build, then run the orphan-consultation cleanup script |
 
-## How it works
+## Configuration
+
+Bootstrap env only, validated by zod in `src/config/env.schema.ts` (descriptors in `env.descriptors.ts`); `.env.dev` / `.env.test` per `.claude/rules/00-project-context.md`. Everything else (providers, thresholds, prompts, policies) is DB/Vault tier. The process refuses to boot on a missing or placeholder JWT secret.
+
+## API surface (summary)
+
+Every route is under `/api/v1` (except `/metrics`). The authoritative catalogue is `route-manifest.json` / `openapi.json`; the interactive Swagger UI is at `/api/v1/docs` in a running dev instance. Narrative docs: `apps/api/docs/README.md`.
 
 **Global prefix.** `API_GLOBAL_PREFIX = 'api/v1'` (`src/global-prefix.config.ts`). Excluded from
 it: `/metrics` only. The v1-compat surface (`TextCompatModule`, `SttCompatModule`, and the
-literal `api/smr/*` / `api/stt/*` paths they served) was removed in TASK-1004; a controller
-declaring an `api/stt` or `api/smr` route anywhere in the tree now fails
-`apps/api/src/__tests__/compat-removed.test.ts`.
+literal `api/smr/*` / `api/stt/*` paths they served) is removed; a controller declaring an
+`api/stt` or `api/smr` route anywhere in the tree fails `src/__tests__/compat-removed.test.ts`.
 
 **Guard pipeline, in declaration order** (`app.module.ts`) — order is load-bearing, each guard
 depends on state the one before it resolved:
@@ -64,12 +79,13 @@ depends on state the one before it resolved:
 1. `TieredThrottlerGuard` — runs before auth so abusive traffic is rejected before the heavier auth/tenant work.
 2. `ClsGuard` — establishes the CLS context.
 3. `UnifiedAuthGuard` — deny-by-default JWT / API-key / service-account auth. `@Public()` is the only opt-out.
-4. `PatientConsentGuard` — consent/ABAC, unconditional, no kill-switch. Must run after auth (needs the resolved tenant/user) and before the OCC guard (a consent denial must never reach it).
-5. `TenantOwnedResourceSseGuard` — pre-stream tenant assertion for `@Sse()` routes (closes a cross-tenant leak the ordinary interceptor catches too late for a stream already open).
-6. `OriginTenantBindingGuard` — binds a browser `Origin` to its registered tenant; reads the CLS tenant, so it must stay after `UnifiedAuthGuard`.
-7. `RequiresIfMatchGuard` — propagates the `@RequiresIfMatch()` marker for the OCC param decorator.
+4. `TenantLockGuard` — while a tenant checkpoint restore holds the tenant, every request in its context is 423 `TENANT_RESTORE_IN_PROGRESS` unless the handler is `@TenantLockExempt()`; fails closed (503) when the lock state is unreadable.
+5. `PatientConsentGuard` — consent/ABAC, unconditional, no kill-switch. Must run after auth (needs the resolved tenant/user) and before the OCC guard (a consent denial must never reach it).
+6. `TenantOwnedResourceSseGuard` — pre-stream tenant assertion for `@Sse()` routes (closes a cross-tenant leak the ordinary interceptor catches too late for a stream already open).
+7. `OriginTenantBindingGuard` — binds a browser `Origin` to its registered tenant; reads the CLS tenant, so it must stay after `UnifiedAuthGuard`.
+8. `RequiresIfMatchGuard` — propagates the `@RequiresIfMatch()` marker for the OCC param decorator.
 
-Interceptors run in this order: `MetricsInterceptor`, `RateLimitHeadersInterceptor`,
+Interceptors run in this order (`app.module.ts`): `MetricsInterceptor`, `RateLimitHeadersInterceptor`,
 `ContextInterceptor`, `ExceptionInterceptor`, `MaintenanceInterceptor`,
 `ImpersonationAuditInterceptor`, plus the globally-registered `ETagInterceptor` from `main.ts`.
 Filters: `HttpExceptionEnvelopeFilter` (catch-all envelope, registered first so the two specific
@@ -98,12 +114,13 @@ a whole admin controller. Cross-tenant access is always 404, never 403 (404-over
 documented exceptions are super-admin-only privilege gates on specific routes (see
 `.claude/rules/05-nestjs-api.md` for the full list and the `// AUTH-NOTE:` marker convention).
 
-**Downstream proxying.** The gateway does not proxy every Python service — only STT (streaming
-audio via `SttWsGateway`, `@WebSocketGateway({ path: '/ws/stt/stream' })`, plus REST under
-`audio/transcription-jobs`) and Text (`TextProxyController`, `@Controller('text-generations')` ->
-`/api/v1/text-generations/...`, plus a redirect shim at `@Controller('text')`) have gateway proxy
-routes. NLP, Guardrail, and Harness are reached by other Python services directly or are
-health-monitored only — they have no gateway proxy route. `src/shared/base-proxy.controller.ts`
+**Downstream proxying.** The gateway does not proxy every Python service. Gateway proxy routes
+exist for STT (streaming audio via `src/modules/streaming/stt-ws.gateway.ts`, REST under
+`audio/transcription-jobs`), Text (`text-proxy.controller.ts`, `@Controller('text-generations')`)
+and TTS (`src/modules/speech/speech-proxy.controller.ts`, `speech/synthesize` + `speech/voices`,
+and `tts-ws.gateway.ts`); `workflow-ws.gateway.ts` serves workflow streams. NLP, Guardrail and
+Harness are reached by other Python services directly (`/internal/*` controllers) or are
+health-monitored only — they have no business-plane proxy route. `src/shared/base-proxy.controller.ts`
 is an abstract base class that currently has zero controller subclasses; it is dead code, not a
 pattern in active use.
 
@@ -136,7 +153,15 @@ admin-console's audience-scoped projections; `vox-node gen:admin` regenerates th
 - `src/shared/base-proxy.controller.ts` has no subclasses today — do not extend it as if it were
   an established pattern without first checking whether it is still meant to be one.
 
-## Related
+## Dependencies
+
+Postgres (via `@arcaai/domains` repositories), Redis (throttling, BullMQ), Vault, MinIO/SILO, Temporal (workflows), and the Python services above. Workspace libs: `@arcaai/applications`, `@arcaai/domains`, `@arcaai/database`, `@arcaai/exceptions`, `@arcaai/async-contract`.
+
+## Tests
+
+`tests/{unit,integration,e2e}` plus colocated `src/**/__tests__`; run commands above. API test standard: `.claude/rules/05-nestjs-api.md` §API Test Standard.
+
+## Further docs
 
 - `.claude/rules/05-nestjs-api.md` — full guard pipeline detail, the authorization split-gate
   patterns, the API test standard, and the credential-class matrix

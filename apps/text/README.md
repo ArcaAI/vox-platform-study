@@ -1,11 +1,20 @@
-# Text — multi-provider text generation service
+# apps/text — multi-provider text generation service
 
-Python/FastAPI service (port **8862**, package `text`, source
+Purpose: Python/FastAPI service (package `text`, source
 `apps/text/src/text`) providing multi-provider text generation, summarization,
 embeddings and translation for the HOPE platform. The gateway (`apps/api`)
 fronts this service; browsers never call it directly. Several **wire
 identifiers stay `text`** even though the directory and CLI moved off the old
 `smr`/`summarization` naming — see [Frozen identifiers](#frozen-identifiers).
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
+## Port & entry point
+
+| | |
+|---|---|
+| Port | `8862` (`TEXT_PORT`) |
+| Entry | `src/text/main.py` (`text.main:app`); `pnpm text:dev` |
 
 ## Layout
 
@@ -13,12 +22,12 @@ identifiers stay `text`** even though the directory and CLI moved off the old
 apps/text/
 |-- src/text/
 |   |-- main.py                 # FastAPI factory + lifespan (`text.main:app`)
-|   |-- api/endpoints/          # generate, tasks, stream, health, providers, embeddings, translate
+|   |-- api/endpoints/          # generate, judge, tasks, stream, health, providers, embeddings, translate, tokenize
 |   |-- api/middleware/         # X-Service-Token auth, request-id, logging
 |   |-- core/config.py          # Settings (env_prefix TEXT_) + nested sub-configs
-|   |-- providers/               # LLM + embedding provider adapters, pooled egress clients
+|   |-- providers/               # LLM + embedding provider adapters (lmstudio, ollama, openai(_compat), azure, anthropic, vertex, bedrock, vllm, llama_cpp, tei_embed), pooled egress clients
 |   |-- routing/                 # provider/model routing
-|   |-- services/                # task manager, queues, guardrail client
+|   |-- services/                # task manager, queues, circuit breaker, egress/pseudonymizer, external guardrail client
 |   |-- models/                  # request/response pydantic models
 |   |-- translation/             # translate providers
 |   `-- tests/                   # unit / integration / e2e (in-package, NOT top-level)
@@ -37,7 +46,7 @@ There is no worker process in this tree: `apps/text/src/text` has no
 (`services/`, `api/endpoints/embeddings.py`) refers to an in-process batching
 pool for embeddings, not a separate consumer process.
 
-## Commands
+## Run (dev / test / lint)
 
 ```bash
 pnpm text:setup            # install this service into arcaenv (or :apple / :gpu / :cpu)
@@ -75,16 +84,24 @@ docker build -f apps/text/Dockerfile --target production -t text .
 `apps/text/docker-compose.yml` names the API container `hope-text` and
 publishes `${TEXT_PORT:-8862}`. Prefer `pnpm text:dev` for local development.
 
+## Configuration
+
+Bootstrap floor only: `TEXT_*` settings, `INTERNAL_ACCESS_TOKEN`, `NODE_ENV` and the GenAI content-capture guard. Providers, models and credentials are DB/Vault tier, injected per request by the gateway (details under "How it works").
+
+## API surface and dependencies
+
+Routers under `/api/v1`: `generate`, `generate/internal/judge`, `generations/{id}/stream|cancel`, `tasks/{id}` (+ `/stream`, `/cancel`), `embeddings`, `translate`, `tokenize`, `providers` (+ `/probe`), `health` (+ `live`/`startup`/`ready`); `/metrics`. Callers: the gateway, `apps/guardrail` (judge), `apps/nlp` (topic/intent), `apps/harness`. Dependencies: Redis (task streams), `apps/guardrail` (external guardrail client), LLM providers.
+
 ## How it works
 
 **Text generation** — `POST /api/v1/generate` (sync or async task) across
 registered LLM providers. The gateway injects `{provider, model}` (and tenant
 BYO `provider_overrides`); this service never picks a default model from env.
-**SSE streaming** — `GET /api/v1/tasks/{task_id}/stream` via Redis Streams
-(`sse-starlette`). **Embeddings / translate / judge** —
-`POST /api/v1/embeddings`, `/embeddings/batch`, `/translate`,
+**SSE streaming** — `GET /api/v1/tasks/{task_id}/stream` and `/generations/{id}/stream` via Redis Streams
+(`sse-starlette`). **Embeddings / translate / tokenize / judge** —
+`POST /api/v1/embeddings`, `/translate`, `/tokenize`,
 `/generate/internal/judge`. **Provider listing + health** —
-`GET /api/v1/providers`, `GET /api/v1/health` (+ live/ready).
+`GET /api/v1/providers`, `GET /api/v1/health` (+ live/startup/ready).
 
 **Usage passthrough.** Every generation answers a `usage_detail` block (on the
 blocking response, the streaming terminal frame, and a judge response)
@@ -97,7 +114,7 @@ ledger rows; this service never rates anything.
 `_register_provider_factories` (`main.py`) registers a lazy factory per
 adapter regardless of env config — local engines by `base_url`, cloud BYO
 providers unconditionally — so the gateway can inject credentials per request.
-Providers: LM Studio (`lm-studio`), `openai_compat` (generic OpenAI-wire
+Providers: LM Studio (`lm-studio`), Ollama, `openai_compat` (generic OpenAI-wire
 adapter), Azure OpenAI, OpenAI, Anthropic, Vertex, Bedrock, vLLM, llama.cpp,
 TEI embed. `lm-studio` and `openai_compat` are distinct adapters — LM Studio
 owns the `ttl` retention hint, the native `/api/v0/models` listing and a
@@ -143,8 +160,7 @@ Grafana dashboard **files**: `infrastructure/grafana/dashboards/text-overview.js
 |---|---|
 | Raw LLM proxy | `TextProxyController` — `apps/api/src/modules/streaming/text-proxy.controller.ts` (`@Controller('text-generations')`) |
 
-The v1 summarization compat surface (`TextCompatController`, `/api/smr/...`) was removed in
-TASK-1004; summarization runs through the async/workflow plane only.
+The v1 summarization compat surface (`/api/smr/...`) no longer exists; summarization runs through the async/workflow plane only.
 
 ## Gotchas
 
@@ -153,7 +169,11 @@ TASK-1004; summarization runs through the async/workflow plane only.
 - `apps/text/.env.sample` is generated by `pnpm env:sync`; hand-edits are
   reverted by the next sync.
 
-## Related
+## Tests
+
+`pnpm text:test` (in-package `src/text/tests/{unit,integration,e2e}`), plus `tests/bench` and `tests/load`.
+
+## Further docs
 
 - [`06-python-services.md`](../../.claude/rules/06-python-services.md) — FastAPI service conventions, BYOK, peer-client rules
 - [`01-development-workflow.md`](../../.claude/rules/01-development-workflow.md) — layer gates, test placement

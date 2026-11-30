@@ -1,5 +1,9 @@
 # Consultation Session Workflow Assessment — a dated codebase audit record
 
+A point-in-time audit (2026-08-15, branch `feat/loop`) of the consultation vertical against the reference workflow in `../dataset.xml` and `../user-stories-and-use-cases.md`.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f — status only. A sample of 11 findings from `02-conformance-matrix.md` and `05-critical-verification.md` re-checked on 2026-11-30: 2 resolved (A-08 clinician edits now use `updateWithVersion`; A-22 SNOMED/ICD codes are now written), 1 partly resolved (A-06 DNA PHI redaction seam), 1 changed (A-13: the status enum is now `CLOSED_COMPLETE` / `CLOSED_INCOMPLETE`), 4 still open (A-19, A-24, A-25, A-28), 3 not determined. Do not read any finding here as current without checking the code.
+
 This is a point-in-time engineering assessment (status: Review, dated 2026-08-15) of the
 consultation vertical — harness/Temporal, live documentation, domains/applications, the gateway,
 the Vox SDK, the admin console, and the Python services on the path (stt, nlp, text, guardrail) —

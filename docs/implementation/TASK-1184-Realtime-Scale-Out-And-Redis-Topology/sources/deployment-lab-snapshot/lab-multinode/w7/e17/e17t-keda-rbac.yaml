@@ -1,0 +1,37 @@
+# TASK-1184 E-17 T2 lab-only (owner's yes in the L-LAB session, 2026-11-25): opt hope-stt-batch-temporal in to KEDA scaling,
+# same shape as keda-scale-hope-stt (TASK-1174 AC-15: per-target Role; the admission policy admits only HPAs on such targets).
+# Deleted by e17t-t2.sh's restore.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: keda-scale-hope-stt-batch-temporal, namespace: hope-v2, labels: {scaling.hope/managed: "true", lab.hope/delta: e17-t}}
+rules:
+  - {apiGroups: [apps], resources: [deployments/scale], resourceNames: [hope-stt-batch-temporal], verbs: [get, patch, update]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: keda-scale-hope-stt-batch-temporal, namespace: hope-v2, labels: {scaling.hope/managed: "true", lab.hope/delta: e17-t}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: keda-scale-hope-stt-batch-temporal}
+subjects:
+  - {kind: ServiceAccount, name: keda-operator, namespace: keda}
+---
+# Lab-only (owner's yes in the L-LAB session, 2026-11-25, run t2n): the KEDA Temporal scaler dials hope-temporal:7233 from the
+# keda-operator pod; keda is default-deny egress and hope-v2 default-deny ingress (t2r: connection refused). Port 7233 only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: keda-operator-to-temporal, namespace: keda, labels: {lab.hope/delta: e17-t}}
+spec:
+  podSelector: {matchLabels: {app: keda-operator}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: hope-v2}}, podSelector: {matchLabels: {app: hope-temporal}}}]
+      ports: [{protocol: TCP, port: 7233}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-keda-operator-to-temporal, namespace: hope-v2, labels: {lab.hope/delta: e17-t}}
+spec:
+  podSelector: {matchLabels: {app: hope-temporal}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: keda}}, podSelector: {matchLabels: {app: keda-operator}}}]
+      ports: [{protocol: TCP, port: 7233}]

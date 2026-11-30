@@ -1,5 +1,7 @@
 # Downloading CI-built images to a workstation (over the LAN, never Cloudflare)
 
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (script and service list; LAN addresses drift, re-check them as §1 says). See also: [run-images-locally](../run-images-locally/README.md) · [ci-cd-variables](../ci-cd-variables/README.md)
+
 Operator runbook for pulling the images a GitLab pipeline built for a given commit and saving
 them as `docker load`-able tarballs. Written from the 2026-10-26 run that fetched
 `b2de077f`, `f2f39b66` and `5aeb64cc` (pipelines #1528, #1529, and the existing dev build).
@@ -37,7 +39,7 @@ not touch the firewall. The usable bridge is the **cloudflared LXC**, which is d
 
 | LXC | Workstation-side IP | Lab-side IP |
 |---|---|---|
-| 101 `cloudflared` | `192.168.68.113` (was `.119` before 2026-10) | `10.10.1.2` |
+| 101 `cloudflared` | `192.168.68.108` (DHCP; `.113` in 2026-10, `.119` before; seen `.108` 2026-11-21) | `10.10.1.2` |
 | 102 `cloudflared-rb` | `192.168.68.111` | `10.10.1.2` |
 
 IPs drift — re-check with `pct exec 101 -- ip -4 -o addr` before relying on them.
@@ -166,6 +168,7 @@ scripts/fetch-images.sh -t sha-<sha8> --registry 127.0.0.1:5055 --gzip [service 
   ```
 
   Docker Desktop hands the space back to macOS gradually (minutes), not instantly.
+- **Disk is the binding constraint, not bandwidth** (measured 2026-09-21): uncompressed `docker save` tars run about 3.5x the registry (compressed) size (16.3 GiB of manifests came to about 50 GiB of tars, on top of the docker layer store). Gzip finished tarballs as they land (skip any file `lsof` shows open) and prune pulled images between batches. If you compress after the script ran, regenerate `SHA256SUMS` and `bundle.json#images[].file`, which otherwise disagree with the files on disk. `vllm` (about 25 GB raw) overflows save-then-gzip: stream it with `docker save --platform linux/amd64 <image> | gzip -1 > vllm.tar.gz` and pull with the same `--platform`. A full disk crashes the container runtime on the workstation (seen 2026-11-10).
 - Load on the target: `for f in image-bundles/<dir>/*.tar.gz; do docker load -i "$f"; done`
 
 ## 6. Clean up (revert everything)
@@ -187,4 +190,3 @@ Keep: the bundles, and any `ALL-` tags you pushed (they name the rebuilt images)
 - `scripts/fetch-images.sh` — the downloader (`--help`)
 - `.gitlab-ci.yml` (PIPELINE_TYPE rules), `.gitlab/ci/{build,deploy,publish}.yml`
 - `docs/operations/versioning.md` — tag grammar and what each tag builds
-- `docs/operations/proxmox-mcp/` — the Proxmox MCP and its tunnel

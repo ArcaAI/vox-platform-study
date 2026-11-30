@@ -185,7 +185,7 @@ class JobProcessor:
         leak other tenants' job COUNTS through the offsets even with the rows hidden.
 
         The keyspace walk is a SCAN (TASK-1184 W5b), no longer the ``KEYS`` call F-23 in
-        ``docs/programs/agentic-workflow-platform/conformance/python-services.md`` recorded.
+        ``docs/architecture/agentic-workflow-platform/conformance/python-services.md`` recorded.
         """
 
         # Get all job status keys. TASK-1184 W5b: a SCAN walk over every primary on a

@@ -1,0 +1,35 @@
+# TASK-1184 W7 E-11 COMMIT C (lab): commit B (hope-m-b) WITHOUT migration/minio-side-by-side, i.e. the MinIO
+# cutover of docs/data-tier-ha-s-to-m-minio.md §5 step 3: hope-minio selects hope-silo-ha, the old single-drive
+# hope-silo StatefulSet goes to 0 (its PVC stays). Postgres and MinIO are then on M; Valkey is still standalone
+# (the Valkey step adds redis-ha + redis-ha/clients, which makes this equal to hope-m). Lab only; applied by hand on
+# lab-srv-1 as the delta against hope-m-b, never via Argo.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: hope-v2
+
+resources:
+  - ../../profile-s
+
+components:
+  - ../../../components/data-tier-ha
+  - ../lab-app
+
+patches:
+  # Same as hope-m (OD-W7-5): the stand-in Transit seal Vault on lab-load, TLS from the lab-only CA.
+  - target: { kind: ConfigMap, name: hope-vault-seal }
+    patch: |
+      - op: replace
+        path: /data/seal.hcl
+        value: |
+          seal "transit" {
+            address         = "https://10.10.1.80:8200"
+            mount_path      = "transit/"
+            key_name        = "hope-vault-autounseal"
+            tls_ca_cert     = "/vault/seal-ca/ca.crt"
+            disable_renewal = "false"
+          }
+  # Same as hope-m (OD-W7-12): the distributed silo on the medisk-backed drives, off local-lvm.
+  - target: { kind: StatefulSet, name: hope-silo-ha }
+    patch: |
+      - { op: replace, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-medisk }

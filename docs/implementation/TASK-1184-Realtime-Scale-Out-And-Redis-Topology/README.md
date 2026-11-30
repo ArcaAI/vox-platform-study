@@ -1683,4 +1683,48 @@ Lane report; gate ② only. On top of `dev-2.3` @ `974feb47f`.
     - `https://api-dev.taphuynh.dev/api/v1/health` and `/health/ready` return 200.
     - `verify-dev` timed out while the sync was blocked; the retry, job 36703, passed in 22 s (dev reports build `.6210375d`).
     - `guardrail-hf-cache` (1 Gi, dropped by TASK-1188) stays OutOfSync because it is annotated `Prune=false,Delete=false`. Deleting it is the owner's call.
+- 2026-11-30: cache volume removed, Traefik hardened on dev, GitHub sync PR opened.
+  - **Cache volume:** `guardrail-hf-cache` deleted (owner: "Remove old cache volume"). The PV was reclaimed and the node directory is gone. 15 Completed pods of the old guardrail ReplicaSet that referenced it were deleted first.
+  - **Traefik review:** `results/traefik-dev-best-practices.md` (T-1 to T-15). The live facts behind T-3, T-4 and T-8 were checked on VM 200.
+  - **Traefik fixes applied** (owner: "apply the Traefik 'do now' fixes to dev"), deployment `fdbc150`:
+    - T-4: Traefik's Service is now `ClusterIP`, so the svclb pod is gone and `10.10.1.10:80` refuses. Before the switch, a 40 s capture saw no LAN client on :80/:443.
+    - T-1: `readTimeout` is 600 s on `web` and `websecure`.
+    - Both go through the out-of-band `traefik-helmchartconfig-dev.yaml`, applied by hand. The old Service is saved at `/root/traefik-svc-before-2026-11-30.yaml`.
+    - T-3: `RATE_LIMIT_TRUSTED_PROXIES=10.42.0.0/16` through Argo. It is live in the API pod, and the Traefik pod `10.42.0.234` is inside the range.
+    - All deployment CI checks and the 34 script tests passed.
+    - api-dev, admin and grafana still answer through the tunnel.
+  - **GitHub:** [ArcaAI/project-hope#119](https://github.com/ArcaAI/project-hope/pull/119) syncs GitLab `60ca66e8..a833a8bc`.
+    - Committed through the GitHub API, not a push (owner: "do not push, create a PR using a patch"). It needed the `workflow` scope for `.github/workflows/build.yml`, which the owner granted.
+    - The tree SHA equals the local patch build.
+    - Agent files and the raw lab data dirs are excluded.
+- 2026-11-30: T-4 follow-up, Argo held at Progressing (owner: "Yes, fix it"), deployment `7f29344`.
+  - **Cause:** with a `ClusterIP` Service, Traefik's `publishedService` wrote an empty `status.loadBalancer` on the five standard Ingresses (grafana, admin-console, minio, mlflow, temporal-ui). Argo's Ingress health check needs that field, so `hope-v2-dev` never turned Healthy. Traffic was unaffected, but `verify-dev` could time out.
+  - **Fix:** in `traefik-helmchartconfig-dev.yaml`, `providers.kubernetesIngress.publishedService.enabled: false` plus `--providers.kubernetesingress.ingressendpoint.hostname=traefik.kube-system.svc.cluster.local`, the address cloudflared dials. Applied with a resourceVersion-guarded patch through Rancher, because the Proxmox guest agent refused connections.
+  - **Verified:** the new Traefik pod has the hostname argument and no `publishedservice` argument, and keeps both 600 s readTimeouts. Its IP is `10.42.0.242`, still inside the trusted-proxy range. All five Ingresses show the hostname, and Argo is Synced and Healthy on `fdbc150`. `api-dev` `/api/v1/health` and `/health/ready` return 200, grafana 200, temporal 200, admin 307.
+  - **Node cleanup** (owner: "Yes, clean up"):
+    - 518 finished ReplicaSet pods in `hope-v2-dev`, left by ephemeral-storage evictions from 2026-10-22 to 2026-11-20, were deleted. Job pods and live pods were kept, so 8 Completed and 37 Running remain.
+    - `crictl rmi --prune` took the node from 83 images to 53: one copy each of vllm, stt-worker, stt-ml-runtime, nlp-gpu, lmstudio and api is left.
+    - Images live on `/mnt/data` (`/dev/vdb`, 492 GB, 70% used after), not on `/` (92 GB, 40%). The space freed was not measured, because the script read `/`.
+    - Afterwards Argo was Synced and Healthy, and the external hosts answered (api ready 200, grafana 200, temporal 200, admin 307).
+    - Not touched: 46 Completed pods in `cattle-fleet-system`.
+- 2026-11-30: Traefik T-2 checked, and the experiment material collected into this folder (owner: "run the Traefik T-2 check for SSE/WS past 60s. ensure all experiments documents, findings, results are collected").
+  - **T-2: PASS** (`results/T-2-traefik-stream-timeouts.md`):
+    - A throwaway probe on a random path under `api-dev` (deleted afterwards) held a WebSocket and an SSE stream with a 15 s heartbeat through Cloudflare, cloudflared and Traefik for 720 s and 736 s. Nothing closed near 60 s or 600 s.
+    - Idle streams were cut at about 125 s. That cut is at the edge: an idle stream through Traefik inside the cluster stayed open for 400 s.
+    - HOPE's heartbeats (SSE 15 s, STT ping 20 s) fit. A cap below 100 s on `sttStreaming.wsPingIntervalMs` is a follow-up.
+  - **Collected:**
+    - `sources/` now also holds the hub research and sizing notes (`issue-89-redis-scaling`, `issue-89-scaling-discussion`, `issue-89-comment-draft`, `task-1184-25-user-ha-deployment-sizing`).
+    - `sources/lab-session-notes/` holds the 10 lab and wave hand-overs, which existed only outside git.
+    - `sources/deployment-lab-snapshot/` holds every `lab-multinode/` script and README plus the deployment-side lab, data-tier and inference docs, taken at deployment `7f29344`. That repo stays the source of truth.
+    - The index now lists the Traefik review, T-2 and these sources.
+    - The secret scan found no credential values.
+- 2026-11-30: STT keepalive ping capped (owner: "Yes, add the cap"; T-2 F-T2-3).
+  - `sttStreaming.wsPingIntervalMs` now has a write-time `validate` (`wsPingIntervalProblem` in `packages/applications/src/services/settings-registry/descriptors/stt-gateway.descriptors.ts`): a whole number from 1 to 90 000 ms, 10 s under the documented 100 s edge idle limit. A write outside that range gets 400 (`settings-registry-write.service.ts` step 6b). The default stays 20 000. The read path is unchanged: no stored value could predate the cap.
+  - Test: `__tests__/stt-ws-ping-interval-cap.descriptors.task1184.test.ts`, RED (no validator) then GREEN, 3/3.
+  - Stage ②: `vitest related` over the descriptor file gave 21 576 passed and 1 failed, `scripts/__tests__/env-sync.test.ts` (the `.env.sample` floor is 62 lines against 60). That failure was already there and is unrelated. There were also 11 and 20 unhandled `ENOENT` upload-spool cleanup errors on two runs in the `transcription-job.*` controller tests, a flaky race that is also unrelated. `@arcaai/applications` typecheck is clean. ESLint shows no new warnings; the line 317 prettier warning was already there.
+  - **Deployed** (owner: "Push and deploy"). Smoke boot first: test API on :8968, `health` and `health/ready` 200.
+    - Pipeline #1814 (`a1e68cf02`) failed `scan-gitleaks`. The copied `sources/deployment-lab-snapshot/.../lab-secrets.sh` matched `hope-db-url-password` on its `$PG_HOPE` template, a false positive: values are made by `openssl rand` on the lab host. #1814 was cancelled.
+    - `31fed5050` drops that script from the snapshot, and also `LAB-DRIFT.log`, which `*.log` ignores and whose image digest matches `generic-api-key`. Both are read in the deployment repo. `.gitleaks.toml` is unchanged. The T-2 run log moved to `T-2-raw/run.txt`, because `*.log` had kept it out of git.
+    - Pipeline #1815 passed through verify-dev (251 s). Promote is deployment `96ba0be` (`dev-31fed505`).
+    - Argo `hope-v2-dev` is Synced and Healthy. api-dev reports `0.0.0-dev-2-3.31fed505`, ready 200.
 

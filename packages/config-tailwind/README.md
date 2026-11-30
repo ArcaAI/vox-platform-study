@@ -6,6 +6,8 @@ source is `packages/ui/src/styles/globals.css` (`:root` / `.dark` variables plus
 and this package's JS config is an empty shell that nothing imports. **Never add theme config
 here** — edit `packages/ui/src/styles/globals.css` instead.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
@@ -49,6 +51,10 @@ export default {
   content: ['./src/**/*.{ts,tsx}'],
 };
 ```
+
+## Used by
+
+`@arcaai/ui` (devDependency; nothing imports the config).
 
 ## Related
 

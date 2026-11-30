@@ -1,10 +1,12 @@
 # @arcaai/pipeline — generic staged-processing infrastructure
 
-`packages/pipeline`, npm package `@arcaai/pipeline` (version 3.5.0). Generic,
+`packages/pipeline`, npm package `@arcaai/pipeline` (version 5.2.0, lockstep with the SDK family). Generic,
 framework-agnostic pipeline infrastructure for sequential and parallel stage execution with
 typed events, state tracking, and orchestration across multiple pipelines. Pure TypeScript with a
 single runtime dependency (`eventemitter3`) and no peer dependencies — no React, no browser APIs,
 no other `@arcaai` package.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
 
 This package is a standalone utility with no in-repo consumers today. `@arcaai/vox` implements
 its own `TranscriptionPipeline` and `KnowledgePipeline` directly in
@@ -136,6 +138,10 @@ Execution context: every run receives a `PipelineContext` (`runId`, `pipelineNam
 
 None beyond a modern JavaScript runtime. Works in browsers and Node.js; no workers, WASM, or DOM
 APIs. Ships ESM (`.mjs`) and CJS (`.cjs`) builds with type declarations.
+
+## Used by
+
+No in-repo consumer (standalone utility).
 
 ## Related
 

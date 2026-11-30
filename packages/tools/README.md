@@ -6,6 +6,8 @@ development credential generators (JWT tokens, API keys). All tools run via `ts-
 scripts — there are no `bin` entries and the package is not consumed as a library by any other
 workspace package.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
@@ -163,6 +165,10 @@ shown only at creation time.
 3. Optionally add a root-level `gen:*` alias in the repo root `package.json`.
 4. Export from `src/index.ts` if the internals should be importable.
 5. Update this README.
+
+## Used by
+
+No workspace package imports it; it is driven by the root `pnpm gen:*` scripts.
 
 ## Related
 

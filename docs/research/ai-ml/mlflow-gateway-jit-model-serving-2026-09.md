@@ -1,11 +1,13 @@
 # Research Report: Can MLflow front inference with LM-Studio-like JIT model loading?
 
+> Status: research, not adopted as written; the serving model is `hope-v2-deployment` `docs/model-bucket-and-serving.md` and `docs/architecture/vllm-whisper-serving.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-09-01
 **Topic**: The owner requirement *"MLflow inference must act like LM Studio — if the model is loaded and serving, use it; if not, load it first, then infer"*, and *"remove the vllm provider and replace it with MLflow fronting vLLM inference"*
 **Scope**: MLflow 3.15.2's DB-backed AI Gateway, vLLM v0.28.0 runtime model management, and the multi-model runtimes that actually deliver JIT
 **Evidence**: Installed 3.15.2 source on the running `hope-mlflow` pod + live probes; vLLM v0.28.0 tagged docs/source; HOPE codebase
 **Companion**: [mlflow-vllm-minio-onprem-inference-2026-09.md](./mlflow-vllm-minio-onprem-inference-2026-09.md) — reaches the same "MLflow out of the request path" verdict by a different route (pyfunc), and its §2.1 artifact-proxy number is load-bearing here too
-**Ticket**: [TASK-853](../../implementation/TASK-853-MLflow-Fronts-Inference/README.md)
+**Ticket**: [TASK-853](../../archive/TASK-853-MLflow-Fronts-Inference/README.md)
 
 ---
 
@@ -152,7 +154,7 @@ Two independent reasons, either of which is sufficient.
 **Reason 1 — the gateway does not load models.** It is a proxy to an already-serving upstream.
 
 **Reason 2 — the registry path is orders of magnitude too slow.** From
-[TASK-836](../../implementation/TASK-836-MLflow-Registry-vLLM-Metal/README.md):
+[TASK-836](../../archive/TASK-836-MLflow-Registry-vLLM-Metal/README.md):
 
 | Measurement | Value |
 |---|---|

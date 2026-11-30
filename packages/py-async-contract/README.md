@@ -4,8 +4,10 @@ The normative async task/event envelope (identity, tenancy, type, payload-or-cla
 correlation, causation, idempotency key, schema version), plus the idempotency-key and
 resume-token conventions, plus a reusable conformance suite, for the HOPE Python services.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 Full prose contract:
-[`docs/programs/agentic-workflow-platform/async-contract.md`](../../docs/programs/agentic-workflow-platform/async-contract.md).
+[`docs/architecture/agentic-workflow-platform/async-contract.md`](../../docs/architecture/agentic-workflow-platform/async-contract.md).
 
 ## Layout
 
@@ -93,7 +95,11 @@ Its ONE runtime dependency is `pydantic`, already declared by every uv workspace
 (`apps/{guardrail,nlp,text,harness,stt,tts}`), so adding it as a member perturbs no existing
 resolution.
 
+## Used by
+
+`apps/text` (task manager envelopes) and `apps/harness` (`pyproject.toml` dependency `hope-async-contract`).
+
 ## Related
 
 - [`@arcaai/async-contract` README](../async-contract/README.md) — the TypeScript twin and the shared example corpus
-- [Async contract design doc](../../docs/programs/agentic-workflow-platform/async-contract.md)
+- [Async contract design doc](../../docs/architecture/agentic-workflow-platform/async-contract.md)

@@ -1,0 +1,28 @@
+# OD-23: two classes on Profile M.
+# - longhorn-replicated: block replication (2 replicas) for workloads that do NOT replicate themselves.
+# - local-strict: node-local PV (k3s local-path, data disk /data/local-path) for stores that
+#   replicate at the application level (Valkey Sentinel, CNPG, MinIO distributed, Vault Raft).
+#   The PV is pinned to its node; losing the node means the app rebuilds the replica.
+# Reclaim Delete: this is a disposable lab. Profile M in a real environment uses Retain.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-replicated
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  numberOfReplicas: "2"
+  staleReplicaTimeout: "30"
+  dataLocality: best-effort
+  fsType: ext4
+  dataEngine: v1
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-strict
+provisioner: rancher.io/local-path
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer

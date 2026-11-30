@@ -1,0 +1,304 @@
+env,file,dashboard,panel,panel_type,datasource,refId,legend,unit,query
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Database reachable,timeseries,prometheus,A,collector: stat_database,short,"pg_scrape_collector_success{collector=""stat_database""}"
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Database reachable,timeseries,prometheus,B,exporter target up,short,"up{job=""postgres""}"
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Connections vs max_connections,timeseries,prometheus,A,{{node}} backends,short,sum by (node) (pg_stat_database_numbackends)
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Connections vs max_connections,timeseries,prometheus,B,{{node}} max,short,pg_settings_max_connections
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Buffer cache hit ratio,timeseries,prometheus,A,{{node}},percentunit,"sum by (node) (rate(pg_stat_database_blks_hit[5m])) / clamp_min(sum by (node) (rate(pg_stat_database_blks_hit[5m]) + rate(pg_stat_database_blks_read[5m])), 1)"
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Transaction rate,timeseries,prometheus,A,{{node}} commits/s,ops,sum by (node) (rate(pg_stat_database_xact_commit[5m]))
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Transaction rate,timeseries,prometheus,B,{{node}} rollbacks/s,ops,sum by (node) (rate(pg_stat_database_xact_rollback[5m]))
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Database size,timeseries,prometheus,A,{{datname}},bytes,pg_database_size_bytes
+cluster,dependencies.json,HOPE — Data-tier Dependencies,WAL archiving (pgBackRest),timeseries,prometheus,A,seconds since last archived segment,s,pg_stat_archiver_last_archive_age
+cluster,dependencies.json,HOPE — Data-tier Dependencies,WAL archiving (pgBackRest),timeseries,prometheus,B,failed archives / 15m,s,increase(pg_stat_archiver_failed_count[15m])
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Memory used vs maxmemory,timeseries,prometheus,A,{{node}} used,bytes,redis_memory_used_bytes
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Memory used vs maxmemory,timeseries,prometheus,B,{{node}} maxmemory,bytes,redis_memory_max_bytes > 0
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Clients,timeseries,prometheus,A,{{node}} clients,short,redis_connected_clients
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Clients,timeseries,prometheus,B,{{node}} blocked,short,redis_blocked_clients
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Throughput & keyspace,timeseries,prometheus,A,{{node}} cmds/s,short,rate(redis_commands_processed_total[5m])
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Throughput & keyspace,timeseries,prometheus,B,{{node}} keys,short,sum by (node) (redis_db_keys)
+cluster,dependencies.json,HOPE — Data-tier Dependencies,MinIO capacity,timeseries,prometheus,A,usable total,bytes,minio_cluster_capacity_usable_total_bytes
+cluster,dependencies.json,HOPE — Data-tier Dependencies,MinIO capacity,timeseries,prometheus,B,usable free,bytes,minio_cluster_capacity_usable_free_bytes
+cluster,dependencies.json,HOPE — Data-tier Dependencies,MinIO drives & buckets,timeseries,prometheus,A,drives online,short,minio_cluster_drive_online_total
+cluster,dependencies.json,HOPE — Data-tier Dependencies,MinIO drives & buckets,timeseries,prometheus,B,drives OFFLINE,short,minio_cluster_drive_offline_total
+cluster,dependencies.json,HOPE — Data-tier Dependencies,MinIO drives & buckets,timeseries,prometheus,C,buckets,short,minio_cluster_bucket_total
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Vault seal state & leases,timeseries,prometheus,A,{{node}} unsealed,short,"vault_core_unsealed{job=""hope-vault""}"
+cluster,dependencies.json,HOPE — Data-tier Dependencies,Vault seal state & leases,timeseries,prometheus,B,{{node}} active leases,short,"vault_expire_num_leases{job=""hope-vault""}"
+cluster,gpu.json,HOPE — GPU (DCGM),GPUs detected,stat,prometheus,A,,short,count(DCGM_FI_DEV_GPU_UTIL) or vector(0)
+cluster,gpu.json,HOPE — GPU (DCGM),Mean utilisation,stat,prometheus,A,,percent,"avg(DCGM_FI_DEV_GPU_UTIL{gpu=~""$gpu""})"
+cluster,gpu.json,HOPE — GPU (DCGM),Peak temperature,stat,prometheus,A,,celsius,"max(DCGM_FI_DEV_GPU_TEMP{gpu=~""$gpu""})"
+cluster,gpu.json,HOPE — GPU (DCGM),Total power draw,stat,prometheus,A,,watt,"sum(DCGM_FI_DEV_POWER_USAGE{gpu=~""$gpu""})"
+cluster,gpu.json,HOPE — GPU (DCGM),Framebuffer used,stat,prometheus,A,,percent,"sum(DCGM_FI_DEV_FB_USED{gpu=~""$gpu""}) / (sum(DCGM_FI_DEV_FB_USED{gpu=~""$gpu""}) + sum(DCGM_FI_DEV_FB_FREE{gpu=~""$gpu""})) * 100"
+cluster,gpu.json,HOPE — GPU (DCGM),GPU utilisation per device,timeseries,prometheus,A,gpu {{gpu}} — {{modelName}},percent,"DCGM_FI_DEV_GPU_UTIL{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Framebuffer memory,timeseries,prometheus,A,gpu {{gpu}} used,bytes,"DCGM_FI_DEV_FB_USED{gpu=~""$gpu""} * 1024 * 1024"
+cluster,gpu.json,HOPE — GPU (DCGM),Framebuffer memory,timeseries,prometheus,B,gpu {{gpu}} free,bytes,"DCGM_FI_DEV_FB_FREE{gpu=~""$gpu""} * 1024 * 1024"
+cluster,gpu.json,HOPE — GPU (DCGM),Temperature,timeseries,prometheus,A,gpu {{gpu}} core,celsius,"DCGM_FI_DEV_GPU_TEMP{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Temperature,timeseries,prometheus,B,gpu {{gpu}} memory,celsius,"DCGM_FI_DEV_MEMORY_TEMP{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Power draw,timeseries,prometheus,A,gpu {{gpu}},watt,"DCGM_FI_DEV_POWER_USAGE{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Clocks,timeseries,prometheus,A,gpu {{gpu}} SM,rothz,"DCGM_FI_DEV_SM_CLOCK{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Clocks,timeseries,prometheus,B,gpu {{gpu}} mem,rothz,"DCGM_FI_DEV_MEM_CLOCK{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Engine activity (profiling counters),timeseries,prometheus,A,gpu {{gpu}} graphics engine,percentunit,"DCGM_FI_PROF_GR_ENGINE_ACTIVE{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Engine activity (profiling counters),timeseries,prometheus,B,gpu {{gpu}} tensor pipe,percentunit,"DCGM_FI_PROF_PIPE_TENSOR_ACTIVE{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Engine activity (profiling counters),timeseries,prometheus,C,gpu {{gpu}} dram,percentunit,"DCGM_FI_PROF_DRAM_ACTIVE{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),PCIe throughput & errors,timeseries,prometheus,A,gpu {{gpu}} tx,Bps,"DCGM_FI_PROF_PCIE_TX_BYTES{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),PCIe throughput & errors,timeseries,prometheus,B,gpu {{gpu}} rx,Bps,"DCGM_FI_PROF_PCIE_RX_BYTES{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),PCIe throughput & errors,timeseries,prometheus,C,gpu {{gpu}} replays/s,Bps,"rate(DCGM_FI_DEV_PCIE_REPLAY_COUNTER{gpu=~""$gpu""}[5m])"
+cluster,gpu.json,HOPE — GPU (DCGM),Memory errors — remapped rows,timeseries,prometheus,A,gpu {{gpu}} correctable,short,"DCGM_FI_DEV_CORRECTABLE_REMAPPED_ROWS{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Memory errors — remapped rows,timeseries,prometheus,B,gpu {{gpu}} UNcorrectable,short,"DCGM_FI_DEV_UNCORRECTABLE_REMAPPED_ROWS{gpu=~""$gpu""}"
+cluster,gpu.json,HOPE — GPU (DCGM),Memory errors — remapped rows,timeseries,prometheus,C,gpu {{gpu}} remap FAILURE,short,"DCGM_FI_DEV_ROW_REMAP_FAILURE{gpu=~""$gpu""}"
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Targets up,stat,prometheus,A,,short,count(up == 1)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Targets DOWN,stat,prometheus,A,,short,count(up == 0) or vector(0)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Node uptime,stat,prometheus,A,,s,time() - node_boot_time_seconds
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Availability (selected range),stat,prometheus,A,,percent,avg(avg_over_time(up[$__range])) * 100
+cluster,infra-overview.json,HOPE — Infrastructure Overview,GPUs present,stat,prometheus,A,,short,count(DCGM_FI_DEV_GPU_UTIL) or vector(0)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Alerts FIRING,stat,prometheus,A,,short,"count(ALERTS{alertstate=""firing""}) or vector(0)"
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Firing alerts,table,prometheus,A,,,"ALERTS{alertstate=""firing""}"
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Target status — every scrape job,table,prometheus,A,,,up
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Up / down over time (by job),timeseries,prometheus,A,{{job}},short,min by (job) (up)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Postgres nodes up,stat,prometheus,A,,,count(pg_up == 1) or vector(0)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Patroni leaders,stat,prometheus,A,,,sum(patroni_primary) or vector(0)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Vault nodes unsealed,stat,prometheus,A,,,sum(vault_core_unsealed) or vector(0)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Redis nodes up,stat,prometheus,A,,,sum(redis_up) or vector(0)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,PgBouncer up,stat,prometheus,A,,,sum(pgbouncer_up) or vector(0)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,MinIO drives online,stat,prometheus,A,,,sum(minio_cluster_drive_online_total) or vector(0)
+cluster,infra-overview.json,HOPE — Infrastructure Overview,CPU utilisation,timeseries,prometheus,A,busy %,percent,"100 - (avg(rate(node_cpu_seconds_total{mode=""idle""}[5m])) * 100)"
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Memory used,timeseries,prometheus,A,used %,percent,(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
+cluster,infra-overview.json,HOPE — Infrastructure Overview,Filesystem used — watch /mnt/data,timeseries,prometheus,A,{{mountpoint}},percent,"(1 - (node_filesystem_avail_bytes{fstype!~""tmpfs|overlay|squashfs""} / node_filesystem_size_bytes{fstype!~""tmpfs|overlay|squashfs""})) * 100"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Node conditions (1 = condition TRUE),timeseries,prometheus,A,{{node}} {{condition}},short,"kube_node_status_condition{condition=~""DiskPressure|MemoryPressure|PIDPressure|NetworkUnavailable"",status=""true""}"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Node conditions (1 = condition TRUE),timeseries,prometheus,B,{{node}} Ready,short,"kube_node_status_condition{condition=""Ready"",status=""true""}"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Node schedulable,stat,prometheus,A,,short,count(kube_node_spec_unschedulable == 0) or vector(0)
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Pods not Running,stat,prometheus,A,,short,"sum(kube_pod_status_phase{namespace=""$namespace"",phase=~""Pending|Failed|Unknown""}) or vector(0)"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Restarts (last 1h),stat,prometheus,A,,short,"sum(increase(kube_pod_container_status_restarts_total{namespace=""$namespace""}[1h])) or vector(0)"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Pods by phase,timeseries,prometheus,A,{{phase}},short,"sum by (phase) (kube_pod_status_phase{namespace=""$namespace""})"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Deployment availability gap,timeseries,prometheus,A,{{deployment}},short,"kube_deployment_spec_replicas{namespace=""$namespace""} - on(namespace, deployment) kube_deployment_status_replicas_available{namespace=""$namespace""}"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Container restarts by pod,timeseries,prometheus,A,{{pod}},short,"sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=""$namespace""}[15m])) > 0"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Containers waiting — by reason,timeseries,prometheus,A,{{reason}},short,"sum by (reason) (kube_pod_container_status_waiting_reason{namespace=""$namespace""}) > 0"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Terminated / evicted pods,table,prometheus,A,,,"kube_pod_status_reason{namespace=""$namespace""} > 0"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Pod container resource requests vs node capacity,timeseries,prometheus,A,memory requested,bytes,"sum(kube_pod_container_resource_requests{namespace=""$namespace"",resource=""memory""})"
+cluster,k8s-workloads.json,HOPE — Kubernetes Workloads & Events,Pod container resource requests vs node capacity,timeseries,prometheus,B,memory allocatable,bytes,"sum(kube_node_status_allocatable{resource=""memory""})"
+cluster,model-residency.json,HOPE — Model Residency,GPU VRAM used / free,timeseries,prometheus,A,gpu {{gpu}} used,bytes,"DCGM_FI_DEV_FB_USED{gpu=~""$gpu""} * 1024 * 1024"
+cluster,model-residency.json,HOPE — Model Residency,GPU VRAM used / free,timeseries,prometheus,B,gpu {{gpu}} free,bytes,"DCGM_FI_DEV_FB_FREE{gpu=~""$gpu""} * 1024 * 1024"
+cluster,model-residency.json,HOPE — Model Residency,Resident bytes by model,timeseries,prometheus,A,{{service}}/{{model}},bytes,"sum by (service, model) (model_resident_bytes)"
+cluster,model-residency.json,HOPE — Model Residency,Running instances by model,timeseries,prometheus,A,{{service}}/{{model}},short,model_running_instances
+cluster,model-residency.json,HOPE — Model Residency,Load time — p50 / p95,timeseries,prometheus,A,p50 {{service}}/{{model}},s,"histogram_quantile(0.5, sum by (le, service, model) (rate(model_load_seconds_bucket[$__rate_interval])))"
+cluster,model-residency.json,HOPE — Model Residency,Load time — p50 / p95,timeseries,prometheus,B,p95 {{service}}/{{model}},s,"histogram_quantile(0.95, sum by (le, service, model) (rate(model_load_seconds_bucket[$__rate_interval])))"
+cluster,model-residency.json,HOPE — Model Residency,Evictions by reason,timeseries,prometheus,A,{{service}} ({{reason}}),short,"sum by (service, reason) (increase(model_evictions_total[$__rate_interval]))"
+cluster,model-residency.json,HOPE — Model Residency,Residency decisions — shadow vs enforce,timeseries,prometheus,A,{{action}} ({{mode}}),short,"sum by (action, mode) (increase(residency_decisions_total[$__rate_interval]))"
+cluster,model-residency.json,HOPE — Model Residency,Admission rejections by reason,timeseries,prometheus,A,{{reason}},short,sum by (reason) (increase(residency_admission_rejections_total[$__rate_interval]))
+cluster,node-system-activity.json,HOPE — Node & System Activity,Uptime,stat,prometheus,A,,s,time() - node_boot_time_seconds
+cluster,node-system-activity.json,HOPE — Node & System Activity,Cores,stat,prometheus,A,,short,count(count by (cpu) (node_cpu_seconds_total))
+cluster,node-system-activity.json,HOPE — Node & System Activity,Load average vs core count,timeseries,prometheus,A,load1,short,node_load1
+cluster,node-system-activity.json,HOPE — Node & System Activity,Load average vs core count,timeseries,prometheus,B,load5,short,node_load5
+cluster,node-system-activity.json,HOPE — Node & System Activity,Load average vs core count,timeseries,prometheus,C,load15,short,node_load15
+cluster,node-system-activity.json,HOPE — Node & System Activity,Load average vs core count,timeseries,prometheus,D,cores,short,count(count by (cpu) (node_cpu_seconds_total))
+cluster,node-system-activity.json,HOPE — Node & System Activity,Reboots in range,stat,prometheus,A,,short,changes(node_boot_time_seconds[$__range])
+cluster,node-system-activity.json,HOPE — Node & System Activity,CPU by mode,timeseries,prometheus,A,{{mode}},percent,"sum by (mode) (rate(node_cpu_seconds_total{mode!=""idle""}[5m])) / on() group_left count(count by (cpu) (node_cpu_seconds_total)) * 100"
+cluster,node-system-activity.json,HOPE — Node & System Activity,Context switches & interrupts,timeseries,prometheus,A,context switches/s,short,rate(node_context_switches_total[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,Context switches & interrupts,timeseries,prometheus,B,interrupts/s,short,rate(node_intr_total[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,Memory breakdown,timeseries,prometheus,A,used (excl. reclaimable),bytes,node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes
+cluster,node-system-activity.json,HOPE — Node & System Activity,Memory breakdown,timeseries,prometheus,B,cached,bytes,node_memory_Cached_bytes
+cluster,node-system-activity.json,HOPE — Node & System Activity,Memory breakdown,timeseries,prometheus,C,buffers,bytes,node_memory_Buffers_bytes
+cluster,node-system-activity.json,HOPE — Node & System Activity,Memory breakdown,timeseries,prometheus,D,available,bytes,node_memory_MemAvailable_bytes
+cluster,node-system-activity.json,HOPE — Node & System Activity,Memory breakdown,timeseries,prometheus,E,total,bytes,node_memory_MemTotal_bytes
+cluster,node-system-activity.json,HOPE — Node & System Activity,PSI — resource stall (the real 'stress' signal),timeseries,prometheus,A,memory stalled,percentunit,rate(node_pressure_memory_waiting_seconds_total[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,PSI — resource stall (the real 'stress' signal),timeseries,prometheus,B,cpu stalled,percentunit,rate(node_pressure_cpu_waiting_seconds_total[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,PSI — resource stall (the real 'stress' signal),timeseries,prometheus,C,io stalled,percentunit,rate(node_pressure_io_waiting_seconds_total[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,Swap & major page faults,timeseries,prometheus,A,swap used,,node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes
+cluster,node-system-activity.json,HOPE — Node & System Activity,Swap & major page faults,timeseries,prometheus,B,major faults/s,,rate(node_vmstat_pgmajfault[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,OOM kills,timeseries,prometheus,A,oom kills/s,short,rate(node_vmstat_oom_kill[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,Open sockets by type,timeseries,prometheus,A,TCP in-use,short,node_sockstat_TCP_inuse
+cluster,node-system-activity.json,HOPE — Node & System Activity,Open sockets by type,timeseries,prometheus,B,TCP allocated,short,node_sockstat_TCP_alloc
+cluster,node-system-activity.json,HOPE — Node & System Activity,Open sockets by type,timeseries,prometheus,C,TCP TIME_WAIT,short,node_sockstat_TCP_tw
+cluster,node-system-activity.json,HOPE — Node & System Activity,Open sockets by type,timeseries,prometheus,D,UDP in-use,short,node_sockstat_UDP_inuse
+cluster,node-system-activity.json,HOPE — Node & System Activity,Open sockets by type,timeseries,prometheus,E,sockets total,short,node_sockstat_sockets_used
+cluster,node-system-activity.json,HOPE — Node & System Activity,Established connections & file descriptors,timeseries,prometheus,A,TCP established,short,node_netstat_Tcp_CurrEstab
+cluster,node-system-activity.json,HOPE — Node & System Activity,Established connections & file descriptors,timeseries,prometheus,B,file descriptors allocated,short,node_filefd_allocated
+cluster,node-system-activity.json,HOPE — Node & System Activity,Established connections & file descriptors,timeseries,prometheus,C,fd maximum,short,node_filefd_maximum
+cluster,node-system-activity.json,HOPE — Node & System Activity,Disk throughput,timeseries,prometheus,A,{{device}} read,Bps,rate(node_disk_read_bytes_total[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,Disk throughput,timeseries,prometheus,B,{{device}} write,Bps,rate(node_disk_written_bytes_total[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,Disk busy (io_time),timeseries,prometheus,A,{{device}},percentunit,rate(node_disk_io_time_seconds_total[5m])
+cluster,node-system-activity.json,HOPE — Node & System Activity,Network throughput,timeseries,prometheus,A,{{device}} rx,Bps,"rate(node_network_receive_bytes_total{device!~""lo|veth.*|cni.*|flannel.*""}[5m])"
+cluster,node-system-activity.json,HOPE — Node & System Activity,Network throughput,timeseries,prometheus,B,{{device}} tx,Bps,"rate(node_network_transmit_bytes_total{device!~""lo|veth.*|cni.*|flannel.*""}[5m])"
+cluster,platform.json,HOPE — Platform (Application Plane),HOPE services up,stat,prometheus,A,,short,"sum(up{job=~""api-gateway|stt|stt-worker|text|guardrail|nlp|harness|tts""})"
+cluster,platform.json,HOPE — Platform (Application Plane),Gateway request rate,stat,prometheus,A,,reqps,sum(rate(hope_api_http_requests_total[$__rate_interval]))
+cluster,platform.json,HOPE — Platform (Application Plane),Gateway 5xx ratio,stat,prometheus,A,,percentunit,"sum(rate(hope_api_http_requests_total{status=~""5..""}[$__rate_interval])) / clamp_min(sum(rate(hope_api_http_requests_total[$__rate_interval])), 0.001)"
+cluster,platform.json,HOPE — Platform (Application Plane),Gateway p95 latency,stat,prometheus,A,,s,"histogram_quantile(0.95, sum by (le) (rate(hope_api_http_request_duration_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Open gateway connections,stat,prometheus,A,,short,hope_api_active_connections_count
+cluster,platform.json,HOPE — Platform (Application Plane),Active STT sessions,stat,prometheus,A,,short,stt_streaming_sessions_active
+cluster,platform.json,HOPE — Platform (Application Plane),Request rate by status,timeseries,prometheus,A,{{status}},reqps,sum by (status) (rate(hope_api_http_requests_total[$__rate_interval]))
+cluster,platform.json,HOPE — Platform (Application Plane),Latency percentiles,timeseries,prometheus,A,p50,s,"histogram_quantile(0.50, sum by (le) (rate(hope_api_http_request_duration_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Latency percentiles,timeseries,prometheus,B,p95,s,"histogram_quantile(0.95, sum by (le) (rate(hope_api_http_request_duration_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Latency percentiles,timeseries,prometheus,C,p99,s,"histogram_quantile(0.99, sum by (le) (rate(hope_api_http_request_duration_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Busiest paths,timeseries,prometheus,A,{{path}},reqps,"topk(10, sum by (path) (rate(hope_api_http_requests_total[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Failing paths (4xx / 5xx),timeseries,prometheus,A,{{status}} {{path}},reqps,"topk(10, sum by (path, status) (rate(hope_api_http_requests_total{status=~""4..|5..""}[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Event-loop lag,timeseries,prometheus,A,p50,s,hope_api_nodejs_eventloop_lag_p50_seconds
+cluster,platform.json,HOPE — Platform (Application Plane),Event-loop lag,timeseries,prometheus,B,p90,s,hope_api_nodejs_eventloop_lag_p90_seconds
+cluster,platform.json,HOPE — Platform (Application Plane),Event-loop lag,timeseries,prometheus,C,p99,s,hope_api_nodejs_eventloop_lag_p99_seconds
+cluster,platform.json,HOPE — Platform (Application Plane),Heap & file descriptors,timeseries,prometheus,A,heap used,bytes,hope_api_nodejs_heap_size_used_bytes
+cluster,platform.json,HOPE — Platform (Application Plane),Heap & file descriptors,timeseries,prometheus,B,heap total,bytes,hope_api_nodejs_heap_size_total_bytes
+cluster,platform.json,HOPE — Platform (Application Plane),Heap & file descriptors,timeseries,prometheus,C,open fds,bytes,hope_api_process_open_fds
+cluster,platform.json,HOPE — Platform (Application Plane),Error log lines by service,timeseries,loki,A,{{service_name}},short,"sum by (service_name) (count_over_time({k8s_namespace_name=~"".+""} | detected_level=~""error|fatal"" [$__auto]))"
+cluster,platform.json,HOPE — Platform (Application Plane),Sessions active & start rate,timeseries,prometheus,A,active,short,stt_streaming_sessions_active
+cluster,platform.json,HOPE — Platform (Application Plane),Sessions active & start rate,timeseries,prometheus,B,starts/min,short,"sum(rate(stt_streaming_sessions_total{status=""started""}[$__rate_interval])) * 60"
+cluster,platform.json,HOPE — Platform (Application Plane),Real-time factor by engine,timeseries,prometheus,A,p50 {{engine}},none,"histogram_quantile(0.50, sum by (le, engine) (rate(stt_streaming_rtf_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Real-time factor by engine,timeseries,prometheus,B,p95 {{engine}},none,"histogram_quantile(0.95, sum by (le, engine) (rate(stt_streaming_rtf_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Utterance inference latency,timeseries,prometheus,A,p50,s,"histogram_quantile(0.50, sum by (le) (rate(stt_streaming_inference_latency_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Utterance inference latency,timeseries,prometheus,B,p95,s,"histogram_quantile(0.95, sum by (le) (rate(stt_streaming_inference_latency_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Audio ingested per session,timeseries,prometheus,A,p50 {{engine}},s,"histogram_quantile(0.50, sum by (le, engine) (rate(stt_streaming_audio_duration_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Audio ingested per session,timeseries,prometheus,B,p95 {{engine}},s,"histogram_quantile(0.95, sum by (le, engine) (rate(stt_streaming_audio_duration_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Transcript degradation,timeseries,prometheus,A,dropped utterances/min,short,sum(rate(stt_streaming_inference_queue_dropped_total[$__rate_interval])) * 60
+cluster,platform.json,HOPE — Platform (Application Plane),Transcript degradation,timeseries,prometheus,B,script mismatches/min,short,sum(rate(stt_streaming_script_mismatch_total[$__rate_interval])) * 60
+cluster,platform.json,HOPE — Platform (Application Plane),WebSocket session churn,timeseries,loki,A,connected,short,"sum(count_over_time({service_name=""hope-api"", k8s_namespace_name=~"".+""} |= ""WebSocket client connected"" [$__auto]))"
+cluster,platform.json,HOPE — Platform (Application Plane),WebSocket session churn,timeseries,loki,B,reconnected,short,"sum(count_over_time({service_name=""hope-api"", k8s_namespace_name=~"".+""} |= ""reconnected within grace window"" [$__auto]))"
+cluster,platform.json,HOPE — Platform (Application Plane),WebSocket session churn,timeseries,loki,C,disconnected,short,"sum(count_over_time({service_name=""hope-api"", k8s_namespace_name=~"".+""} |= ""WebSocket client disconnected"" [$__auto]))"
+cluster,platform.json,HOPE — Platform (Application Plane),Session end reason,timeseries,loki,A,{{reason}},short,"sum by (reason) (count_over_time({service_name=""hope-api"", k8s_namespace_name=~"".+""} |= ""Streaming session finalized"" [$__auto]))"
+cluster,platform.json,HOPE — Platform (Application Plane),Session errors & rejections,timeseries,loki,A,gateway warn+error,short,"sum(count_over_time({service_name=""hope-api"", k8s_namespace_name=~"".+""} | detected_level=~""warn|error"" | scope_name=""SttWsGateway"" [$__auto]))"
+cluster,platform.json,HOPE — Platform (Application Plane),Text generation rate,timeseries,prometheus,A,{{status}},short,sum by (status) (rate(text_generation_total[$__rate_interval])) * 60
+cluster,platform.json,HOPE — Platform (Application Plane),Time to first token,timeseries,prometheus,A,p50,s,"histogram_quantile(0.50, sum by (le) (rate(text_time_to_first_token_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Time to first token,timeseries,prometheus,B,p95,s,"histogram_quantile(0.95, sum by (le) (rate(text_time_to_first_token_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Token throughput,timeseries,prometheus,A,p50,short,"histogram_quantile(0.50, sum by (le) (rate(text_tokens_per_second_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Token throughput,timeseries,prometheus,B,p95,short,"histogram_quantile(0.95, sum by (le) (rate(text_tokens_per_second_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Provider health & circuit breakers,timeseries,prometheus,A,health {{provider}},short,text_provider_health
+cluster,platform.json,HOPE — Platform (Application Plane),Provider health & circuit breakers,timeseries,prometheus,B,breaker {{provider}},short,text_circuit_breaker_state
+cluster,platform.json,HOPE — Platform (Application Plane),Provider health & circuit breakers,timeseries,prometheus,C,guardrail→{{peer}},short,guardrail_circuit_breaker_state
+cluster,platform.json,HOPE — Platform (Application Plane),Guardrail decisions,timeseries,prometheus,A,{{decision}},short,sum by (decision) (rate(guardrail_screening_decisions_total[$__rate_interval])) * 60
+cluster,platform.json,HOPE — Platform (Application Plane),Guardrail saturation,timeseries,prometheus,A,queue {{gate}},short,guardrail_queue_depth
+cluster,platform.json,HOPE — Platform (Application Plane),Guardrail saturation,timeseries,prometheus,B,inflight {{gate}},short,guardrail_inflight_requests
+cluster,platform.json,HOPE — Platform (Application Plane),Guardrail saturation,timeseries,prometheus,C,p95 →{{peer}},short,"histogram_quantile(0.95, sum by (le, peer) (rate(guardrail_peer_request_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),NLP inference queue,timeseries,prometheus,A,depth {{batcher}},short,nlp_inference_queue_depth
+cluster,platform.json,HOPE — Platform (Application Plane),NLP inference queue,timeseries,prometheus,B,p95 wait {{batcher}},short,"histogram_quantile(0.95, sum by (le, batcher) (rate(nlp_inference_queue_wait_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Python service request rate,timeseries,prometheus,A,{{job}},reqps,"sum by (job) (rate(http_requests_total{job=~""harness|tts|nlp|guardrail""}[$__rate_interval]))"
+cluster,platform.json,HOPE — Platform (Application Plane),Note language checks by outcome,timeseries,loki,A,{{outcome}},short,"sum by (outcome) (count_over_time({service_name=""hope-text"", k8s_namespace_name=~"".+""} |= ""text.output_language.guard"" [$__auto]))"
+cluster,platform.json,HOPE — Platform (Application Plane),Mixed-language notes by tenant and agent,timeseries,loki,A,{{tenant_id}} · {{agent_slug}} · {{outcome}},short,"sum by (tenant_id, agent_slug, outcome) (count_over_time({service_name=""hope-text"", k8s_namespace_name=~"".+""} |= ""text.output_language.guard"" | outcome=~""repaired|unresolved"" [$__auto]))"
+cluster,platform.json,HOPE — Platform (Application Plane),Malayalam characters per note before repair (p95),timeseries,prometheus,A,{{model}},short,"histogram_quantile(0.95, sum by (le, model) (rate(text_output_language_indic_chars_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Jobs in flight by queue,timeseries,prometheus,A,{{queue}},short,hope_job_active_count
+cluster,platform.json,HOPE — Platform (Application Plane),Job outcome rate,timeseries,prometheus,A,{{queue}} {{status}},short,"sum by (queue, status) (rate(hope_job_processing_total[$__rate_interval])) * 60"
+cluster,platform.json,HOPE — Platform (Application Plane),Job errors by type,timeseries,prometheus,A,{{queue}} {{error_type}},short,"sum by (queue, error_type) (rate(hope_job_errors_total[$__rate_interval])) * 60"
+cluster,platform.json,HOPE — Platform (Application Plane),Job queue wait,timeseries,prometheus,A,p50 {{queue}},s,"histogram_quantile(0.50, sum by (le, queue) (rate(hope_job_waiting_duration_seconds_bucket[$__rate_interval])))"
+cluster,platform.json,HOPE — Platform (Application Plane),Job queue wait,timeseries,prometheus,B,p95 {{queue}},s,"histogram_quantile(0.95, sum by (le, queue) (rate(hope_job_waiting_duration_seconds_bucket[$__rate_interval])))"
+cluster,sdk-clients.json,HOPE — SDK Clients,SDK error rate by error.type,timeseries,prometheus,A,{{error_type}},ops,"sum by (error_type) (rate(traces_spanmetrics_calls_total{hope_sdk_name=~""$sdk"",status_code=""STATUS_CODE_ERROR""}[$__rate_interval]))"
+cluster,sdk-clients.json,HOPE — SDK Clients,SDK error ratio per SDK,timeseries,prometheus,A,{{hope_sdk_name}},percentunit,"sum by (hope_sdk_name) (rate(traces_spanmetrics_calls_total{hope_sdk_name=~""$sdk"",status_code=""STATUS_CODE_ERROR""}[$__rate_interval])) / clamp_min(sum by (hope_sdk_name) (rate(traces_spanmetrics_calls_total{hope_sdk_name=~""$sdk""}[$__rate_interval])), 0.001)"
+cluster,sdk-clients.json,HOPE — SDK Clients,p95 latency by span name,timeseries,prometheus,A,{{span_name}},s,"histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{hope_sdk_name=~""$sdk""}[$__rate_interval])))"
+cluster,sdk-clients.json,HOPE — SDK Clients,Calls by SDK version,timeseries,prometheus,A,{{hope_sdk_name}} {{hope_sdk_version}},ops,"sum by (hope_sdk_name, hope_sdk_version) (rate(traces_spanmetrics_calls_total{hope_sdk_name=~""$sdk""}[$__rate_interval]))"
+cluster,sdk-clients.json,HOPE — SDK Clients,SDK error logs,logs,loki,A,,none,"{service_name=~"".+""} | hope_sdk_name=~""$sdk"" | detected_level=~""(?i)error|fatal"""
+cluster,vllm.json,HOPE — vLLM Inference,Requests by status,timeseries,prometheus,A,{{status}},reqps,"sum by (status) (rate(hope_vllm_requests_total{service=~""$pool""}[$__rate_interval]))"
+cluster,vllm.json,HOPE — vLLM Inference,Request latency p50 / p95 / p99 by kind,timeseries,prometheus,A,p50 {{kind}},s,"histogram_quantile(0.5, sum by (le, kind) (rate(hope_vllm_request_seconds_bucket{service=~""$pool""}[$__rate_interval])))"
+cluster,vllm.json,HOPE — vLLM Inference,Request latency p50 / p95 / p99 by kind,timeseries,prometheus,B,p95 {{kind}},s,"histogram_quantile(0.95, sum by (le, kind) (rate(hope_vllm_request_seconds_bucket{service=~""$pool""}[$__rate_interval])))"
+cluster,vllm.json,HOPE — vLLM Inference,Request latency p50 / p95 / p99 by kind,timeseries,prometheus,C,p99 {{kind}},s,"histogram_quantile(0.99, sum by (le, kind) (rate(hope_vllm_request_seconds_bucket{service=~""$pool""}[$__rate_interval])))"
+cluster,vllm.json,HOPE — vLLM Inference,ASR real-time factor,timeseries,prometheus,A,p50 {{model}},none,"histogram_quantile(0.5, sum by (le, model) (rate(hope_vllm_asr_rtf_bucket{service=~""$pool""}[$__rate_interval])))"
+cluster,vllm.json,HOPE — vLLM Inference,ASR real-time factor,timeseries,prometheus,B,p95 {{model}},none,"histogram_quantile(0.95, sum by (le, model) (rate(hope_vllm_asr_rtf_bucket{service=~""$pool""}[$__rate_interval])))"
+cluster,vllm.json,HOPE — vLLM Inference,In-flight requests and queue depth,timeseries,prometheus,A,in-flight {{model}},short,"sum by (model) (hope_vllm_inflight{service=~""$pool""})"
+cluster,vllm.json,HOPE — vLLM Inference,In-flight requests and queue depth,timeseries,prometheus,B,queued {{model}},short,"sum by (model) (hope_vllm_queue_depth{service=~""$pool""})"
+cluster,vllm.json,HOPE — vLLM Inference,Rejections by reason,timeseries,prometheus,A,{{reason}},reqps,"sum by (reason) (rate(hope_vllm_rejections_total{service=~""$pool""}[$__rate_interval]))"
+cluster,vllm.json,HOPE — vLLM Inference,Resident VRAM against the pool budget,timeseries,prometheus,A,resident {{service}},bytes,"sum by (service) (hope_vllm_resident_gib{service=~""$pool""}) * 1024 * 1024 * 1024"
+cluster,vllm.json,HOPE — vLLM Inference,Resident VRAM against the pool budget,timeseries,prometheus,B,budget {{service}},bytes,"max by (service) (hope_vllm_vram_budget_gib{service=~""$pool""}) * 1024 * 1024 * 1024"
+cluster,vllm.json,HOPE — vLLM Inference,Engine loads and evictions,timeseries,prometheus,A,loads {{result}},short,"sum by (result) (increase(hope_vllm_engine_loads_total{service=~""$pool""}[$__rate_interval]))"
+cluster,vllm.json,HOPE — vLLM Inference,Engine loads and evictions,timeseries,prometheus,B,evictions,short,"sum(increase(hope_vllm_engine_evictions_total{service=~""$pool""}[$__rate_interval]))"
+cluster,vllm.json,HOPE — vLLM Inference,KV cache usage,timeseries,prometheus,A,{{pod}} {{model_name}},percentunit,"max by (pod, model_name) (vllm:kv_cache_usage_perc{service=~""$pool""})"
+cluster,vllm.json,HOPE — vLLM Inference,Engine scheduler: running and waiting requests,timeseries,prometheus,A,running {{pod}} {{model_name}},short,"sum by (pod, model_name) (vllm:num_requests_running{service=~""$pool""})"
+cluster,vllm.json,HOPE — vLLM Inference,Engine scheduler: running and waiting requests,timeseries,prometheus,B,waiting {{pod}} {{model_name}},short,"sum by (pod, model_name) (vllm:num_requests_waiting{service=~""$pool""})"
+cluster,vllm.json,HOPE — vLLM Inference,Request latency p95 (scale signal),timeseries,prometheus,A,{{service}} {{pod}},s,"hope:inference_replica_latency_p95:seconds{service=~""$pool""}"
+cluster,vllm.json,HOPE — vLLM Inference,Replica saturation,timeseries,prometheus,A,{{service}} {{pod}},percentunit,"hope:inference_replica_saturation:ratio{service=~""$pool""}"
+cluster,vllm.json,HOPE — vLLM Inference,Service saturation (average),timeseries,prometheus,A,{{service}},percentunit,"hope:inference_service_saturation:avg{service=~""$pool""}"
+cluster,vllm.json,HOPE — vLLM Inference,In-flight vs limit,timeseries,prometheus,A,in-flight {{service}} {{pod}},short,"sum by (service, pod) (hope_vllm_inflight{service=~""$pool""})"
+cluster,vllm.json,HOPE — vLLM Inference,In-flight vs limit,timeseries,prometheus,B,limit {{service}} {{pod}},short,"sum by (service, pod) (hope_vllm_inflight_limit{service=~""$pool""})"
+cluster,vllm.json,HOPE — vLLM Inference,Replicas reporting,timeseries,prometheus,A,{{service}},short,"hope:inference_service_replicas:count{service=~""$pool""}"
+cluster,vllm.json,HOPE — vLLM Inference,Waiting requests,timeseries,prometheus,A,{{service}},short,"hope:inference_replica_waiting:sum{service=~""$pool""}"
+cluster,vllm.json,HOPE — vLLM Inference,Time to ready (engine load),timeseries,prometheus,A,p50 {{exported_service}} {{model}},s,"histogram_quantile(0.5, sum by (le, exported_service, model) (rate(model_load_seconds_bucket{exported_service=""vllm""}[$__rate_interval])))"
+cluster,vllm.json,HOPE — vLLM Inference,Time to ready (engine load),timeseries,prometheus,B,p95 {{exported_service}} {{model}},s,"histogram_quantile(0.95, sum by (le, exported_service, model) (rate(model_load_seconds_bucket{exported_service=""vllm""}[$__rate_interval])))"
+cluster,vllm.json,HOPE — vLLM Inference,Rejections,timeseries,prometheus,A,{{service}} {{reason}},short,"sum by (service, reason) (rate(hope_vllm_rejections_total{service=~""$pool""}[$__rate_interval]))"
+cluster,vllm.json,HOPE — vLLM Inference,Scaler replicas (current / max),timeseries,prometheus,A,current {{horizontalpodautoscaler}},short,"kube_horizontalpodautoscaler_status_current_replicas{horizontalpodautoscaler=~""keda-hpa-.+""}"
+cluster,vllm.json,HOPE — vLLM Inference,Scaler replicas (current / max),timeseries,prometheus,B,max {{horizontalpodautoscaler}},short,"kube_horizontalpodautoscaler_spec_max_replicas{horizontalpodautoscaler=~""keda-hpa-.+""}"
+cluster,vllm.json,HOPE — vLLM Inference,GPU pods pending,timeseries,prometheus,A,pending GPU pods,short,"count(max by (namespace, pod) (kube_pod_status_phase{phase=""Pending""} == 1) and on (namespace, pod) max by (namespace, pod) (kube_pod_container_resource_limits{resource=""nvidia_com_gpu""} > 0)) or vector(0)"
+cluster,grafana-dashboard-home.json,HOPE Dev Overview,Targets Up,timeseries,prometheus,A,,,up
+local-dev,agentic-trajectory.json,Agentic Trajectory (Harness) - Overview,Step Duration p50 (by step_type),timeseries,prometheus,A,p50 - {{step_type}},s,"histogram_quantile(0.5, sum by (le, step_type) (rate(harness_step_duration_seconds_bucket[5m])))"
+local-dev,agentic-trajectory.json,Agentic Trajectory (Harness) - Overview,Step Duration p95 (by step_type),timeseries,prometheus,A,p95 - {{step_type}},s,"histogram_quantile(0.95, sum by (le, step_type) (rate(harness_step_duration_seconds_bucket[5m])))"
+local-dev,agentic-trajectory.json,Agentic Trajectory (Harness) - Overview,Bounded-Regen Rate,timeseries,prometheus,A,regen/s,short,rate(harness_regen_total[5m])
+local-dev,agentic-trajectory.json,Agentic Trajectory (Harness) - Overview,Gate Decision Rate (by decision),timeseries,prometheus,A,{{decision}},short,rate(harness_gate_decision_total[5m])
+local-dev,agentic-trajectory.json,Agentic Trajectory (Harness) - Overview,Gate Decision Mix (PASS/REGEN/FLAG),piechart,prometheus,A,{{decision}},short,sum by (decision) (harness_gate_decision_total)
+local-dev,agentic-trajectory.json,Agentic Trajectory (Harness) - Overview,"TEXT Time to First Token (TTFT, from TEXT metrics)",timeseries,prometheus,A,TTFT p50 - {{provider}}/{{model}},s,"histogram_quantile(0.5, sum by (le, provider, model) (rate(text_time_to_first_token_seconds_bucket[5m])))"
+local-dev,agentic-trajectory.json,Agentic Trajectory (Harness) - Overview,"TEXT Time to First Token (TTFT, from TEXT metrics)",timeseries,prometheus,B,TTFT p95 - {{provider}}/{{model}},s,"histogram_quantile(0.95, sum by (le, provider, model) (rate(text_time_to_first_token_seconds_bucket[5m])))"
+local-dev,agentic-trajectory.json,Agentic Trajectory (Harness) - Overview,"TEXT Output Token Throughput (tok/s, from TEXT metrics)",timeseries,prometheus,A,tok/s - {{provider}}/{{model}},tokens/s,"rate(text_tokens_total{direction=""output""}[5m])"
+local-dev,agentic-trajectory.json,Agentic Trajectory (Harness) - Overview,Trajectory Step Emit Rate (by step_type),timeseries,prometheus,A,{{step_type}},ops,sum by (step_type) (rate(harness_step_duration_seconds_count[5m]))
+local-dev,consumption.json,Consumption & Cost,Units by capability (daily rollup),timeseries,postgres,A,,short,"SELECT   date_trunc('day', ""bucketStart"") AS ""time"",   ""capability""::text AS metric,   SUM(""quantitySum"") AS ""value"" FROM ""core"".""AiUsageRollupDaily"" WHERE $__timeFilter(""bucketStart"") GROUP BY 1, 2 ORDER BY 1"
+local-dev,consumption.json,Consumption & Cost,"Rated cost by capability (daily rollup, INTERNAL basis)",timeseries,postgres,A,,currencyUSD,"SELECT   date_trunc('day', ""bucketStart"") AS ""time"",   ""capability""::text AS metric,   SUM(""costMicrosSum"") / 1000000.0 AS ""value"" FROM ""core"".""AiUsageRollupDaily"" WHERE $__timeFilter(""bucketStart"") GROUP BY 1, 2 ORDER BY 1"
+local-dev,consumption.json,Consumption & Cost,Top 10 tenants by rated cost,table,postgres,A,,,"SELECT   ""tenantId"",   SUM(""costMicrosSum"") / 1000000.0 AS cost_usd FROM ""core"".""AiUsageRollupDaily"" WHERE $__timeFilter(""bucketStart"") GROUP BY 1 ORDER BY 2 DESC LIMIT 10"
+local-dev,consumption.json,Consumption & Cost,BYOK notional vs internal cost,timeseries,postgres,A,,currencyUSD,"SELECT   date_trunc('day', ""occurredAt"") AS ""time"",   ""costBasis""::text AS metric,   SUM(""costMicros"") / 1000000.0 AS ""value"" FROM ""core"".""AiUsageEvent"" WHERE $__timeFilter(""occurredAt"") AND ""costMicros"" IS NOT NULL GROUP BY 1, 2 ORDER BY 1"
+local-dev,consumption.json,Consumption & Cost,Outbox rows by status,stat,postgres,A,,short,"SELECT   status_labels.status AS metric,   COALESCE(counts.count, 0) AS ""value"" FROM (VALUES ('PENDING'), ('DISPATCHED'), ('FAILED')) AS status_labels(status) LEFT JOIN (   SELECT ""status""::text AS status, COUNT(*) AS count   FROM ""core"".""AiUsageOutbox""   GROUP BY 1 ) counts ON counts.status = status_labels.status ORDER BY 1"
+local-dev,consumption.json,Consumption & Cost,Oldest pending outbox row (age),stat,postgres,A,,s,"SELECT   COALESCE(EXTRACT(EPOCH FROM (now() - MIN(""availableAt""))), 0) AS ""value"" FROM ""core"".""AiUsageOutbox"" WHERE ""status"" = 'PENDING'"
+local-dev,consumption.json,Consumption & Cost,Outbox rows FAILED (parked),stat,postgres,A,,short,"SELECT COUNT(*) AS ""value"" FROM ""core"".""AiUsageOutbox"" WHERE ""status"" = 'FAILED'"
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,"VRAM used per card (ceiling 16,380 MiB)",bargauge,prometheus,A,GPU {{gpu}},bytes,max by (gpu) (DCGM_FI_DEV_FB_USED) * 1024 * 1024
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Best single-card headroom,stat,prometheus,A,free,bytes,max(max by (gpu) (DCGM_FI_DEV_FB_FREE)) * 1024 * 1024
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Per-card framebuffer: used / free / reserved,timeseries,prometheus,A,GPU {{gpu}} used,bytes,max by (gpu) (DCGM_FI_DEV_FB_USED) * 1024 * 1024
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Per-card framebuffer: used / free / reserved,timeseries,prometheus,B,GPU {{gpu}} free,bytes,max by (gpu) (DCGM_FI_DEV_FB_FREE) * 1024 * 1024
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Per-card framebuffer: used / free / reserved,timeseries,prometheus,C,GPU {{gpu}} reserved,bytes,max by (gpu) (DCGM_FI_DEV_FB_RESERVED) * 1024 * 1024
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Cards holding model memory  (1 = healthy · 2 = SPLIT),stat,prometheus,A,cards,short,count(max by (gpu) (DCGM_FI_DEV_FB_USED) > 512)
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Card occupancy (% of physical framebuffer),timeseries,prometheus,A,GPU {{gpu}},percent,100 * max by (gpu) (DCGM_FI_DEV_FB_USED) / max by (gpu) (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE + DCGM_FI_DEV_FB_RESERVED)
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,PCIe traffic per card — the cost of a split model,timeseries,prometheus,A,GPU {{gpu}} tx,bytes,max by (gpu) (DCGM_FI_PROF_PCIE_TX_BYTES)
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,PCIe traffic per card — the cost of a split model,timeseries,prometheus,B,GPU {{gpu}} rx,bytes,max by (gpu) (DCGM_FI_PROF_PCIE_RX_BYTES)
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,GPU utilisation,timeseries,prometheus,A,GPU {{gpu}} sm,percent,max by (gpu) (DCGM_FI_DEV_GPU_UTIL)
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,GPU utilisation,timeseries,prometheus,B,GPU {{gpu}} mem-copy,percent,max by (gpu) (DCGM_FI_DEV_MEM_COPY_UTIL)
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Board power draw,timeseries,prometheus,A,GPU {{gpu}},watt,max by (gpu) (DCGM_FI_DEV_POWER_USAGE)
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,GPU temperature,timeseries,prometheus,A,GPU {{gpu}},celsius,max by (gpu) (DCGM_FI_DEV_GPU_TEMP)
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Per-process VRAM by pod  —  NO DATA until the Phase-4 exporter is deployed,table,prometheus,A,,bytes,"hope_gpu_process_memory_bytes * on (pod_uid) group_left (pod, namespace) label_replace(kube_pod_info, ""pod_uid"", ""$1"", ""uid"", ""(.*)"")"
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Per-process VRAM over time  —  NO DATA until the Phase-4 exporter is deployed,timeseries,prometheus,A,{{process_name}} (pid {{pid}}) on GPU {{gpu}},bytes,hope_gpu_process_memory_bytes
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Models each service reports running (measured),table,prometheus,A,,short,"sum by (exported_service, model) (model_running_instances)"
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Per-model residency: weights (measured) vs KV cache (ESTIMATE)  —  NO DATA until Phase 3,timeseries,prometheus,A,{{model}} — weights (measured),bytes,hope_lmstudio_model_weights_bytes
+local-dev,gpu-vram.json,HOPE — GPU VRAM & Model Residency,Per-model residency: weights (measured) vs KV cache (ESTIMATE)  —  NO DATA until Phase 3,timeseries,prometheus,B,{{model}} — KV cache (ESTIMATE),bytes,hope_lmstudio_model_kv_cache_bytes_estimate
+local-dev,harness-temporal.json,Harness / Temporal,Harness 5xx rate,stat,prometheus,A,5xx rate,percentunit,"sum(rate(http_requests_total{service=""harness"",status=~""5..""}[5m])) / clamp_min(sum(rate(http_requests_total{service=""harness""}[5m])), 0.001)"
+local-dev,harness-temporal.json,Harness / Temporal,"Temporal reachability (this Prometheus's own ""temporal"" job — verify which instance, see panel above)",stat,prometheus,A,temporal,,"up{job=""temporal""}"
+local-dev,harness-temporal.json,Harness / Temporal,Workflow task failures — NO DATA until worker-side Prometheus metrics are wired (see harness-temporal.rules.yml),stat,prometheus,A,task failures (15m),short,sum(increase(temporal_workflow_task_execution_failed_total[15m]))
+local-dev,harness-temporal.json,Harness / Temporal,Harness request latency percentiles,timeseries,prometheus,A,p50,s,"histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{service=""harness""}[5m])) by (le))"
+local-dev,harness-temporal.json,Harness / Temporal,Harness request latency percentiles,timeseries,prometheus,B,p95,s,"histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=""harness""}[5m])) by (le))"
+local-dev,harness-temporal.json,Harness / Temporal,Harness request latency percentiles,timeseries,prometheus,C,p99,s,"histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=""harness""}[5m])) by (le))"
+local-dev,harness-temporal.json,Harness / Temporal,Harness request rate by status,timeseries,prometheus,A,{{status}},reqps,"sum by (status) (rate(http_requests_total{service=""harness""}[5m]))"
+local-dev,hope-platform-metrics.json,HOPE Platform Metrics (dev),Running model instances (total),stat,prometheus,A,running,short,sum(model_running_instances)
+local-dev,hope-platform-metrics.json,HOPE Platform Metrics (dev),Scrape targets UP (by job),timeseries,prometheus,A,{{job}},short,up
+local-dev,hope-platform-metrics.json,HOPE Platform Metrics (dev),Running instances per model,table,prometheus,A,,short,"sum by (service, model) (model_running_instances)"
+local-dev,hope-platform-metrics.json,HOPE Platform Metrics (dev),Inference latency p95 per model (s),timeseries,prometheus,A,{{service}} / {{model}},s,"histogram_quantile(0.95, sum by (le, service, model) (rate(model_inference_latency_seconds_bucket[5m])))"
+local-dev,hope-platform-metrics.json,HOPE Platform Metrics (dev),Inference latency avg per model (s),timeseries,prometheus,A,{{service}} / {{model}},s,"sum by (service, model) (rate(model_inference_latency_seconds_sum[5m])) / sum by (service, model) (rate(model_inference_latency_seconds_count[5m]))"
+local-dev,hope-platform-metrics.json,HOPE Platform Metrics (dev),HTTP request rate (req/s by service),timeseries,prometheus,A,{{service}},reqps,sum by (service) (rate(http_requests_total[5m]))
+local-dev,hope-platform-metrics.json,HOPE Platform Metrics (dev),API per-service request p95 (s),timeseries,prometheus,A,{{service}},s,"histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{job=""api-gateway""}[5m])))"
+local-dev,model-retention.json,HOPE — Model Retention & Lifecycle,Resident models per cache,timeseries,prometheus,A,{{cache}},short,"model_cache_resident_models{cache=~""$cache""}"
+local-dev,model-retention.json,HOPE — Model Retention & Lifecycle,Resident memory estimate,timeseries,prometheus,A,{{cache}},bytes,"model_cache_resident_bytes_estimate{cache=~""$cache""}"
+local-dev,model-retention.json,HOPE — Model Retention & Lifecycle,Model load rate,timeseries,prometheus,A,{{cache}},reqps,"rate(model_cache_loads_total{cache=~""$cache""}[5m])"
+local-dev,model-retention.json,HOPE — Model Retention & Lifecycle,Evictions by reason  ← thrash detector,timeseries,prometheus,A,{{cache}} · {{reason}},reqps,"rate(model_cache_evictions_total{cache=~""$cache""}[5m])"
+local-dev,model-retention.json,HOPE — Model Retention & Lifecycle,Evictions — ttl vs lru vs vram (totals),timeseries,prometheus,A,{{reason}},reqps,"sum by (reason) (rate(model_cache_evictions_total{cache=~""$cache""}[5m]))"
+local-dev,model-retention.json,HOPE — Model Retention & Lifecycle,Free VRAM (NVML — absent on CPU-only hosts),timeseries,prometheus,A,device {{device}},bytes,vram_free_bytes
+local-dev,optimistic-locking.json,Optimistic Locking — Config Write Conflicts (Stream D),OCC conflicts (412 /sec) per model+route,timeseries,prometheus,A,{{model}} — {{route}},reqps,"sum by (model, route) (rate(optimistic_lock_conflict_total{model=~""$model"", route=~""$route""}[5m]))"
+local-dev,optimistic-locking.json,Optimistic Locking — Config Write Conflicts (Stream D),Conflict ratio vs PATCH volume (alert > 0.5%),gauge,prometheus,A,412 / PATCH,percentunit,"sum(rate(optimistic_lock_conflict_total[5m])) / clamp_min(sum(rate(hope_service_http_requests_total{method=""PATCH""}[5m])), 0.001)"
+local-dev,optimistic-locking.json,Optimistic Locking — Config Write Conflicts (Stream D),Top 5 noisy model+route (last 15m),timeseries,prometheus,A,{{model}} — {{route}},reqps,"topk(5, sum by (model, route) (rate(optimistic_lock_conflict_total[15m])))"
+local-dev,optimistic-locking.json,Optimistic Locking — Config Write Conflicts (Stream D),Cumulative conflicts per model (process lifetime),stat,prometheus,A,{{model}},short,sum by (model) (optimistic_lock_conflict_total)
+local-dev,pgbouncer.json,PgBouncer — HOPE Production,Active backends (sv_active) — per node,stat,prometheus,A,{{instance}},short,"sum by (instance) (pgbouncer_pools_server_active_connections{cluster=""hope-prod""})"
+local-dev,pgbouncer.json,PgBouncer — HOPE Production,Clients waiting (cl_waiting) — should stay 0,stat,prometheus,A,{{instance}},short,"sum by (instance) (pgbouncer_pools_client_waiting_connections{cluster=""hope-prod""})"
+local-dev,pgbouncer.json,PgBouncer — HOPE Production,Max wait — page if > 1s,stat,prometheus,A,{{instance}},s,"max by (instance) (pgbouncer_pools_client_maxwait_seconds{cluster=""hope-prod""})"
+local-dev,pgbouncer.json,PgBouncer — HOPE Production,Backend pool — active vs idle,timeseries,prometheus,A,sv_active {{instance}},short,"sum by (instance) (pgbouncer_pools_server_active_connections{cluster=""hope-prod""})"
+local-dev,pgbouncer.json,PgBouncer — HOPE Production,Backend pool — active vs idle,timeseries,prometheus,B,sv_idle {{instance}},short,"sum by (instance) (pgbouncer_pools_server_idle_connections{cluster=""hope-prod""})"
+local-dev,pgbouncer.json,PgBouncer — HOPE Production,Transactions / sec,timeseries,prometheus,A,xact/s {{instance}},ops,"sum by (instance) (rate(pgbouncer_stats_total_xact_count{cluster=""hope-prod""}[1m]))"
+local-dev,text-cache-friendliness.json,TEXT - Cache Friendliness,Engine Prefix-Cache Hit Rate (by engine),timeseries,prometheus,A,{{engine}},percentunit,"text_engine_cache_hit_rate{engine=~""$engine""}"
+local-dev,text-cache-friendliness.json,TEXT - Cache Friendliness,Time To First Token p50,timeseries,prometheus,A,TTFT p50 — {{provider}},s,"histogram_quantile(0.5, sum by (le, provider) (rate(text_time_to_first_token_seconds_bucket{provider=~""$provider""}[5m])))"
+local-dev,text-cache-friendliness.json,TEXT - Cache Friendliness,Time To First Token p50,timeseries,prometheus,B,TTFT p50 — fleet,s,"histogram_quantile(0.5, sum by (le) (rate(text_time_to_first_token_seconds_bucket[5m])))"
+local-dev,text-overview.json,TEXT - Overview,Request Rate,timeseries,prometheus,A,{{provider}} - {{status}},reqps,rate(text_generation_total[5m])
+local-dev,text-overview.json,TEXT - Overview,Active Generations,stat,prometheus,A,{{provider}},short,text_active_generations
+local-dev,text-overview.json,TEXT - Overview,Concurrent Requests,stat,prometheus,A,{{provider}},short,text_concurrent_requests
+local-dev,text-overview.json,TEXT - Overview,Generation Latency (p50/p95/p99),timeseries,prometheus,A,p50 - {{provider}}/{{model}},s,"histogram_quantile(0.5, sum by (le, provider, model) (rate(text_generation_latency_seconds_bucket[5m])))"
+local-dev,text-overview.json,TEXT - Overview,Generation Latency (p50/p95/p99),timeseries,prometheus,B,p95 - {{provider}}/{{model}},s,"histogram_quantile(0.95, sum by (le, provider, model) (rate(text_generation_latency_seconds_bucket[5m])))"
+local-dev,text-overview.json,TEXT - Overview,Generation Latency (p50/p95/p99),timeseries,prometheus,C,p99 - {{provider}}/{{model}},s,"histogram_quantile(0.99, sum by (le, provider, model) (rate(text_generation_latency_seconds_bucket[5m])))"
+local-dev,text-overview.json,TEXT - Overview,Time to First Token,timeseries,prometheus,A,p50 - {{provider}}/{{model}},s,"histogram_quantile(0.5, sum by (le, provider, model) (rate(text_time_to_first_token_seconds_bucket[5m])))"
+local-dev,text-overview.json,TEXT - Overview,Time to First Token,timeseries,prometheus,B,p95 - {{provider}}/{{model}},s,"histogram_quantile(0.95, sum by (le, provider, model) (rate(text_time_to_first_token_seconds_bucket[5m])))"
+local-dev,text-overview.json,TEXT - Overview,Time to First Token,timeseries,prometheus,C,p99 - {{provider}}/{{model}},s,"histogram_quantile(0.99, sum by (le, provider, model) (rate(text_time_to_first_token_seconds_bucket[5m])))"
+local-dev,text-overview.json,TEXT - Overview,Token Rate (Input/Output),timeseries,prometheus,A,{{direction}} - {{provider}}/{{model}},tokens/s,rate(text_tokens_total[5m])
+local-dev,text-overview.json,TEXT - Overview,Tokens by Provider,timeseries,prometheus,A,{{provider}}/{{model}} - {{direction}},tokens/s,rate(text_tokens_total[5m])
+local-dev,text-overview.json,TEXT - Overview,Error Rate,timeseries,prometheus,A,{{error_type}} - {{provider}}/{{model}},reqps,rate(text_generation_errors_total[5m])
+local-dev,text-overview.json,TEXT - Overview,Error Ratio,gauge,prometheus,A,Error Ratio,percentunit,sum(rate(text_generation_errors_total[5m])) / sum(rate(text_generation_total[5m]))
+local-dev,text-resilience.json,TEXT - Resilience,Circuit Breaker State,stat,prometheus,A,{{provider}},short,text_circuit_breaker_state
+local-dev,text-resilience.json,TEXT - Resilience,State Timeline,state-timeline,prometheus,A,{{provider}},short,text_circuit_breaker_state
+local-dev,text-resilience.json,TEXT - Resilience,Rate Limit Rejections,timeseries,prometheus,A,{{provider}},reqps,rate(text_rate_limit_rejections_total[5m])
+local-dev,text-resilience.json,TEXT - Resilience,Rejection Ratio,gauge,prometheus,A,Rejection Ratio,percentunit,sum(rate(text_rate_limit_rejections_total[5m])) / sum(rate(text_generation_total[5m]))
+local-dev,text-resilience.json,TEXT - Resilience,Queue Size,timeseries,prometheus,A,{{provider}},short,text_queue_size
+local-dev,text-resilience.json,TEXT - Resilience,Queue Wait Time (p50/p95),timeseries,prometheus,A,p50 - {{provider}},s,"histogram_quantile(0.5, sum by (le, provider) (rate(text_queue_wait_seconds_bucket[5m])))"
+local-dev,text-resilience.json,TEXT - Resilience,Queue Wait Time (p50/p95),timeseries,prometheus,B,p95 - {{provider}},s,"histogram_quantile(0.95, sum by (le, provider) (rate(text_queue_wait_seconds_bucket[5m])))"
+local-dev,text-resilience.json,TEXT - Resilience,Provider Health,stat,prometheus,A,{{provider}},short,text_provider_health
+local-dev,text-resilience.json,TEXT - Resilience,Health Check Latency,timeseries,prometheus,A,p50 - {{provider}},s,"histogram_quantile(0.5, sum by (le, provider) (rate(text_health_check_latency_seconds_bucket[5m])))"
+local-dev,text-resilience.json,TEXT - Resilience,Health Check Latency,timeseries,prometheus,B,p95 - {{provider}},s,"histogram_quantile(0.95, sum by (le, provider) (rate(text_health_check_latency_seconds_bucket[5m])))"
+local-dev,text-security.json,TEXT - Security,Guardrail Scan Rate,timeseries,prometheus,A,{{result}} - {{risk_level}},short,rate(text_guardrail_scans_total[5m])
+local-dev,text-security.json,TEXT - Security,Scan Results Distribution,piechart,prometheus,A,{{result}},,sum by (result) (text_guardrail_scans_total)
+local-dev,text-security.json,TEXT - Security,Risk Level Distribution,bargauge,prometheus,A,{{risk_level}},short,sum by (risk_level) (text_guardrail_scans_total)

@@ -1,5 +1,7 @@
 # Optimistic Locking for HOPE — Best-Practice Guide & Migration Plan
 
+> Status: partly superseded; the implemented config-tier model is `.claude/rules/00-project-context.md` and `docs/architecture/model-and-config-plane.md`; this set is pre-planning research. Status checked 2026-11-30; body is as written at its date.
+
 | Field | Value |
 |---|---|
 | **Parent assessment** | System Configuration & Multi-Tenancy Deep Assessment |

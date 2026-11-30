@@ -7,15 +7,18 @@ modules in `apps/api` must go through services/repositories and the typed config
 than reaching into Prisma or `process.env` directly, and internal service calls must carry a tenant
 channel.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `index.js` | Plugin entry — registers the four rules below under the `arcaai-internal` namespace |
+| `index.js` | Plugin entry — registers the five rules below under the `arcaai-internal` namespace |
 | `rules/no-controller-direct-prisma.js` | Bans direct Prisma access in controller files |
 | `rules/no-direct-downstream-url-env.js` | Bans `process.env` reads of downstream service URL keys |
 | `rules/require-internal-tenant-header.js` | Requires a tenant channel on internal service-to-service calls |
 | `rules/require-api-key-justification.js` | Requires a reason comment on business-plane `@ForbidApiKey()` |
+| `rules/no-silent-catch.js` | Flags `.catch(() => null/[]/undefined/{})` and empty `catch {}` unless marked `// swallow-ok: <reason>` |
 | `__tests__/` | One RuleTester test file per rule, run as plain Node scripts |
 
 ## Commands
@@ -25,6 +28,7 @@ node packages/eslint-plugin-arcaai-internal/__tests__/no-controller-direct-prism
 node packages/eslint-plugin-arcaai-internal/__tests__/no-direct-downstream-url-env.test.js
 node packages/eslint-plugin-arcaai-internal/__tests__/require-internal-tenant-header.test.js
 node packages/eslint-plugin-arcaai-internal/__tests__/require-api-key-justification.test.js
+node packages/eslint-plugin-arcaai-internal/__tests__/no-silent-catch.test.js
 ```
 
 Each rule has RuleTester pins covering violations, benign chains, and the escape hatches. The test
@@ -54,6 +58,10 @@ const row = await this.databaseService.client.foo.findFirst(...);
 ```
 
 The allow-list is intended to stay empty; every use is a deliberate, reviewable exception.
+
+### `arcaai-internal/no-silent-catch`
+
+Forbids the two ways an error disappears without a trace: `.catch(() => null)` (also `[]`, `undefined`, `{}`) and an empty `catch {}`. Both turn an infrastructure failure into a value the caller reads as "nothing there". Where the swallow is intended, add `// swallow-ok: <reason>` (non-empty reason) on the offending line, the line above, or inside an empty `catch` block. Wired at `warn` for `src/services/**` and `src/modules/**` in `@arcaai/config-eslint`'s `flat/core.js`.
 
 ### `arcaai-internal/no-direct-downstream-url-env`
 
@@ -167,6 +175,10 @@ its devDependencies.
 2. Register it in the `rules` map of `index.js`.
 3. Add RuleTester coverage in `__tests__/<rule-name>.test.js`.
 4. Enable it in `packages/config-eslint/flat/core.js` (typically via a scoped `files:` config entry) and document it here and in the config-eslint README.
+
+## Used by
+
+`@arcaai/config-eslint` (registers it in `flat/core.js`) and `apps/api`.
 
 ## Related
 

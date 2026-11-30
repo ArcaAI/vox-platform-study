@@ -1,5 +1,7 @@
 # Disaster Recovery & Break-Glass Runbook
 
+> Status: superseded by `docs/operations/vault/README.md` and `hope-v2-deployment` `docs/vault-fresh-cluster-bootstrap.md`; Shamir/Transit procedures here do not match the live in-pod model. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: SUPERSEDED — this runbook describes recovery procedures for a Shamir-based Vault unseal model. The actual Vault HA deployed (vault-ha-deployment 2026-08-07) uses Raft with Transit auto-unseal, rendering the Shamir-dependent break-glass procedures in this document inapplicable to current infrastructure.
 
 **Audience**: On-call SRE + the Shamir key-share holders

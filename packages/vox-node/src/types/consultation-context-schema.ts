@@ -7,7 +7,7 @@
  * discovers that declaration and builds its workflow from it; the server
  * validates every submitted payload against the PINNED version of it. These
  * types model what arrives on the wire — see
- * `docs/consultation-context-schema-integration-guide.md` for the whole model.
+ * `docs/guides/client-integration-guide.md` for the whole model.
  *
  * ## Why the enum-ish fields are widened with `| string`
  *

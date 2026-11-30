@@ -2,7 +2,9 @@
 
 One structured-logging chain and one OpenTelemetry tracing setup for all six HOPE Python services
 and their workers, implementing §3 (R-1 … R-8) of
-[`TASK-987`](../../docs/implementation/TASK-987-Python-Logging-And-Tracing-Standard/README.md).
+[`TASK-987`](../../docs/archive/TASK-987-Python-Logging-And-Tracing-Standard/README.md).
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
 
 ## Layout
 
@@ -14,6 +16,8 @@ and their workers, implementing §3 (R-1 … R-8) of
 | `src/hope_obs/tracing.py` | `build_tracer_provider` / `instrument_fastapi` / `shutdown_tracer_provider` / `get_tracer`, sampler and resource (R-7, R-8) |
 | `src/hope_obs/middleware.py` | `RequestContextMiddleware`, `AccessLogMiddleware` — pure ASGI, never `BaseHTTPMiddleware` (R-4) |
 | `src/hope_obs/phi.py` | `phi_sanitization_hook`, `redact_id` — the PHI-safety helpers (R-3, R-7) |
+| `src/hope_obs/inference_attempt.py` | `InferenceAttempt`, `record_attempt`, `configure_attempt_emitter` — the durable per-attempt record posted to the gateway's `internal/inference-attempts` (TASK-1150) |
+| `src/hope_obs/validation.py` | PHI-safe `RequestValidationError` handler: keeps `loc`/`msg`/`type`, drops the echoed `input` |
 | `src/hope_obs/runtime.py` | `configure_observability` / `shutdown_observability` / `configure_worker_observability` (R-2, R-6) |
 | `tests/` | pytest, hermetic — no network, no live collector, no env file |
 
@@ -155,9 +159,13 @@ steps (TASK-987 §4) — not something a service lane does.
 Every dependency lower bound here is one all six services already declare, so adding this package
 cannot perturb the single root `uv.lock`.
 
+## Used by
+
+All of `apps/{stt,text,guardrail,nlp,harness,tts,vllm}`.
+
 ## Related
 
-- [`TASK-987`](../../docs/implementation/TASK-987-Python-Logging-And-Tracing-Standard/README.md) — the standard this implements, and the findings behind each rule
+- [`TASK-987`](../../docs/archive/TASK-987-Python-Logging-And-Tracing-Standard/README.md) — the standard this implements, and the findings behind each rule
 - [`telemetry-phi-guardrails.md`](../../docs/operations/telemetry-phi-guardrails.md) — the four-layer PHI policy; this package is its emitter-side half
 - [`hope-otel`](../py-otel/README.md) — W3C trace-context propagation across the Redis-Stream boundaries `FastAPIInstrumentor` cannot see; complementary, not overlapping
 - [`06-python-services.md`](../../.claude/rules/06-python-services.md) — FastAPI/pydantic-settings/test conventions for the services that adopt this

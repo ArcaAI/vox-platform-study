@@ -1,6 +1,6 @@
-# Harness — the clinical documentation Temporal workflow service
+# apps/harness — clinical documentation Temporal workflow service
 
-FastAPI + Temporal service on port 8866 (Python 3.11), package `harness`. Its real job is a
+Purpose: FastAPI + Temporal service (Python 3.11), package `harness`. Its real job is a
 **Temporal durable workflow**: `HarnessDocWorkflow` runs the bounded
 `policy -> guides(retrieve) -> generate -> sensors -> gate` clinical-documentation loop for one
 consultation. `apps/api` (NestJS) stays the gateway and system-of-record (authZ, tenant/CLS,
@@ -33,52 +33,47 @@ What the loop does, end to end:
 - **`WorkflowInterpreter`** — a second, generic Temporal workflow on the same worker that executes
   a tenant-authored `WorkflowDefinition` (`compiledConfig`), separate from `HarnessDocWorkflow`.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
+## Port & entry point
+
+| | |
+|---|---|
+| Port | `8866` (`HARNESS_PORT`) |
+| API entry | `src/harness/main.py` (`create_app` + lifespan; best-effort Temporal connect) — `pnpm harness:dev` |
+| Worker entry | `python -m harness.temporal.worker` — `pnpm worker:dev` (task queue `harness-task-queue`) |
+
 ## Layout
 
 ```
 apps/harness/
 |-- src/harness/
-|   |-- main.py                    # FastAPI app (create_app + lifespan); best-effort Temporal connect
-|   |-- core/
-|   |   |-- config.py              # pydantic-settings: Settings (HARNESS_*) + Temporal/Safety/Phi/
-|   |   |                          #   Retrieval/ClaimCheck/Mcp sub-configs
-|   |   |-- logging.py             # DEPRECATED shim: `get_logger` re-exported from `hope_obs`
-|   |   |-- observability.py       # maps Settings -> hope_obs.ObservabilityConfig (TASK-987)
-|   |   `-- llm_concurrency.py     # shared per-endpoint LLM concurrency governor + rate-limit retry
-|   |-- api/endpoints/
-|   |   |-- health.py              # GET /health, /health/live, /health/ready
-|   |   |-- internal.py            # document:start, signal/approve, signal/edit (apps/api -> harness)
-|   |   |-- admin.py               # workflow-ops: list/describe/cancel/terminate/signal
-|   |   `-- knowledge.py           # institutional-knowledge ingest (chunk -> embed -> Qdrant upsert)
-|   |-- guides/retrieval/          # institutional RAG: retriever, Qdrant store, sparse (fastembed
-|   |   |                          #   BM25), chunker, StrictCitations prompt block
-|   |-- guards/phi/                # fail-closed PHI egress guard (Presidio + clinical NER, optional
-|   |   |                          #   `guardrails` extra); egress.py is the activity-facing chokepoint
-|   |-- sensors/
-|   |   |-- computational/         # 5 deterministic gate sensors
-|   |   |-- inferential/           # model-backed gate sensors
-|   |   |-- registry.py            # canonical computational-sensor order + factory
-|   |   `-- aggregator.py          # pure verdict aggregator (PASS / REGEN / FLAG policy)
-|   |-- services/                  # typed httpx tool clients: api_client, text_client, nlp_client,
-|   |   |                          #   embeddings_client, reranker_client, sensor_runner, provenance
-|   |-- temporal/
-|   |   |-- workflows.py           # HarnessPingWorkflow + HarnessDocWorkflow -- deterministic bodies
-|   |   |-- activities.py          # every activity the workflow calls (I/O + model calls)
-|   |   |-- models.py              # workflow/activity input & result dataclasses/pydantic models
-|   |   |-- claim_check.py         # out-of-band blob store (Temporal-history budget)
-|   |   |-- client.py              # get_temporal_client() -- env-configured address/namespace
-|   |   |-- worker.py              # worker entrypoint: python -m harness.temporal.worker
-|   |   `-- interpreter/           # WorkflowInterpreter: registry.py, action_catalogue.py,
-|   |                              #   compiled_config.py, caps.py, workflow.py, activities.py
+|   |-- main.py                    # FastAPI app (create_app + lifespan)
+|   |-- core/                      # config.py (pydantic-settings), effective_config, llm_egress, llm_concurrency,
+|   |                              #   consent_client, provider_credentials, redis_client, oidc, observability, metrics
+|   |-- api/endpoints/             # health, internal (document loop), interpreter (workflow-runs), admin (workflow ops),
+|   |                              #   knowledge (ingest), eval, codec (Temporal codec server)
+|   |-- guides/retrieval/          # institutional RAG: retriever, Qdrant store, sparse BM25, chunker, StrictCitations
+|   |-- guards/phi/                # fail-closed PHI egress guard (Presidio + clinical NER, `guardrails` extra)
+|   |-- redaction/ tools/ models/  # redaction engine; MCP client + egress guard; model source resolver
+|   |-- sensors/                   # computational/ (5), inferential/ (groundedness, citation_verify, atomic_fact,
+|   |                              #   entity_grounding, safety via guardrail_screen), registry, aggregator
+|   |-- services/                  # httpx tool clients: api_client, text_client, nlp_client, guardrail_client,
+|   |                              #   embeddings_client, reranker_client, sensor_runner, provenance, vault_transit
+|   |-- temporal/                  # workflows.py (HarnessDocWorkflow), activities.py, claim_check.py, payload_codec.py,
+|   |   |                          #   worker.py, models.py, client.py
+|   |   `-- interpreter/           # WorkflowInterpreter: workflow.py, registry.py, action_catalogue.py, compiled_config.py,
+|   |                              #   core_loop_workflow.py, gate_workflow.py, review_workflow.py, nodes/, ...
 |   |-- eval/                      # standalone PDSQI-9/faithfulness/ICC eval harness (see eval/README.md)
-|   `-- tests/                     # pytest: unit/ (hermetic, CI-gating) + integration/ (opt-in)
+|   `-- tests/                     # unit/ (hermetic, CI-gating) + integration/ (opt-in)
 |-- eval/                          # non-Python eval assets (promptfoo) -- see eval/README.md
+|-- scripts/                       # one-off proof/check scripts
 |-- Dockerfile                     # multi-stage on hope-python-base; builder / production / worker
 |-- pyproject.toml                 # PEP 621 + uv; opt-in extras: eval, guardrails, rag, atomic-fact
-`-- .env.sample
+`-- .env.sample                    # generated by `pnpm env:sync`
 ```
 
-## Commands
+## Run (dev / test / lint)
 
 | Command | Effect |
 |---|---|
@@ -96,6 +91,8 @@ apps/harness/
 | `apps/harness/eval/run-gate.sh` | The supported local release-gate run (see `eval/README.md`) |
 
 ## How it works
+
+Dependencies: Temporal (7233), `apps/api` (policy, persistence, signals), `apps/text` (generation), `apps/nlp` (NER), `apps/guardrail` (safety screen), Qdrant + embeddings/reranker (RAG, optional), Vault (payload encryption).
 
 ### Architecture (Temporal mapping)
 
@@ -184,7 +181,8 @@ away); a regen-fixable failure loops back to generation while budget remains, th
 | `groundedness` | inferential | regen-fixable | Per-claim LLM-judge entailment of the note against the transcript + cited evidence; feeds `ragTriadScore` |
 | `citation_verify` | inferential | regen-fixable | Per-claim LLM-judge entailment of each `[[kb:<id>]]` citation against its cited chunk |
 | `atomic_fact` | inferential | regen-fixable | Deterministic, judge-free NLI entailment gate (default hermetic `DeterministicOverlapEntailer`, optionally a staged MiniCheck-Flan-T5 GGUF via `HARNESS_ATOMIC_FACT_MODEL_PATH`); opt-in via the effective `HarnessPolicy.atomicFactEnabled` |
-| `safety` | inferential | highest-harm | IBM Granite Guardian content-safety screen over a selectable engine (LM Studio default; Azure/Bedrock) |
+| `entity_grounding` | inferential | regen-fixable | Escalates entities the lexical sensors could not ground to entailment (e.g. generic-for-brand drug names) |
+| `safety` | inferential | highest-harm | Content-safety screen DELEGATED to `apps/guardrail` (`GuardrailSafetyScreen`); harness holds no safety engine, model or taxonomy of its own |
 
 The inferential pass (`run_inferential_sensors`) runs the applicable sensors concurrently
 (`asyncio.gather`) against one calibrated judge client + one Granite Guardian client built once
@@ -237,67 +235,26 @@ idempotently. Toggle the whole feature with `HARNESS_CLAIM_CHECK_ENABLED` (defau
 
 ### `WorkflowInterpreter` (`temporal/interpreter/`)
 
-The generic, platform-owned counterpart to `HarnessDocWorkflow`: **one** deterministic Temporal
-workflow (`WorkflowInterpreter`, registered on the same `harness-task-queue` worker) that
-executes a published `WorkflowDefinition` version's `compiledConfig` — produced by
-`@arcaai/workflow-contract`'s TypeScript compiler, never authored or accepted from a request DTO.
-Tenants author configuration; this interpreter is the only thing that ever executes it.
+The generic, platform-owned counterpart to `HarnessDocWorkflow`: one deterministic Temporal workflow
+(`workflow.py`, same `harness-task-queue` worker) that executes a published `WorkflowDefinition`
+version's `compiledConfig`, produced by `@arcaai/workflow-contract`'s TypeScript compiler, never
+authored or accepted from a request DTO. Tenants author configuration; the interpreter is the only
+thing that executes it. It composes child workflows for loops (`core_loop_workflow.py`), gates
+(`gate_workflow.py`) and review nodes (`review_workflow.py`).
 
-**v1 execution semantics — linear stages + single-level fan-out with an all-settled join,
-nothing else.** Stages run in order; a stage with N>1 nodes fans the N nodes out concurrently and
-completes when every one has settled (`SUCCEEDED`/`DEGRADED`/`SKIPPED`; a `critical`-registry
-node that degrades promotes to `FAILED` and stops the walk after its stage settles). No
-conditional edges, no loops, no sub-graphs, no HITL gates in v1 (a non-empty `gates[]` in the
-compiled config is refused at load).
+| File | Role |
+|---|---|
+| `compiled_config.py` | Pydantic mirror of the compiled-config schema + canonical-JSON checksum port; admission fails loud |
+| `registry.py` | `NODE_REGISTRY` (the `core.*` vocabulary: trigger, agent, classify, variable, condition, loop, note, output, data, action), parity-guarded against `packages/workflow-contract/src/node-registry.ts` |
+| `action_catalogue.py` | `ACTION_CATALOGUE` (`ACTION_KEYS`) behind the single `core.action` node type; mirrors `action-catalogue.ts` |
+| `caps.py` | Tighten-only defense-in-depth re-clamp of platform ceilings |
+| `nodes/` | Node activities (consultation, text_generate, guardrail_check, deliver, ...) |
+| Sandbox mode | `InterpreterInput.sandbox`: `external_write` nodes dispatch as `SKIPPED(reason="sandbox")` |
 
-- **`compiled_config.py`** — the harness-local Pydantic mirror of the compiled-config schema plus
-  a Python port of the compiler's canonical-JSON checksum algorithm. Six-step admission
-  (dereference -> parse -> `formatVersion` -> `checksum` -> `gates == []` -> structural bounds)
-  fails loud on any violation — never a partial-graph run.
-- **`registry.py`** — `NODE_REGISTRY: dict[str, NodeSpec]`, eleven `core.*` node types, the
-  node-type -> activity routing table (mirrors the old `LOOP_ACTION_REGISTRY`'s `implemented`
-  discipline: an unregistered/unimplemented type is an observable skip, never a silent no-op).
-  Parity-guarded against `packages/workflow-contract/src/node-registry.ts`. `NodeSpec.activity`
-  is a callable reference; the compiled config's own `activity` string is only a cross-check,
-  never trusted for routing.
-- **`action_catalogue.py`** — `ACTION_CATALOGUE: dict[str, NodeSpec]`, the seventeen `core.action`
-  capabilities (`ACTION_KEYS`) behind the single `core.action` node type, each mapped to its own
-  `NodeSpec`/activity. Mirrors `packages/workflow-contract/src/action-catalogue.ts`, asserted
-  against the same committed fixture the TypeScript side is. `effective_spec` (`registry.py`)
-  resolves a `core.action` instance through this table, never `NODE_REGISTRY`.
-- **`caps.py`** — a defense-in-depth, tighten-only re-clamp. Platform ceilings are already
-  materialized into the compiled config at compile time by the TypeScript compiler (no
-  `GlobalSetting` read anywhere in this package); these module constants are a second,
-  independent check the interpreter applies itself.
-- **`workflow.py`** — `WorkflowInterpreter`. Signal allow-list: `cancel` only (never a
-  caller-supplied `signalName`). Query: `state`.
-- **`activities.py`** — `interpreter.load_config` (the claim-check dereference + admission; the
-  workflow body never calls claim-check directly) and the seed node activities. Every node
-  activity emits one `NODE`-typed trajectory row via the existing `_TrajectoryBatch`
-  (`temporal/activities.py`) — no second emitter.
-- **Sandbox mode** — `InterpreterInput.sandbox`, pinned at start. Any node whose registry entry is
-  `external_write=True` dispatches as `SKIPPED(reason="sandbox")` before `execute_activity` is
-  ever called — never a real call with a suppressed side effect.
-- **Replay fixture** — `tests/unit/temporal/fixtures/interpreter_v1_history.json`, covering a
-  multi-stage walk, a fan-out stage, and one degraded node in the same run. Replayed by
-  `TestWorkflowInterpreterReplayCompatibility` in `test_replay_compat.py`.
-
-Dispatcher API (`/api/v1/internal/workflow-runs*`, `X-Service-Token`) — keyed by `runId` (not
-`consultationId`), deliberately not an extension of the consultation-document family:
-
-| Method | Path | Description |
-|---|---|---|
-| POST | `/internal/workflow-runs:start` | Start (idempotent on `workflow-interpreter-{runId}`); Temporal-unreachable => 503 |
-| GET | `/internal/workflow-runs/{id}` | `describe()` + the `state` query -- status, per-stage/per-node results |
-| POST | `/internal/workflow-runs/{id}:cancel` | Sends the allow-listed `cancel` signal only |
-
-Known gap, named rather than hidden: `compiled_config.py`'s canonical-JSON checksum algorithm is
-a best-effort Python port of the TypeScript original (`packages/workflow-contract/src/canonical-json.ts`),
-not yet verified byte-for-byte against a live Node execution. Full contract detail (execution
-semantics, versioning/patch-gate policy) previously lived in
-`docs/implementation/TASK-718-Workflow-Interpreter/`; that ticket has since moved to the archive,
-which is off-limits this sprint, so treat this README and `docs/traceability/workflows.md` as the
-current pointers.
+Replay safety: `tests/unit/temporal/test_replay_compat.py` plus fixtures under `tests/unit/temporal/fixtures/`.
+Dispatcher routes (`/api/v1/internal/workflow-runs*`, service token) are listed under API surface.
+The canonical-JSON checksum is a Python port of `packages/workflow-contract/src/canonical-json.ts`; see
+`docs/traceability/workflows.md` for the capability-to-code map and known gaps.
 
 ### PHI egress guard (`guards/phi/`)
 
@@ -321,8 +278,7 @@ so enforcement is deterministic across replay.
 
 Every setting is env-driven (`pydantic-settings`, prefix `HARNESS_`; the Temporal substrate
 shares `TEMPORAL_*` with the rest of the platform). Sub-configs carry their own prefixes:
-`HARNESS_RETRIEVAL_`, `HARNESS_CLAIM_CHECK_`, `HARNESS_MCP_` (`HARNESS_PHI_*` was removed by
-TASK-1035). See
+`HARNESS_RETRIEVAL_`, `HARNESS_CLAIM_CHECK_`, `HARNESS_MCP_`, `HARNESS_CODEC_SERVER_`, `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_`. There is no safety/guardian engine config: the safety screen is delegated to `apps/guardrail`. Per-tenant behaviour (thresholds, guard toggles, models) is `HarnessPolicy` (DB tier). See
 [`core/config.py`](./src/harness/core/config.py) and [`.env.sample`](./.env.sample) for the full,
 authoritative list. Selected knobs:
 
@@ -334,7 +290,6 @@ authoritative list. Selected knobs:
 | `HARNESS_GATE_SLA_SECONDS` / `HARNESS_GATE_ESCALATION_SECONDS` | `86400` / `43200` | Clinician-gate SLA + re-escalation cadence |
 | `HARNESS_OPTIMISTIC_DELIVERY_ENABLED` | `false` | Two-phase optimistic delivery kill-switch |
 | `HARNESS_RETRIEVAL_ENABLED` | `false` | Institutional RAG retrieval |
-| `HARNESS_SAFETY_PROVIDER` / `HARNESS_SAFETY_MODEL` | `lm-studio` / `granite-guardian-4.1-8b` | Safety-screen engine + model |
 | `HARNESS_CLAIM_CHECK_ENABLED` / `HARNESS_CLAIM_CHECK_STORE` | `true` / `memory` | Claim-check toggle + backend (`memory` \| `s3`) |
 | `HARNESS_JUDGE_*` | see `eval/README.md` | The runtime judge (groundedness/citation-verify) reuses the eval harness's judge config verbatim |
 | `TEMPORAL_ADDRESS` / `TEMPORAL_NAMESPACE` / `TEMPORAL_TASK_QUEUE` | `localhost:7233` / `default` / `harness-task-queue` | Temporal frontend |
@@ -356,12 +311,13 @@ A build or calibration failure still falls back to the safe `DeterministicOverla
 (never an auto-PASS) — including when a reload fails, not just a first load. Operator runbook:
 [`docs/operations/inference/model-retention.md`](../../docs/operations/inference/model-retention.md).
 
-### API endpoints
+### API surface
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/v1/health` | Detailed health; echoes the configured Temporal substrate (no dialing) |
 | GET | `/api/v1/health/live` | Liveness — always 200 if the process is up |
+| GET | `/api/v1/health/startup` | Startup probe |
 | GET | `/api/v1/health/ready` | Readiness — 503 unless the Temporal frontend actually responds |
 | GET | `/metrics` | Prometheus metrics |
 | GET | `/api/v1/docs` | Swagger UI |
@@ -374,7 +330,11 @@ stays isolated in the harness. Mounted under `/api/v1/internal`:
 | POST | `/internal/consultations/{id}/document:start` | Start the document loop (idempotent on `harness-doc-{id}`) |
 | POST | `/internal/workflows/{id}/signal/approve` | Forward a clinician sign-off to the `approval` signal |
 | POST | `/internal/workflows/{id}/signal/edit` | Forward a clinician edit of the optimistically-delivered draft to the `edit` signal |
+| POST | `/internal/workflows/{id}/signal/context-added`, `/signal/consultation-ending`, `/signal/loop-cancel` | Further loop signals forwarded from apps/api |
 | POST | `/internal/knowledge/ingest` | Chunk -> embed -> Qdrant upsert one institutional-knowledge document |
+| POST | `/internal/workflow-runs:start`; GET `/internal/workflow-runs/{run_id}`, `/{run_id}/gate`, `/{run_id}/reviews/{node_id}`; POST `/{run_id}:approve`, `/{run_id}/reviews/{node_id}:decide`, `/{run_id}/guardrail-resolution`, `/{run_id}:cancel` | `WorkflowInterpreter` dispatcher, keyed by `runId` |
+| POST | `/internal/eval/run` | Run the eval harness (service token) |
+| POST | `/api/v1/codec/decode`, `/api/v1/codec/encode` | Temporal codec server for the Temporal UI (`HARNESS_CODEC_SERVER_ENABLED`) |
 
 Admin workflow-ops (`/api/v1/internal/harness`, `X-Service-Token`) — wraps the Temporal client so
 apps/api's `HarnessOpsClient` can observe/operate the document workflows; a missing/closed
@@ -446,7 +406,11 @@ golden-set lanes, judge configuration, and the current live-gate results.
   a slim install degrades feature-by-feature instead of import-crashing the whole app
   (`tests/unit/test_import_surface.py` locks this in).
 
-## Related
+## Tests
+
+`pnpm harness:test:unit` is the hermetic CI-gating suite (`src/harness/tests/unit/`); `integration/` needs real infra. Replay-compat gate applies to `workflows.py` changes (Gotchas).
+
+## Further docs
 
 - [`06-python-services.md`](../../.claude/rules/06-python-services.md) — Python service
   conventions, Temporal worker/worktree guidance, per-service config rules

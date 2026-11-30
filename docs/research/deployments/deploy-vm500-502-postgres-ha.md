@@ -1,5 +1,7 @@
 # Deploy High-Availability TimescaleDB — VMs 500–502
 
+> Status: historical homelab record; current Postgres guidance is `hope-v2-deployment` `docs/data-tier-ha-s-to-m-postgres.md` and `docs/database-single-server.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: BUILT — PostgreSQL HA cluster is live on VMs 500-502 per ground-truth VM inventory; this provides the primary database backend for the platform.
 
 **Date**: 2026-03-18
@@ -18,7 +20,7 @@
 1. [Architecture Overview](#1-architecture-overview)
 2. [Component Versions](#2-component-versions)
 3. [Prerequisites](#3-prerequisites)
-4. [Expand Disk (Proxmox Host)](#4-expand-disk-proxmox-host)
+4. [Expand Disk (Proxmox Host)](#41-expand-the-os-disk-proxmox-host)
 5. [Extend Filesystem (Inside Each VM)](#5-extend-filesystem-inside-each-vm)
 6. [Prepare All Nodes](#6-prepare-all-nodes)
 7. [Deploy etcd Cluster](#7-deploy-etcd-cluster)
