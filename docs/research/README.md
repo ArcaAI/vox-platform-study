@@ -23,6 +23,7 @@ network paths on VM 200.
 | `architecture/` | Application audits, fit-gap analysis, streaming timeouts, a multi-tenancy config design set |
 | `configs/` | Ready-to-deploy configuration files (Docker Compose, HAProxy, Patroni, etc.) |
 | `clinical-harness/` | Medical-AI + harness-engineering research (scribes, RAG, evals, governance, India, FHIR) |
+| `heidi/` | Heidi Health competitor benchmark (2026-12-01): features, UX/UI, tech/compliance, market, ideas for HOPE verified against `dev-2.3` |
 
 ### Infrastructure — Proxmox host setup
 
@@ -86,6 +87,11 @@ network paths on VM 200.
 
 Fully-cited research backing the harness design. See
 [`clinical-harness/README.md`](./clinical-harness/README.md) for the full index.
+
+### Competitor research — Heidi Health
+
+Cited competitor research on Heidi Health (2026-12-01). See
+[`heidi/README.md`](./heidi/README.md) for the index (00 report, 01-04 notes, 05 HOPE gap verification).
 
 ### Configuration files
 
