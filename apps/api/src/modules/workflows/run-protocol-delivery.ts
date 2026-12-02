@@ -386,7 +386,8 @@ export async function deliverRunEvents(options: RunDeliveryOptions): Promise<voi
 }
 
 class RunDeliveryLoop {
-  private readonly key: string;
+  /** The run's events key; W5b: re-resolved through the hub (tagged, or a pre-W5b run's legacy key). */
+  private key: string;
   private readonly fold = new RunEventFold();
   /** The last stored seq this connection processed (delivered OR filtered out) — `ping.seq`. */
   private position = 0;
@@ -400,6 +401,7 @@ class RunDeliveryLoop {
   async run(): Promise<void> {
     const o = this.o;
     const hub = o.hub;
+    if (hub?.available()) this.key = await hub.eventsKeyFor(o.runId).catch(() => this.key);
     if (o.protocol === 'legacy') {
       // Snapshot-then-delta, exactly as before this ticket: the snapshot carries no `id:`.
       if (!(await o.sink.legacy(buildWorkflowRunEventEnvelope(o.tenantId, o.initialStatus)))) return;
@@ -506,6 +508,7 @@ class RunDeliveryLoop {
       const waitMs = Math.max(1, Math.min(o.blockMs, o.terminalCheckMs, o.protocol === 2 ? o.heartbeatMs : Number.POSITIVE_INFINITY));
       let entries: RunStreamEntry[];
       try {
+        this.key = await hub.eventsKeyFor(o.runId).catch(() => this.key); // cached once the run's layout settles (W5b)
         entries = await hub.read(this.key, this.cursorId, { timeoutMs: waitMs, signal: o.signal });
       } catch (err) {
         // Never forward the raw error (it may echo transport-internal detail): end the stream; the

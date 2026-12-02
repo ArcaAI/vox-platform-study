@@ -1,4 +1,7 @@
 /**
+ * TASK-1184 W5b: STT session keys are `stt:{<sid>}:audio|result|control` (Cluster hash tag);
+ * the key literals below were updated from the pre-W5b `stt:<kind>:<sid>` names.
+ *
  * TASK-985 M-03 — the two things the result relay knew and never told anyone.
  *
  * 1. `inference_ms`. `apps/stt` has stamped it on every result entry all along; the bridge
@@ -17,6 +20,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { firstValueFrom, take } from 'rxjs';
 import { StreamingAudioBridgeService } from '../streamingAudioBridge.service';
 import { sttGatewayRelayLagSeconds } from '../stt-gateway.metrics';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 const mockXadd = vi.fn().mockResolvedValue('1234567890-0');
 const mockXreadgroup = vi.fn().mockResolvedValue(null);
@@ -44,11 +48,11 @@ vi.mock('ioredis', () => ({ default: MockRedis }));
 const configService = () =>
   ({
     isRedisConfigured: vi.fn().mockReturnValue(true),
-    getRedisConfig: vi.fn().mockReturnValue({ host: 'localhost', port: 6379, password: undefined }),
+    getRedisConnectionSpec: vi.fn().mockReturnValue(standaloneRedisSpec({ host: 'localhost', port: 6379, password: undefined })),
   }) as any;
 
 /** One `stt:result` entry, with an explicit entry id so the relay-lag read is deterministic. */
-const entry = (fields: string[], entryId = `${Date.now()}-0`) => [['stt:result:s-obs', [[entryId, fields]]]];
+const entry = (fields: string[], entryId = `${Date.now()}-0`) => [['stt:{s-obs}:result', [[entryId, fields]]]];
 
 const histogramField = async (metric: any, suffix: string): Promise<number> => {
   const data = await metric.get();
@@ -163,7 +167,7 @@ describe('TASK-985 M-48 — the reclaim idle bound is a parameter, not a constan
     await new Promise((resolve) => setTimeout(resolve, 10));
     sub.unsubscribe();
 
-    expect(mockXautoclaim).toHaveBeenCalledWith('stt:result:s-claim', expect.any(String), expect.any(String), 30_000, '0-0', 'COUNT', 100);
+    expect(mockXautoclaim).toHaveBeenCalledWith('stt:{s-claim}:result', expect.any(String), expect.any(String), 30_000, '0-0', 'COUNT', 100);
   });
 
   it('reclaims at min-idle 0 when the caller has proven the other consumer dead', async () => {
@@ -173,7 +177,7 @@ describe('TASK-985 M-48 — the reclaim idle bound is a parameter, not a constan
     await new Promise((resolve) => setTimeout(resolve, 10));
     sub.unsubscribe();
 
-    expect(mockXautoclaim).toHaveBeenCalledWith('stt:result:s-claim', expect.any(String), expect.any(String), 0, '0-0', 'COUNT', 100);
+    expect(mockXautoclaim).toHaveBeenCalledWith('stt:{s-claim}:result', expect.any(String), expect.any(String), 0, '0-0', 'COUNT', 100);
   });
 
   it('uses the stable consumer name the caller supplies', async () => {
@@ -182,7 +186,7 @@ describe('TASK-985 M-48 — the reclaim idle bound is a parameter, not a constan
     await new Promise((resolve) => setTimeout(resolve, 10));
     sub.unsubscribe();
 
-    const expected = ['GROUP', 'captions', 'captions-s-claim', 'COUNT', 100, 'BLOCK', expect.any(Number), 'STREAMS', 'stt:result:s-claim', '0'];
+    const expected = ['GROUP', 'captions', 'captions-s-claim', 'COUNT', 100, 'BLOCK', expect.any(Number), 'STREAMS', 'stt:{s-claim}:result', '0'];
     expect(mockXreadgroup).toHaveBeenCalledWith(...expected);
   });
 });

@@ -4,8 +4,10 @@ The normative async task/event envelope — identity, tenancy, type, payload-or-
 correlation, causation, idempotency key, schema version — plus the idempotency-key and
 resume-token conventions, plus a reusable conformance suite. Zero runtime dependencies.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 Full prose contract, per-transport delivery semantics, and the rationale behind every field:
-[`docs/programs/agentic-workflow-platform/async-contract.md`](../../docs/programs/agentic-workflow-platform/async-contract.md).
+[`docs/architecture/agentic-workflow-platform/async-contract.md`](../../docs/architecture/agentic-workflow-platform/async-contract.md).
 
 ## Layout
 
@@ -16,6 +18,7 @@ Full prose contract, per-transport delivery semantics, and the rationale behind 
 | `src/claim-check-ref.ts` | `ClaimCheckRef`, `claimCheckRefProblems` |
 | `src/idempotency.ts` | `MAX_IDEMPOTENCY_KEY_LENGTH`, `idempotencyKeyProblems`, `AsyncIdempotencyKey` |
 | `src/resume-token.ts` | `encodeResumeToken`/`decodeResumeToken`, `RESUME_FROM_BEGINNING` |
+| `src/run-protocol.ts` | Run protocol v2 (TASK-1038): the single run-event envelope `{ seq, runId, type, ts, nodeId?, data }` for SSE and WS, the public vs admin-debug event catalogue, resume-cursor and Redis run-stream helpers (`parseRunEvent`, `toSseFrame`, `planRunResume`, `buildRunAppend`, `RUN_EVENT_TYPES`, ...) |
 | `src/conformance/` | `assertAsyncConformance`, `AsyncProducerUnderTest` |
 | `src/__tests__/examples/*.json` | The shared example corpus also used by `packages/py-async-contract`'s parity test |
 
@@ -36,8 +39,9 @@ grammar were each built once and then hand-duplicated into a second language. Th
 single implementation both language sides consume.
 
 This package does NOT interpret `schema/async-envelope.v1.json` at runtime — no ajv, no zod, zero
-dependencies, the same tradeoff `@arcaai/json-schema-subset` makes and for the same reason: it is
-bundled into `@arcaai/vox-node` and `apps/admin-console`, whose dependency footprint is policed.
+dependencies, the same tradeoff `@arcaai/json-schema-subset` makes and for the same reason: its
+sibling packages' dependency footprint is policed (`@arcaai/vox` and `@arcaai/vox-node` do NOT depend on it; they re-declare the
+client-side run-protocol vocabulary and cite `src/run-protocol.ts` as the source of truth).
 Instead, `envelope.ts` is a hand-written validator whose verdict is asserted, by test, to agree with
 the schema on the shared example corpus (`src/__tests__/examples/*.json`) — the SAME corpus
 `packages/py-async-contract`'s parity test uses. **That parity test is load-bearing.** If it is
@@ -83,6 +87,8 @@ expect(problems).toEqual([]);
 | `apps/api` | The workflow-run streaming/completion path (`modules/workflows/`, `modules/workflow-sandbox-run/`, `modules/streaming/workflow-ws.gateway.ts`) — envelope + resume token |
 | `packages/py-async-contract` | The Python mirror; shares the example corpus for the cross-language parity test |
 
+`@arcaai/vox`, `@arcaai/vox-node` and `apps/admin-console` mirror the run-protocol vocabulary by hand rather than importing it.
+
 ## Gotchas
 
 - **Zero runtime dependencies, permanently.**
@@ -96,6 +102,6 @@ expect(problems).toEqual([]);
 
 ## Related
 
-- [Async contract design doc](../../docs/programs/agentic-workflow-platform/async-contract.md)
+- [Async contract design doc](../../docs/architecture/agentic-workflow-platform/async-contract.md)
 - [`py-async-contract` README](../py-async-contract/README.md) — the Python mirror and shared parity test
 - [`08-vox-sdk.md`](../../.claude/rules/08-vox-sdk.md) — the `@arcaai/vox-node` runtime constraints this package respects

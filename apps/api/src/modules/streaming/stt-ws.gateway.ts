@@ -1,9 +1,20 @@
 import {
   IAppSettingsService,
   IOriginRegistry,
+  ISttSessionStateStore,
   IProviderCapacityService,
   ISocketRegistryService,
   MAX_STREAM_METADATA_BYTES,
+  STT_AUDIO_ACK_INTERVAL_MS_KEY,
+  STT_AUDIO_DURABILITY_DEFAULTS,
+  STT_AUDIO_DURABILITY_LEVEL_KEY,
+  STT_AUDIO_DURABILITY_LEVELS,
+  STT_AUDIO_DURABILITY_TIMEOUT_MS_KEY,
+  STT_AUDIO_DURABILITY_WAITAOF,
+  type SttAudioDurabilityLevel,
+  STT_AUDIO_IN_FLIGHT_MAX_BYTES_KEY,
+  STT_AUDIO_SHED_RETRY_AFTER_MS_KEY,
+  STT_DRAIN_TIMEOUT_MS_KEY,
   STT_EGRESS_HIGH_WATERMARK_BYTES_KEY,
   STT_GATEWAY_DEFAULTS,
   STT_GATEWAY_UNKNOWN_AGENT,
@@ -12,6 +23,7 @@ import {
   STT_WS_PING_INTERVAL_MS_KEY,
   STT_WS_PING_MISSES_KEY,
   StreamingAudioBridgeService,
+  type AudioDurabilityOutcome,
   StreamingSessionService,
   CAPTURE_GROUP_ERROR_CODES,
   type CaptureMember,
@@ -25,6 +37,7 @@ import {
   type StreamMetadataMarks,
   type TraceCarrier,
   CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY,
+  HOPE_SETTINGS_REGISTRY,
   STT_CLOCK_MAX_SKEW_MS_DEFAULT,
   STT_CLOCK_MAX_SKEW_MS_KEY,
   clipSpansToWindow,
@@ -42,10 +55,21 @@ import {
   metadataByteLength,
   setMetadataAt,
   sttGatewayAudioEgressDroppedTotal,
+  sttGatewayAudioAckDurabilityUnmetTotal,
+  sttGatewayAudioAckDurabilityWaitSeconds,
+  sttGatewayAudioAckLagSeconds,
+  sttGatewayAudioAckSentTotal,
+  sttGatewayAudioAckTickDurationSeconds,
+  sttGatewayAudioResumeUnwrittenSeqsTotal,
+  sttGatewayAudioStreamTtlRefreshFailuresTotal,
+  sttGatewayAudioUnackedFrames,
   sttGatewayAudioIngestDroppedTotal,
   sttGatewayClientAudioDroppedTotal,
   sttGatewayCommitLatencySeconds,
   sttGatewayFirstPartialSeconds,
+  sttGatewayPrehandshakeBytes,
+  sttGatewayPrehandshakeFramesTotal,
+  setGatewaySessionsActive,
   STT_SESSION_SUPERSEDED_EVENT,
   STT_SESSION_TAKEOVER_REASON,
   type SttSessionSupersededEvent,
@@ -56,7 +80,11 @@ import {
   ConsultationLifecycleEventPublisher,
   resolveSttReconnectPolicy,
   TenantSettingsService,
+  isCacheStoreUnavailableError,
+  type StoredResultEntry,
+  type SttSessionSnapshot,
 } from '@arcaai/applications';
+import { hostname } from 'node:os';
 import { ConsultationRepository, TranscriptionJobRepository, TranscriptionJobType } from '@arcaai/domains';
 import { Inject, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -69,10 +97,17 @@ import type { Server } from 'ws';
 import { type StreamSessionBinding, StreamSessionTenantBindingService } from '../../common';
 import { isOriginEnforcementEnabled } from '../../cors.config';
 import { StreamTicketService } from '../auth/stream-ticket.service';
+import { AudioAckTracker, type PendingAudioWrite } from './audio-ack-tracker';
 import { SessionRemovalRetryService } from './session-removal-retry.service';
 import { SttRunTranscriptMirror, type SttResultFrame } from './stt-run-transcript-mirror';
 import { uuidv7 } from 'uuidv7';
 import { logWsFailure, wsClientIp, type WsFailureContext } from './ws-failure-log';
+
+/** W8 E3 — an ack older than this is worth a log line; one line per session per interval. */
+const ACK_LAG_WARN_SECONDS = 5;
+const ACK_LAG_WARN_INTERVAL_MS = 30_000;
+/** W10a (E-6 F-E6-5) — at most one audio-TTL refresh failure WARN per pod per interval (log noise bound). */
+const TTL_REFRESH_WARN_INTERVAL_MS = 30_000;
 
 /**
  * STT WebSocket handshake-rejection close codes.
@@ -94,12 +129,73 @@ import { logWsFailure, wsClientIp, type WsFailureContext } from './ws-failure-lo
  *        attacker could probe — and it exists precisely so a takeover is never
  *        silent.
  * 1011 — internal error (resume buffer corruption etc.)
+ * 1012 — TASK-1184 (OD-16) service restart: this pod is draining. RESUMABLE — reconnect now, with
+ *        jitter, and resume the session on any pod. Never 1001, which a Discord-style client reads
+ *        as "do not resume". Reason `{"code":"DRAINING","retryAfterSeconds":0}`.
+ * 1013 — TASK-1184 (OD-16) try again later: the gateway shed this socket (audio writes backed up,
+ *        AC-6) or STT is over capacity. RESUMABLE; the reason is JSON `{code, scope?,
+ *        retryAfterSeconds}` — the body of L-W4's HTTP 429 `STT_CAPACITY_EXCEEDED`, one shape for
+ *        every 1013 — and the client waits at least `retryAfterSeconds`, with jitter.
+ *        TASK-1184 W2e (OD-W7-19): also sent at the HANDSHAKE, code `TICKET_STORE_UNAVAILABLE`, when
+ *        the stream-ticket store (Redis) is disconnected — the ticket is NOT consumed, and the hint
+ *        is the governed `sttStreaming.audioShedRetryAfterMs`. It reveals only that the store is
+ *        down, never whether the ticket or session exists; with the store up every handshake
+ *        failure is still the generic 4401.
+ *        TASK-1184 W8 E6: also sent at the handshake, code `SESSION_STORE_UNAVAILABLE`, when the
+ *        session owner binding could not be READ (store disconnected, LOADING, a failed command),
+ *        same governed hint. Decided before any tenant/owner comparison, so it reveals nothing
+ *        about the session; a binding read and absent or mismatched is still the generic 4401.
  */
+/**
+ * TASK-1184 (lab E-8 rerun) — how often a grace expiry whose ownership check could not be answered
+ * (store unreachable) asks again. A protocol constant: the check is cheap, and the session is held,
+ * never finalized, until the store answers.
+ */
+export const GRACE_EXPIRY_RECHECK_MS = 5_000;
+
 export const WS_CLOSE_CODES = {
   AUTH_FAILED: 4401,
   SESSION_SUPERSEDED: 4409,
   TENANT_LOCKED: 4423,
+  SERVICE_RESTART: 1012,
+  TRY_AGAIN_LATER: 1013,
 } as const;
+
+/**
+ * TASK-1184 (OD-16) — the `reason` of a 1013 close. The close reason is the JSON
+ * `{reason, retryAfterMs}`; WebSocket caps it at 123 bytes, which this shape stays far under.
+ */
+export type WsTryAgainCode =
+  'AUDIO_BACKPRESSURE' | 'AUDIO_WRITE_FAILED' | 'STT_CAPACITY_EXCEEDED' | 'TICKET_STORE_UNAVAILABLE' | 'SESSION_STORE_UNAVAILABLE';
+
+/**
+ * TASK-1184 (OD-16, AC-5) — recognise an STT over-capacity refusal by its CONTRACT, the one L-W4's
+ * `SttCapacityExceededException` carries (HTTP 429 body `{ code: 'STT_CAPACITY_EXCEEDED', scope,
+ * retryAfterSeconds }`): on the error itself, on `response`, or on `getResponse()`. Matched by
+ * code, never by message or class, so the WS mapping holds whichever module raises it.
+ */
+export function sttCapacityRefusal(error: unknown): { scope?: string; retryAfterSeconds: number } | null {
+  const candidates: unknown[] = [error];
+  if (error && typeof error === 'object') {
+    const e = error as { response?: unknown; getResponse?: () => unknown };
+    candidates.push(e.response);
+    if (typeof e.getResponse === 'function') {
+      try {
+        candidates.push(e.getResponse());
+      } catch {
+        // Not an HttpException after all.
+      }
+    }
+  }
+  for (const c of candidates) {
+    if (!c || typeof c !== 'object' || (c as { code?: unknown }).code !== 'STT_CAPACITY_EXCEEDED') continue;
+    const { scope, retryAfterSeconds } = c as { scope?: unknown; retryAfterSeconds?: unknown };
+    const seconds =
+      typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0 ? Math.ceil(retryAfterSeconds) : 1;
+    return { ...(typeof scope === 'string' ? { scope } : {}), retryAfterSeconds: seconds };
+  }
+  return null;
+}
 
 /** Close reason for a socket opened while the tenant is locked by a restore. */
 export const WS_TENANT_LOCKED_REASON = 'TENANT_RESTORE_IN_PROGRESS';
@@ -293,6 +389,22 @@ export const WS_RESUME_GRACE_MS = STT_GATEWAY_DEFAULTS[STT_RESUME_GRACE_MS_KEY];
 export const WS_RESULT_CONSUMER_GROUP = 'captions';
 
 /**
+ * TASK-1184 W8 F3 (lab E-19 F-19.5) — STT's own governed bound on a finalize: how long it waits for
+ * its inference queue to drain before transcribing the still-queued tail inline. The
+ * `ready.finalizeTimeoutMs` a client waits for `status: closed` derives from it, so the client never
+ * gives up on a finalize the platform is still allowed to be running.
+ */
+export const STT_FINALIZE_DRAIN_TIMEOUT_S_KEY = 'stt.streaming.inferenceDrainTimeoutS';
+
+/**
+ * TASK-1184 W8 F3 — what `finalizeTimeoutMs` adds above that drain bound: STT's own tail-wait grace
+ * (5 s, `_TAIL_WAIT_GRACE_S` in `session_manager.py`, which STT adds to the same bound for a later
+ * finalizer) plus 5 s for the terminal status to cross the result stream and this relay. Derived,
+ * not a new knob: raising the governed drain bound raises the served wait with it.
+ */
+export const STT_FINALIZE_TAIL_MARGIN_MS = 10_000;
+
+/**
  * The STABLE consumer NAME the gateway reads under, within {@link WS_RESULT_CONSUMER_GROUP}.
  *
  * TASK-985 M-48. The group was already stable; the consumer name was not — the bridge minted
@@ -310,6 +422,24 @@ export const WS_RESULT_CONSUMER_GROUP = 'captions';
  * was first given instead of being handed a new one and reaching the client twice.
  */
 export const wsResultConsumerName = (sessionId: string): string => `captions-${sessionId}`;
+
+/**
+ * TASK-1184 W3 — how often a store-backed session's reader re-reads its own pending list. Two pods
+ * read under the SAME {@link wsResultConsumerName} during a hand-over; an entry the losing pod read
+ * but could not acknowledge waits in that list, and this bounds how long. A protocol constant, not
+ * a tuning knob: it is one cheap empty read per second per session in the normal case.
+ */
+export const RESULT_PEL_RECHECK_MS = 1_000;
+
+/** TASK-1184 W8 E5 — the frames one socket sent before its handshake finished (`openPreHandshakeBuffer`). */
+interface PreHandshakeBuffer {
+  /** Set once the socket was shed for sending more than the in-flight cap; the handshake must not admit it. */
+  overflowed: boolean;
+  /** Stop buffering and replay what was held, in arrival order, through the normal message path. */
+  handOver(sessionId: string): void;
+  /** Stop buffering and drop what was held. A no-op after `handOver`. */
+  discard(): void;
+}
 
 /** Buffered transcript ready for replay. */
 interface BufferedTranscript {
@@ -463,6 +593,11 @@ interface SessionInfo {
    */
   stopRequested?: boolean;
   /**
+   * TASK-1184 W2f (OD-W7-20) — this pod has put the first TTL on the session's audio stream (after
+   * its first XADD resolved). The keepalive tick refreshes it from then on.
+   */
+  audioStreamTtlArmed?: boolean;
+  /**
    * Capture is paused: inbound audio is dropped at the gateway (no forward, no seq or audio-clock
    * advance) until a `resume-capture`. Separate from the reconnect `resume` handshake.
    */
@@ -543,6 +678,30 @@ interface SessionInfo {
   emittedSeqByIdentity: Map<string, number>;
   /** Frames whose async Redis write failed. */
   droppedAudioFrames: number;
+  /**
+   * TASK-1184 W2 (OD-10) — which forwarded frames are durable, what the client was last told, and
+   * the un-acked bytes this session holds in the writer queue. Survives a grace-window rebind.
+   */
+  audioAck: AudioAckTracker;
+  /** W8 E3 — when the last ack-lag WARN for this session was logged (`performance.now()` ms). */
+  lastAckLagWarnAt?: number;
+  /**
+   * TASK-1184 W2 (OD-9) — `sttStreaming.audioInFlightMaxBytes`, resolved once at the handshake so
+   * the per-frame path never reads settings.
+   */
+  audioInFlightMaxBytes: number;
+  /**
+   * TASK-1184 W2d (E-4 §6.1) — set when a socket CONTINUES a session that already streamed audio
+   * (grace-window rebind, or a claim that restored another owner's state), cleared by the `resume`
+   * handshake. Binary frames carry no seq, and until the handshake says where the client's count
+   * stands (`audioFromSeq`) the gateway cannot number them: numbering them from its own counter is
+   * how E-4 wrote audio under the wrong seq and acked past a hole. Unnumbered frames that arrive in
+   * that window are HELD (bounded by `audioInFlightMaxBytes`), never written.
+   */
+  audioAwaitingResume?: boolean;
+  /** The unnumbered audio frames held while {@link audioAwaitingResume}. */
+  heldAudio?: Array<{ data: Buffer; metadata?: unknown }>;
+  heldAudioBytes?: number;
   /** Partials dropped because the WS egress buffer was over the threshold. */
   droppedPartialResults: number;
   /**
@@ -585,6 +744,13 @@ interface SessionInfo {
    */
   freshlyCreated?: boolean;
   /**
+   * TASK-1184 F-E6-13 — the handshake's store claim FAILED (the store could not answer), so this
+   * fresh session is pod-local without knowing what was held before. A resume on it is not "the
+   * session is gone": it is answered 1013 `SESSION_STORE_UNAVAILABLE`, so the client keeps its
+   * replay ring and retries. See `handleResume`.
+   */
+  storeClaimFailed?: boolean;
+  /**
    * The session-scoped trace span. A streaming session is
    * ONE logical operation lasting the length of a consultation, so it gets one
    * span, ended in `finalizeSession`. `undefined` when tracing is disabled —
@@ -605,6 +771,15 @@ interface SessionInfo {
    * `finalizeSession`.
    */
   captureLease?: CaptureLeaseRenewal;
+  /**
+   * TASK-1184 W3 (OD-12) — the fencing token this pod holds for the session in the shared session
+   * store. Undefined when there is no store (pod-local mode) or the claim failed.
+   */
+  storeEpoch?: number;
+  /** The newest store write: the bridge awaits it before XACKing results (it resolves `false` when fenced out). */
+  lastStoreWrite?: Promise<boolean>;
+  /** Set once this pod learned another pod owns the session; nothing more is written or sent. */
+  fencedOut?: boolean;
 }
 
 @WebSocketGateway({ path: '/ws/stt/stream' })
@@ -627,6 +802,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    * TTL is 45s in `SocketRegistryService`). Cleared on module destroy.
    */
   private socketHeartbeat?: ReturnType<typeof setTimeout>;
+  /** TASK-1184 W2 — the one gateway-wide `audio_ack` ticker, armed on the first forwarded frame. */
+  private audioAckTicker?: ReturnType<typeof setInterval>;
+  /** TASK-1184 W2b — a durability wait is in flight; the ticker issues no second one. */
+  private durabilityWaitInFlight = false;
+  /** TASK-1184 W10a — when the last audio-TTL refresh failure was logged (throttle). */
+  private lastTtlRefreshWarnAt = 0;
   /** Keys already warned about for using their deprecated env seed (one line per process). */
   private readonly deprecatedEnvWarned = new Set<string>();
 
@@ -698,7 +879,23 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     private readonly consultations?: ConsultationRepository,
     @Optional()
     private readonly lifecycleEvents?: ConsultationLifecycleEventPublisher,
+    // TASK-1184 W3 (OD-12) — session state outside pod memory: resume on any pod, a fenced owner,
+    // and a drain that hands sessions over instead of aborting them. Optional and TRAILING like the
+    // rest; absent (or without Redis) => sessions stay pod-local exactly as before.
+    @Optional()
+    @Inject(ISttSessionStateStore)
+    private readonly sessionState?: ISttSessionStateStore,
   ) {}
+
+  /** TASK-1184 W3 — this pod's name in the store's `owner` field (diagnostics; the epoch is the fence). */
+  private readonly instanceId = `${process.env.HOSTNAME || hostname()}:${process.pid}`;
+  /** TASK-1184 W3 — SIGTERM received: refuse new sockets with 1012, hand the live ones over. */
+  private draining = false;
+
+  /** The store, when there is one with a Redis behind it. */
+  private get store(): ISttSessionStateStore | undefined {
+    return this.sessionState?.enabled ? this.sessionState : undefined;
+  }
 
   /**
    * Resolve one governed WS-transport budget: **stored row → deprecated env seed → code
@@ -772,6 +969,7 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     const intervalMs = this.resolveBudget(STT_WS_PING_INTERVAL_MS_KEY, undefined);
     const timer = setTimeout(() => {
       this.publishSocketCount();
+      this.renewSessionState();
       this.sweepSocketLiveness();
       this.refreshProviderCapacitySlots();
       this.scheduleHeartbeat();
@@ -798,6 +996,61 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    * the whole thing is fire-and-forget and a rejection is swallowed at debug. The cost of a
    * missed tick is a slot reclaimed late, never a transcript lost.
    */
+  /**
+   * TASK-1184 W3 — refresh every held session's stored state on the keepalive tick. Doubles as the
+   * ownership check for a session with nothing else to write (an idle half-open socket): a refused
+   * renew means another pod took it over, and this pod lets go within one tick.
+   */
+  private renewSessionState(): void {
+    for (const session of this.sessionsById.values()) {
+      if (session.finalizing) continue;
+      this.storeWrite(session, (s, epoch) => s.renew(session.sessionId, epoch, this.stateTtlMs(session.tenantId)));
+      // TASK-1184 W2f — and its audio stream, so a stream no pod holds any more expires.
+      this.refreshAudioStreamTtl(session);
+    }
+  }
+
+  /**
+   * TASK-1184 W2f (OD-W7-20, caveat #60) — keep a held session's audio stream alive for one more
+   * TTL. Fire-and-forget with the tick's error posture: a failure (sync or async) never disturbs
+   * the session, and the cost of a missed refresh is a stream expiring one TTL after its last good
+   * one — longer than a resume can still use it.
+   */
+  private refreshAudioStreamTtl(session: SessionInfo): void {
+    // TASK-1184 W10a (E-6 F-E6-5) — a failure is counted and retried once at once: E-6 lost the whole
+    // stream of 14 held sessions after a node loss, and a debug line was the only trace of a refresh
+    // that did not land. The keepalive tick remains the steady retry.
+    const attempt = () =>
+      Promise.resolve().then(() => this.bridgeService.refreshAudioStreamTtl(session.sessionId, this.audioStreamTtlMs(session.tenantId)));
+    void attempt()
+      .catch(() => {
+        sttGatewayAudioStreamTtlRefreshFailuresTotal.inc();
+        return attempt();
+      })
+      .catch((err: unknown) => {
+        sttGatewayAudioStreamTtlRefreshFailuresTotal.inc();
+        const now = Date.now();
+        if (now - this.lastTtlRefreshWarnAt < TTL_REFRESH_WARN_INTERVAL_MS) return;
+        this.lastTtlRefreshWarnAt = now;
+        this.logger.warn({
+          message: 'Audio stream TTL refresh failed twice — the stream of a held session may expire if this persists',
+          sessionId: session.sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+  }
+
+  /**
+   * TASK-1184 W10a (E-6 F-E6-5) — a session this pod now holds that already streamed (a rebind, a
+   * takeover): its audio stream exists, so its TTL is re-armed at once. A session that never
+   * forwarded a frame has no stream yet; its first XADD arms it (a PEXPIRE on a missing key is a no-op).
+   */
+  private rearmAudioStreamTtl(session: SessionInfo): void {
+    if (Math.max(session.binarySeq, session.audioAck.highestForwardedSeq) === 0) return;
+    session.audioStreamTtlArmed = true;
+    this.refreshAudioStreamTtl(session);
+  }
+
   private refreshProviderCapacitySlots(): void {
     if (!this.providerCapacity) return;
     for (const session of this.sessions.values()) {
@@ -872,6 +1125,18 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       clearTimeout(this.socketHeartbeat);
       this.socketHeartbeat = undefined;
     }
+    this.stopAudioAckTicker();
+    // TASK-1184 W3 (OD-12) — with a session store, SIGTERM HANDS SESSIONS OVER instead of aborting
+    // them: flush, ack, close 1012, release. See `drain`. What follows is the pod-local fallback
+    // (no Redis): nowhere to continue, so finalize as before, then tell the client with 1012.
+    this.draining = true;
+    if (this.store) {
+      await this.drain();
+      this.sessions.clear();
+      this.sessionsById.clear();
+      return;
+    }
+    const openSockets = [...this.sessions.keys()];
     // On SIGTERM / rolling deploy, best-effort FINALIZE every
     // live + in-grace session so the upstream STT-v2 sessions (and their
     // capacity slots) are not orphaned until the STT-v2 reaper. Clear timers,
@@ -903,6 +1168,9 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     }
     this.sessions.clear();
     this.sessionsById.clear();
+    for (const socket of openSockets) {
+      if (socket.readyState === socket.OPEN) this.closeServiceRestart(socket);
+    }
     if (removals.length > 0) {
       // Bounded so shutdown never hangs on a slow/unreachable STT-v2.
       await Promise.race([Promise.allSettled(removals), new Promise((resolve) => setTimeout(resolve, 5_000))]);
@@ -919,6 +1187,10 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    * against `maxConcurrentSessions` across a horizontally-scaled deployment.
    */
   private publishSocketCount(): void {
+    // TASK-1184 — the autoscaling gauge. Every connect, rebind, drop and finalize funnels through
+    // here, and so does the heartbeat, which re-asserts the value. A session in its resume grace
+    // window is in `sessionsById` but not in `sessions` (keyed by socket), so grace is the difference.
+    setGatewaySessionsActive(this.sessions.size, this.sessionsById.size - this.sessions.size);
     void this.socketRegistry?.publishLocalCount(this.getActiveSessionCount()).catch((err) => {
       this.logger.debug({
         message: 'Failed to publish open-socket count',
@@ -1059,6 +1331,23 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
   }
 
   async handleConnection(client: WebSocket, req: IncomingMessage): Promise<void> {
+    // TASK-1184 W8 E5 — listen BEFORE the first await, so a frame sent on `open` is held, not lost.
+    // Every refusal below returns with the buffer still held; `finally` discards it.
+    const early = this.openPreHandshakeBuffer(client);
+    try {
+      await this.admitConnection(client, req, early);
+    } finally {
+      early.discard();
+    }
+  }
+
+  private async admitConnection(client: WebSocket, req: IncomingMessage, early: PreHandshakeBuffer): Promise<void> {
+    // TASK-1184 W3 (OD-12) — this pod is draining: stop admitting BEFORE the ticket is consumed, so
+    // the client reconnects (to another pod, readiness already false here) with the same ticket.
+    if (this.draining) {
+      this.closeServiceRestart(client);
+      return;
+    }
     // CSWSH guard. Browsers do not apply CORS to the
     // WebSocket handshake, so — unlike every other route behind this
     // gateway — nothing upstream has already checked `Origin`. Checked
@@ -1108,7 +1397,35 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       return;
     }
 
+    // TASK-1184 W2e (OD-W7-19, F-ab) — `consumeTicket` is fail-soft: with the cache client
+    // disconnected it returns `null`, which would read as an invalid ticket. A store outage is a
+    // retryable 1013 instead, checked BEFORE consuming so the ticket survives for the retry. Optional
+    // call: a ticket service without the probe keeps the old behaviour. With the store up, a missing
+    // ticket still falls through to the generic 4401 below (no enumeration oracle).
+    if (this.streamTicketService.isStoreAvailable?.() === false) {
+      this.logger.warn({
+        message: 'WS handshake deferred — stream ticket store unavailable, closing 1013',
+        sessionId,
+      });
+      const retryAfterSeconds = Math.max(1, Math.ceil(this.resolveBudget(STT_AUDIO_SHED_RETRY_AFTER_MS_KEY, undefined) / 1000));
+      this.closeTryAgainLater(client, 'TICKET_STORE_UNAVAILABLE', retryAfterSeconds);
+      return;
+    }
+
     const stored = await this.streamTicketService.consumeTicket(ticket);
+    // TASK-1184 W8 F7 (OD-W7-45) — the store can die DURING the consume: on a partition the GET
+    // times out, the fail-soft read answers `null` and the cache marks itself disconnected. Re-check,
+    // so the first handshake of a partition is a retryable 1013 too, not a 4401 (the GET never ran
+    // server-side, so the ticket survives for the retry).
+    if (!stored && this.streamTicketService.isStoreAvailable?.() === false) {
+      this.logger.warn({
+        message: 'WS handshake deferred — stream ticket store lost during consume, closing 1013',
+        sessionId,
+      });
+      const retryAfterSeconds = Math.max(1, Math.ceil(this.resolveBudget(STT_AUDIO_SHED_RETRY_AFTER_MS_KEY, undefined) / 1000));
+      this.closeTryAgainLater(client, 'TICKET_STORE_UNAVAILABLE', retryAfterSeconds);
+      return;
+    }
     if (!stored) {
       this.logger.warn({
         message: 'WS handshake rejected — invalid stream ticket',
@@ -1146,6 +1463,15 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     try {
       binding = await this.sessionBinding.lookupBinding(sessionId);
     } catch (err) {
+      // TASK-1184 W8 E6 — the store could not answer: retryable 1013, never the auth close. The
+      // client resumes with a fresh ticket once the store is back (the refresh route answers 503
+      // + Retry-After meanwhile). Any other lookup error stays fail-closed below.
+      if (isCacheStoreUnavailableError(err)) {
+        this.logger.warn({ message: 'WS handshake deferred — session binding store unavailable, closing 1013', sessionId });
+        const retryAfterSeconds = Math.max(1, Math.ceil(this.resolveBudget(STT_AUDIO_SHED_RETRY_AFTER_MS_KEY, undefined) / 1000));
+        this.closeTryAgainLater(client, 'SESSION_STORE_UNAVAILABLE', retryAfterSeconds);
+        return;
+      }
       this.logger.warn({
         message: 'WS handshake — session binding lookup failed (fail-closed)',
         sessionId,
@@ -1258,10 +1584,57 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // subscription) alive. Rebind it to the NEW socket instead of building a
     // fresh, empty one that re-reads from 0-0. The client then sends the
     // resume handshake to replay anything it missed.
+    // TASK-1184 W3 (OD-12) — CLAIM the session in the shared store: the epoch bumps, this pod
+    // becomes the owner (fencing every write of a previous one), and whatever that owner left — on
+    // this pod or another — comes back to continue from. A store that cannot be reached degrades to
+    // the pod-local behaviour: the session still opens, it is just not resumable elsewhere.
+    // TASK-1184 W8 E5 — a socket shed (1013) while the awaits above ran is closing: admit nothing,
+    // claim nothing. Checked again after the claim, the last await before the session goes live.
+    if (early.overflowed) return;
+    let claimEpoch: number | undefined;
+    let snapshot: SttSessionSnapshot | null = null;
+    let claimFailed = false;
+    const store = this.store;
+    if (store) {
+      try {
+        const claim = await store.claim({
+          sessionId,
+          owner: this.instanceId,
+          userId: stored.userId,
+          tenantId: stored.tenantId,
+          ttlMs: this.stateTtlMs(stored.tenantId),
+        });
+        if (claim.outcome === 'not-owner') {
+          // 404-over-403: the same generic close as every other handshake refusal.
+          this.logger.warn({ message: 'WS handshake rejected — the stored session belongs to another user', sessionId });
+          client.close(WS_CLOSE_CODES.AUTH_FAILED, WS_GENERIC_AUTH_REASON);
+          return;
+        }
+        claimEpoch = claim.epoch;
+        snapshot = claim.snapshot;
+      } catch (err) {
+        claimFailed = true;
+        this.logger.warn({
+          message: 'Session-state claim failed — continuing pod-local (no resume on another pod for this socket)',
+          sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    if (early.overflowed) return;
+
     const existing = this.sessionsById.get(sessionId);
     if (existing) {
-      this.rebindSession(existing, client, stored);
-      return;
+      // Another pod held the session after this one did (A → B → A): this copy is stale. Forget it
+      // without finalizing and rebuild from what the store holds now.
+      const stale = claimEpoch !== undefined && existing.storeEpoch !== undefined && snapshot !== null && snapshot.priorEpoch !== existing.storeEpoch;
+      if (stale) {
+        this.dropLocalSession(existing, 'stale local copy: the session was held elsewhere since');
+      } else {
+        if (claimEpoch !== undefined) existing.storeEpoch = claimEpoch;
+        this.rebindSession(existing, client, stored, early);
+        return;
+      }
     }
 
     // Root (or continue) this session's trace. Started only AFTER every
@@ -1306,6 +1679,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       evictedThroughSeq: 0,
       emittedSeqByIdentity: new Map<string, number>(),
       droppedAudioFrames: 0,
+      // TASK-1184 W2b — gated from the first frame when acks wait for WAITAOF, so no settle between
+      // here and the first tick can ack audio that is merely written.
+      audioAck: snapshot
+        ? new AudioAckTracker(snapshot.audioAckSeq, snapshot.highestForwardedSeq, this.resolveAudioDurabilityLevel() !== 'none')
+        : new AudioAckTracker(0, 0, this.resolveAudioDurabilityLevel() !== 'none'),
+      audioInFlightMaxBytes: this.resolveBudget(STT_AUDIO_IN_FLIGHT_MAX_BYTES_KEY, undefined),
       droppedPartialResults: 0,
       partialDropSignalled: false,
       droppedFinalResults: 0,
@@ -1313,9 +1692,16 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       // No prior SessionInfo existed → this is NOT a continuation; a later
       // resume handshake on it must be rejected (F-06).
       freshlyCreated: true,
+      ...(claimFailed ? { storeClaimFailed: true } : {}),
+      ...(claimEpoch !== undefined ? { storeEpoch: claimEpoch } : {}),
     };
+    // TASK-1184 W3 — a session another pod (or an earlier life of this one) held: CONTINUE it.
+    if (snapshot) this.restoreFromSnapshot(session, snapshot);
 
     this.sessions.set(client, session);
+    // TASK-1184 W10a (E-6 F-E6-5) — a takeover makes this pod the holder of a stream that exists:
+    // re-arm its TTL now, not on the first frame (a held session sends none) or a tick away.
+    if (snapshot) this.rearmAudioStreamTtl(session);
     this.sessionsById.set(sessionId, session);
     // Refresh the multi-instance open-socket aggregate.
     this.publishSocketCount();
@@ -1336,8 +1722,9 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
 
     this.attachMessageHandler(client, sessionId);
 
-    // Subscribe to results ONLY after the ticket gate passes.
-    this.subscribeSessionResults(session);
+    // Subscribe to results ONLY after the ticket gate passes. A continued session takes over the
+    // previous reader's pending results at once (min-idle 0), as a same-pod rebind does.
+    this.subscribeSessionResults(session, snapshot ? { reclaimMinIdleMs: 0 } : undefined);
 
     // The async auth/lookup awaits above mean a client that
     // sends resume/audio the instant its socket opens would race registration
@@ -1345,6 +1732,8 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // ack AFTER registration + subscription so the client gates its first
     // resume/audio on it (a deterministic gate, not a timing guess).
     this.sendReady(session);
+    // TASK-1184 W8 E5 — what the client sent before `ready`, in order, as if it had waited for it.
+    early.handOver(sessionId);
 
     // TASK-1105 — off the handshake path: the lease reads never delay `ready`.
     void this.armCaptureLease(session, binding);
@@ -1597,9 +1986,15 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
         },
         // TASK-1100 (AC-5) — the tenant's role display labels, resolved once at the handshake.
         ...(session.speakerRoleDisplayLabels ? { speakerRoleDisplayLabels: session.speakerRoleDisplayLabels } : {}),
+        // TASK-1184 W3 — with a session store: XACK a result only once the shared ring holds it
+        // (left pending when this pod was fenced out), and re-read our own pending list each
+        // second, which is where a hand-over leaves the entries the losing pod could not ack.
+        ...(this.store && session.storeEpoch !== undefined ? { beforeAck: () => session.lastStoreWrite, pelRecheckMs: RESULT_PEL_RECHECK_MS } : {}),
       })
       .subscribe({
         next: (raw) => {
+          // TASK-1184 W3 — another pod owns the session now: nothing more goes to this socket.
+          if (session.fencedOut) return;
           const msg = this.withCaptureFields(session, raw as unknown as { type: string; isFinal?: boolean; [key: string]: unknown });
           this.relayResult(session.client, session, msg);
           // Synchronous, never throws; the lookup and append are queued off the relay path.
@@ -1610,6 +2005,10 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
           this.sendError(session.client, 'STREAM_ERROR', 'Result stream encountered an error', correlationId);
         },
         complete: () => {
+          // TASK-1184 W8 F3 — `closed` is the terminal marker: the protocol promises it only after
+          // the last final. A final still queued behind egress back-pressure goes out FIRST, or it
+          // would follow `closed` — and `finalizeSession` below would then discard it outright.
+          this.flushAllPendingFinals(session);
           // The synthesized closing frame goes out FIRST: the client learns the stream is over
           // while its session still exists, so a `{type:'close'}` it sends in response is not
           // answered with NO_SESSION.
@@ -1683,11 +2082,16 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    * both `@arcaai/vox` and `packages/vox-node`, along with documenting the frame in
    * `stt-socket-protocol.ts`.
    */
-  private sendReady(session: SessionInfo): void {
+  private sendReady(session: SessionInfo, kind: 'ready' | 'resume' = 'ready'): void {
+    sttGatewayAudioAckSentTotal.inc({ kind });
+    // TASK-1184 W2 — `ready` carries the durable audio seq, so the ack the previous socket never
+    // delivered is not lost: the client trims its ring to it and replays from the next seq.
+    session.audioAck.ackSentSeq = session.audioAck.ackedSeq;
     this.sendJson(session.client, {
       type: 'ready',
       sessionId: session.sessionId,
       fromSeq: session.resultSeq + 1,
+      audioAckSeq: session.audioAck.ackedSeq,
       // TASK-951 R2 — the session clock, on the FIRST frame the client receives. A caller aligning
       // several per-microphone sessions needs it before any transcript arrives, and `ready` is a
       // control frame, so an additive field here costs nothing per utterance. Absent only for a
@@ -1696,7 +2100,26 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       // TASK-1004 — the receipt in force as this socket becomes ready, for a socket-only consumer
       // that never read the HTTP create response. Absent when the session has none.
       ...(session.languageResolution ? { languageResolution: session.languageResolution } : {}),
+      // TASK-1184 W8 F3 — how long the client waits for `status: closed` after `stop` before it gives
+      // up on the tail. A client with a shorter fixed wait (vox-node's was 5 s) returned while finals
+      // were still arriving (lab E-19 F-19.5).
+      finalizeTimeoutMs: this.resolveFinalizeTimeoutMs(),
     });
+  }
+
+  /**
+   * TASK-1184 W8 F3 — the served finalize wait: STT's governed drain bound plus
+   * {@link STT_FINALIZE_TAIL_MARGIN_MS}. A stored value that is not a positive number falls to the
+   * descriptor default, as every governed budget here does.
+   */
+  private resolveFinalizeTimeoutMs(): number {
+    const descriptorDefault = HOPE_SETTINGS_REGISTRY.get(STT_FINALIZE_DRAIN_TIMEOUT_S_KEY)?.default;
+    let drainS = typeof descriptorDefault === 'number' && descriptorDefault > 0 ? descriptorDefault : 60;
+    if (this.appSettings?.hasSetting(STT_FINALIZE_DRAIN_TIMEOUT_S_KEY)) {
+      const stored = this.appSettings.getValueWithDefault<number>(STT_FINALIZE_DRAIN_TIMEOUT_S_KEY, drainS);
+      if (typeof stored === 'number' && Number.isFinite(stored) && stored > 0) drainS = stored;
+    }
+    return Math.round(drainS * 1000) + STT_FINALIZE_TAIL_MARGIN_MS;
   }
 
   /**
@@ -1716,16 +2139,75 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       const session = this.sessions.get(client);
       if (session) session.missedPongs = 0;
     });
-    client.on('message', (data: Buffer, isBinary: boolean) => {
-      this.handleMessage(client, data, isBinary).catch((err) => {
-        const session = this.sessions.get(client);
-        if (session) {
-          this.logSessionFailure(session, { message: 'Unhandled error in message handler' }, err);
-        } else {
-          logWsFailure(this.logger, { message: 'Unhandled error in message handler', sessionId }, err);
-        }
-      });
+    client.on('message', (data: Buffer, isBinary: boolean) => this.dispatchMessage(client, sessionId, data, isBinary));
+  }
+
+  private dispatchMessage(client: WebSocket, sessionId: string, data: Buffer, isBinary: boolean): void {
+    this.handleMessage(client, data, isBinary).catch((err) => {
+      const session = this.sessions.get(client);
+      if (session) {
+        this.logSessionFailure(session, { message: 'Unhandled error in message handler' }, err);
+      } else {
+        logWsFailure(this.logger, { message: 'Unhandled error in message handler', sessionId }, err);
+      }
     });
+  }
+
+  /**
+   * TASK-1184 W8 E5 — hold every inbound frame a socket sends before its handshake finishes.
+   *
+   * `handleConnection` awaits the ticket consume, the binding and meta lookups and the store claim
+   * before {@link attachMessageHandler} runs. A client that streams on `open` instead of waiting for
+   * `ready` (an older SDK build, a third-party client) used to lose those frames uncounted: the
+   * gateway's binary seq then ran behind the client's, so the client's last frames were never acked
+   * (lab E-18's false 4504). This listener is attached before the first `await`, keeps binary AND
+   * text frames in arrival order, and `handOver` replays them through the normal path right after
+   * `ready` — so seq numbering, an early `resume` and everything else come out exactly as for a
+   * client that waited for `ready`.
+   *
+   * Bounded by `sttStreaming.audioInFlightMaxBytes` (every frame's bytes count): past it the socket
+   * is shed with 1013 `AUDIO_BACKPRESSURE`, never a silent drop. A failed handshake discards it.
+   */
+  private openPreHandshakeBuffer(client: WebSocket): PreHandshakeBuffer {
+    const capBytes = this.resolveBudget(STT_AUDIO_IN_FLIGHT_MAX_BYTES_KEY, undefined);
+    let queued: Array<{ data: Buffer; isBinary: boolean }> = [];
+    let bytes = 0;
+    let open = true;
+    const onMessage = (data: Buffer, isBinary: boolean) => {
+      if (!open || buffer.overflowed) return;
+      sttGatewayPrehandshakeFramesTotal.inc();
+      bytes += data.length;
+      if (bytes > capBytes) {
+        buffer.overflowed = true;
+        queued = [];
+        const retryAfterSeconds = Math.max(1, Math.ceil(this.resolveBudget(STT_AUDIO_SHED_RETRY_AFTER_MS_KEY, undefined) / 1000));
+        this.logger.warn({ message: 'Shedding an STT socket — it sent more than the in-flight cap before its handshake finished', capBytes, bytes });
+        this.closeTryAgainLater(client, 'AUDIO_BACKPRESSURE', retryAfterSeconds);
+        return;
+      }
+      queued.push({ data, isBinary });
+    };
+    const stop = (): Array<{ data: Buffer; isBinary: boolean }> => {
+      if (!open) return [];
+      open = false;
+      // Optional call: unit-test socket stand-ins implement only `on`; `open` already silences it.
+      client.removeListener?.('message', onMessage);
+      if (bytes > 0) sttGatewayPrehandshakeBytes.observe(bytes);
+      const frames = queued;
+      queued = [];
+      return frames;
+    };
+    const buffer: PreHandshakeBuffer = {
+      overflowed: false,
+      handOver: (sessionId) => {
+        for (const frame of stop()) this.dispatchMessage(client, sessionId, frame.data, frame.isBinary);
+      },
+      discard: () => {
+        stop();
+      },
+    };
+    client.on('message', onMessage);
+    return buffer;
   }
 
   /**
@@ -1738,7 +2220,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    * the group's persisted cursor; the client drives replay via the
    * resume handshake.
    */
-  private rebindSession(session: SessionInfo, client: WebSocket, stored: { userId: string; tenantId: string | null }): void {
+  private rebindSession(
+    session: SessionInfo,
+    client: WebSocket,
+    stored: { userId: string; tenantId: string | null },
+    early: PreHandshakeBuffer,
+  ): void {
     // OWNER INVARIANT: a live session is never adopted by a different user.
     // This line used to be an unconditional `session.userId = stored.userId`,
     // which is what actually performed the transplant — the incumbent socket
@@ -1769,6 +2256,10 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // buffer, and seq are all intact, so a subsequent resume handshake IS
     // honorable (F-06).
     session.freshlyCreated = false;
+    // TASK-1184 W2 — a shed applied to the OLD socket; the new one streams again.
+    session.audioAck.shed = false;
+    // W2d — until this socket's `resume` says where the client's count stands, hold its audio.
+    this.beginAudioHold(session);
 
     // Drop the stale socket mapping (defensive — normally already removed on
     // disconnect) and bind the new one. When the previous socket is somehow
@@ -1792,6 +2283,8 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       }
     }
     session.client = client;
+    // TASK-1184 W10a (E-6 F-E6-5) — the holder is (back) here: re-arm the stream's TTL now.
+    this.rearmAudioStreamTtl(session);
     // A new socket is a new upgrade: it gets its own request id (TASK-1180 TS-11).
     session.requestId = uuidv7();
     // `session.userId` is NEVER reassigned — see the owner invariant above.
@@ -1817,7 +2310,9 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     });
 
     // Readiness ack so the client gates its resume on it.
-    this.sendReady(session);
+    this.sendReady(session, 'resume');
+    // TASK-1184 W8 E5 — an early `resume` and the audio behind it, in arrival order.
+    early.handOver(session.sessionId);
   }
 
   /**
@@ -2114,6 +2609,20 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     }
   }
 
+  /**
+   * TASK-1184 W8 F3 — send EVERY queued final now, watermark or not: the session is ending and the
+   * terminal `closed` must follow them. A socket that is gone keeps nothing to send to.
+   */
+  private flushAllPendingFinals(session: SessionInfo): void {
+    const client = session.client;
+    if (client.readyState !== client.OPEN) return;
+    while (session.pendingFinalResults.length > 0) client.send(JSON.stringify(session.pendingFinalResults.shift()!));
+    if (session.egressFlushTimer) {
+      clearInterval(session.egressFlushTimer);
+      session.egressFlushTimer = undefined;
+    }
+  }
+
   /** Teardown of the egress queue + poll timer. */
   private clearEgressState(session: SessionInfo, reason: string): void {
     if (session.egressFlushTimer) {
@@ -2185,13 +2694,19 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       if (superseded >= 0) session.resumeBuffer.splice(superseded, 1);
     }
 
-    session.resumeBuffer.push({
+    const buffered: BufferedTranscript = {
       seq: session.resultSeq,
       msg: tagged,
       isFinal,
       atMs: Date.now(),
       ...(utteranceIndex !== undefined ? { utteranceIndex } : {}),
-    });
+    };
+    session.resumeBuffer.push(buffered);
+    // TASK-1184 W3 — the same entry goes to the shared ring, fenced, so a pod that continues the
+    // session replays what this one would have. The result reader XACKs only after it lands.
+    this.storeWrite(session, (s, epoch) =>
+      s.appendResult(session.sessionId, epoch, buffered as StoredResultEntry, RESUME_BUFFER_SIZE, this.stateTtlMs(session.tenantId)),
+    );
     if (session.resumeBuffer.length > RESUME_BUFFER_SIZE) {
       const overflow = session.resumeBuffer.length - RESUME_BUFFER_SIZE;
       const evicted = session.resumeBuffer.splice(0, overflow);
@@ -2295,7 +2810,10 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // an hour ago should be governed by the operator's current answer, not the one in force
     // when it started.
     const graceMs = this.resolveResumeGraceMs(session.tenantId);
-    const timer = setTimeout(() => this.finalizeSession(session, 'grace window expired'), graceMs);
+    // TASK-1184 W3 — the deadline goes to the store too, so whichever pod the client returns to
+    // knows the session is in its grace window, and the expiry finalizes only if we still own it.
+    this.storeWrite(session, (s, epoch) => s.markGrace(session.sessionId, epoch, Date.now() + graceMs, this.stateTtlMs(session.tenantId)));
+    const timer = setTimeout(() => void this.expireGrace(session), graceMs);
     (timer as unknown as { unref?: () => void }).unref?.();
     session.graceTimer = timer;
   }
@@ -2335,6 +2853,9 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     this.sessionsById.delete(session.sessionId);
     this.runTranscriptMirror?.forget(session.sessionId);
     this.publishSocketCount();
+    // TASK-1184 W3 — the session is over: its stored state goes (fenced; the grace-expiry path
+    // already removed it before deciding to finalize, so this is then a refused no-op).
+    if (reason !== 'grace window expired') this.storeWrite(session, (s, epoch) => s.remove(session.sessionId, epoch));
 
     this.logger.log({
       message: 'Streaming session finalized',
@@ -2380,6 +2901,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
         client.close(1000, 'Session closed by client');
         return;
       }
+      // TASK-1184 OD-W7-60 — an idle client's liveness ping is answered here too: the pod is alive,
+      // and an error event on a socket the client is about to close politely would be noise.
+      if (!isBinary && this.isPingFrame(rawData)) {
+        this.sendJson(client, { type: 'pong' });
+        return;
+      }
       this.sendError(client, 'NO_SESSION', 'No active session for this connection');
       return;
     }
@@ -2392,8 +2919,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // then treated as JSON, a Buffer must set the flag explicitly.)
     if (isBinary === true) {
       if (session.capturePaused) return;
-      session.binarySeq++;
       const audio = Buffer.isBuffer(rawData) ? rawData : Buffer.from(String(rawData));
+      if (session.audioAwaitingResume) {
+        this.holdUntilResume(session, audio);
+        return;
+      }
+      session.binarySeq++;
       this.forwardAudioFrame(session, session.binarySeq, audio);
       return;
     }
@@ -2411,10 +2942,24 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
 
     try {
       switch (type) {
+        case 'ping': {
+          // TASK-1184 OD-W7-60 (F-E6-11) — client liveness. An idle client pings after
+          // `idlePingIntervalMs` of silence and arms its ack-stall timer; the pong is the inbound
+          // frame that disarms it. Pure liveness: no Redis call, no session-state change, no log
+          // line per ping (a ping every 15 s per idle socket would drown the log).
+          this.sendJson(client, { type: 'pong' });
+          break;
+        }
+
         case 'audio': {
           if (session.capturePaused) break;
-          const seq = typeof msg.seq === 'number' ? msg.seq : ++session.binarySeq;
           const data = Buffer.from(String(msg.data), 'base64');
+          // W2d — an UNNUMBERED JSON frame before the resume handshake is held like a binary one.
+          if (typeof msg.seq !== 'number' && session.audioAwaitingResume) {
+            this.holdUntilResume(session, data, msg.metadata);
+            break;
+          }
+          const seq = typeof msg.seq === 'number' ? msg.seq : ++session.binarySeq;
           // TASK-951 R2 (clarified) — a JSON audio frame may carry its metadata inline. SET
           // FIRST, then forward: the value describes the audio in THIS frame, so it has to take
           // effect at the offset BEFORE these bytes advance the clock. A refusal (too large,
@@ -2517,6 +3062,14 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
           this.sendError(client, 'UNKNOWN_TYPE', `Unknown message type: ${type}`);
       }
     } catch (err) {
+      // TASK-1184 (OD-16) — STT refused for capacity: the WS twin of the HTTP 429 is close 1013 with
+      // the retry hint. The session stays in its grace window; the client retries no sooner.
+      const capacity = sttCapacityRefusal(err);
+      if (capacity) {
+        this.logger.warn({ message: 'STT at capacity — closing 1013 with a retry hint', sessionId: session.sessionId, type, ...capacity });
+        this.closeTryAgainLater(client, 'STT_CAPACITY_EXCEEDED', capacity.retryAfterSeconds, capacity.scope);
+        return;
+      }
       const correlationId = this.logSessionFailure(session, { message: 'Error handling WebSocket message', type }, err);
       this.sendError(client, 'INTERNAL_ERROR', 'Failed to process message', correlationId);
     }
@@ -2535,6 +3088,28 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // Keep the counter at the highest seq forwarded, so a frame numbered after a client-supplied
     // JSON seq (the terminal frame included) never lands at or below one STT already counted.
     if (seq > session.binarySeq) session.binarySeq = seq;
+    const ack = session.audioAck;
+    // TASK-1184 W2 (AC-6) — this socket was shed: every frame still in its buffer is discarded. The
+    // client holds them unacked and replays them on the next socket, so none is lost.
+    if (ack.shed) return;
+    // A replayed frame that is already written needs no second write (STT would drop it anyway).
+    if (ack.isWritten(seq)) return;
+    // TASK-1184 W2 (OD-9) — bounded memory: shed BEFORE the write would grow the queue past the
+    // per-session cap or a saturated writer backlog. Never a silent drop: close 1013, client replays.
+    if (this.bridgeService.isAudioBacklogSaturated?.() || ack.wouldExceed(data.length, session.audioInFlightMaxBytes)) {
+      this.shedSession(session, 'AUDIO_BACKPRESSURE');
+      return;
+    }
+    // A frame at or below the highest seq already forwarded is a REPLAY (its first write was still
+    // in flight when the socket dropped). It is written again — STT dedups by seq (OD-14) — but it
+    // is the same audio, so nothing below (audio clock, clock marks, samples) may count it twice.
+    const replay = seq <= ack.highestForwardedSeq;
+    const pending = ack.submit(seq, data.length);
+    this.ensureAudioAckTicker();
+    if (replay) {
+      this.writeAudio(session, seq, data, pending);
+      return;
+    }
     // TASK-985 M-03 — the start of the `first_partial_seconds` interval. Set on SUBMISSION of
     // the first frame, for the same reason the audio clock below is: the Redis ack is
     // deliberately not awaited, and a start time that only existed after a successful write
@@ -2585,22 +3160,509 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       }
     }
 
+    this.writeAudio(session, seq, data, pending);
+  }
+
+  /** TASK-1184 W2 — submit one XADD and settle its ack entry on the outcome. */
+  private writeAudio(session: SessionInfo, seq: number, data: Buffer, pending: PendingAudioWrite): void {
     // The carrier was derived ONCE at handshake — passing it
     // here is a reference copy, not propagator work, so the 10–125 frames/s/session
     // path keeps its cost profile.
-    this.bridgeService.writeAudioFrame(session.sessionId, seq, data, session.sampleRate, 'pcm_s16le', false, session.traceCarrier).catch((err) => {
-      session.droppedAudioFrames++;
-      // TASK-985 M-03 / M-67 (server half) — until now this count lived only in a per-session
-      // log line, so a Redis blip that silently discarded a minute of a consultation's audio
-      // was invisible to every dashboard.
-      sttGatewayAudioIngestDroppedTotal.inc();
-      const correlationId = this.logSessionFailure(
-        session,
-        { message: 'Error forwarding audio frame', seq, droppedAudioFrames: session.droppedAudioFrames },
-        err,
-      );
-      this.sendError(session.client, 'BRIDGE_ERROR', 'Failed to forward audio frame', correlationId);
+    this.bridgeService
+      .writeAudioFrame(session.sessionId, seq, data, session.sampleRate, 'pcm_s16le', false, session.traceCarrier)
+      .then(() => {
+        session.audioAck.settle(pending, true);
+        // TASK-1184 W2f (AC-F5) — the first TTL, as soon as the stream exists (a PEXPIRE before the
+        // first XADD is a no-op on a missing key). One command per session per pod; covers a session
+        // that dies before its first keepalive tick.
+        if (!session.audioStreamTtlArmed) {
+          session.audioStreamTtlArmed = true;
+          this.refreshAudioStreamTtl(session);
+        }
+      })
+      .catch((err) => {
+        session.droppedAudioFrames++;
+        // TASK-985 M-03 / M-67 (server half) — until now this count lived only in a per-session
+        // log line, so a Redis blip that silently discarded a minute of a consultation's audio
+        // was invisible to every dashboard.
+        sttGatewayAudioIngestDroppedTotal.inc();
+        const correlationId = this.logSessionFailure(
+          session,
+          { message: 'Error forwarding audio frame', seq, droppedAudioFrames: session.droppedAudioFrames },
+          err,
+        );
+        this.sendError(session.client, 'BRIDGE_ERROR', 'Failed to forward audio frame', correlationId);
+        // TASK-1184 W2 — the frame is NOT durable and the ack can never pass it: shed so the client
+        // replays from its last ack instead of streaming on above a hole.
+        if (session.audioAck.settle(pending, false)) this.shedSession(session, 'AUDIO_WRITE_FAILED');
+      });
+  }
+
+  /**
+   * TASK-1184 W2d — hold unnumbered audio on a socket that continues a session which already
+   * streamed, until its `resume` handshake. A session that never forwarded a frame needs no hold:
+   * both ends still count from 1.
+   */
+  private beginAudioHold(session: SessionInfo): void {
+    if (Math.max(session.binarySeq, session.audioAck.highestForwardedSeq) === 0) return;
+    session.audioAwaitingResume = true;
+    session.heldAudio = [];
+    session.heldAudioBytes = 0;
+  }
+
+  private endAudioHold(session: SessionInfo): Array<{ data: Buffer; metadata?: unknown }> {
+    const held = session.heldAudio ?? [];
+    session.audioAwaitingResume = false;
+    session.heldAudio = undefined;
+    session.heldAudioBytes = 0;
+    return held;
+  }
+
+  /**
+   * Hold one unnumbered frame until the handshake. Bounded by the session's in-flight cap: a client
+   * that streams that much without resuming is shed (1013) — its audio is in its replay ring, and
+   * numbering it blind is exactly the silent loss this hold exists to prevent.
+   */
+  private holdUntilResume(session: SessionInfo, data: Buffer, metadata?: unknown): void {
+    if (session.audioAck.shed) return;
+    const bytes = (session.heldAudioBytes ?? 0) + data.length;
+    if (bytes > session.audioInFlightMaxBytes) {
+      session.heldAudio = [];
+      session.heldAudioBytes = 0;
+      this.shedSession(session, 'AUDIO_BACKPRESSURE');
+      return;
+    }
+    (session.heldAudio ??= []).push(metadata !== undefined ? { data, metadata } : { data });
+    session.heldAudioBytes = bytes;
+  }
+
+  /**
+   * TASK-1184 W2 (AC-6, OD-16) — close the CURRENT socket with 1013 and a JSON reason, after
+   * telling the client everything that IS durable. The session itself stays: the close routes
+   * through `handleDisconnect`, so it enters the resume grace window and the client reconnects,
+   * resumes and replays from its last ack. Idempotent per socket.
+   */
+  private shedSession(session: SessionInfo, reason: WsTryAgainCode): void {
+    const ack = session.audioAck;
+    if (ack.shed) return;
+    ack.shed = true;
+    this.sendAudioAck(session);
+    // The governed hint is in ms; the wire speaks whole seconds, like the HTTP 429 (at least 1).
+    const retryAfterSeconds = Math.max(1, Math.ceil(this.resolveBudget(STT_AUDIO_SHED_RETRY_AFTER_MS_KEY, undefined) / 1000));
+    this.logger.warn({
+      message: 'Shedding an STT socket — audio writes backed up; the client replays from its last ack',
+      sessionId: session.sessionId,
+      reason,
+      inFlightBytes: ack.inFlightBytes,
+      ackedSeq: ack.ackedSeq,
     });
+    this.closeTryAgainLater(session.client, reason, retryAfterSeconds);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // TASK-1184 W3 — the shared session store: fenced writes, hand-over, drain
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * How long the stored state outlives its last write: the resume grace window plus two keepalive
+   * ticks (each tick renews it) plus a minute of margin. Derived, not a new knob — it exists only
+   * to bound how long a dead pod's copy lingers.
+   */
+  private stateTtlMs(tenantId: string | null): number {
+    return this.resolveResumeGraceMs(tenantId) + 2 * this.resolveBudget(STT_WS_PING_INTERVAL_MS_KEY, undefined) + 60_000;
+  }
+
+  /**
+   * TASK-1184 W2f (OD-W7-20) — how long a session's audio stream outlives its last refresh: the
+   * stored-state TTL (grace + two keepalive ticks + margin) plus `sttStreaming.resumeMaxReplayAgeMs`,
+   * so audio a resume may still replay is never expired first. Derived, not a new knob.
+   */
+  private audioStreamTtlMs(tenantId: string | null): number {
+    return this.stateTtlMs(tenantId) + this.resolveBudget(STT_RESUME_MAX_REPLAY_AGE_MS_KEY, undefined);
+  }
+
+  /**
+   * Continue a session from what its previous owner stored: result seq, the resume ring (newest
+   * partial per utterance, as {@link tagAndBuffer} keeps it), the re-emission guard, and the audio
+   * cursor — so a client resuming here gets the replay it would have got on the old pod, and the
+   * next audio frame lands above every seq STT already accepted.
+   */
+  private restoreFromSnapshot(session: SessionInfo, snapshot: SttSessionSnapshot): void {
+    session.freshlyCreated = false;
+    session.resultSeq = snapshot.resultSeq;
+    session.binarySeq = Math.max(snapshot.highestForwardedSeq, snapshot.audioAckSeq);
+    this.beginAudioHold(session);
+    const ring: BufferedTranscript[] = [];
+    for (const entry of snapshot.ring) {
+      if (!entry.isFinal && entry.utteranceIndex !== undefined) {
+        const superseded = ring.findIndex((b) => !b.isFinal && b.utteranceIndex === entry.utteranceIndex);
+        if (superseded >= 0) ring.splice(superseded, 1);
+      }
+      ring.push({
+        seq: entry.seq,
+        msg: entry.msg,
+        isFinal: entry.isFinal,
+        atMs: entry.atMs,
+        ...(entry.utteranceIndex !== undefined ? { utteranceIndex: entry.utteranceIndex } : {}),
+      });
+      const identity = this.transcriptIdentity(entry.msg);
+      if (identity !== undefined) session.emittedSeqByIdentity.set(identity, entry.seq);
+    }
+    session.resumeBuffer = ring.slice(-RESUME_BUFFER_SIZE);
+    // The stored ring is append-only and contiguous: whatever precedes its first seq is gone.
+    session.evictedThroughSeq = snapshot.ring.length > 0 ? snapshot.ring[0]!.seq - 1 : snapshot.resultSeq;
+    this.logger.log({
+      message: 'Continuing a streaming session held before (resume on any pod)',
+      sessionId: session.sessionId,
+      priorOwner: snapshot.priorOwner,
+      resultSeq: snapshot.resultSeq,
+      audioAckSeq: snapshot.audioAckSeq,
+      bufferedForReplay: session.resumeBuffer.length,
+    });
+  }
+
+  /**
+   * One fenced store write. Not awaited on the hot path; `lastStoreWrite` is what the result
+   * reader waits on before it XACKs (so a result is never acknowledged in Redis before the ring
+   * that would replay it holds it). A refused write means another pod owns the session now; a
+   * Redis error is NOT a refusal — the write's fate is unknown and the session carries on.
+   */
+  private storeWrite(session: SessionInfo, op: (store: ISttSessionStateStore, epoch: number) => Promise<boolean>): void {
+    const store = this.store;
+    const epoch = session.storeEpoch;
+    if (!store || epoch === undefined || session.fencedOut) return;
+    session.lastStoreWrite = op(store, epoch).then(
+      (ok) => {
+        if (!ok) this.onFencedOut(session);
+        return ok;
+      },
+      (err: unknown) => {
+        this.logger.debug({
+          message: 'Session-state write failed (non-fatal)',
+          sessionId: session.sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return true;
+      },
+    );
+  }
+
+  /**
+   * Another pod claimed this session (the client reconnected there): close our socket 4409 if it is
+   * still open — a takeover is never silent — and forget the session WITHOUT finalizing it.
+   */
+  private onFencedOut(session: SessionInfo): void {
+    if (session.fencedOut) return;
+    this.logger.warn({
+      message: 'Session owned by another gateway pod now (fenced out) — letting go without finalizing',
+      sessionId: session.sessionId,
+    });
+    if (session.client.readyState === session.client.OPEN) {
+      try {
+        session.client.close(WS_CLOSE_CODES.SESSION_SUPERSEDED, WS_SESSION_SUPERSEDED_REASON);
+      } catch {
+        // Already gone.
+      }
+    }
+    this.dropLocalSession(session, 'fenced out');
+  }
+
+  /**
+   * Forget a session on THIS pod only: no upstream finalize, no binding clear, no lease release —
+   * the session lives on, owned elsewhere (or about to be). The counterpart of `finalizeSession`.
+   */
+  private dropLocalSession(session: SessionInfo, reason: string): void {
+    session.fencedOut = true;
+    session.finalizing = true;
+    if (session.graceTimer) {
+      clearTimeout(session.graceTimer);
+      session.graceTimer = undefined;
+    }
+    // Stop renewing the capture lease, but do not RELEASE it: the new owner renews it.
+    if (session.captureLease) {
+      clearInterval(session.captureLease.timer);
+      session.captureLease = undefined;
+    }
+    session.resultSubscription?.unsubscribe();
+    session.resultSubscription = undefined;
+    this.clearEgressState(session, reason);
+    this.endSessionTrace(session);
+    if (this.sessions.get(session.client) === session) this.sessions.delete(session.client);
+    if (this.sessionsById.get(session.sessionId) === session) this.sessionsById.delete(session.sessionId);
+    this.runTranscriptMirror?.forget(session.sessionId);
+    this.publishSocketCount();
+    this.logger.log({ message: 'Streaming session handed over (not finalized)', sessionId: session.sessionId, reason });
+  }
+
+  /**
+   * The grace window ran out. Finalize ONLY if this pod still owns the session — a client that
+   * reconnected to another pod moved it there, and finalizing would end a live consultation.
+   */
+  private async expireGrace(session: SessionInfo): Promise<void> {
+    const store = this.store;
+    const epoch = session.storeEpoch;
+    if (store && epoch !== undefined && !session.fencedOut) {
+      let owned: boolean;
+      try {
+        owned = await store.remove(session.sessionId, epoch);
+      } catch (err) {
+        // TASK-1184 (lab E-8 rerun, 2026-11-24) — CANNOT TELL is not "ours": a pod partitioned from
+        // the store reached this point while its clients had already resumed on a healthy pod, and
+        // finalizing here ended those live sessions upstream (5 of 10 lost ~2.8 min of audio). Keep
+        // the session and ask again; finalize only on a positive "still ours", hand over on "not
+        // ours". If this pod is drained meanwhile, the drain releases the session instead.
+        this.logger.warn({
+          message: 'Session-state check failed at grace expiry — not finalizing, re-checking',
+          sessionId: session.sessionId,
+          retryInMs: GRACE_EXPIRY_RECHECK_MS,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        if (session.finalizing || session.fencedOut) return;
+        const timer = setTimeout(() => void this.expireGrace(session), GRACE_EXPIRY_RECHECK_MS);
+        (timer as unknown as { unref?: () => void }).unref?.();
+        session.graceTimer = timer;
+        return;
+      }
+      if (!owned) {
+        this.dropLocalSession(session, 'grace expired on a session another pod owns');
+        return;
+      }
+    }
+    this.finalizeSession(session, 'grace window expired');
+  }
+
+  /** TASK-1184 (OD-16) — close 1012 with the JSON reconnect hint the SDKs parse. Never 1001. */
+  private closeServiceRestart(client: WebSocket): void {
+    try {
+      client.close(WS_CLOSE_CODES.SERVICE_RESTART, JSON.stringify({ code: 'DRAINING', retryAfterSeconds: 0 }));
+    } catch {
+      // Already gone.
+    }
+  }
+
+  /**
+   * TASK-1184 W3 (OD-12) — the SIGTERM drain that replaces abort-all.
+   *
+   * Readiness is already false (`GracefulShutdownService`, destroyed before this module) and new
+   * handshakes are refused with 1012. Then: wait (bounded) for every in-flight audio write, send
+   * the final `audio_ack`s, close each socket with 1012 — the client reconnects to another pod and
+   * resumes — and RELEASE each session in the store instead of finalizing it. Nothing upstream is
+   * deleted: the STT session, its recording and its binding carry on under the next pod.
+   *
+   * Without a store (no Redis) there is no other pod to continue on, so sessions are finalized as
+   * before; the sockets still get 1012, which the SDK turns into a fresh session.
+   */
+  private async drain(): Promise<void> {
+    this.draining = true;
+    const live = [...this.sessionsById.values()].filter((session) => !session.finalizing);
+    if (live.length === 0) return;
+    const timeoutMs = this.resolveBudget(STT_DRAIN_TIMEOUT_MS_KEY, undefined);
+    const bounded = (work: Array<Promise<unknown>>, ms: number) =>
+      Promise.race([Promise.allSettled(work), new Promise((resolve) => setTimeout(resolve, ms).unref?.())]);
+
+    // 1. Flush: every write already submitted resolves (or the deadline passes).
+    await bounded(
+      live.map((session) => session.audioAck.whenIdle()),
+      timeoutMs,
+    );
+
+    // 1b. TASK-1184 W2b — at a durability level, one last wait (bounded by the drain timeout) so the
+    // final acks cover what it confirms; whatever it does not, the client replays on another pod.
+    const level = this.resolveAudioDurabilityLevel();
+    if (level !== 'none') await bounded([this.runDurabilityWait(level, live)], timeoutMs);
+
+    const store = this.store;
+    const releases: Array<Promise<unknown>> = [];
+    for (const session of live) {
+      if (session.fencedOut) continue;
+      // 2. The last acks: everything durable is acknowledged before the socket goes.
+      if (session.client.readyState === session.client.OPEN) this.sendAudioAck(session);
+      if (store && session.storeEpoch !== undefined) {
+        // 3. Hand over: no finalize, no binding clear, no lease release; release the store lease.
+        this.storeWrite(session, (s, epoch) => s.release(session.sessionId, epoch, this.stateTtlMs(session.tenantId)));
+        if (session.lastStoreWrite) releases.push(session.lastStoreWrite);
+        const client = session.client;
+        this.dropLocalSession(session, 'drain');
+        if (client.readyState === client.OPEN) this.closeServiceRestart(client);
+      } else {
+        // Pod-local: there is nowhere to continue, so finalize as before (an abort).
+        const client = session.client;
+        this.finalizeSession(session, 'gateway shutdown');
+        if (client.readyState === client.OPEN) this.closeServiceRestart(client);
+      }
+    }
+    if (releases.length > 0) await bounded(releases, 2_000);
+  }
+
+  /** TASK-1184 (OD-16) — close 1013 with the JSON `{code, scope?, retryAfterSeconds}` the SDKs parse. */
+  private closeTryAgainLater(client: WebSocket, code: WsTryAgainCode, retryAfterSeconds: number, scope?: string): void {
+    try {
+      client.close(WS_CLOSE_CODES.TRY_AGAIN_LATER, JSON.stringify({ code, ...(scope ? { scope } : {}), retryAfterSeconds }));
+    } catch {
+      // Already gone — the disconnect path owns the rest.
+    }
+  }
+
+  /** Send `{type:'audio_ack', seq}` when something new became durable since the last one. */
+  private sendAudioAck(session: SessionInfo): void {
+    const seq = session.audioAck.takeAck();
+    if (seq === null) return;
+    // TASK-1184 W3 — the durable cursor goes to the store with the ack, so a pod that continues the
+    // session tells the client the same thing (`ready.audioAckSeq`) and numbers new audio above it.
+    const highest = session.audioAck.highestForwardedSeq;
+    this.storeWrite(session, (s, epoch) => s.setAudioProgress(session.sessionId, epoch, seq, highest, this.stateTtlMs(session.tenantId)));
+    this.sendJson(session.client, { type: 'audio_ack', seq });
+    sttGatewayAudioAckSentTotal.inc({ kind: 'tick' });
+  }
+
+  /**
+   * TASK-1184 W2 (OD-10) — ONE timer for every session, not one per session: at 100 sessions a
+   * per-session timer is 100 wakeups per tick for the same work. Armed lazily on the first
+   * forwarded frame; the interval is read when it is armed.
+   */
+  private ensureAudioAckTicker(): void {
+    if (this.audioAckTicker) return;
+    const intervalMs = this.resolveBudget(STT_AUDIO_ACK_INTERVAL_MS_KEY, undefined);
+    const timer = setInterval(() => {
+      const startedAt = performance.now();
+      try {
+        this.audioAckTick();
+      } finally {
+        sttGatewayAudioAckTickDurationSeconds.observe((performance.now() - startedAt) / 1000);
+      }
+      if (this.sessionsById.size === 0) this.stopAudioAckTicker();
+    }, intervalMs);
+    (timer as unknown as { unref?: () => void }).unref?.();
+    this.audioAckTicker = timer;
+  }
+
+  /**
+   * One ack interval. Level `none`: ack what is written (W2). Otherwise: start ONE durability wait
+   * for the whole pod unless one is already in flight (it is retried on the next interval), and let
+   * it ack what it confirms. Never awaited here: the ticker and the writes carry on meanwhile.
+   */
+  private audioAckTick(): void {
+    const level = this.resolveAudioDurabilityLevel();
+    const live = [...this.sessions.values()].filter((session) => !session.finalizing);
+    for (const session of live) session.audioAck.setGated(level !== 'none');
+    this.observeAckLag(live, level);
+    if (level === 'none') {
+      for (const session of live) this.sendAudioAck(session);
+      return;
+    }
+    if (this.durabilityWaitInFlight) return;
+    void this.runDurabilityWait(level, live);
+  }
+
+  /**
+   * TASK-1184 W8 E3 — per session, per tick: how stale is the client's ack? Unlabelled histograms
+   * (no session / tenant label); the per-session detail is one rate-limited WARN, which carries
+   * ids and numbers only — never audio or transcript content.
+   */
+  private observeAckLag(live: SessionInfo[], level: SttAudioDurabilityLevel): void {
+    const now = performance.now();
+    for (const session of live) {
+      const ack = session.audioAck;
+      const lagSeconds = ack.ackLagSeconds();
+      const unackedFrames = ack.unackedFrames();
+      sttGatewayAudioAckLagSeconds.observe(lagSeconds);
+      sttGatewayAudioUnackedFrames.observe(unackedFrames);
+      if (lagSeconds <= ACK_LAG_WARN_SECONDS) continue;
+      if (session.lastAckLagWarnAt !== undefined && now - session.lastAckLagWarnAt < ACK_LAG_WARN_INTERVAL_MS) continue;
+      session.lastAckLagWarnAt = now;
+      this.logger.warn({
+        message: 'Audio ack lag is high — the client has not been acked for this session',
+        sessionId: session.sessionId,
+        lagSeconds: Math.round(lagSeconds * 1000) / 1000,
+        unackedFrames,
+        inFlightBytes: ack.inFlightBytes,
+        durabilityLevel: level,
+      });
+    }
+  }
+
+  /**
+   * TASK-1184 W2b (§5.3) — one `WAITAOF`-backed wait covering every session's written audio (in
+   * Cluster mode one per primary; a partly met wait acks the sessions it names, F-E13-11). Each
+   * session's ack advances to the `writtenSeq` read HERE, before the wait is issued, and only when
+   * it comes back met: audio resolved while the wait runs is left to the next one. Unmet: no ack,
+   * counted by reason. `reconnected`: the writer's old connection may have lost unconfirmed writes,
+   * so those sessions forget them and are shed (1013) — the client replays from its last ack and
+   * the replay is written again on the new connection.
+   */
+  private async runDurabilityWait(level: Exclude<SttAudioDurabilityLevel, 'none'>, live: SessionInfo[]): Promise<void> {
+    const candidates = live.filter((session) => session.audioAck.hasUnconfirmed).map((session) => ({ session, seq: session.audioAck.writtenSeq }));
+    if (candidates.length === 0) return;
+    const wait = STT_AUDIO_DURABILITY_WAITAOF[level]!;
+    const timeoutMs = this.resolveBudget(STT_AUDIO_DURABILITY_TIMEOUT_MS_KEY, undefined);
+    this.durabilityWaitInFlight = true;
+    const startedAt = performance.now();
+    // W2d — through `Promise.resolve().then`: a wait that throws SYNCHRONOUSLY is unmet like a
+    // rejected one, instead of an unhandled rejection that leaves `durabilityWaitInFlight` set and
+    // stops every ack on this pod.
+    const outcome: AudioDurabilityOutcome = await Promise.resolve()
+      .then(() => this.bridgeService.waitForAudioDurability(wait, timeoutMs))
+      .catch((): AudioDurabilityOutcome => ({ met: false, reason: 'error' }))
+      .finally(() => {
+        this.durabilityWaitInFlight = false;
+      });
+    sttGatewayAudioAckDurabilityWaitSeconds.observe({ outcome: outcome.met ? 'met' : 'unmet' }, (performance.now() - startedAt) / 1000);
+    const stillLive = ({ session }: { session: SessionInfo }) => this.sessionsById.get(session.sessionId) === session && !session.finalizing;
+    if (outcome.met) {
+      for (const candidate of candidates.filter(stillLive)) {
+        candidate.session.audioAck.confirmDurable(candidate.seq);
+        if (candidate.session.client.readyState === candidate.session.client.OPEN) this.sendAudioAck(candidate.session);
+      }
+      return;
+    }
+    // `in`, not the `met` discriminant: apps/api compiles without strictNullChecks, where a boolean
+    // literal does not narrow the union.
+    const reason = 'reason' in outcome ? outcome.reason : 'error';
+    sttGatewayAudioAckDurabilityUnmetTotal.inc({ reason });
+    // TASK-1184 lab E-13 r6 F-E13-11 — Cluster: the primaries that did confirm ack their sessions;
+    // the sessions on a primary that could not wait for a later interval.
+    const metSessionIds = 'metSessionIds' in outcome ? outcome.metSessionIds : undefined;
+    if (metSessionIds && metSessionIds.size > 0) {
+      for (const candidate of candidates.filter(stillLive)) {
+        if (!metSessionIds.has(candidate.session.sessionId)) continue;
+        candidate.session.audioAck.confirmDurable(candidate.seq);
+        if (candidate.session.client.readyState === candidate.session.client.OPEN) this.sendAudioAck(candidate.session);
+      }
+    }
+    if (reason !== 'reconnected') return;
+    // TASK-1184 W10a (E-6 F-E6-1) — EVERY session this pod holds, not only the candidates attached to
+    // a socket: a session shed earlier (NOREPLICAS, backpressure) waits in its grace window with
+    // writes it resolved on the old primary. Kept, its resumed replay of those seqs was skipped as
+    // "already written" and the next met wait — on the NEW primary — acked audio that only the old
+    // one ever had (E-6 partition: 2,658 acked frames lost). Forgotten, the replay is written again.
+    let forgotten = 0;
+    for (const session of this.sessionsById.values()) {
+      if (session.finalizing || !session.audioAck.hasUnproven) continue;
+      forgotten++;
+      session.audioAck.forgetUnconfirmed();
+      // Attached: shed so the client replays now. Detached: its next socket replays from the ack.
+      if (this.sessions.get(session.client) === session) this.shedSession(session, 'AUDIO_WRITE_FAILED');
+    }
+    this.logger.warn({
+      message: 'Audio writer reconnected with unconfirmed audio — shedding those sessions so clients replay it',
+      sessions: forgotten,
+    });
+  }
+
+  /**
+   * TASK-1184 W2b — the governed durability level (SYSTEM tier; a missing or unknown row is the
+   * code default `local`, E-3). A synchronous cache read, like {@link resolveBudget}.
+   */
+  private resolveAudioDurabilityLevel(): SttAudioDurabilityLevel {
+    const codeDefault = STT_AUDIO_DURABILITY_DEFAULTS[STT_AUDIO_DURABILITY_LEVEL_KEY];
+    if (!this.appSettings?.hasSetting(STT_AUDIO_DURABILITY_LEVEL_KEY)) return codeDefault;
+    const stored = this.appSettings.getValueWithDefault<string>(STT_AUDIO_DURABILITY_LEVEL_KEY, codeDefault);
+    return (STT_AUDIO_DURABILITY_LEVELS as readonly string[]).includes(stored) ? (stored as SttAudioDurabilityLevel) : codeDefault;
+  }
+
+  private stopAudioAckTicker(): void {
+    if (this.audioAckTicker) clearInterval(this.audioAckTicker);
+    this.audioAckTicker = undefined;
   }
 
   /**
@@ -2614,7 +3676,10 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    * like every frame: a slow or failed write must not hold back the control fallback.
    */
   private writeEndOfStream(session: SessionInfo): void {
-    const seq = ++session.binarySeq;
+    // TASK-1184 W2 — above every seq ever forwarded: a replay may have moved `binarySeq` back, and
+    // STT drops a frame at or below the highest it accepted (OD-14) — the terminal one included.
+    const seq = Math.max(session.binarySeq, session.audioAck.highestForwardedSeq) + 1;
+    session.binarySeq = seq;
     this.bridgeService
       .writeAudioFrame(session.sessionId, seq, Buffer.alloc(0), session.sampleRate, 'pcm_s16le', true, session.traceCarrier)
       .catch((err) => {
@@ -2717,6 +3782,16 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     try {
       const parsed = JSON.parse(Buffer.isBuffer(rawData) ? rawData.toString('utf8') : String(rawData)) as { type?: unknown };
       return parsed?.type === 'close';
+    } catch {
+      return false;
+    }
+  }
+
+  /** TASK-1184 OD-W7-60 — the same tolerant parse for the client's liveness `ping`. */
+  private isPingFrame(rawData: string | Buffer): boolean {
+    try {
+      const parsed = JSON.parse(Buffer.isBuffer(rawData) ? rawData.toString('utf8') : String(rawData)) as { type?: unknown };
+      return parsed?.type === 'ping';
     } catch {
       return false;
     }
@@ -2967,6 +4042,10 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    */
   private handleResume(session: SessionInfo, msg: { type: string; [key: string]: unknown }): void {
     const client = session.client;
+    // W2d — the handshake ends the hold whatever its outcome. Only an accepted LEGACY resume (no
+    // `audioFromSeq`) forwards what was held, numbered on from the counter as before W2d; a W2
+    // client re-sends those frames from its replay ring after the handshake.
+    const held = this.endAudioHold(session);
     const reqSessionId = typeof msg.sessionId === 'string' ? msg.sessionId : null;
     const lastSeq = typeof msg.lastSeq === 'number' && Number.isFinite(msg.lastSeq) ? msg.lastSeq : null;
 
@@ -2990,6 +4069,21 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // Rejecting lets the SDK surface a terminal failure and establish a fresh
     // session (F-06) instead of silently freezing.
     if (session.freshlyCreated && lastSeq > session.resultSeq) {
+      // TASK-1184 F-E6-13 (lab E-6 r8) — the store could not be asked at the handshake: the session
+      // is not known to be gone, only unreachable. `resume_failed` would make the client drop its
+      // unacked audio, and a later same-pod rebind of this pod-local copy would then ack over the
+      // hole. Retryable instead, and the pod-local copy goes, so the retry claims from the store.
+      if (session.storeClaimFailed) {
+        this.logger.warn({
+          message: 'Resume deferred — the session-state store could not be reached at the handshake, closing 1013',
+          sessionId: session.sessionId,
+          lastSeq,
+        });
+        this.dropLocalSession(session, 'resume deferred: session-state store unavailable at the handshake');
+        const retryAfterSeconds = Math.max(1, Math.ceil(this.resolveBudget(STT_AUDIO_SHED_RETRY_AFTER_MS_KEY, undefined) / 1000));
+        this.closeTryAgainLater(client, 'SESSION_STORE_UNAVAILABLE', retryAfterSeconds);
+        return;
+      }
       this.logger.warn({
         message: 'Resume rejected — session not resumable (freshly created after grace/cross-instance)',
         sessionId: session.sessionId,
@@ -3020,6 +4114,35 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // Success — continuation from the NEXT unseen seq, then replay the unseen
     // buffered transcripts in order. An empty buffer (or a caught-up client)
     // still gets `resumed fromSeq: lastSeq + 1` and continues with live results.
+    // TASK-1184 W2 — the AUDIO half of the resume. Binary frames carry no seq: both sides count
+    // them. `audioFromSeq` is the seq the client gives the first frame it sends next (its oldest
+    // unacked one), so the gateway re-aligns its counter to the client's, and every replayed
+    // frame reaches STT under the seq it was first sent with — which is what lets STT drop the
+    // ones it already heard (OD-14). Absent ⇒ an older client: the counter just carries on.
+    const audioFromSeq = msg.audioFromSeq;
+    const numbered = typeof audioFromSeq === 'number' && Number.isInteger(audioFromSeq) && audioFromSeq >= 1;
+    if (numbered) {
+      session.binarySeq = audioFromSeq - 1;
+      // W2d — the client holds nothing below `audioFromSeq`: a hole there will never be replayed.
+      const unwritten = session.audioAck.resumeFrom(audioFromSeq);
+      // W10a (E-6 F-E6-4) — the ack now passes seqs never written here, on the client's word alone.
+      if (unwritten > 0) {
+        sttGatewayAudioResumeUnwrittenSeqsTotal.inc(unwritten);
+        this.logger.warn({
+          message: 'Resume skips audio this pod never wrote — the client no longer holds it (client-side audio loss, or an unstored ack)',
+          sessionId: session.sessionId,
+          audioFromSeq,
+          unwrittenSeqs: unwritten,
+        });
+      }
+    } else {
+      for (const frame of held) {
+        if (frame.metadata !== undefined) this.applyMetadataFrame(session, frame.metadata);
+        session.binarySeq++;
+        this.forwardAudioFrame(session, session.binarySeq, frame.data);
+      }
+    }
+
     const unseen = buffer.filter((b) => b.seq > lastSeq);
     const toReplay = this.selectReplay(unseen);
     this.sendJson(client, { type: 'resumed', sessionId: session.sessionId, fromSeq: lastSeq + 1 });
@@ -3060,6 +4183,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    * client's contract is "everything after `lastSeq` that still matters", it already handles
    * discontinuity (it is told about drops with `gap` frames), and a partial's seq carries no
    * clinical content of its own.
+   *
+   * TASK-1184 W8 F3 (lab E-19 W1) — confirmed BY DESIGN, not a replay defect: the lab's one-seq holes
+   * right after a resume (`lastSeq` 27, then 29) were each a partial this method skipped, and every
+   * utterance still got its final. Both SDKs drop only a seq at or below the last one seen and never
+   * read a hole as loss (pinned in their F3 tests); the protocol doc says a skipped seq is not lost
+   * text and that only `gap` / `resume_failed` are. Partials are best effort; finals are not.
    */
   private selectReplay(unseen: BufferedTranscript[]): BufferedTranscript[] {
     const maxAgeMs = this.resolveBudget(STT_RESUME_MAX_REPLAY_AGE_MS_KEY, undefined);

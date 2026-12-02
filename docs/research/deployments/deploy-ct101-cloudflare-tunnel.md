@@ -1,5 +1,7 @@
 # Deploy Cloudflare Tunnel — CT 101 (Multi-Homed)
 
+> Status: historical homelab record; current exposure guidance is `hope-v2-deployment` `docs/cloudflare-tunnel.md` and `docs/exposure-and-access.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: BUILT — this infrastructure is live and currently in use for external access to the homelab (confirmed via Cloudflare tunnel access in live-state discovery).
 
 **Date**: 2026-03-18

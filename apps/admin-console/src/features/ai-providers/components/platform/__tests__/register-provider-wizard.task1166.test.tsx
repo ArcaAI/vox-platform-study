@@ -6,7 +6,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
-import { SYSTEM_TENANT, stubProviderFetch, type RecordedCall } from '../../__tests__/provider-fixtures.task1166';
+import { ENGINES, SYSTEM_TENANT, stubProviderFetch, type RecordedCall } from '../../__tests__/provider-fixtures.task1166';
 import { RegisterProviderWizard } from '../register-provider-wizard';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -34,8 +34,9 @@ function stub(probe: () => Response, more: (call: RecordedCall) => Response | un
   });
 }
 
-function chooseType(label: RegExp) {
-  fireEvent.click(screen.getByRole('radio', { name: label }));
+/** The self-hosted types arrive with the registered-engine list (TASK-1188), so wait for the radio. */
+async function chooseType(label: RegExp) {
+  fireEvent.click(await screen.findByRole('radio', { name: label }));
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 }
 
@@ -49,14 +50,42 @@ describe('Step 1 · Type', () => {
   it('offers every self-hosted type and cloud vendor, and asks for a choice first', async () => {
     stub(() => testResult({ ok: true, message: 'ok' }));
     const { container } = renderWithProviders(<RegisterProviderWizard />);
-    const selfHosted = screen.getByRole('radiogroup', { name: 'Self-hosted' });
+    const selfHosted = await screen.findByRole('radiogroup', { name: 'Self-hosted' });
     expect(within(selfHosted).getAllByRole('radio').map((radio) => radio.getAttribute('aria-label') ?? radio.textContent)).toHaveLength(5);
     expect(within(selfHosted).getByRole('radio', { name: /LM Studio/ })).toBeTruthy();
     expect(within(selfHosted).getByRole('radio', { name: /Custom \(OpenAI-compatible\)/ })).toBeTruthy();
-    expect(within(screen.getByRole('radiogroup', { name: 'Cloud' })).getAllByRole('radio')).toHaveLength(5);
+    const cloud = screen.getByRole('radiogroup', { name: 'Cloud' });
+    expect(within(cloud).getAllByRole('radio')).toHaveLength(8);
+    // TASK-1185: the speech-only vendors are offered again.
+    for (const vendor of [/^Sarvam/, /^Azure Speech/, /^Azure AI Foundry/]) expect(within(cloud).getByRole('radio', { name: vendor })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Choose a type to continue')).toBeTruthy();
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('Step 1 · Type — only registered engines (TASK-1188 OD-7)', () => {
+  const engine = (engineType: string) => ENGINES.find((entry) => entry.engineType === engineType)!;
+
+  it('offers a self-hosted type only when an engine of that type is registered; cloud vendors are unchanged', async () => {
+    stubProviderFetch({ engines: [engine('lmstudio'), engine('vllm')] });
+    renderWithProviders(<RegisterProviderWizard />);
+    const selfHosted = await screen.findByRole('radiogroup', { name: 'Self-hosted' });
+    expect(within(selfHosted).getAllByRole('radio')).toHaveLength(2);
+    expect(within(selfHosted).getByRole('radio', { name: /LM Studio/ })).toBeTruthy();
+    expect(within(selfHosted).getByRole('radio', { name: /HOPE vLLM/ })).toBeTruthy();
+    expect(within(selfHosted).queryByRole('radio', { name: /Ollama/ })).toBeNull();
+    expect(within(selfHosted).queryByRole('radio', { name: /llama\.cpp/ })).toBeNull();
+    expect(within(selfHosted).queryByRole('radio', { name: /Custom/ })).toBeNull();
+    expect(within(screen.getByRole('radiogroup', { name: 'Cloud' })).getAllByRole('radio')).toHaveLength(8);
+  });
+
+  it('says so when no engine is registered, instead of listing the static types', async () => {
+    stubProviderFetch({ engines: [] });
+    renderWithProviders(<RegisterProviderWizard />);
+    expect(await screen.findByText('No inference engines are registered.')).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'Self-hosted' })).toBeNull();
+    expect(within(screen.getByRole('radiogroup', { name: 'Cloud' })).getAllByRole('radio')).toHaveLength(8);
   });
 });
 
@@ -64,7 +93,7 @@ describe('Self-hosted happy path', () => {
   it('connects, tests, discovers, and registers the provider and the picked models', async () => {
     const calls = stub(() => testResult({ ok: true, message: 'Connected — key accepted', discoveredModels: ['llama-3.3-70b-instruct', 'mistral-small-3.2'], discoveredCapabilities: { 'mistral-small-3.2': { contextLength: 32768 } } }));
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/LM Studio/);
+    await chooseType(/LM Studio/);
 
     expect(screen.getByRole('heading', { name: 'Connect to LM Studio' })).toBeTruthy();
     expect(screen.getByText(/Self-hosted: patient data is sent as is/)).toBeTruthy();
@@ -116,7 +145,7 @@ describe('Choose models — F-8', () => {
   it('starts with nothing selected, treats embedding ids as embeddings, and hides malformed ids', async () => {
     stub(() => testResult({ ok: true, message: 'ok', discoveredModels: ['qwen2.5-7b', 'text-embedding-nomic-embed-text-v1.5', 'gemma-4-e4b-it-qat@?'] }));
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/LM Studio/);
+    await chooseType(/LM Studio/);
     fillConnect();
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     const table = await screen.findByRole('table', { name: 'Models to register' });
@@ -134,7 +163,7 @@ describe('Choose models — F-8', () => {
   it('keeps the admin’s choices when the connection is tested again', async () => {
     stub(() => testResult({ ok: true, message: 'ok', discoveredModels: ['a-model', 'b-model'] }));
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/HOPE vLLM/);
+    await chooseType(/HOPE vLLM/);
     fillConnect();
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     const table = await screen.findByRole('table', { name: 'Models to register' });
@@ -150,7 +179,7 @@ describe('Done page footer — F-7', () => {
   it('does not say entries are kept when going back once the provider is registered', async () => {
     stub(() => testResult({ ok: true, message: 'ok' }));
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/Ollama/);
+    await chooseType(/Ollama/);
     fillConnect();
     expect(screen.getByText('Entries are kept when you go back')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save without testing' }));
@@ -164,7 +193,7 @@ describe('Test errors (board AIProviders-Register-Errors)', () => {
   it('unreachable: says so, offers Try again, Edit details and Save without testing', async () => {
     stub(() => testResult({ ok: false, message: 'Could not reach endpoint: timeout after 10 s', probe: 'reachability' }));
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/LM Studio/);
+    await chooseType(/LM Studio/);
     fillConnect();
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     expect(await screen.findByText('HOPE can’t reach this address.')).toBeTruthy();
@@ -178,7 +207,7 @@ describe('Test errors (board AIProviders-Register-Errors)', () => {
     let attempt = 0;
     const calls = stub(() => (++attempt === 1 ? testResult({ ok: false, message: 'Rejected — invalid key' }) : testResult({ ok: true, message: 'ok', discoveredModels: ['a'] })));
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/HOPE vLLM/);
+    await chooseType(/HOPE vLLM/);
     fillConnect();
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     expect(await screen.findByText('The provider rejected the API key.')).toBeTruthy();
@@ -191,7 +220,7 @@ describe('Test errors (board AIProviders-Register-Errors)', () => {
   it('no model list: lets the admin type model ids by hand', async () => {
     stub(() => testResult({ ok: true, message: 'Endpoint reachable, but it lists no models in the standard form.', probe: 'reachability' }));
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/Custom \(OpenAI-compatible\)/);
+    await chooseType(/Custom \(OpenAI-compatible\)/);
     fillConnect();
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     expect(await screen.findByText('The provider doesn’t list its models.')).toBeTruthy();
@@ -211,7 +240,7 @@ describe('Test errors (board AIProviders-Register-Errors)', () => {
           : undefined,
     );
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/HOPE vLLM/);
+    await chooseType(/HOPE vLLM/);
     fillConnect();
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     await screen.findByRole('table', { name: 'Models to register' });
@@ -225,7 +254,7 @@ describe('Test errors (board AIProviders-Register-Errors)', () => {
   it('save without testing: confirms, saves as Not tested, registers no models', async () => {
     const calls = stub(() => testResult({ ok: true, message: 'ok' }));
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/Ollama/);
+    await chooseType(/Ollama/);
     fillConnect();
     fireEvent.click(screen.getByRole('button', { name: 'Save without testing' }));
     const dialog = await screen.findByRole('alertdialog');
@@ -242,7 +271,7 @@ describe('Cloud vendor', () => {
   it('saves one row per capability under the vendor id and registers no models here', async () => {
     const calls = stub(() => testResult({ ok: true, message: 'Connected — key accepted', discoveredModels: ['claude-sonnet-5-5'] }));
     renderWithProviders(<RegisterProviderWizard />);
-    chooseType(/Anthropic/);
+    await chooseType(/Anthropic/);
     expect(screen.getByRole('heading', { name: 'Connect to Anthropic' })).toBeTruthy();
     expect(screen.getByText(/Cloud: patient data is pseudonymized/)).toBeTruthy();
     expect((screen.getByLabelText('Slug') as HTMLInputElement).readOnly).toBe(true);

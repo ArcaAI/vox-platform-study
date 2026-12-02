@@ -7,6 +7,7 @@ import { AgentTrajectoryStepRepository } from '../../../repositories/generated/c
 import { AiModelRepository } from '../../../repositories/generated/core/AiModelRepository';
 import { AiPriceBookRepository } from '../../../repositories/generated/core/AiPriceBookRepository';
 import { AiProviderConnectionRepository } from '../../../repositories/generated/core/AiProviderConnectionRepository';
+import { InferenceEngineRepository } from '../../../repositories/generated/core/InferenceEngineRepository';
 import { WorkflowWebhookSecretRepository } from '../../../repositories/generated/core/WorkflowWebhookSecretRepository';
 import { ServiceAccountRepository } from '../../../repositories/generated/core/ServiceAccountRepository';
 import { AiRoutingPolicyRepository } from '../../../repositories/generated/core/AiRoutingPolicyRepository';
@@ -21,6 +22,7 @@ import { AiActivityRunRepository } from '../../../repositories/generated/core/Ai
 import { AiInferenceAttemptRepository } from '../../../repositories/generated/core/AiInferenceAttemptRepository';
 import { AiProviderConnectionActionRepository } from '../../../repositories/generated/core/AiProviderConnectionActionRepository';
 import { TenantAiOptOutRepository } from '../../../repositories/generated/core/TenantAiOptOutRepository';
+import { ProviderSpendCapRepository } from '../../../repositories/generated/core/ProviderSpendCapRepository';
 import { GuardrailEvaluationRepository } from '../../../repositories/generated/core/GuardrailEvaluationRepository';
 import { GuardrailNoticeRepository } from '../../../repositories/generated/core/GuardrailNoticeRepository';
 import { GuardrailPolicyRevisionRepository } from '../../../repositories/generated/core/GuardrailPolicyRevisionRepository';
@@ -202,6 +204,7 @@ const repositories = [
   // Config-plane core — provider endpoints/credentials + runtime
   // hyperparameter profiles. Both are SYSTEM-shared read models.
   AiProviderConnectionRepository,
+  InferenceEngineRepository,
   // TASK-864 — the inbound workflow webhook trigger's per-definition secret.
   WorkflowWebhookSecretRepository,
   // The ordered N-way candidate chain per (tenant, taskKey, policyVersion)
@@ -346,6 +349,8 @@ const repositories = [
   // TASK-1166 — platform actions on tenant endpoints (append-only) and tenant opt-outs.
   AiProviderConnectionActionRepository,
   TenantAiOptOutRepository,
+  // TASK-1188 C-4 — monthly caps on a tenant's platform-funded provider spend.
+  ProviderSpendCapRepository,
   // TASK-1050 — guardrail evaluations (append-only), client notices, platform policy revisions.
   GuardrailEvaluationRepository,
   GuardrailNoticeRepository,

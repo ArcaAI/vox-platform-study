@@ -116,8 +116,8 @@ import { markGeneratedItemFromNotices, textGenerationNotices } from '../../guard
 import type { GuardrailNotice } from '@arcaai/types';
 import type { PromptResolutionTier } from '../prompt/prompt-resolution.service';
 import { namedEntityPropsFromNlp, type NlpNamedEntity } from '../shared/namedEntityFromNlp';
-import { resolveNerModelInjection } from '../shared/resolveNerModelSelection';
-import { buildNerUsageEvent, nerDevice, nerInferenceMs } from '../shared/nerUsageEvent';
+import { resolveNerModelSelection } from '../shared/resolveNerModelSelection';
+import { buildNerUsageEvent, jsonBodyBytes, nerDevice, nerInferenceMs } from '../shared/nerUsageEvent';
 import { stampContentCounters } from '../shared/contentCounters';
 import {
   markGeneratedItemFromOutputLanguage,
@@ -313,7 +313,7 @@ export class SummaryService extends BaseService implements ISummaryService {
     // trajectory failure never rolls back the (delivered) summary.
     @Optional() @Inject(IAgentTrajectoryService) private readonly trajectoryService?: IAgentTrajectoryService,
     // Resolves the SYSTEM `nlp.ner` routing election for injection into the
-    // synchronous extractEntities NLP call (`resolveNerModelInjection`).
+    // synchronous extractEntities NLP call (`resolveNerModelSelection`).
     // Optional + trailing so existing positional test fixtures keep compiling;
     // absent ⇒ the NER hop is refused with a 503 naming the key (fail-closed).
     @Optional() @Inject(IAiRoutingPolicyService) private readonly routingPolicies?: IAiRoutingPolicyService,
@@ -1894,6 +1894,11 @@ export class SummaryService extends BaseService implements ISummaryService {
             inferenceMs: nerInferenceMs(nerResponse.inference_ms),
             totalMs: nlpWallClockMs,
             device: nerDevice(nerResponse.device),
+            // TASK-1188 — the served row's deployment (was a SELF_HOSTED literal); unstated ⇒ SELF_HOSTED.
+            deployment: nerResponse.deploymentKind,
+            // TASK-1188 H1 — the gateway ↔ nlp hop, the only network this in-process call spends.
+            hopRequestBytes: nerResponse.hopRequestBytes,
+            hopResponseBytes: nerResponse.hopResponseBytes,
             // TASK-957 F-8 — this hop is reached from exactly one place: a
             // consultation's context item. The agent NER route and the
             // playground bench declare their own.
@@ -2283,6 +2288,11 @@ export class SummaryService extends BaseService implements ISummaryService {
      * post rather than leaving this unknown.
      */
     modelUsed: string;
+    /** TASK-1188 — `AiModel.deploymentKind` of the elected `nlp.ner` row, for the usage row. */
+    deploymentKind: AiDeploymentKind | null;
+    /** TASK-1188 H1 — JSON body bytes sent to / received from nlp on this hop. */
+    hopRequestBytes: number | null;
+    hopResponseBytes: number | null;
     /**
      * TASK-999 (D-2(c)) — the two metering fields `apps/nlp` reports about ITSELF, already
      * present on the wire and already spread into this return value; they were simply not
@@ -2299,25 +2309,29 @@ export class SummaryService extends BaseService implements ISummaryService {
       // just the playground. Fail-CLOSED: an unresolved key throws a 503 naming
       // `nlp.ner` here, rather than posting without `model_name` and taking the
       // same 503 back from NLP one hop later, attributed to the wrong thing.
-      const modelSelection = await resolveNerModelInjection(this.routingPolicies, this.clsService, this.logger);
+      const selection = await resolveNerModelSelection(this.routingPolicies, this.clsService, this.logger);
+      const modelSelection = selection.injection;
       // /738: this call sent NO headers object at all — neither the
       // service token (so it only ever worked against an NLP with the empty-token
       // dev bypass) nor the tenant. NLP delegates tenant-scoped classification on
       // to Text, so an absent tenant propagates two hops before resolving the
       // platform default, silently.
       const serviceToken = await resolveInternalAccessToken(this.secretsService, 'NLP_SERVICE_TOKEN');
-      const response = await this.httpService.axiosRef.post(
-        `${this.nlpServiceUrl}/api/v1/classify/tokens`,
-        { text, ...modelSelection },
-        {
-          headers: internalServiceHeaders({
-            serviceToken,
-            tenantId: this.tenantId,
-            tenantlessReason: TENANTLESS.PLATFORM_OPERATOR,
-          }),
-        },
-      );
-      return { ...response.data, modelUsed: modelSelection.model_name };
+      const nerRequest = { text, ...modelSelection };
+      const response = await this.httpService.axiosRef.post(`${this.nlpServiceUrl}/api/v1/classify/tokens`, nerRequest, {
+        headers: internalServiceHeaders({
+          serviceToken,
+          tenantId: this.tenantId,
+          tenantlessReason: TENANTLESS.PLATFORM_OPERATOR,
+        }),
+      });
+      return {
+        ...response.data,
+        modelUsed: modelSelection.model_name,
+        deploymentKind: selection.deploymentKind,
+        hopRequestBytes: jsonBodyBytes(nerRequest),
+        hopResponseBytes: jsonBodyBytes(response.data),
+      };
     } catch (error) {
       // see `callTextWithTenantFallback`: rethrow the cause, let the
       // gateway boundary classify and build the body. Composing a message here

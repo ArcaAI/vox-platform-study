@@ -134,3 +134,32 @@ export interface UpsertTenantFrontendConfigRequest {
   /** OCC token for updates of an existing row (omit on first upsert). */
   expectedVersion?: number;
 }
+
+// ── Reference-set sync (TASK-890 §3.4; TASK-1188 J4) ──────────────────────────────────────────────
+
+export type ReferenceSetSyncMode = 'missing-only' | 'refresh-locked';
+
+export interface ReferenceSetKindOutcome {
+  added: number;
+  skipped: number;
+  failed: number;
+}
+
+/** TASK-1188 J4 — one copied agent bound (selected model or fallback) to a model the tenant may not use. */
+export interface ReferenceSetModelFlag {
+  agentSlug: string;
+  modelSlug: string;
+  binding: 'primary' | 'fallback';
+  /** The gate reason, e.g. `NOT_PUBLISHED`, `NOT_IN_PLAN`. */
+  reason: string;
+}
+
+/** `POST admin/tenants/:id/reference-set/sync` → what the run did, per kind. */
+export interface ReferenceSetSummary {
+  tenantId: string;
+  mode: ReferenceSetSyncMode;
+  kinds: Record<string, ReferenceSetKindOutcome>;
+  warnings: string[];
+  /** Absent from a gateway older than TASK-1188 J4: read as none. */
+  modelFlags?: ReferenceSetModelFlag[];
+}

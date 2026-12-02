@@ -16,6 +16,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { TtsPlaybackPlayer } from '../core/TtsPlaybackPlayer';
+import {
+  TICKET_STORE_RETRY_MAX_ATTEMPTS,
+  WS_TRY_AGAIN_LATER_CLOSE_CODE,
+  retryAfterMsFromCloseReason,
+  retryHintOfMintError,
+  ticketStoreRetryDelayMs,
+} from '../core/ticketStoreRetry';
 import { useAgenticStore } from '../store';
 
 export interface TtsStreamOptions {
@@ -47,6 +54,20 @@ interface ServerMessage {
 
 const STREAM_PATH = '/ws/tts/stream';
 
+/**
+ * TASK-1184 W8 F8 (OD-W7-46) — the gateway asked to "try again later": a 1013 handshake close
+ * (`TICKET_STORE_UNAVAILABLE`) or a 503 ticket mint. `hintMs` is its retry hint, `null` when it named none.
+ */
+class TryAgainLater extends Error {
+  constructor(
+    readonly hintMs: number | null,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'TryAgainLater';
+  }
+}
+
 function toWsBase(apiClient: { getWsUrl(): string | undefined; getBaseUrl(): string }): string {
   const explicit = apiClient.getWsUrl();
   if (explicit) return explicit.replace(/\/+$/, '');
@@ -73,7 +94,11 @@ export function useTtsStream(): UseTtsStream {
   const wsRef = useRef<WebSocket | null>(null);
   const playerRef = useRef<TtsPlaybackPlayer | null>(null);
 
+  // TASK-1184 W8 F8 — bumped by `close()`, so a retry wait that outlives it never reopens.
+  const generationRef = useRef(0);
+
   const close = useCallback(async (): Promise<void> => {
+    generationRef.current += 1;
     const ws = wsRef.current;
     wsRef.current = null;
     if (ws && (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING)) {
@@ -95,90 +120,132 @@ export function useTtsStream(): UseTtsStream {
     async (options: TtsStreamOptions): Promise<void> => {
       if (!apiClient) throw new Error('SDK not initialized');
       await close(); // tear down any prior stream first
+      const generation = generationRef.current;
       setError(null);
       setConnecting(true);
 
+      // One session for every attempt: a retry mints a FRESH ticket for the same `tts_session` scope.
       const sessionId = globalThis.crypto?.randomUUID?.() ?? `tts-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 
-      let ticket: string;
-      try {
-        const res = await apiClient.post<{ ticket: string }>('/auth/stream-ticket', {
-          scope: `tts_session:${sessionId}`,
+      /** One attempt: mint a ticket, open the socket, resolve on `ready`. */
+      const connectOnce = async (): Promise<void> => {
+        let ticket: string;
+        try {
+          const res = await apiClient.post<{ ticket: string }>('/auth/stream-ticket', {
+            scope: `tts_session:${sessionId}`,
+          });
+          ticket = res.ticket;
+          if (!ticket) throw new Error('stream-ticket returned no ticket');
+        } catch (err) {
+          // A 503 mint (the ticket store is down) is retryable; anything else rejects open().
+          const retry = retryHintOfMintError(err);
+          if (retry) throw new TryAgainLater(retry.hintMs, err instanceof Error ? err.message : String(err));
+          throw err;
+        }
+
+        const url = `${toWsBase(apiClient)}${STREAM_PATH}?sessionId=${encodeURIComponent(sessionId)}&ticket=${encodeURIComponent(ticket)}`;
+
+        await new Promise<void>((resolve, reject) => {
+          const ws = new WebSocket(url);
+          ws.binaryType = 'arraybuffer';
+          wsRef.current = ws;
+          let ready = false;
+          let settled = false;
+
+          /** Before `ready`: reject the attempt (the caller decides whether to retry). After: surface + tear down. */
+          const fail = (e: Error) => {
+            if (!ready) {
+              if (settled) return;
+              settled = true;
+              if (wsRef.current === ws) wsRef.current = null;
+              try {
+                ws.close();
+              } catch {
+                /* already closing */
+              }
+              reject(e);
+            } else {
+              setError(e);
+              void close();
+            }
+          };
+
+          ws.onopen = () => {
+            ws.send(
+              JSON.stringify({
+                type: 'init',
+                voice: options.voice,
+                format: 'pcm',
+                speed: options.speed ?? 1.0,
+              }),
+            );
+          };
+
+          ws.onmessage = (event: MessageEvent) => {
+            if (typeof event.data !== 'string') {
+              // Binary PCM frame.
+              const bytes = new Uint8Array(event.data as ArrayBuffer);
+              playerRef.current?.enqueuePcm16(bytes);
+              return;
+            }
+            let msg: ServerMessage;
+            try {
+              msg = JSON.parse(event.data) as ServerMessage;
+            } catch {
+              return;
+            }
+            if (msg.type === 'ready') {
+              void (async () => {
+                const player = new TtsPlaybackPlayer({ onEnded: () => setStreaming(false) });
+                playerRef.current = player;
+                await player.start();
+                ready = true;
+                settled = true;
+                setConnecting(false);
+                setStreaming(true);
+                resolve();
+              })().catch((err) => fail(err instanceof Error ? err : new Error(String(err))));
+            } else if (msg.type === 'done') {
+              playerRef.current?.end();
+            } else if (msg.type === 'error') {
+              fail(new Error(msg.message || msg.code || 'tts stream error'));
+            }
+          };
+
+          ws.onerror = () => fail(new Error('tts websocket error'));
+          ws.onclose = (event?: CloseEvent) => {
+            if (ready) return;
+            // TASK-1184 W8 F8 — 1013 is the gateway's "try again later" (the ticket store is down);
+            // every other close before ready (4401 included) stays terminal.
+            if (event?.code === WS_TRY_AGAIN_LATER_CLOSE_CODE) {
+              fail(new TryAgainLater(retryAfterMsFromCloseReason(event.reason), 'tts websocket: the gateway asked to try again later'));
+            } else {
+              fail(new Error('tts websocket closed before ready'));
+            }
+          };
         });
-        ticket = res.ticket;
-        if (!ticket) throw new Error('stream-ticket returned no ticket');
-      } catch (err) {
-        setConnecting(false);
-        const e = err instanceof Error ? err : new Error(String(err));
-        setError(e);
-        throw e;
-      }
+      };
 
-      const url = `${toWsBase(apiClient)}${STREAM_PATH}?sessionId=${encodeURIComponent(sessionId)}&ticket=${encodeURIComponent(ticket)}`;
-
-      await new Promise<void>((resolve, reject) => {
-        const ws = new WebSocket(url);
-        ws.binaryType = 'arraybuffer';
-        wsRef.current = ws;
-        let ready = false;
-
-        const fail = (e: Error) => {
-          if (!ready) {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await connectOnce();
+          return;
+        } catch (err) {
+          const cancelled = generationRef.current !== generation;
+          if (!cancelled && err instanceof TryAgainLater && attempt < TICKET_STORE_RETRY_MAX_ATTEMPTS) {
+            await new Promise((r) => setTimeout(r, ticketStoreRetryDelayMs(attempt + 1, err.hintMs)));
+            if (generationRef.current === generation) continue;
+          }
+          const e =
+            generationRef.current !== generation ? new Error('tts stream closed before ready') : err instanceof Error ? err : new Error(String(err));
+          if (generationRef.current === generation) {
             setConnecting(false);
             setError(e);
-            reject(e);
-          } else {
-            setError(e);
+            void close();
           }
-          void close();
-        };
-
-        ws.onopen = () => {
-          ws.send(
-            JSON.stringify({
-              type: 'init',
-              voice: options.voice,
-              format: 'pcm',
-              speed: options.speed ?? 1.0,
-            }),
-          );
-        };
-
-        ws.onmessage = (event: MessageEvent) => {
-          if (typeof event.data !== 'string') {
-            // Binary PCM frame.
-            const bytes = new Uint8Array(event.data as ArrayBuffer);
-            playerRef.current?.enqueuePcm16(bytes);
-            return;
-          }
-          let msg: ServerMessage;
-          try {
-            msg = JSON.parse(event.data) as ServerMessage;
-          } catch {
-            return;
-          }
-          if (msg.type === 'ready') {
-            void (async () => {
-              const player = new TtsPlaybackPlayer({ onEnded: () => setStreaming(false) });
-              playerRef.current = player;
-              await player.start();
-              ready = true;
-              setConnecting(false);
-              setStreaming(true);
-              resolve();
-            })().catch((err) => fail(err instanceof Error ? err : new Error(String(err))));
-          } else if (msg.type === 'done') {
-            playerRef.current?.end();
-          } else if (msg.type === 'error') {
-            fail(new Error(msg.message || msg.code || 'tts stream error'));
-          }
-        };
-
-        ws.onerror = () => fail(new Error('tts websocket error'));
-        ws.onclose = () => {
-          if (!ready) fail(new Error('tts websocket closed before ready'));
-        };
-      });
+          throw e;
+        }
+      }
     },
     [apiClient, close],
   );

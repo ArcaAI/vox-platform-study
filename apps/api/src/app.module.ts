@@ -97,6 +97,7 @@ import { AgentPromotionModule } from './modules/agent-promotion/agent-promotion.
 import { DnaWritingStyleModule } from './modules/dna-writing-style/dna-writing-style.module';
 import { PromptInspectorModule } from './modules/prompt-inspector/prompt-inspector.module';
 import { EntitlementsApiModule } from './modules/entitlements/entitlements.module';
+import { ProviderSpendCapApiModule } from './modules/provider-spend-cap/provider-spend-cap.module';
 // billing: SELL rate card + invoice lifecycle + tenant self-service reads.
 import { BillingApiModule } from './modules/billing/billing.module';
 // usage analytics: admin/global + tenant self-service reads over the ledger rollups.
@@ -115,6 +116,7 @@ import { TenantIdpConfigModule } from './modules/tenant-idp-config/tenant-idp-co
 import { HealthModule } from './modules/health/health.module';
 import { InternalModule } from './modules/internal/internal.module';
 import { ServiceReleaseModule } from './modules/service-release/service-release.module';
+import { PlatformAlertModule } from './modules/platform-alert/platform-alert.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
 // /admin/notifications (read/update/delete over system-emitted rows).
 import { NotificationModule } from './modules/notification/notification.module';
@@ -527,6 +529,9 @@ const featureModules: any[] = [
   // /admin/entitlements/* (super-admin matrix/override/kill-switch/downgrade)
   // + /tenants/me/entitlements (tenant self-snapshot). All entitlements endpoints live here.
   EntitlementsApiModule,
+  // TASK-1188 C-4 — /admin/tenants/:tenantId/spend-caps (platform-governed provider spend caps)
+  // + /tenants/me/spend-caps (the tenant's own read).
+  ProviderSpendCapApiModule,
   // /admin/billing/rate-card + /admin/billing/invoices + /tenants/me/{invoices,spend} —
   // SELL rate card (supersede-only) and the invoice engine.
   BillingApiModule,
@@ -552,6 +557,8 @@ const featureModules: any[] = [
   HealthModule,
   InternalModule,
   ServiceReleaseModule,
+  // TASK-1188 G1 — POST /internal/alerts/alertmanager (Alertmanager → platform-admin inbox).
+  PlatformAlertModule,
   MonitoringModule,
   // /admin/notifications (read/update/delete; no admin POST).
   NotificationModule,

@@ -144,6 +144,9 @@ export const RECOGNISED_SERVICE_TOKEN_GUARD_NAMES: ReadonlySet<string> = new Set
   'InternalServiceTokenGuard',
   'HarnessServiceTokenGuard',
   'ServiceReleaseTokenGuard',
+  // TASK-1188 Phase 1: the dedicated Alertmanager webhook secret (vault-kv `alertmanager-webhook`),
+  // constant-time and fail-closed, reachable only by `/internal/alerts/alertmanager`.
+  'AlertmanagerWebhookTokenGuard',
 ]);
 
 /**

@@ -496,7 +496,11 @@ test-stt:
     - job: lint-python
       optional: true
   variables:
-    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+    # Dependencies come from uv.lock (uv sync --frozen), the resolution the images
+    # ship (TASK-1184 OD-W7-18). An unpinned pip install drifted past the lock.
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+    UV_LINK_MODE: copy
+    UV_PYTHON_DOWNLOADS: never
     # One Vault path can feed several env names — the aliases below are the
     # same credential under different reader-specific names, exactly as the
     # $CI_DATABASE_URL fan-out already is.
@@ -509,20 +513,18 @@ test-stt:
     REDIS_URL: $CI_REDIS_URL
     TEST_REDIS_URL: $CI_REDIS_URL
   cache:
-    - key: pip-stt
+    - key: uv-stt
       paths:
-        - .pip-cache/
+        - .uv-cache/
       policy: pull-push
       fallback_keys:
-        - pip-$CI_DEFAULT_BRANCH
+        - uv-$CI_DEFAULT_BRANCH
   script:
     - echo "── Test infra → PostgreSQL=${CI_DATABASE_URL:+set} Redis=${CI_REDIS_URL:+set} ──"
-    - pip install --quiet --retries 5 --timeout 120 packages/py-runtime-models
-    - pip install --quiet --retries 5 --timeout 120 packages/py-env
-    - pip install --quiet --retries 5 --timeout 120 packages/py-obs
-    - pip install --quiet --retries 5 --timeout 120 packages/py-otel
+    - pip install --quiet --retries 5 --timeout 120 "uv==0.11.33"
+    - uv sync --frozen --package stt --extra test --no-dev
+    - export PATH="$CI_PROJECT_DIR/.venv/bin:$PATH"
     - cd apps/stt
-    - pip install --quiet --retries 5 --timeout 120 ".[test]"
     - python -m pytest tests/unit/ -v --tb=short --junitxml=../../junit-stt.xml
     - python -m pytest tests/ -v --tb=short --junitxml=../../junit-stt.xml --ignore=tests/e2e/ --ignore=tests/integration/ -x
     # TASK-985 QW-12 — the geometry-parity gate is the ONE tests/integration/
@@ -676,7 +678,11 @@ test-text:
     - job: lint-python
       optional: true
   variables:
-    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+    # Dependencies come from uv.lock (uv sync --frozen), the resolution the images
+    # ship (TASK-1184 OD-W7-18). An unpinned pip install drifted past the lock.
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+    UV_LINK_MODE: copy
+    UV_PYTHON_DOWNLOADS: never
     VAULT_SECRETS: >-
       ci/DATABASE_URL=DATABASE_URL
       ci/DATABASE_URL=TEST_DATABASE_URL
@@ -695,24 +701,21 @@ test-text:
     CELERY_BROKER_URL: $CI_REDIS_URL
     CELERY_RESULT_BACKEND: $CI_REDIS_URL
   cache:
-    - key: pip-text
+    - key: uv-text
       paths:
-        - .pip-cache/
+        - .uv-cache/
       policy: pull-push
       fallback_keys:
-        - pip-$CI_DEFAULT_BRANCH
+        - uv-$CI_DEFAULT_BRANCH
   script:
     - echo "── Test infra → PostgreSQL=${CI_DATABASE_URL:+set} Redis=${CI_REDIS_URL:+set} ──"
-    - pip install --quiet --retries 5 --timeout 120 packages/py-runtime-models
-    - pip install --quiet --retries 5 --timeout 120 packages/py-env
-    - pip install --quiet --retries 5 --timeout 120 packages/py-obs
-    - pip install --quiet --retries 5 --timeout 120 packages/py-otel
     # `hope-async-contract` is a workspace path dependency of apps/text
     # and is NOT on any package index, so pip
     # resolves it only if it is installed from the repo first.
-    - pip install --quiet --retries 5 --timeout 120 packages/py-async-contract
+    - pip install --quiet --retries 5 --timeout 120 "uv==0.11.33"
+    - uv sync --frozen --package text --extra test --no-dev
+    - export PATH="$CI_PROJECT_DIR/.venv/bin:$PATH"
     - cd apps/text
-    - pip install --quiet --retries 5 --timeout 120 ".[test]"
     - PYTHONPATH=src python -m pytest src/text/tests/ -v --tb=short --junitxml=../../junit-text.xml -x
   artifacts:
     when: always
@@ -788,20 +791,23 @@ test-tts:
     - job: lint-python
       optional: true
   variables:
-    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+    # Dependencies come from uv.lock (uv sync --frozen), the resolution the images
+    # ship (TASK-1184 OD-W7-18). An unpinned pip install drifted past the lock.
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+    UV_LINK_MODE: copy
+    UV_PYTHON_DOWNLOADS: never
   cache:
-    - key: pip-tts
+    - key: uv-tts
       paths:
-        - .pip-cache/
+        - .uv-cache/
       policy: pull-push
       fallback_keys:
-        - pip-$CI_DEFAULT_BRANCH
+        - uv-$CI_DEFAULT_BRANCH
   script:
-    - pip install --quiet --retries 5 --timeout 120 packages/py-runtime-models
-    - pip install --quiet --retries 5 --timeout 120 packages/py-env
-    - pip install --quiet --retries 5 --timeout 120 packages/py-obs
+    - pip install --quiet --retries 5 --timeout 120 "uv==0.11.33"
+    - uv sync --frozen --package tts --extra test --no-dev
+    - export PATH="$CI_PROJECT_DIR/.venv/bin:$PATH"
     - cd apps/tts
-    - pip install --quiet --retries 5 --timeout 120 ".[test]"
     - PYTHONPATH=src python -m pytest src/tts/tests/ -v --tb=short --junitxml=../../junit-tts.xml -x
   artifacts:
     when: always
@@ -831,16 +837,20 @@ test-guardrail:
     - job: lint-python
       optional: true
   variables:
-    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+    # Dependencies come from uv.lock (uv sync --frozen), the resolution the images
+    # ship (TASK-1184 OD-W7-18). An unpinned pip install drifted past the lock.
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+    UV_LINK_MODE: copy
+    UV_PYTHON_DOWNLOADS: never
     VAULT_SECRETS: "ci/REDIS_URL=GUARDRAIL_REDIS_URL"
     GUARDRAIL_REDIS_URL: $CI_REDIS_URL
   cache:
-    - key: pip-guardrail
+    - key: uv-guardrail
       paths:
-        - .pip-cache/
+        - .uv-cache/
       policy: pull-push
       fallback_keys:
-        - pip-$CI_DEFAULT_BRANCH
+        - uv-$CI_DEFAULT_BRANCH
   script:
     - echo "── Test infra → Redis=${CI_REDIS_URL:+set} GLiNER=disabled Ollama=disabled ──"
     # Several suites boot the app (lifespan / `main`), which CONSTRUCTS the Redis
@@ -851,11 +861,10 @@ test-guardrail:
     # construction. These tests never CONNECT — a syntactically valid URL is all they
     # need. A real `CI_REDIS_URL` still wins when one is supplied.
     - export GUARDRAIL_REDIS_URL="${GUARDRAIL_REDIS_URL:-redis://localhost:6379/0}"
-    - pip install --quiet --retries 5 --timeout 120 packages/py-runtime-models
-    - pip install --quiet --retries 5 --timeout 120 packages/py-env
-    - pip install --quiet --retries 5 --timeout 120 packages/py-obs
+    - pip install --quiet --retries 5 --timeout 120 "uv==0.11.33"
+    - uv sync --frozen --package guardrail --extra test --no-dev
+    - export PATH="$CI_PROJECT_DIR/.venv/bin:$PATH"
     - cd apps/guardrail
-    - pip install --quiet --retries 5 --timeout 120 ".[test]"
     - PYTHONPATH=src python -m pytest src/guardrail/tests/ -v --tb=short --junitxml=../../junit-guardrail.xml -x
   artifacts:
     when: always
@@ -891,26 +900,25 @@ test-harness:
     - job: lint-python
       optional: true
   variables:
-    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+    # Dependencies come from uv.lock (uv sync --frozen), the resolution the images
+    # ship (TASK-1184 OD-W7-18). An unpinned pip install drifted past the lock.
+    UV_CACHE_DIR: "$CI_PROJECT_DIR/.uv-cache"
+    UV_LINK_MODE: copy
+    UV_PYTHON_DOWNLOADS: never
   cache:
-    - key: pip-harness
+    - key: uv-harness
       paths:
-        - .pip-cache/
+        - .uv-cache/
       policy: pull-push
       fallback_keys:
-        - pip-$CI_DEFAULT_BRANCH
+        - uv-$CI_DEFAULT_BRANCH
   script:
-    - pip install --quiet --retries 5 --timeout 120 packages/py-runtime-models
-    - pip install --quiet --retries 5 --timeout 120 packages/py-env
-    - pip install --quiet --retries 5 --timeout 120 packages/py-obs
-    # `apps/harness` declares hope-async-contract as a workspace dependency
-    # (pyproject.toml:70,76). It is not on PyPI, so pip resolves it only when it is
-    # installed from the workspace first — exactly as `test-text` already does for
-    # the same package. Without this the job dies at install with
-    # "No matching distribution found for hope-async-contract".
-    - pip install --quiet --retries 5 --timeout 120 packages/py-async-contract
+    # `uv sync` installs the workspace members (hope-async-contract and friends,
+    # not on PyPI) from the tree, at the versions in uv.lock.
+    - pip install --quiet --retries 5 --timeout 120 "uv==0.11.33"
+    - uv sync --frozen --package harness --extra test --extra eval --extra rag --extra guardrails --no-dev
+    - export PATH="$CI_PROJECT_DIR/.venv/bin:$PATH"
     - cd apps/harness
-    - pip install --quiet --retries 5 --timeout 120 ".[test,eval,rag,guardrails]"
     - PYTHONPATH=src python -m pytest src/harness/tests/ -v --tb=short --junitxml=../../junit-harness.xml -x
   artifacts:
     when: always

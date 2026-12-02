@@ -38,19 +38,24 @@
  *
  * The service intentionally treats:
  *   - empty / whitespace `sessionId`  →  null lookup (no existence leak)
- *   - Redis disconnect                →  null lookup (graceful — the
- *                                        interceptor 404s, consistent
- *                                        with every other resolver)
+ *   - store outage on an OWNER read   →  `CacheStoreUnavailableError`
+ *     (`lookupBinding` / `lookupFinalized`; TASK-1184 W8 E6). These read through
+ *     the cache's strict get, so "the store could not answer" (disconnected,
+ *     LOADING, a failed command) is never mistaken for "no binding": callers
+ *     answer it as a retryable 503 / WS 1013, and keep 404 for a real miss.
+ *     It used to read as null, and a live session's refresh-ticket 404'd during
+ *     a Valkey restart (lab E-18 §17 test ii).
  *
  * For a discussion of alternative designs (a nested
  * `/jobs/:id/stream-session/:sessionId` URL, STT returning tenantId
  * on its status endpoint, etc.) see the TSDoc on
  * `TranscriptionJobController.closeStreamSession`.
  */
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 
 import {
   IRedisCacheService,
+  isCacheStoreUnavailableError,
   isSpeakerRole,
   languageResolutionFromWire,
   parseMetadataMarks,
@@ -62,6 +67,18 @@ import {
 } from '@arcaai/applications';
 
 export const STREAM_SESSION_TENANT_KEY_PREFIX = 'stream-session-tenant:';
+
+/** TASK-1184 W8 E6 — the retryable answer when the stream-session owner store cannot be read. */
+export const STREAM_SESSION_STORE_UNAVAILABLE = 'Stream session store is unavailable; retry shortly.';
+
+/**
+ * TASK-1184 W8 E6 — the HTTP answer to an owner-binding read that failed: a store outage becomes a
+ * retryable 503 (the `ExceptionInterceptor` adds `Retry-After`), anything else is returned unchanged
+ * for the caller to rethrow. Never a 404: an outage says nothing about whether the session exists.
+ */
+export function streamSessionLookupFailure(error: unknown): unknown {
+  return isCacheStoreUnavailableError(error) ? new ServiceUnavailableException(STREAM_SESSION_STORE_UNAVAILABLE) : error;
+}
 export const STREAM_SESSION_TENANT_DEFAULT_TTL_SECONDS = 24 * 60 * 60; // 24h
 
 /**
@@ -280,20 +297,26 @@ export class StreamSessionTenantBindingService {
    * Resolve the full `{ tenantId, userId }` binding. Returns null for a
    * missing, corrupt, or tenant-less record (fail-closed — every caller
    * turns null into a 404 / generic WS close).
+   *
+   * TASK-1184 W8 E6 — THROWS `CacheStoreUnavailableError` when the store could not answer: an
+   * outage is not a miss, and must reach the caller as retryable rather than as "no such session".
    */
   async lookupBinding(sessionId: string): Promise<StreamSessionBinding | null> {
     if (!this.isValidSessionId(sessionId)) {
       return null;
     }
-    return this.parseBinding(await this.cache.get(this.key(sessionId)));
+    return this.parseBinding(await this.cache.getStrict(this.key(sessionId)));
   }
 
-  /** BUG-036 — the owner of a session `clear()` finalized within the last hour, or null. */
+  /**
+   * BUG-036 — the owner of a session `clear()` finalized within the last hour, or null.
+   * Throws `CacheStoreUnavailableError` on a store outage, exactly like {@link lookupBinding}.
+   */
   async lookupFinalized(sessionId: string): Promise<StreamSessionBinding | null> {
     if (!this.isValidSessionId(sessionId)) {
       return null;
     }
-    return this.parseBinding(await this.cache.get(this.finalizedKey(sessionId)));
+    return this.parseBinding(await this.cache.getStrict(this.finalizedKey(sessionId)));
   }
 
   private parseBinding(raw: unknown): StreamSessionBinding | null {

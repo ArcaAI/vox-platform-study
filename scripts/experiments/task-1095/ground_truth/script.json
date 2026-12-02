@@ -1,0 +1,308 @@
+{
+ "_note": "Synthetic patient, no real PHI. D=doctor mic (Daniel en_GB), P=patient mic (Rishi en_IN), F=patient's wife on the patient mic (Moira en_IE). Directives: {pause:sec}, {note:text}, {hold:sec}, {attach:file}",
+ "e1": [
+  [
+   "D",
+   "Good morning, please have a seat. How are you today?"
+  ],
+  [
+   "P",
+   "Good morning doctor. I am okay, a bit tired. The traffic was terrible this morning."
+  ],
+  [
+   "D",
+   "It always is at this hour. So, what brings you in today?"
+  ],
+  [
+   "P",
+   "For the last two days I have had a tightness in my chest. It comes when I climb the stairs to my office, it is on the second floor."
+  ],
+  [
+   "D",
+   "How long does the tightness last, and does it go anywhere, to your arm or jaw?"
+  ],
+  [
+   "P",
+   "It lasts maybe five minutes and goes away when I sit down. It does not go to my arm. Sometimes I feel a little short of breath with it."
+  ],
+  [
+   "D",
+   "Any sweating, palpitations, or fainting with these episodes?"
+  ],
+  [
+   "P",
+   "No sweating and no fainting. Palpitations, no."
+  ],
+  [
+   "D",
+   "Have you had any chest pain at rest, or at night while sleeping?"
+  ],
+  [
+   "P",
+   "No, only when I walk fast or climb."
+  ],
+  [
+   "D",
+   "Okay. Do you have any allergies to medicines?"
+  ],
+  [
+   "P",
+   "Yes, penicillin. I get a rash all over my body."
+  ],
+  [
+   "D",
+   "Noted, allergic to penicillin with a rash. What medicines are you taking at the moment?"
+  ],
+  [
+   "P",
+   "Metformin five hundred milligrams twice a day for diabetes, and atorvastatin ten milligrams at night."
+  ],
+  [
+   "D",
+   "Sorry, did you say atorvastatin twenty?"
+  ],
+  [
+   "P",
+   "No doctor, ten milligrams. Only ten."
+  ],
+  [
+   "D",
+   "Fine, atorvastatin ten milligrams at night. Do you smoke or drink alcohol?"
+  ],
+  [
+   "P",
+   "I stopped smoking five years ago. I drink only occasionally, at weddings."
+  ],
+  [
+   "D",
+   "Is there any family history of heart disease, like your parents or brothers having heart attacks?"
+  ],
+  [
+   "P",
+   "No, no family history of heart disease. My mother had diabetes."
+  ],
+  {
+   "pause": 8
+  },
+  [
+   "F",
+   "Doctor, he also gets breathless at night sometimes. I have noticed it."
+  ],
+  [
+   "D",
+   "Thank you, that is helpful. Do you need extra pillows to sleep?"
+  ],
+  [
+   "P",
+   "No, one pillow is enough. The breathlessness at night is rare."
+  ],
+  {
+   "note": "Clinician case note: wife reports occasional nocturnal breathlessness; patient denies orthopnoea."
+  },
+  [
+   "D",
+   "Now let me examine you. The nurse measured your blood pressure at one fifty two over ninety four, and your pulse is eighty eight."
+  ],
+  [
+   "D",
+   "Your heart sounds are normal, no murmur. The chest is clear on both sides. There is no swelling in your legs."
+  ],
+  [
+   "D",
+   "So, the tightness on exertion could be angina, which means the heart is not getting enough blood when it works harder. It could also be something less serious, but we must rule out the heart first."
+  ],
+  [
+   "P",
+   "Is it a heart attack, doctor?"
+  ],
+  [
+   "D",
+   "I do not think you are having a heart attack now, but we need tests. I am ordering an E C G and a troponin blood test today, and an H b A one c for your diabetes."
+  ],
+  [
+   "D",
+   "I am also starting aspirin seventy five milligrams once daily, after food."
+  ],
+  [
+   "P",
+   "Okay. Is aspirin safe with my other tablets?"
+  ],
+  [
+   "D",
+   "Yes, it is safe with metformin and atorvastatin. Take it after breakfast."
+  ],
+  [
+   "D",
+   "Very important. If the chest pain comes at rest, lasts more than fifteen minutes, or you feel sweaty or faint, go straight to the emergency department. Do not wait."
+  ],
+  [
+   "P",
+   "Understood, I will go to the emergency department if that happens."
+  ],
+  [
+   "D",
+   "Please avoid climbing stairs quickly and heavy exercise until we have the results. Please come back to me today with the results."
+  ],
+  [
+   "P",
+   "Thank you doctor. I will come back after the tests."
+  ],
+  {
+   "hold": 30
+  }
+ ],
+ "e2": [
+  [
+   "D",
+   "Welcome back. Please sit down. Did the tests go smoothly?"
+  ],
+  [
+   "P",
+   "Yes doctor, it took some time at the lab but it is done."
+  ],
+  [
+   "D",
+   "Good. Your E C G is normal, no signs of a heart attack. The troponin is twelve, which is normal."
+  ],
+  [
+   "P",
+   "That is a relief."
+  ],
+  [
+   "D",
+   "Your H b A one c is nine point two percent, so your diabetes is not well controlled."
+  ],
+  [
+   "P",
+   "I have not been careful with sweets recently, I must admit."
+  ],
+  [
+   "D",
+   "I understand. How is the chest tightness since this morning?"
+  ],
+  [
+   "P",
+   "A little better. I have not climbed stairs since then."
+  ],
+  [
+   "D",
+   "Any tightness at all while walking from the lab to here?"
+  ],
+  [
+   "P",
+   "Only a little when I walked fast from the parking area. It went away in a minute."
+  ],
+  [
+   "D",
+   "Did you take the aspirin this morning?"
+  ],
+  [
+   "P",
+   "Yes, after breakfast, as you said. No stomach upset."
+  ],
+  [
+   "D",
+   "Good. Any black stools or bleeding gums since starting it?"
+  ],
+  [
+   "P",
+   "No, nothing like that."
+  ],
+  [
+   "F",
+   "Doctor, should he stop going to the office? He climbs those stairs every day."
+  ],
+  [
+   "D",
+   "He can go to work, but please use the lift for now, and no rushing on the stairs until the stress test."
+  ],
+  {
+   "attach": "lab-report.txt"
+  },
+  [
+   "D",
+   "The nurse checked your blood pressure again, it is one forty six over ninety, and your pulse is eighty two."
+  ],
+  {
+   "pause": 8
+  },
+  [
+   "D",
+   "Because the sugars are high, I am increasing metformin to one thousand milligrams twice daily."
+  ],
+  [
+   "D",
+   "For the blood pressure, I am starting amlodipine five milligrams once daily."
+  ],
+  [
+   "P",
+   "Will the amlodipine make me dizzy?"
+  ],
+  [
+   "D",
+   "Some people get mild ankle swelling or dizziness at first. If it is bad, call the clinic."
+  ],
+  [
+   "D",
+   "Continue the aspirin and the atorvastatin as before."
+  ],
+  [
+   "D",
+   "I am also referring you for a treadmill stress test next week to check the heart properly."
+  ],
+  {
+   "note": "Clinician case note: stress test referral to cardiology; diet counselling booked."
+  },
+  [
+   "D",
+   "Please cut down on sweets and rice, and walk thirty minutes daily on flat ground, not stairs."
+  ],
+  [
+   "P",
+   "Doctor, can I still eat fruits? My wife says mangoes are bad for sugar."
+  ],
+  [
+   "D",
+   "Small portions of fruit are fine, one serving at a time. Mangoes are very sweet, so keep them occasional."
+  ],
+  [
+   "D",
+   "Let me explain the medicines once more. Metformin one thousand milligrams twice daily with meals. Amlodipine five milligrams once in the morning. Aspirin seventy five milligrams after breakfast. Atorvastatin ten milligrams at night."
+  ],
+  [
+   "P",
+   "Metformin one thousand twice, amlodipine five in the morning, aspirin after breakfast, atorvastatin at night. Correct?"
+  ],
+  [
+   "D",
+   "Exactly right. I will write it down for you as well."
+  ],
+  [
+   "D",
+   "If you get diarrhoea or stomach pain with the higher metformin dose, take it in the middle of the meal, and tell us if it continues."
+  ],
+  [
+   "P",
+   "Okay. And the stress test, do I need to stop any tablets before it?"
+  ],
+  [
+   "D",
+   "The cardiology team will tell you. Usually you continue everything. Bring this report with you."
+  ],
+  [
+   "P",
+   "Okay doctor. When should I come back?"
+  ],
+  [
+   "D",
+   "Review in four weeks with a fasting sugar. Come earlier if the chest pain gets worse, and go to the emergency department if it comes at rest."
+  ],
+  [
+   "P",
+   "Thank you very much doctor."
+  ],
+  {
+   "hold": 30
+  }
+ ]
+}

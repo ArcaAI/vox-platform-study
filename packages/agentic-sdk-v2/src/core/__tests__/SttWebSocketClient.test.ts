@@ -167,13 +167,15 @@ describe('SttWebSocketClient', () => {
       vi.useRealTimers();
     });
 
-    it('should use default timeout of 10000ms when no timeoutMs is provided', async () => {
+    // TASK-1184 W8 E2 (OD-W7-37) — the default deadline is the connect timeout, 5 s (was a 10 s open
+    // timeout): far above a healthy upgrade, far below the proxy's 30 s dial timeout.
+    it('should use default timeout of 5000ms when no timeoutMs is provided', async () => {
       vi.useFakeTimers();
 
       const connectPromise = client.connect('wss://example.com/ws?tenantId=test-tenant');
 
-      // 9 seconds — should not have timed out
-      vi.advanceTimersByTime(9000);
+      // Just under 5 seconds — should not have timed out
+      vi.advanceTimersByTime(4999);
       // Still pending — simulate open before full timeout
       lastMockWs!.simulateOpen();
       await connectPromise;
@@ -188,9 +190,11 @@ describe('SttWebSocketClient', () => {
 
       const connectPromise = client.connect('wss://example.com/ws?tenantId=test-tenant', { timeoutMs: 5000 });
 
-      // Succeed before timeout
+      // Succeed before timeout. TASK-1184 W8 E2 (OD-W7-37): the deadline runs to the gateway's
+      // `ready`, not to `open` — a socket that opens and never says `ready` is abandoned.
       lastMockWs!.simulateOpen();
       await connectPromise;
+      lastMockWs!.simulateMessage(JSON.stringify({ type: 'ready', sessionId: 'sess-1', fromSeq: 1 }));
 
       // Advance past the timeout — should not throw or disconnect
       vi.advanceTimersByTime(6000);
@@ -314,6 +318,8 @@ describe('SttWebSocketClient', () => {
       const p = client.connect('wss://example.com/ws?tenantId=test-tenant');
       lastMockWs!.simulateOpen();
       await p;
+      // TASK-1184 W8 E4 — audio waits for the gateway's `ready` (an ack-less one: no `audioAckSeq`).
+      lastMockWs!.simulateMessage(JSON.stringify({ type: 'ready', sessionId: 's1', fromSeq: 1 }));
 
       const pcmBuffer = new ArrayBuffer(3200); // 100ms of 16kHz int16 mono
       client.sendAudioFrame(pcmBuffer);
@@ -326,6 +332,8 @@ describe('SttWebSocketClient', () => {
       const p = client.connect('wss://example.com/ws?tenantId=test-tenant');
       lastMockWs!.simulateOpen();
       await p;
+      // TASK-1184 W8 E4 — audio waits for the gateway's `ready` (an ack-less one: no `audioAckSeq`).
+      lastMockWs!.simulateMessage(JSON.stringify({ type: 'ready', sessionId: 's1', fromSeq: 1 }));
 
       const pcmView = new Int16Array([100, -200, 300]);
       const sent = client.sendAudioFrame(pcmView);
@@ -353,6 +361,8 @@ describe('SttWebSocketClient', () => {
       const p = client.connect('wss://example.com/ws?tenantId=test-tenant');
       lastMockWs!.simulateOpen();
       await p;
+      // TASK-1184 W8 E4 — audio waits for the gateway's `ready` (an ack-less one: no `audioAckSeq`).
+      lastMockWs!.simulateMessage(JSON.stringify({ type: 'ready', sessionId: 's1', fromSeq: 1 }));
 
       client.sendAudioFrameJson(1, 'base64audiocontent');
 
@@ -367,6 +377,8 @@ describe('SttWebSocketClient', () => {
       const p = client.connect('wss://example.com/ws?tenantId=test-tenant');
       lastMockWs!.simulateOpen();
       await p;
+      // TASK-1184 W8 E4 — audio waits for the gateway's `ready` (an ack-less one: no `audioAckSeq`).
+      lastMockWs!.simulateMessage(JSON.stringify({ type: 'ready', sessionId: 's1', fromSeq: 1 }));
 
       client.sendAudioFrameJson(2, 'data', 'mic-1');
 
@@ -474,6 +486,23 @@ describe('SttWebSocketClient', () => {
       expect(transcripts).toHaveLength(2);
       expect(transcripts[0].isFinal).toBe(false);
       expect(transcripts[1].isFinal).toBe(true);
+    });
+
+    // TASK-1184 (lab E-4 final) — the gateway re-sends a result with its ORIGINAL seq (resume
+    // replay, at-least-once result reader) and relies on the client to drop it; without this a
+    // clinician saw the same final twice (7 duplicates across 6 sessions under Redis kills).
+    it('delivers a transcript seq once, even when the gateway sends it again', async () => {
+      const p = client.connect('wss://example.com/ws?tenantId=test-tenant');
+      lastMockWs!.simulateOpen();
+      await p;
+
+      const seqs: Array<number | undefined> = [];
+      client.onTranscript((t) => seqs.push(t.seq));
+      const final = (seq: number) => JSON.stringify({ type: 'transcript', text: `s${seq}`, startTime: seq, endTime: seq + 1, isFinal: true, seq });
+
+      for (const seq of [1, 2, 2, 1, 3]) lastMockWs!.simulateMessage(final(seq));
+
+      expect(seqs).toEqual([1, 2, 3]);
     });
   });
 
@@ -634,6 +663,8 @@ describe('SttWebSocketClient', () => {
       const p = client.connect('wss://example.com/ws?tenantId=test-tenant');
       lastMockWs!.simulateOpen();
       await p;
+      // TASK-1184 W8 E4 — audio waits for the gateway's `ready` (an ack-less one: no `audioAckSeq`).
+      lastMockWs!.simulateMessage(JSON.stringify({ type: 'ready', sessionId: 's1', fromSeq: 1 }));
 
       client.sendAudioFrameJson(1, 'frame1');
       client.sendAudioFrameJson(2, 'frame2');
@@ -1680,6 +1711,8 @@ describe('SttWebSocketClient', () => {
       const p = client.connect('wss://example.com/ws?tenantId=test-tenant');
       lastMockWs!.simulateOpen();
       await p;
+      // TASK-1184 W8 E4 — audio waits for the gateway's `ready` (an ack-less one: no `audioAckSeq`).
+      lastMockWs!.simulateMessage(JSON.stringify({ type: 'ready', sessionId: 's1', fromSeq: 1 }));
 
       client.sendAudioFrameJson(1, 'base64data');
 
@@ -1692,6 +1725,8 @@ describe('SttWebSocketClient', () => {
       const p = client.connect('wss://example.com/ws?tenantId=test-tenant');
       lastMockWs!.simulateOpen();
       await p;
+      // TASK-1184 W8 E4 — audio waits for the gateway's `ready` (an ack-less one: no `audioAckSeq`).
+      lastMockWs!.simulateMessage(JSON.stringify({ type: 'ready', sessionId: 's1', fromSeq: 1 }));
 
       client.sendAudioFrameJson(1, 'base64data', '');
 
@@ -2601,6 +2636,8 @@ describe('SttWebSocketClient', () => {
       const p = client.connect('wss://example.com/ws?sessionId=s1&ticket=t1&tenantId=test-tenant');
       lastMockWs!.simulateOpen();
       await p;
+      // TASK-1184 W8 E4 — audio waits for the gateway's `ready` (an ack-less one: no `audioAckSeq`).
+      lastMockWs!.simulateMessage(JSON.stringify({ type: 'ready', sessionId: 's1', fromSeq: 1 }));
 
       // 50 < 100 — should be sent.
       lastMockWs!.bufferedAmount = 50;
@@ -2940,7 +2977,10 @@ describe('SttWebSocketClient', () => {
       const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
       await openThenDrop(reconnectClient);
 
-      await vi.advanceTimersByTimeAsync(10_000);
+      // Attempts start at 100 and 300 ms. TASK-1184 W8 E2 (OD-W7-37): stop before the attempt-2
+      // socket (never opened here) hits its 5 s connect deadline and starts attempt 3 — the window
+      // was 10 s while the deadline was the old 10 s open timeout.
+      await vi.advanceTimersByTimeAsync(4_000);
 
       expect(refreshTicket).toHaveBeenCalledTimes(2);
       expect(failedCb).not.toHaveBeenCalled();
@@ -3009,7 +3049,10 @@ describe('SttWebSocketClient', () => {
       const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
       await openThenDrop(reconnectClient);
 
-      await vi.advanceTimersByTimeAsync(10_000);
+      // Attempts start at 100 and 300 ms. TASK-1184 W8 E2 (OD-W7-37): stop before the attempt-2
+      // socket (never opened here) hits its 5 s connect deadline and starts attempt 3 — the window
+      // was 10 s while the deadline was the old 10 s open timeout.
+      await vi.advanceTimersByTimeAsync(4_000);
 
       expect(refreshTicket).toHaveBeenCalledTimes(2);
       expect(failedCb).not.toHaveBeenCalled();

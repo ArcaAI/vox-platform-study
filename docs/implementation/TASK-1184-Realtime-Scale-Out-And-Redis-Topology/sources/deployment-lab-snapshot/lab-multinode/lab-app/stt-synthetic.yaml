@@ -1,0 +1,33 @@
+# hope-stt on CPU with the TEST-ONLY synthetic ASR engine (TASK-1184, lab only).
+# realtime_factor 0.1 = 4 s of audio decodes in 0.4 s; jitter 30 ms; no injected errors or stalls.
+# Experiments that inject engine faults (E-8 variants) change this value for their run only.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hope-stt
+spec:
+  template:
+    spec:
+      runtimeClassName: null
+      containers:
+        - name: stt
+          env:
+            - name: STT_SYNTHETIC_ASR
+              value: '{"realtime_factor": 0.1, "jitter_ms": 30, "error_rate": 0.0, "stall_rate": 0.0, "stall_ms": 0, "seed": 0}'
+            - name: NODE_ENV
+              value: development
+            - name: DEPLOYMENT_ENVIRONMENT
+              value: lab
+            - name: OMP_NUM_THREADS
+              value: "2"
+            - name: MKL_NUM_THREADS
+              value: "2"
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+              nvidia.com/gpu: null
+            limits:
+              cpu: "4"
+              memory: 4Gi
+              nvidia.com/gpu: null

@@ -15,27 +15,14 @@
 import { BadRequestException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TranscriptionJobController } from '../transcription-job.controller';
+import { spooledUpload, wavFixture } from './wav-fixture';
 
-/** 16 kHz mono 16-bit WAV of `seconds`, declared in the header (payload elided). */
+/**
+ * 16 kHz mono 16-bit WAV of `seconds`, declared in the header (payload elided), spooled to disk
+ * the way the route's upload interceptor hands it over (TASK-1184 F-T2R-2).
+ */
 function wavFile(seconds: number, overrides: Partial<Express.Multer.File> = {}): Express.Multer.File {
-  const sampleRate = 16000;
-  const byteRate = sampleRate * 2;
-  const dataSize = Math.round(seconds * byteRate);
-  const header = Buffer.alloc(44);
-  header.write('RIFF', 0, 'ascii');
-  header.writeUInt32LE(36 + dataSize, 4);
-  header.write('WAVE', 8, 'ascii');
-  header.write('fmt ', 12, 'ascii');
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(byteRate, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write('data', 36, 'ascii');
-  header.writeUInt32LE(dataSize, 40);
-  return { buffer: header, size: 44 + dataSize, mimetype: 'audio/wav', originalname: 'consult.wav', ...overrides } as Express.Multer.File;
+  return wavFixture(seconds, { originalname: 'consult.wav', ...overrides });
 }
 
 /** The resolved ASR agent's spec the batch route keys its job to. */
@@ -121,12 +108,7 @@ describe('POST transcribe — duration ceiling', () => {
   it('rejects a file whose duration cannot be established (fail-closed)', async () => {
     // Owner decision 2026-08-03: an unmeasurable recording is not evidence of a
     // recording within the limit.
-    const opaque = {
-      buffer: Buffer.from('nothing parseable here at all'),
-      size: 29,
-      mimetype: 'audio/wav',
-      originalname: 'x.wav',
-    } as Express.Multer.File;
+    const opaque = spooledUpload(Buffer.from('nothing parseable here at all'), { originalname: 'x.wav' });
     await expect(build().controller.transcribeFile(opaque, body)).rejects.toThrow(/duration/i);
   });
 
@@ -161,6 +143,19 @@ describe('POST transcribe — size and concurrency ceilings', () => {
     // 20 finished jobs must not block the 1st new one.
     const { controller } = build({ counts: { queued: 0, processing: 0, completed: 20, failed: 8, cancelled: 4, dead: 1 } });
     await expect(controller.transcribeFile(wavFile(60), body)).resolves.toBeDefined();
+  });
+
+  // TASK-1184 W11b (F-E14-3a) — lab E-14: every batch submit got 429 "89 in progress (maximum 5)"
+  // because the count included the owner's live and stranded STREAMING rows. The cap is on BATCH
+  // work; a realtime session is bounded by its own concurrency quota.
+  it('counts only BATCH rows: live or stranded STREAMING rows never consume a batch slot', async () => {
+    const { controller, mocks } = build();
+    mocks.jobService.getStatusCountsForOwner.mockImplementation(async (_owner: string, jobType?: string) =>
+      jobType === 'BATCH' ? { queued: 1, processing: 1 } : { queued: 1, processing: 83 },
+    );
+
+    await expect(controller.transcribeFile(wavFile(60), body)).resolves.toMatchObject({ id: 'job-1' });
+    expect(mocks.jobService.getStatusCountsForOwner).toHaveBeenCalledWith('user-1', 'BATCH');
   });
 });
 

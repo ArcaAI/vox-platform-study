@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from harness.core.llm_egress import (
     KNOWN_PHI_MAX_ITEMS,
+    candidate_locality,
     egress_counts,
-    is_local_direct_transport,
     known_phi_from,
     locality_from_deployment_kind,
     provider_locality,
@@ -107,16 +107,12 @@ class TestEgressCounts:
         assert egress_counts("cloud") is None
 
 
-class TestDirectTransportLocality:
+class TestDirectHopLocality:
     """The judge posts DIRECTLY to its provider (not through `/generate`), so its Presidio screen
-    stays — but its local list is code, not the retired `HARNESS_PHI_LOCAL_PROVIDERS` env."""
+    stays. TASK-1188 J2: whether it runs is the candidate's locality, never a transport name."""
 
-    def test_engine_served_transports_are_local(self) -> None:
-        # The former `HARNESS_PHI_LOCAL_PROVIDERS` default (ollama included, owner 2026-08-20).
-        for transport in ("lm-studio", "lmstudio", "openai_compat", "ollama", "vllm", "llama-cpp"):
-            assert is_local_direct_transport(transport)
-
-    def test_known_cloud_and_unknown_are_not_local(self) -> None:
-        for transport in ("azure", "bedrock", "openai", "anthropic", "something-new"):
-            assert not is_local_direct_transport(transport)
-        assert not is_local_direct_transport(None)
+    def test_the_candidate_decides(self) -> None:
+        assert candidate_locality("local", None) == "local"
+        assert candidate_locality(None, "SELF_HOSTED") == "local"
+        assert candidate_locality(None, "BYOK") == "cloud"
+        assert candidate_locality("something-new", None) is None

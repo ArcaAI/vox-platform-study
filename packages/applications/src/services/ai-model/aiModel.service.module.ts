@@ -13,6 +13,9 @@ import { ModelRegistryOperationsService } from './lifecycle/model-registry-opera
 import { ModelUsageReader } from './lifecycle/model-usage.reader';
 import { AiModelDownloadProducerModule } from './publish/ai-model-download.service.module';
 import { ModelAvailabilityAdminService } from './availability/model-availability-admin.service';
+import { queueRegistration } from '../baseServices/redis/connection/bullmq-prefix';
+import { InferenceEngineRegistrationGuard } from '../inference-engine/inference-engine-registration.guard';
+import { ProviderSpendMeterModule } from '../provider-spend-cap/provider-spend-meter.module';
 
 /**
  * `AiProviderConnectionServiceModule` supplies the ONE thing the TASK-890
@@ -53,10 +56,21 @@ import { ModelAvailabilityAdminService } from './availability/model-availability
     ModelResidencyServiceModule,
     CommonServiceModule,
     AiModelDownloadProducerModule,
-    BullModule.registerQueue({ name: JobQueue.DownloadAiModel }),
+    BullModule.registerQueue(queueRegistration(JobQueue.DownloadAiModel)),
+    // TASK-1188 C-4 — the spend meter that greys a capped model in the catalogue (a leaf module).
+    ProviderSpendMeterModule,
   ],
   // TASK-1166 — `ModelAvailabilityAdminService` (the plan limit and its dry-run impact) reads `ModelUsageReader`.
-  providers: [AiModelService, ModelLifecycleService, ModelUsageReader, ModelRegistryOperationsService, ModelAvailabilityAdminService],
-  exports: [AiModelService, ModelLifecycleService, ModelRegistryOperationsService, ModelAvailabilityAdminService],
+  // TASK-1188 B1/B2 — `InferenceEngineRegistrationGuard` (engine by slug, format check) needs only
+  // `InferenceEngineRepository` from CoreDatabaseModule; exported for `ModelPathRegistrationServiceModule`.
+  providers: [
+    AiModelService,
+    ModelLifecycleService,
+    ModelUsageReader,
+    ModelRegistryOperationsService,
+    ModelAvailabilityAdminService,
+    InferenceEngineRegistrationGuard,
+  ],
+  exports: [AiModelService, ModelLifecycleService, ModelRegistryOperationsService, ModelAvailabilityAdminService, InferenceEngineRegistrationGuard],
 })
 export class AiModelServiceModule {}

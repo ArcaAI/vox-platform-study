@@ -1,0 +1,8 @@
+# TASK-1184 W7 (OD-W7-2 amended, owner 2026-11-21): the lab holds no registry credential. CI's
+# manual `lab-image-sync` job copies the images (digest kept) into the lab registry on lab-load,
+# and every lab node pulls registry.taphuynh.dev/* from it, so the overlays' names and digests are
+# unchanged. Installed as /etc/rancher/k3s/registries.yaml on all 7 nodes (restart k3s/k3s-agent).
+mirrors:
+  registry.taphuynh.dev:
+    endpoint:
+      - "http://10.10.1.80:5000"

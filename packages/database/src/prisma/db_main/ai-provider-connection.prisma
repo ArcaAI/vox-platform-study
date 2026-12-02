@@ -112,6 +112,10 @@ model AiProviderConnection {
   // Plain TEXT like `service`, so a new type costs no DDL.
   providerType String?
 
+  // TASK-1188 C-3 (OD-4) — tenants a SYSTEM connection is published to. EMPTY =
+  // every tenant. Configuration, never a row copy; meaningless on a tenant row.
+  limitedToTenants String[] @default([])
+
   // TASK-1166 — persisted health, written ONLY by the scheduled probe:
   // `HEALTHY | DEGRADED | UNREACHABLE | NOT_TESTED` (plain TEXT, governed by
   // constants in @arcaai/applications). `healthDetail` holds
@@ -148,6 +152,11 @@ model AiProviderConnection {
   // TASK-1166 — tenants that switched this built-in provider off. Back-relation
   // only, required by Prisma.
   tenantOptOuts   TenantAiOptOut[]  @relation("TenantAiOptOutConnection")
+  // TASK-1188 C-1 — the engine registration that owns this SYSTEM self-hosted
+  // connection, if any. Back-relation only, required by Prisma.
+  engine          InferenceEngine?  @relation("InferenceEngineConnection")
+  // TASK-1188 C-4 — spend caps scoped to this one SYSTEM connection.
+  spendCaps       ProviderSpendCap[] @relation("ProviderSpendCapConnection")
 
   // indexing — identity is (tenant, service, slug); at most one DEFAULT row per
   // (tenant, service, provider). NOTE: `map:` is what names the DATABASE index;

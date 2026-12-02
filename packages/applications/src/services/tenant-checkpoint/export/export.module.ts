@@ -14,6 +14,7 @@ import { CheckpointExportProcessor } from './export.processor';
 import { CheckpointExportRunner } from './export-runner';
 import { CheckpointSweeper } from './sweeper';
 import { CheckpointVerifyRunner } from './verify-runner';
+import { queueRegistration } from '../../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * The checkpoint worker's export side: runners, the queue processor and the sweepers.
@@ -23,7 +24,12 @@ import { CheckpointVerifyRunner } from './verify-runner';
  * the BullMQ root connection, and — optional — the @Global `RedisCacheModule` (retention lock).
  */
 @Module({
-  imports: [CommonServiceModule, CoreDatabaseModule, EffectiveSettingsModule, BullModule.registerQueue({ name: JobQueue.TenantCheckpointExport })],
+  imports: [
+    CommonServiceModule,
+    CoreDatabaseModule,
+    EffectiveSettingsModule,
+    BullModule.registerQueue(queueRegistration(JobQueue.TenantCheckpointExport)),
+  ],
   providers: [
     { provide: ICheckpointSealing, useClass: CheckpointSealing },
     { provide: ICheckpointStore, useClass: CheckpointStore },

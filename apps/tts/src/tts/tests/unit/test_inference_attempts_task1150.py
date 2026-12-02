@@ -227,7 +227,6 @@ class TestCompute:
         ("funding", "locality", "device"),
         [
             ("platform", "cloud", "cuda"),  # a cloud vendor
-            ("tenant", "local", "cuda"),  # a tenant's own endpoint
             ("platform", "local", None),  # a device nobody configured
             ("platform", "local", "auto"),  # a device nobody resolved
         ],

@@ -7,7 +7,7 @@
 * ``/health/ready``   can this replica serve? 503 when the engine backend is absent from
                       the image, or while the replica DRAINS (SIGTERM — leave the Service
                       endpoints; in-flight decodes finish). No engine loaded yet is
-                      ``degraded`` but READY:
+                      ``degraded`` but READY — unless the pool has PINS still warming (503):
                       engines are lazy because the model is only known per request, and a
                       router warms a new replica through ``POST /engines/warm``.
 * ``/health/startup`` lifespan finished (the shared ``service_release_task`` marker).
@@ -88,6 +88,16 @@ async def readiness(request: Request) -> dict[str, Any] | JSONResponse:
         return JSONResponse(
             status_code=503,
             content={"status": "unhealthy", "message": reason, "backend": factory.name},
+        )
+    # A pool with PINS is not ready until every pin is resident (the startup marker is
+    # set only then); an unpinned pool has no pins_task and stays lazy (TASK-1184 W8).
+    if (
+        getattr(request.app.state, "pins_task", None) is not None
+        and getattr(request.app.state, "service_release_task", _UNSET) is _UNSET
+    ):
+        return JSONResponse(
+            status_code=503,
+            content={"status": "warming", "message": "pinned engines are still loading"},
         )
     engines = _engines(request)
     if engines["loaded"]:

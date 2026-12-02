@@ -23,7 +23,10 @@ const TENANT = '10000000-0000-0000-0000-000000000001';
 const USER = '20000000-0000-0000-0000-000000000002';
 const RUN = '018f3a7c-5b84-7d19-9e63-0a2c8d5f7b43';
 const KEY = runEventStreamKey(RUN);
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 
 function envelope(type: string, payload: Record<string, unknown> = {}) {
   return {

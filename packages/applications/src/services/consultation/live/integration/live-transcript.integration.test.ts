@@ -15,6 +15,7 @@ import type { ConsultationLiveTranscriptFrame, ConsultationTranscriptSegment } f
 import { RedisSubscriberService } from '../../../stt/realtime/redisSubscriber.service';
 import { ConsultationLifecycleEventPublisher } from '../../lifecycle/lifecycle-event.publisher';
 import { ConsultationLiveTranscriptService } from '../consultation-live-transcript.service';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 const tenantId = `it-${randomUUID()}`;
 const consultationId = `it-${randomUUID()}`;
@@ -63,7 +64,7 @@ beforeAll(async () => {
   await wire.psubscribe(`*${consultationId}*`, `*${sttSessionId}*`);
   wire.on('pmessage', (_pattern, _channel, raw) => onTheWire.push(raw));
 
-  subscriber = new RedisSubscriberService({ isRedisConfigured: () => true, getRedisConfig: () => options } as never);
+  subscriber = new RedisSubscriberService({ isRedisConfigured: () => true, getRedisConnectionSpec: () => standaloneRedisSpec(options) } as never);
   await subscriber.onModuleInit();
 
   const cls = new ClsService(new AsyncLocalStorage() as never);
@@ -101,8 +102,8 @@ beforeAll(async () => {
 afterAll(async () => {
   subscription?.unsubscribe();
   const keys = await redis.keys(`consultation:*${consultationId}*`);
-  const liveKeys = await redis.keys(`consultation:live:${tenantId}*`);
-  if ([...keys, ...liveKeys].length > 0) await redis.del(...keys, ...liveKeys);
+  const liveKeys = await redis.keys(`consultation:live:*${tenantId}*`); // W5b: `consultation:live:{<tenant>}:…`
+  for (const key of [...keys, ...liveKeys]) await redis.del(key);
   await subscriber.onModuleDestroy();
   await wire.quit();
   await redis.quit();

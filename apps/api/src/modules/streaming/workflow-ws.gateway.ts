@@ -14,7 +14,7 @@ import type { IncomingMessage } from 'http';
 import { ClsService } from 'nestjs-cls';
 import type WebSocket from 'ws';
 import { isOriginEnforcementEnabled } from '../../cors.config';
-import { StreamTicketService } from '../auth/stream-ticket.service';
+import { StreamTicketService, TICKET_STORE_UNAVAILABLE_CODE, redeemStreamTicket } from '../auth/stream-ticket.service';
 import { RunEventStreamHub } from '../workflows/run-event-stream-hub';
 import { terminalCheckIntervalMs } from '../workflows/run-stream-delivery';
 import { deliverRunEvents, parseClientCursor, resolveRunProtocol, toWsFrame } from '../workflows/run-protocol-delivery';
@@ -26,6 +26,11 @@ export const WORKFLOW_WS_CLOSE_AUTH_FAILED = 4401;
 export const WORKFLOW_WS_GENERIC_AUTH_REASON = 'Authentication failed';
 /** TASK-1038 B3a — an unsupported `?protocol=` or a malformed v2 `?after=` (the socket's 400). */
 export const WORKFLOW_WS_CLOSE_PROTOCOL_UNSUPPORTED = 4400;
+/**
+ * TASK-1184 W8 F8 (OD-W7-46) — RFC 6455 "try again later": the ticket store could not answer at the
+ * handshake. Reason `{"code":"TICKET_STORE_UNAVAILABLE","retryAfterSeconds":n}`, the STT socket's shape.
+ */
+export const WORKFLOW_WS_CLOSE_TRY_AGAIN_LATER = 1013;
 /** The stream-ticket scope namespace — the SAME one the SSE route consumes. */
 export const WORKFLOW_RUN_TICKET_NAMESPACE = 'workflow_run';
 const BLOCK_MS = 15_000;
@@ -125,8 +130,19 @@ export class WorkflowWsGateway implements OnGatewayConnection {
     }
     if (!slug || !runId || !ticket) return reject('missing slug, runId or ticket');
 
-    const stored = await this.streamTicketService.consumeTicket(ticket);
-    if (!stored) return reject('invalid stream ticket');
+    // TASK-1184 W8 F8 (OD-W7-46) — a store outage (before or during the consume) is a retryable
+    // 1013 and the ticket survives; with the store up an unknown ticket stays the generic 4401.
+    const redemption = await redeemStreamTicket(this.streamTicketService, ticket);
+    if (redemption.status === 'store_unavailable') {
+      this.logger.warn({ message: 'workflow WS handshake deferred — stream ticket store unavailable, closing 1013' });
+      client.close(
+        WORKFLOW_WS_CLOSE_TRY_AGAIN_LATER,
+        JSON.stringify({ code: TICKET_STORE_UNAVAILABLE_CODE, retryAfterSeconds: redemption.retryAfterSeconds }),
+      );
+      return;
+    }
+    if (redemption.status === 'invalid') return reject('invalid stream ticket');
+    const stored = redemption.ticket;
     if (stored.scope !== `${WORKFLOW_RUN_TICKET_NAMESPACE}:${runId}`) return reject('ticket scope mismatch');
     if (!stored.tenantId) return reject('ticket carries no tenant');
     const tenantId = stored.tenantId;

@@ -1,0 +1,67 @@
+# TASK-1184 E-9 STT drain retest (2026-11-24, orchestrator): as e9stt-keda.yaml, but stt-latency is the w8c 4794699 STEP-UP form
+# (N+1 while max p95 > bar, else 0; AverageValue "1") so slots alone decide scale-down. Base: components/realtime-autoscaling/stt
+# filled in for the lab like examples/stt-gpu. LAB TEST PARAMETERS (differ from shipped): stt-slots 12 sessions/pod (shipped: sized
+# from the measured knee, 70-80 % of slots per GPU), scaleDown window 600 s (shipped 1800 s). min 2 / max 4, fallback 2.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: keda-scale-hope-stt, namespace: hope-v2, labels: {scaling.hope/managed: "true"}}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    resourceNames: [hope-stt]
+    verbs: [get, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: keda-scale-hope-stt, namespace: hope-v2, labels: {scaling.hope/managed: "true"}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: keda-scale-hope-stt}
+subjects: [{kind: ServiceAccount, name: keda-operator, namespace: keda}]
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: hope-stt
+  namespace: hope-v2
+  labels: {scaling.hope/managed: "true"}
+  annotations:
+    scaling.hope/gpu: "true"
+    scaling.hope/whole-free-gpus: "2"
+    scaling.hope/model-load-approval: "2026-11-24 owner (OD-W7-48)"
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: hope-stt}
+  pollingInterval: 15
+  cooldownPeriod: 300
+  minReplicaCount: 2
+  maxReplicaCount: 4
+  fallback: {failureThreshold: 3, replicas: 2, behavior: currentReplicasIfHigher}
+  advanced:
+    restoreToOriginalReplicaCount: false
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          selectPolicy: Max
+          policies: [{type: Pods, value: 1, periodSeconds: 60}]
+        scaleDown:
+          stabilizationWindowSeconds: 600
+          selectPolicy: Min
+          policies: [{type: Pods, value: 1, periodSeconds: 900}]
+  triggers:
+    - type: prometheus
+      name: stt-slots
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://prometheus.hope-v2.svc:9090
+        query: sum(hope:inference_replica_active:sum{service="hope-stt",namespace="hope-v2"})
+        threshold: "12"
+        ignoreNullValues: "false"
+        timeout: 5s
+    - type: prometheus
+      name: stt-latency
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://prometheus.hope-v2.svc:9090
+        query: (max(kube_deployment_spec_replicas{deployment="hope-stt",namespace="hope-v2"}) + 1) * on () (max(hope:inference_replica_latency_p95:seconds{service="hope-stt",namespace="hope-v2"}) > bool 1.0)
+        threshold: "1"
+        ignoreNullValues: "false"
+        timeout: 5s

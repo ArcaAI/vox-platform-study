@@ -6,6 +6,7 @@ import { IWebhookService } from './IWebhookService';
 import { WebhookDeliveryProcessor, WebhookDeliveryDispatchProcessor } from './webhook-delivery.processor';
 import { CoreDatabaseModule, JobQueue } from '@arcaai/domains';
 import { CommonServiceModule } from '../baseServices';
+import { queueRegistration } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * Registers both delivery-side queues :
@@ -23,8 +24,8 @@ import { CommonServiceModule } from '../baseServices';
     CommonServiceModule,
     CoreDatabaseModule,
     HttpModule,
-    BullModule.registerQueue({ name: JobQueue.SysEvent }),
-    BullModule.registerQueue({ name: JobQueue.WebhookDelivery }),
+    BullModule.registerQueue(queueRegistration(JobQueue.SysEvent)),
+    BullModule.registerQueue(queueRegistration(JobQueue.WebhookDelivery)),
   ],
   providers: [
     {

@@ -1,6 +1,6 @@
 {
   "$comment": "GENERATED FILE \u2014 DO NOT EDIT BY HAND. Produced by `pnpm env:python-surface` from the services' pydantic-settings declarations plus an AST scan of non-pydantic reads. `pnpm env:python-surface --check` fails when it is stale; `pnpm env:sync` consumes it to generate every apps/<svc>/.env.sample, turbo.json#globalEnv and the docs table.",
-  "distinctNames": 401,
+  "distinctNames": 408,
   "services": {
     "guardrail": {
       "port": 8863,
@@ -155,18 +155,6 @@
           "description": "Application"
         },
         {
-          "name": "GUARDRAIL_V2_LOG_LEVEL",
-          "aliases": [],
-          "class": "Settings",
-          "field": "log_level",
-          "prefix": "GUARDRAIL_V2_",
-          "required": false,
-          "secret": false,
-          "dataType": "string",
-          "default": "info",
-          "description": ""
-        },
-        {
           "name": "GUARDRAIL_V2_METRICS_ENABLED",
           "aliases": [],
           "class": "Settings",
@@ -237,6 +225,18 @@
           "dataType": "secret",
           "default": null,
           "description": "CANONICAL internal credential (owner decision D-D, 2026-08-17) ONE shared access token for ALL internal service-to-service communication, identical across every HOPE service, set by the DevOps engineer, internal use only. Unprefixed on purpose (`validation_alias` bypasses the env_prefix) \u2014 it belongs to no single service. This is what the service ACCEPTS inbound as `X-Service-Token` and PRESENTS on every outbound peer call. The legacy per-service token below stays accepted / used as a zero-cost backward-compatibility fallback; both empty \u21d2 auth bypassed (dev / CI)."
+        },
+        {
+          "name": "LOG_LEVEL",
+          "aliases": [],
+          "class": "Settings",
+          "field": "log_level",
+          "prefix": "GUARDRAIL_V2_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "info",
+          "description": "TASK-1180 C-1: the shared bootstrap `LOG_LEVEL`, never a `<SVC>_LOG_LEVEL` (that name shadowed the platform level). The live level is the platform `logLevel` setting, applied by `hope_obs.apply_log_config`."
         },
         {
           "name": "NLP_URL",
@@ -1307,18 +1307,6 @@
           "description": "Per-claim entailment decision: P(entailed) >= this \u21d2 grounded."
         },
         {
-          "name": "HARNESS_ATOMIC_FACT_MODEL_CACHE_DIR",
-          "aliases": [],
-          "class": "Settings",
-          "field": "atomic_fact_model_cache_dir",
-          "prefix": "HARNESS_",
-          "required": false,
-          "secret": false,
-          "dataType": "string",
-          "default": "/models/harness-cache",
-          "description": "Cache dir for weights materialised from an `s3://` source_uri."
-        },
-        {
           "name": "HARNESS_ATOMIC_FACT_MODEL_ID",
           "aliases": [],
           "class": "Settings",
@@ -1533,18 +1521,6 @@
           "dataType": "secret",
           "default": null,
           "description": "Dedicated token for the institutional-knowledge ingest endpoint (``POST /internal/knowledge/ingest``). The ingest guard accepts an ``X-Service-Token`` matching THIS secret OR the shared ``service_token``; empty (and an empty shared token) disables the guard for local dev. The BullMQ ingest processor presents this as the ingest contract's token."
-        },
-        {
-          "name": "HARNESS_LOG_LEVEL",
-          "aliases": [],
-          "class": "Settings",
-          "field": "log_level",
-          "prefix": "HARNESS_",
-          "required": false,
-          "secret": false,
-          "dataType": "string",
-          "default": "info",
-          "description": ""
         },
         {
           "name": "HARNESS_MAX_CONCURRENT_ACTIVITIES",
@@ -1847,6 +1823,18 @@
           "description": "CANONICAL internal credential (owner decision D-D, 2026-08-17) ONE shared access token for ALL internal service-to-service communication, identical across every HOPE service, set by the DevOps engineer, internal use only. Unprefixed on purpose (`validation_alias` bypasses the env_prefix) \u2014 it belongs to no single service. This is what the service ACCEPTS inbound as `X-Service-Token` and PRESENTS on every outbound peer call. The legacy per-service token below stays accepted / used as a zero-cost backward-compatibility fallback; both empty \u21d2 auth bypassed (dev / CI)."
         },
         {
+          "name": "LOG_LEVEL",
+          "aliases": [],
+          "class": "Settings",
+          "field": "log_level",
+          "prefix": "HARNESS_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "info",
+          "description": "TASK-1180 C-1: the shared bootstrap `LOG_LEVEL`, never a `<SVC>_LOG_LEVEL` (that name shadowed the platform level). The live level is the platform `logLevel` setting, applied by `hope_obs.apply_log_config`."
+        },
+        {
           "name": "TEMPORAL_ADDRESS",
           "aliases": [],
           "class": "TemporalConfig",
@@ -2147,6 +2135,20 @@
           "description": "CANONICAL internal credential (owner decision D-D, 2026-08-17) ONE shared access token for ALL internal service-to-service communication, identical across every HOPE service, set by the DevOps engineer, internal use only. Unprefixed on purpose (`validation_alias` bypasses the env_prefix) \u2014 it belongs to no single service. This is what the service ACCEPTS inbound as `X-Service-Token` and PRESENTS on every outbound peer call. It is the ONLY accepted credential on this service \u2014 the legacy per-service `NLP_SERVICE_TOKEN` was REMOVED (see the note below), so a peer that presents anything else is answered 401. Empty \u21d2 auth bypassed (dev / CI). Guardrail presents this same value via `peer_service_token()`."
         },
         {
+          "name": "LOG_LEVEL",
+          "aliases": [
+            "NLP_LOG_LEVEL"
+          ],
+          "class": "NLPServiceConfig",
+          "field": "log_level",
+          "prefix": "NLP_",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 20,
+          "description": "Typed `int` (a `logging` level number) but written by operators as a NAME. TASK-1180 C-1: read from the shared bootstrap `LOG_LEVEL` only; the `NLP_LOG_LEVEL` name is retired (it shadowed the platform level). The live level is the platform `logLevel`, applied by `hope_obs.apply_log_config`."
+        },
+        {
           "name": "NLP_ENTAILMENT_N_GPU_LAYERS",
           "aliases": [],
           "class": "NLPServiceConfig",
@@ -2339,18 +2341,6 @@
           "dataType": "number",
           "default": 20.0,
           "description": ""
-        },
-        {
-          "name": "NLP_LOG_LEVEL",
-          "aliases": [],
-          "class": "NLPServiceConfig",
-          "field": "log_level",
-          "prefix": "NLP_",
-          "required": false,
-          "secret": false,
-          "dataType": "number",
-          "default": 20,
-          "description": "Typed `int` (a `logging` level number) but written by operators as a NAME \u2014 `apps/nlp/.env.sample` shipped `LOG_LEVEL=info`, and every other service in the fleet takes a name. So `NLP_LOG_LEVEL=INFO` used to be a boot-time ValidationError while `NLP_LOG_LEVEL=20` was undocumented anywhere. Accept both spellings of the ONE name ; `core/logging.py` reads the same variable and resolves it the same way."
         },
         {
           "name": "NLP_METRICS_ENABLED",
@@ -2812,6 +2802,18 @@
           "description": "Default Azure storage endpoint suffix."
         },
         {
+          "name": "CAPACITY_MAX_STREAMS__MOVED_TO_CONTROL_PLANE",
+          "aliases": [],
+          "class": "Settings",
+          "field": "capacity_max_streams",
+          "prefix": "",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 0,
+          "description": "TASK-1184 W4 \u2014 the live-session limit of the WHOLE STT fleet (`stt.capacity.maxStreams`). 0 = no fixed limit: the fleet admits up to the sum of the capacities its live workers declare. Control plane only."
+        },
+        {
           "name": "CORS_ORIGINS",
           "aliases": [],
           "class": "Settings",
@@ -2906,6 +2908,18 @@
           "dataType": "secret",
           "default": null,
           "description": "Shared internal service access token accepted as X-Service-Token."
+        },
+        {
+          "name": "LOG_LEVEL",
+          "aliases": [],
+          "class": "Settings",
+          "field": "log_level",
+          "prefix": "",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "INFO",
+          "description": "TASK-1180 C-1: the shared bootstrap `LOG_LEVEL` only \u2014 `STT_LOG_LEVEL` is retired. The live level is the platform `logLevel` (`hope_obs.apply_log_config`)."
         },
         {
           "name": "METRICS_ENABLED",
@@ -3328,6 +3342,18 @@
           "description": "Maximum number of concurrent streaming sessions. 0 = auto-detect from ExecutionProfile based on hardware. Bootstrap fallback \u2014 the runtime value comes from the control plane (effective-config), applied after hardware detection."
         },
         {
+          "name": "STREAMING_ORPHAN_SWEEP_INTERVAL_S__MOVED_TO_CONTROL_PLANE",
+          "aliases": [],
+          "class": "Settings",
+          "field": "streaming_orphan_sweep_interval_s",
+          "prefix": "",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 10,
+          "description": "Interval (seconds) of the maintenance loop: capacity reconcile, unclaimed teardown summaries and the orphan sweep (TASK-1184 W8, off the heartbeat)."
+        },
+        {
           "name": "STREAMING_PAUSE_MAX_S__MOVED_TO_CONTROL_PLANE",
           "aliases": [],
           "class": "Settings",
@@ -3362,6 +3388,42 @@
           "dataType": "number",
           "default": 300,
           "description": "Interval (seconds) between background reaper scans for expired sessions."
+        },
+        {
+          "name": "STREAMING_RECOVERY_BACKOFF_CAP_S__MOVED_TO_CONTROL_PLANE",
+          "aliases": [],
+          "class": "Settings",
+          "field": "streaming_recovery_backoff_cap_s",
+          "prefix": "",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 300,
+          "description": "Longest wait (seconds) between rebuild attempts of an orphaned streaming session; the wait doubles from the orphan-sweep interval (TASK-1184 W8 A6)."
+        },
+        {
+          "name": "STREAMING_RECOVERY_FULL_SCAN_INTERVAL_S__MOVED_TO_CONTROL_PLANE",
+          "aliases": [],
+          "class": "Settings",
+          "field": "streaming_recovery_full_scan_interval_s",
+          "prefix": "",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 600,
+          "description": "Interval (seconds) of the recovery sweep's full keyspace pass, the safety net for sessions missing from the open-session index (TASK-1184 W8 A7)."
+        },
+        {
+          "name": "STREAMING_RECOVERY_MAX_ATTEMPTS__MOVED_TO_CONTROL_PLANE",
+          "aliases": [],
+          "class": "Settings",
+          "field": "streaming_recovery_max_attempts",
+          "prefix": "",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 5,
+          "description": "Failed rebuilds of an orphaned streaming session before it is ended as unrecoverable (TASK-1184 W8 A6)."
         },
         {
           "name": "STREAMING_RESULT_STREAM_EXPIRE_S__MOVED_TO_CONTROL_PLANE",
@@ -3480,8 +3542,8 @@
           "required": false,
           "secret": false,
           "dataType": "number",
-          "default": 10,
-          "description": "Interval (seconds) between worker heartbeat extensions in Redis."
+          "default": 5,
+          "description": "Interval (seconds) between worker heartbeats: the worker key, the session-lease renewals and the admission beat (TASK-1184 W8, decision a)."
         },
         {
           "name": "STREAMING_WORKER_HEARTBEAT_TTL_S__MOVED_TO_CONTROL_PLANE",
@@ -3492,8 +3554,8 @@
           "required": false,
           "secret": false,
           "dataType": "number",
-          "default": 30,
-          "description": "TTL (seconds) for the worker heartbeat key in Redis."
+          "default": 15,
+          "description": "TTL (seconds) of the worker heartbeat key AND of every session lease it renews. At least 3 x the interval: a smaller value is raised to that at start."
         },
         {
           "name": "STT_DEBUG",
@@ -3521,20 +3583,6 @@
           "secret": false,
           "dataType": "string",
           "default": "0.0.0.0",
-          "description": ""
-        },
-        {
-          "name": "STT_LOG_LEVEL",
-          "aliases": [
-            "LOG_LEVEL"
-          ],
-          "class": "Settings",
-          "field": "log_level",
-          "prefix": "",
-          "required": false,
-          "secret": false,
-          "dataType": "string",
-          "default": "INFO",
           "description": ""
         },
         {
@@ -3698,6 +3746,128 @@
           "description": "Number of Dramatiq worker threads per process"
         },
         {
+          "name": "DEPLOYMENT_ENVIRONMENT",
+          "aliases": [
+            "NODE_ENV"
+          ],
+          "class": "TemporalBatchSettings",
+          "field": "environment",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "",
+          "description": ""
+        },
+        {
+          "name": "STT_BATCH_TEMPORAL_PAYLOAD_ENCRYPTION",
+          "aliases": [],
+          "class": "TemporalBatchSettings",
+          "field": "payload_encryption",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": false,
+          "dataType": "boolean",
+          "default": "true",
+          "description": ""
+        },
+        {
+          "name": "STT_BATCH_TEMPORAL_POOL",
+          "aliases": [],
+          "class": "TemporalBatchSettings",
+          "field": "pool",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "default",
+          "description": "The GPU pool this worker serves: it polls `stt-batch-<pool>`. Deployment identity."
+        },
+        {
+          "name": "STT_VAULT_ROLE_ID",
+          "aliases": [],
+          "class": "TemporalBatchSettings",
+          "field": "vault_role_id",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "",
+          "description": ""
+        },
+        {
+          "name": "STT_VAULT_SECRET_ID",
+          "aliases": [],
+          "class": "TemporalBatchSettings",
+          "field": "vault_secret_id",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": true,
+          "dataType": "secret",
+          "default": null,
+          "description": ""
+        },
+        {
+          "name": "STT_VAULT_WRAPPED_SECRET_ID",
+          "aliases": [],
+          "class": "TemporalBatchSettings",
+          "field": "vault_wrapped_secret_id",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": true,
+          "dataType": "secret",
+          "default": null,
+          "description": ""
+        },
+        {
+          "name": "TEMPORAL_ADDRESS",
+          "aliases": [],
+          "class": "TemporalBatchSettings",
+          "field": "address",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "localhost:7233",
+          "description": "Transport address, the same frontend the harness uses."
+        },
+        {
+          "name": "TEMPORAL_NAMESPACE",
+          "aliases": [],
+          "class": "TemporalBatchSettings",
+          "field": "namespace",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "default",
+          "description": ""
+        },
+        {
+          "name": "VAULT_ADDR",
+          "aliases": [],
+          "class": "TemporalBatchSettings",
+          "field": "vault_addr",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "",
+          "description": ""
+        },
+        {
+          "name": "VAULT_CACERT",
+          "aliases": [],
+          "class": "TemporalBatchSettings",
+          "field": "vault_cacert",
+          "prefix": "STT_BATCH_TEMPORAL_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "",
+          "description": ""
+        },
+        {
           "name": "STT_WORKER_HEARTBEAT_DIRECTORY",
           "aliases": [],
           "class": "WorkerHeartbeatSettings",
@@ -3766,6 +3936,20 @@
           "description": ""
         },
         {
+          "name": "LOG_LEVEL",
+          "aliases": [
+            "TEXT_LOG_LEVEL"
+          ],
+          "class": "Settings",
+          "field": "log_level",
+          "prefix": "TEXT_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "info",
+          "description": "TASK-1180 C-1: the shared bootstrap `LOG_LEVEL`, never a `<SVC>_LOG_LEVEL` (that name shadowed the platform level). The live level is the platform `logLevel` setting, applied by `hope_obs.apply_log_config`."
+        },
+        {
           "name": "TEXT_GATEWAY_URL",
           "aliases": [],
           "class": "Settings",
@@ -3776,18 +3960,6 @@
           "dataType": "string",
           "default": "http://localhost:8868/api/v1",
           "description": "bootstrap transport Where the control plane lives. This is the ADDRESS of the config source, not config authority: everything the route serves is itself control-plane owned. Env var: TEXT_GATEWAY_URL."
-        },
-        {
-          "name": "TEXT_LOG_LEVEL",
-          "aliases": [],
-          "class": "Settings",
-          "field": "log_level",
-          "prefix": "TEXT_",
-          "required": false,
-          "secret": false,
-          "dataType": "string",
-          "default": "info",
-          "description": ""
         },
         {
           "name": "TEXT_OTEL_EXPORTER_ENDPOINT",
@@ -3906,6 +4078,18 @@
           "description": "CANONICAL internal credential (owner decision D-D, 2026-08-17) ONE shared access token for ALL internal service-to-service communication, identical across every HOPE service, set by the DevOps engineer, internal use only. Unprefixed on purpose (`validation_alias` bypasses the env_prefix) \u2014 it belongs to no single service. This is what the service ACCEPTS inbound as `X-Service-Token` and PRESENTS on every outbound peer call. The legacy per-service token below stays accepted / used as a zero-cost backward-compatibility fallback; both empty \u21d2 auth bypassed (dev / CI)."
         },
         {
+          "name": "LOG_LEVEL",
+          "aliases": [],
+          "class": "Settings",
+          "field": "log_level",
+          "prefix": "TTS_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "info",
+          "description": "TASK-1180 C-1: the shared bootstrap `LOG_LEVEL`, never a `<SVC>_LOG_LEVEL` (that name shadowed the platform level). The live level is the platform `logLevel` setting, applied by `hope_obs.apply_log_config`."
+        },
+        {
           "name": "TTS_CORS_ENABLED",
           "aliases": [],
           "class": "Settings",
@@ -3964,18 +4148,6 @@
           "dataType": "string",
           "default": "0.0.0.0",
           "description": "Application"
-        },
-        {
-          "name": "TTS_LOG_LEVEL",
-          "aliases": [],
-          "class": "Settings",
-          "field": "log_level",
-          "prefix": "TTS_",
-          "required": false,
-          "secret": false,
-          "dataType": "string",
-          "default": "info",
-          "description": ""
         },
         {
           "name": "TTS_MAX_INPUT_CHARS__MOVED_TO_CONTROL_PLANE",
@@ -4251,19 +4423,11 @@
     }
   },
   "bareReads": {
+    "CUDA_VISIBLE_DEVICES": [
+      "apps/vllm/src/hope_vllm/core/gpu_inventory.py"
+    ],
     "DATABASE_URL": [
       "apps/harness/src/harness/eval/judge/selection.py"
-    ],
-    "DEPLOYMENT_ENVIRONMENT": [
-      "apps/guardrail/src/guardrail/main.py",
-      "apps/harness/src/harness/core/config.py",
-      "apps/stt/src/stt/core/service_auth.py",
-      "apps/stt/src/stt/main.py",
-      "apps/stt/src/stt/worker.py",
-      "apps/tts/src/tts/core/config.py",
-      "apps/tts/src/tts/core/service_auth.py",
-      "apps/vllm/src/hope_vllm/core/service_auth.py",
-      "packages/py-obs/src/hope_obs/config.py"
     ],
     "EXPORTER_INTERVAL_SECONDS": [
       "infrastructure/gpu-process-exporter/exporter.py"
@@ -4317,6 +4481,7 @@
       "apps/nlp/scripts/injection_eval/build_public_sets.py"
     ],
     "HOPE_1049_ALLOW_MODEL_LOAD": [
+      "apps/nlp/scripts/bench_response_flags.py",
       "apps/nlp/scripts/pii_eval/detectors.py"
     ],
     "HOPE_PERF_TENANT_ID": [
@@ -4336,6 +4501,9 @@
     ],
     "HOST_PROC": [
       "infrastructure/gpu-process-exporter/exporter.py"
+    ],
+    "LOG_FORMAT": [
+      "packages/py-obs/src/hope_obs/config.py"
     ],
     "NLP_MODEL_LOCAL_ROOTS": [
       "apps/nlp/src/nlp/core/guard_model_reference.py"

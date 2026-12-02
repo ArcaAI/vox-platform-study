@@ -4,7 +4,7 @@
 
 - RETIRED (TASK-833): this directory holds only the `vault/` 3-node HA Vault blueprint, which was never deployed in its final form and is superseded by the single in-cluster `hope-vault`. Nothing here is deployable; it is a design record.
 - Live Vault: deployment repo `deployment/k8s/base/vault.yaml`; runbook `docs/vault-fresh-cluster-bootstrap.md` in that repo. Model summary in [`docs/operations/vault/README.md`](../../docs/operations/vault/README.md) §1.
-- Last verified: 2026-11-19 against deployment repo 99a847d (file inventory and pointers only).
+- Last verified: 2026-11-30 against hope-v2@9454ba2 and deployment repo 96ba0be (file inventory and pointers only).
 - Start at [vault/README.md](vault/README.md) only if you want the retired design's rationale.
 
 Production deployment blueprints for infrastructure components that are deployed once per

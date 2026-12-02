@@ -68,6 +68,9 @@ export const ASR_RUNTIME_DEGRADED_REASONS = [
   'lexicon_unavailable',
   // English gloss pipeline failed to load → no gloss
   'gloss_unavailable',
+  // TASK-1184 W8 F1 — a FINAL's decode failed even after its bounded re-decode; the frame carries
+  // `utterance_index`, so the client knows exactly which utterance has no transcript (never a silent hole)
+  'utterance_failed',
 ] as const;
 export type AsrRuntimeDegradedReason = (typeof ASR_RUNTIME_DEGRADED_REASONS)[number];
 

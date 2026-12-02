@@ -10,12 +10,14 @@ import contextlib
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import cast
 
 import httpx
 import redis.asyncio as aioredis
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from hope_env import BuildInfoReader, load_env, real_secret
+from hope_env.redis_connection import create_redis, redis_spec_from_env
 from hope_env.service_registration import start_registration, stop_registration
 
 from guardrail.core.breaker import CircuitBreaker, FailPosture
@@ -271,8 +273,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.admission_gates = build_admission_gates(settings)
     app.state.circuit_breakers = build_circuit_breakers(settings)
 
-    # Redis client for job queue and caching
-    redis_client = aioredis.from_url(settings.redis.redis_url, decode_responses=True)
+    # Redis client for job queue and caching — the `command` role of the shared connection
+    # spec (TASK-1184 W1): this service's URL when REDIS_MODE is unset, else sentinel/cluster.
+    redis_client = create_redis(
+        redis_spec_from_env(settings.redis.redis_url), "command", decode_responses=True
+    )
     app.state.redis = redis_client
 
     # The control-plane pull client for aux-cache retention.
@@ -346,7 +351,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             return pinned_safety_analyzer(app.state, tenant_id=tenant_id)
 
         app.state.job_processor = JobProcessor(
-            redis=redis_client,
+            # A Cluster client (REDIS_MODE=cluster, lab-only per OD-22) shares the command
+            # surface; the job processor's KEYS/multi-key use is the W5b cluster audit.
+            redis=cast(aioredis.Redis, redis_client),
             analyzer_resolver=_analyzer_for_job,  # type: ignore[arg-type]
             max_concurrent=settings.queue.max_concurrent,
         )

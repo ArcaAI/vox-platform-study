@@ -1,0 +1,880 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hope-models-publish
+  labels:
+    app: hope-models-publish
+    app.kubernetes.io/part-of: project-hope
+data:
+  MINIO_ENDPOINT_URL: https://hope-minio:9000
+  models.source.tsv: "# slug\trole\tformat\tquant\nqwen3.5-2b-gguf\tllm\tgguf\tud-q4-k-xl\n"
+  objects.tsv: "# slug\tobject_role\turl\tfilename\tsha256\nqwen3.5-2b-gguf\tweights\t\
+    https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-UD-Q4_K_XL.gguf\t\
+    Qwen3.5-2B-UD-Q4_K_XL.gguf\t0af96165ea615bea39a04118d63f0b6d35908aea850ee4a51aa6151d851b8b35\n"
+  hf.models.tsv: "# repo\trevision\tconsumer\tselected_by\n"
+  hf.objects.tsv: "# repo\trevision\tpath\tsha256\tbytes\n"
+  hf.private.tsv: "# repo\trevision\tconsumer\tselected_by\tquant\n#\n# RUNTIME-RESOLVED\
+    \ rows (see the header, section 3). No digest is pinned\n# here because these\
+    \ repos are 401 anonymously; fetch-hf-private.sh reads\n# the revision, path,\
+    \ size and sha256 from the API in-cluster and verifies\n# against them. `quant`\
+    \ is matched against the weights file's BASENAME by\n# the same algorithm the\
+    \ runtime loader uses.\ntaphuynh/whisper-turbo-ml-en-codeswitch-fullft-2607.29.1-GGUF\t\
+    main\tstt\tASR - pipeline arcaai-whisper-large-ml-en-gguf (isDefault true)\tf16\n\
+    # TASK-1055 / TASK-1050 OD-32: guardrail.injection elects Prompt Guard 2 86M (gated,\
+    \ manual\n# approval by Meta \u2014 the HF_TOKEN account must hold it). A transformers\
+    \ repo, so an explicit file\n# list instead of the ggml selection; `main` so refs/main\
+    \ resolves the offline name-only load.\nmeta-llama/Llama-Prompt-Guard-2-86M\t\
+    main\tnlp\tguardrail.injection (TASK-1049 R1)\tfiles:config.json,model.safetensors,tokenizer.json,tokenizer_config.json,special_tokens_map.json\n\
+    taphuynh/whisper-large-en-medical-2607.26-merged-gguf\tmain\tstt\tASR - pipeline\
+    \ wf-stt-arcaai-realtime-transcription-medical-en (isDefault true for ArcaAI,\
+    \ TASK-858)\tq8_0\n"
+  fetch.sh: "#!/bin/sh\n# Fetch + verify into /stage. Nothing is uploaded from here\
+    \ \u2014 the publish\n# container does that, and only if this one exits 0.\nset\
+    \ -eu\n\nSTAGE=/stage\nONLY=\"${ONLY:-}\"\n\n# Written with explicit `if`s rather\
+    \ than `[ ... ] && return 0`: a failing\n# test as the last command of an `&&`\
+    \ list interacts badly with `set -e`\n# across shells, and this Job must not silently\
+    \ skip a model.\nselected() {   # selected <slug>\n  if [ -z \"$ONLY\" ]; then\
+    \ return 0; fi\n  if [ \"$1\" = \"$ONLY\" ]; then return 0; fi\n  return 1\n}\n\
+    \necho \"=== fetch ===\"\nverified=0; recorded=0\n# Read from a redirected FILE,\
+    \ not a pipe: `cmd | while read` runs the body\n# in a SUBSHELL and every counter\
+    \ set inside would be discarded \u2014 the same\n# trap sync.sh documents, and\
+    \ it would turn a failure into a silent success.\nwhile IFS=\"$(printf '\\t')\"\
+    \ read -r slug role url filename sha; do\n  [ -n \"${slug:-}\" ] || continue\n\
+    \  case \"$slug\" in \\#*) continue ;; esac\n  selected \"$slug\" || continue\n\
+    \n  dest=\"${STAGE}/${slug}\"\n  mkdir -p \"$dest\"\n  echo \"  ${slug}/${filename}\
+    \  <- ${url}\"\n  # --fail so an HTML error page never lands as a model file;\
+    \ --location\n  # because HF answers 302/307 to its CDN.\n  #\n  # --retry-all-errors\
+    \ and -C - were added after a MEASURED failure\n  # (2026-09-01): the E4B weights\
+    \ died mid-stream with `curl: (92) HTTP/2\n  # stream 1 was not closed cleanly:\
+    \ CANCEL (err 8)` against the HF CDN,\n  # and the Job then re-downloaded ~3 GB\
+    \ from zero because the stage is an\n  # emptyDir. Two attempts of a ~13 GB fetch\
+    \ were nearly spent on one\n  # transient CDN error.\n  #\n  # --retry 5 alone\
+    \ did NOT cover it: curl retries transfer errors only\n  # when --retry-all-errors\
+    \ is also given, so a mid-stream HTTP/2 CANCEL\n  # was fatal by design.\n  #\n\
+    \  # -C - makes those retries RESUME instead of restart. Without it every\n  #\
+    \ retry of a 4 GB file begins again at byte 0, so a link that drops once\n  #\
+    \ per GB can never finish however large the retry budget is.\n  #\n  # DO NOT\
+    \ add --http1.1 here. It was tried on 2026-09-01 and is worse:\n  # HTTP/2 sustained\
+    \ ~5 MB/s and failed once, while forcing HTTP/1.1\n  # truncated repeatedly (`curl:\
+    \ (18) end of response with N bytes\n  # missing`) \u2014 53 MB in 3m25s. The\
+    \ stream CANCEL is a transient the retry\n  # handles; it is not a reason to abandon\
+    \ the faster protocol.\n  #\n  # --speed-limit/--speed-time turn a SILENTLY STALLED\
+    \ transfer into a\n  # failure the retry can act on, rather than one that merely\
+    \ looks slow.\n  if ! curl --fail --silent --show-error --location \\\n      \
+    \      --retry 5 --retry-delay 3 --retry-connrefused --retry-all-errors \\\n \
+    \           --continue-at - --speed-limit 10240 --speed-time 60 \\\n         \
+    \   -o \"${dest}/${filename}\" \"$url\"; then\n    echo \"  FETCH FAILED ${slug}/${filename}\"\
+    \n    echo \"  If this is HTTP 401 the upstream repo is GATED and needs an\"\n\
+    \    echo \"  accepted licence + an HF token \u2014 see the header, \xA72.\"\n\
+    \    exit 1\n  fi\n\n  got=\"$(sha256sum \"${dest}/${filename}\" | cut -d' ' -f1)\"\
+    \n  if [ \"$sha\" = \"-\" ]; then\n    echo \"    recorded sha256 ${got}  (upstream\
+    \ exposes no content digest)\"\n    recorded=$((recorded+1))\n  elif [ \"$got\"\
+    \ = \"$sha\" ]; then\n    echo \"    verified against publisher digest\"\n   \
+    \ verified=$((verified+1))\n  else\n    echo \"  \u2717 DIGEST MISMATCH ${slug}/${filename}\"\
+    \n    echo \"      expected ${sha}\"\n    echo \"      got      ${got}\"\n   \
+    \ echo \"  Refusing to publish. Either the upstream blob moved (check the\"\n\
+    \    echo \"  provenance window in the header) or the transfer is corrupt.\"\n\
+    \    exit 1\n  fi\ndone < /manifest/objects.tsv\necho \"  ${verified} file(s)\
+    \ verified against upstream, ${recorded} recorded only\"\n\necho \"=== SHA256SUMS\
+    \ + manifest.json + version ===\"\nmkdir -p \"${STAGE}/.versions\"\nwhile IFS=\"\
+    $(printf '\\t')\" read -r slug role format quant; do\n  [ -n \"${slug:-}\" ] ||\
+    \ continue\n  case \"$slug\" in \\#*) continue ;; esac\n  selected \"$slug\" ||\
+    \ continue\n\n  # \u2500\u2500 the closed format-tag set (\xA71). A slug that\
+    \ does not end in its own\n  # declared format is the exact collision this rule\
+    \ exists to make\n  # inexpressible, so it is fatal, not a warning.\n  case \"\
+    $slug\" in\n    *-gguf)         tag=gguf ;;\n    *-safetensors)  tag=safetensors\
+    \ ;;\n    *-awq)          tag=awq ;;\n    *) echo \"  \u2717 ${slug}: slug does\
+    \ not end in a format tag (-gguf|-safetensors|-awq)\"; exit 1 ;;\n  esac\n  if\
+    \ [ \"$tag\" != \"$format\" ] && ! { [ \"$tag\" = \"awq\" ] && [ \"$format\" =\
+    \ \"safetensors\" ]; }; then\n    echo \"  \u2717 ${slug}: slug tag '${tag}' disagrees\
+    \ with declared format '${format}'\"; exit 1\n  fi\n\n  dest=\"${STAGE}/${slug}\"\
+    \n  cd \"$dest\"\n\n  # SHA256SUMS covers every published object EXCEPT itself\
+    \ and\n  # manifest.json, sorted by path so the digest is reproducible. That file\n\
+    \  # is the Merkle root the version is derived from (\xA75).\n  # \u26A0\uFE0F\
+    \ BUILT IN /tmp AND MOVED IN, NOT WRITTEN IN PLACE. `> SHA256SUMS`\n  # CREATES\
+    \ THE FILE BEFORE `ls` RUNS, so a naive in-place write lists\n  # SHA256SUMS itself\
+    \ \u2014 with the digest of an EMPTY file\n  # (e3b0c442\u2026b7852b855). MEASURED:\
+    \ that is what the first version of this\n  # script published, and it makes the\
+    \ sync Job's `sha256sum -c SHA256SUMS`\n  # fail on every prefix, because by check\
+    \ time the file is not empty. The\n  # sync would then refuse to write `.ready`\
+    \ and every serving pod would\n  # stay down \u2014 a self-inflicted outage with\
+    \ a very confusing message.\n  rm -f SHA256SUMS manifest.json\n  for f in $(ls\
+    \ -1 | sort); do sha256sum \"$f\"; done > /tmp/sums.tmp\n  mv /tmp/sums.tmp SHA256SUMS\n\
+    \  root=\"$(sha256sum SHA256SUMS | cut -c1-12)\"\n  version=\"${quant}-${root}\"\
+    \n  printf '%s' \"$version\" > \"${STAGE}/.versions/${slug}\"\n\n  printf '%s'\
+    \ \"$role\"   > \"${STAGE}/.versions/${slug}.role\"\n  printf '%s' \"$format\"\
+    \ > \"${STAGE}/.versions/${slug}.format\"\n\n  primary=\"\"; projector=\"\"; tokenizer_present=false\n\
+    \  while IFS=\"$(printf '\\t')\" read -r s r u fn sh; do\n    [ \"${s:-}\" = \"\
+    $slug\" ] || continue\n    case \"$r\" in\n      weights)   primary=\"$fn\" ;;\n\
+    \      projector) projector=\"$fn\" ;;\n      tokenizer) tokenizer_present=true\
+    \ ;;\n    esac\n  done < /manifest/objects.tsv\n  [ -n \"$primary\" ] || { echo\
+    \ \"  \u2717 ${slug}: no 'weights' row in objects.tsv\"; exit 1; }\n\n  # The\
+    \ primary object's EXTENSION must match the declared format too. Slug\n  # and\
+    \ column can both be wrong together; the bytes on disk cannot.\n  case \"$format:$primary\"\
+    \ in\n    gguf:*.gguf) : ;;\n    safetensors:*.safetensors) : ;;\n    awq:*.safetensors)\
+    \ : ;;\n    *) echo \"  \u2717 ${slug}: primary object '${primary}' is not a ${format}\
+    \ artifact\"; exit 1 ;;\n  esac\n\n  total=0\n  objects=\"\"\n  first=1\n  # `for\
+    \ f in $(ls -1 | sort)` and not `ls | while read`: the loop body has\n  # to mutate\
+    \ `objects` and `total`, and a pipeline puts the body in a\n  # SUBSHELL where\
+    \ both would be discarded. Filenames here are declared in\n  # objects.tsv and\
+    \ contain no whitespace.\n  for f in $(ls -1 | sort); do\n    [ \"$f\" = \"SHA256SUMS\"\
+    \ ] && continue\n    [ \"$f\" = \"manifest.json\" ] && continue\n    bytes=\"\
+    $(wc -c < \"$f\" | tr -d ' ')\"\n    dg=\"$(sha256sum \"$f\" | cut -d' ' -f1)\"\
+    \n    case \"$f\" in\n      \"$primary\")   orole=weights ;;\n      \"$projector\"\
+    ) orole=projector ;;\n      *)            orole=tokenizer ;;\n    esac\n    sep=\"\
+    ,\"; [ \"$first\" = \"1\" ] && { sep=\"\"; first=0; }\n    objects=\"${objects}${sep}{\\\
+    \"path\\\":\\\"${f}\\\",\\\"role\\\":\\\"${orole}\\\",\\\"bytes\\\":${bytes},\\\
+    \"sha256\\\":\\\"${dg}\\\"}\"\n    total=$((total+bytes))\n  done\n\n  tokreason=\"\
+    \"\n  if [ \"$tokenizer_present\" = \"false\" ]; then\n    tokreason=',\"reason\"\
+    :\"upstream tokenizer repo is GATED (HTTP 401 anonymously) and the GGUF repo ships\
+    \ none; no vLLM build can serve this architecture from GGUF, and llama.cpp/LM\
+    \ Studio read the tokenizer out of the GGUF itself\"'\n  fi\n\n  {\n    printf\
+    \ '{\\n'\n    printf '  \"schemaVersion\": 1,\\n'\n    printf '  \"slug\": \"\
+    %s\",\\n' \"$slug\"\n    printf '  \"version\": \"%s\",\\n' \"$version\"\n   \
+    \ printf '  \"role\": \"%s\",\\n' \"$role\"\n    printf '  \"format\": \"%s\"\
+    ,\\n' \"$format\"\n    printf '  \"quantization\": \"%s\",\\n' \"$quant\"\n  \
+    \  printf '  \"primaryObject\": \"%s\",\\n' \"$primary\"\n    if [ -n \"$projector\"\
+    \ ]; then printf '  \"projectorObject\": \"%s\",\\n' \"$projector\"; fi\n    printf\
+    \ '  \"shardCount\": 1,\\n'\n    printf '  \"tokenizer\": {\"present\": %s%s},\\\
+    n' \"$tokenizer_present\" \"$tokreason\"\n    printf '  \"totalBytes\": %s,\\\
+    n' \"$total\"\n    printf '  \"publishedAt\": \"%s\",\\n' \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"\
+    \n    printf '  \"publishedBy\": \"hope-models-publish (out-of-band Job)\",\\\
+    n'\n    printf '  \"versionDerivation\": \"sha256(SHA256SUMS)[0:12], prefixed\
+    \ by quantization\",\\n'\n    printf '  \"objects\": [%s]\\n' \"$objects\"\n \
+    \   printf '}\\n'\n  } > manifest.json\n\n  echo \"  ${slug}  version=${version}\
+    \  primary=${primary}  projector=${projector:-none}  tokenizer=${tokenizer_present}\"\
+    \n  cd /\ndone < /manifest/models.source.tsv\n\necho \"=== staged ===\"\ndu -sh\
+    \ \"${STAGE}\"/*/ 2>/dev/null || true\necho \"fetch OK\"\n"
+  probe.sh: "#!/bin/sh\n# Ask the BUCKET what it already holds under hf/, so the fetch\
+    \ never spends\n# bandwidth on bytes that are already published. One key per line\
+    \ into\n# /stage/.present.list.\n#\n# This is what makes a re-run cheap. publish.sh\
+    \ already skips an existing\n# <slug>/<version>/ prefix, but only AFTER fetch.sh\
+    \ has paid for the download;\n# and for the HF-cache tree that trick is not even\
+    \ available, because it has no\n# single prefix whose existence settles the question\
+    \ for every object under it.\n#\n# WARNING: the mc image this was written for\
+    \ (`minio/mc`) HAS NO sed, grep,\n# awk, jq OR wc. The measured toolset (minio-bootstrap.yaml,\
+    \ 2026-08-31) is:\n# sh od head printf tr cut dd base64 sha256sum date ls cat\
+    \ mkdir. Everything\n# below is shell builtins plus that list \u2014 which is\
+    \ why the line count below\n# is a counter and not `wc -l`. The image is now pgsty/silo\
+    \ (TASK-1029),\n# which does have wc but still no sed/grep/awk/jq; keep to the\
+    \ list.\nset -eu\n\nALIAS=hope\nBUCKET=hope-models\nLIST=/stage/.present.list\n\
+    \numask 077\nmkdir -p \"$MC_CONFIG_DIR\"\nprintf '{\"version\":\"10\",\"aliases\"\
+    :{\"%s\":{\"url\":\"%s\",\"accessKey\":\"%s\",\"secretKey\":\"%s\",\"api\":\"\
+    s3v4\",\"path\":\"auto\"}}}' \\\n  \"$ALIAS\" \"$AWS_ENDPOINT_URL\" \"$AWS_ACCESS_KEY_ID\"\
+    \ \"$AWS_SECRET_ACCESS_KEY\" \\\n  > \"$MC_CONFIG_DIR/config.json\"\n\n# TLS verification\
+    \ is ON: SSL_CERT_FILE=/etc/ssl/arcaai/ca.crt is set on this\n# container (same\
+    \ reasoning as publish.sh \u2014 mc is Go, and Go's x509 honours\n# SSL_CERT_FILE\
+    \ for every invocation rather than one command at a time).\n\n# FAIL FAST on credentials,\
+    \ before the fetch spends ~20 GiB of bandwidth\n# discovering the same thing.\
+    \ The BUCKET always exists once minio-bootstrap has\n# run, so an unlistable bucket\
+    \ means the credential or the endpoint is wrong \u2014\n# which is worth stopping\
+    \ for. The hf/ PREFIX is a different question and is\n# handled fail-open below.\n\
+    # TASK-858 \u2014 a brand-new pod is REJECTED by the namespace's network policy\n\
+    # for its first seconds (the k3s policy controller has not yet added the\n# pod's\
+    \ IP to the allow set; measured 2026-09-03: refused at t+0, reachable\n# from\
+    \ t+10s). Retry for up to a minute before calling the bucket unreachable.\ntries=0\n\
+    until mc --quiet ls \"${ALIAS}/${BUCKET}/\" > /dev/null 2>&1; do\n  tries=$((tries+1))\n\
+    \  if [ \"$tries\" -ge 12 ]; then break; fi\n  echo \"probe: ${ALIAS}/${BUCKET}\
+    \ not reachable yet (attempt ${tries}/12) \u2014 waiting 5s\"\n  sleep 5\ndone\n\
+    if ! mc --quiet ls \"${ALIAS}/${BUCKET}/\" > /dev/null 2>&1; then\n  echo \"probe:\
+    \ cannot list ${ALIAS}/${BUCKET}.\"\n  echo \"  Either hope-secrets MINIO_ACCESS_KEY/SECRET_KEY\
+    \ is wrong (TASK-1024), or\"\n  echo \"  out-of-band/minio-bootstrap.yaml has\
+    \ not been run in this namespace\"\n  echo \"  (step 1 of docs/model-bucket-and-serving.md\
+    \ section 3), or the\"\n  echo \"  endpoint/CA is wrong. Refusing before the fetch\
+    \ pays for the download.\"\n  exit 1\nfi\n\n# FAIL OPEN, DELIBERATELY. An unreadable\
+    \ or absent listing must mean \"download\n# everything\" \u2014 correct, merely\
+    \ slower. The opposite default would mean \"assume\n# it is all present\", which\
+    \ publishes a tree with holes in it and reports\n# success. On a first run the\
+    \ prefix genuinely does not exist yet, so this is\n# the NORMAL path, not an error\
+    \ path.\n: > \"$LIST\"\nn=0\nif mc --quiet ls --recursive \"${ALIAS}/${BUCKET}/hf/\"\
+    \ > /tmp/hf.ls 2>/dev/null; then\n  while read -r line; do\n    [ -n \"$line\"\
+    \ ] || continue\n    # `mc ls` prints \"<date> <time> <size> <unit> STANDARD <key>\"\
+    , so the key is\n    # the LAST field. Word-splitting an unquoted expansion is\
+    \ the only field\n    # splitter this image has; it is safe because fetch-hf.sh\
+    \ REFUSES any path\n    # containing whitespace before it trusts this file.\n\
+    \    last=\"\"\n    for w in $line; do last=\"$w\"; done\n    [ -n \"$last\" ]\
+    \ || continue\n    printf '%s\\n' \"$last\" >> \"$LIST\"\n    n=$((n+1))\n  done\
+    \ < /tmp/hf.ls\nelse\n  echo \"probe: no readable hf/ prefix yet \u2014 treating\
+    \ every object as absent\"\nfi\necho \"probe: ${n} object(s) already published\
+    \ under hf/\"\n"
+  fetch-hf.sh: "#!/bin/sh\n# Fetch the HuggingFace-cache tree into /stage/hf. Nothing\
+    \ is uploaded from\n# here \u2014 publish.sh does that, and only if this container\
+    \ exits 0.\n#\n# The layout produced is EXACTLY what huggingface_hub reads offline:\n\
+    #\n#   hf/hub/models--<org>--<repo>/refs/main            <- the revision, no newline\n\
+    #   hf/hub/models--<org>--<repo>/snapshots/<rev>/...  <- REAL FILES, not symlinks\n\
+    #\n# Three properties of that layout were MEASURED against huggingface_hub 0.36.2\n\
+    # AND 1.16.1 (both appear in the monorepo's uv.lock), on a read-only tree with\n\
+    # HF_HUB_OFFLINE=1, rather than assumed:\n#\n#   1. REAL FILES WORK; SYMLINKS\
+    \ ARE NOT NEEDED. try_to_load_from_cache() ends\n#      in os.path.isfile(), which\
+    \ a plain file satisfies. This matters because\n#      s3fs cannot represent a\
+    \ POSIX symlink faithfully, so the layout hf_hub\n#      writes on a local disk\
+    \ (blobs/ + symlinks) is not reproducible here.\n#   2. blobs/ IS NOT NEEDED at\
+    \ all, and is therefore not created. S3 has no\n#      empty directories anyway.\n\
+    #   3. refs/main IS needed \u2014 without it both versions raise\n#      LocalEntryNotFoundError,\
+    \ because the caller (kokoro) passes no revision\n#      and hf_hub has nothing\
+    \ to resolve \"main\" to.\n#\n# See also the `printf` warning at the refs/ step\
+    \ below.\nset -eu\n\nSTAGE=/stage\nHUB=\"${STAGE}/hf/hub\"\nLIST=\"${STAGE}/.present.list\"\
+    \n\nmkdir -p \"$HUB\"\n\n# Membership test against the probe's listing. A plain\
+    \ `while read` rather than\n# `grep -qxF` so this script depends on nothing beyond\
+    \ what fetch.sh already\n# proves this image has. Reading from a REDIRECTED FILE\
+    \ and not a pipe is what\n# lets `return` escape the loop.\n#\n# Both the bucket-relative\
+    \ form `mc ls` prints and the fully-qualified key are\n# accepted, so a change\
+    \ in which prefix mc reports relative to cannot silently\n# disable the skip and\
+    \ leave us re-downloading everything for ever.\npresent() {\n  [ -s \"$LIST\"\
+    \ ] || return 1\n  while read -r p; do\n    if [ \"$p\" = \"$1\" ]; then return\
+    \ 0; fi\n    if [ \"hf/$p\" = \"$1\" ]; then return 0; fi\n  done < \"$LIST\"\n\
+    \  return 1\n}\n\necho \"=== fetch (huggingface cache layout) ===\"\nfetched=0;\
+    \ skipped=0; verified=0; sized=0\n# Read from a redirected FILE, not a pipe: `cmd\
+    \ | while read` runs the body in a\n# SUBSHELL and every counter set inside it\
+    \ would be discarded \u2014 the same trap\n# fetch.sh and sync.sh both document,\
+    \ and here it would turn a partial publish\n# into a silent success.\nwhile IFS=\"\
+    $(printf '\\t')\" read -r repo rev path sha bytes; do\n  [ -n \"${repo:-}\" ]\
+    \ || continue\n  case \"$repo\" in \\#*) continue ;; esac\n\n  # The probe's field\
+    \ splitting cannot represent a key containing whitespace,\n  # so such a path\
+    \ would silently never be skipped \u2014 or worse, be skipped by\n  # matching\
+    \ the wrong key. Refuse it here, where the manifest is read.\n  case \"$path\"\
+    \ in\n    *\" \"*) echo \"  ${repo}: path '${path}' contains whitespace \u2014\
+    \ unrepresentable\"\n           echo \"  in the probe listing. Refusing.\"; exit\
+    \ 1 ;;\n  esac\n\n  org=\"${repo%%/*}\"; name=\"${repo#*/}\"\n  cachedir=\"models--${org}--${name}\"\
+    \n  target=\"${HUB}/${cachedir}/snapshots/${rev}/${path}\"\n  key=\"hf/hub/${cachedir}/snapshots/${rev}/${path}\"\
+    \n\n  if present \"$key\"; then\n    echo \"  SKIP ${repo}  ${path}\"\n    skipped=$((skipped+1))\n\
+    \    continue\n  fi\n\n  mkdir -p \"${target%/*}\"\n  url=\"https://huggingface.co/${repo}/resolve/${rev}/${path}\"\
+    \n  echo \"  ${repo}  ${path}\"\n  # Same curl flags as fetch.sh, and for the\
+    \ same MEASURED reasons: --location\n  # because HF answers 302 to its CDN; --retry-all-errors\
+    \ because plain --retry\n  # does not cover a mid-stream HTTP/2 CANCEL; --continue-at\
+    \ - so a retry\n  # RESUMES instead of restarting a multi-GB file; --speed-limit/--speed-time\
+    \ so\n  # a silently stalled transfer fails instead of merely looking slow. Do\
+    \ NOT add\n  # --http1.1; it was measured to be worse.\n  #\n  # The URL is pinned\
+    \ to the COMMIT SHA, not to main. An immutable revision is\n  # what makes the\
+    \ recorded digests meaningful and the snapshot path stable.\n  if ! curl --fail\
+    \ --silent --show-error --location \\\n            --retry 5 --retry-delay 3 --retry-connrefused\
+    \ --retry-all-errors \\\n            --continue-at - --speed-limit 10240 --speed-time\
+    \ 60 \\\n            -o \"$target\" \"$url\"; then\n    echo \"  FETCH FAILED\
+    \ ${repo}/${path}\"\n    echo \"  HTTP 401 here means the repo is PRIVATE or GATED.\
+    \ This Job carries\"\n    echo \"  no HuggingFace token by design, so that is\
+    \ an owner decision about\"\n    echo \"  a credential, not a bug to work around\
+    \ \u2014 see the header, section 3.\"\n    exit 1\n  fi\n\n  # Size is checked\
+    \ for EVERY object; the digest only for those whose publisher\n  # exposes one.\
+    \ HuggingFace serves a sha256 as the LFS oid, which small files\n  # stored outside\
+    \ LFS simply do not have \u2014 hence the '-' convention, inherited\n  # from\
+    \ objects.tsv. A truncated download is caught by the size check either\n  # way,\
+    \ which is the failure this actually guards against.\n  gotsize=\"$(wc -c < \"\
+    $target\" | tr -d ' ')\"\n  if [ \"$gotsize\" != \"$bytes\" ]; then\n    echo\
+    \ \"  SIZE MISMATCH ${repo}/${path}: declared ${bytes}, got ${gotsize}\"\n   \
+    \ exit 1\n  fi\n  got=\"$(sha256sum \"$target\" | cut -d' ' -f1)\"\n  if [ \"\
+    $sha\" = \"-\" ]; then\n    sized=$((sized+1))\n  elif [ \"$got\" = \"$sha\" ];\
+    \ then\n    verified=$((verified+1))\n  else\n    echo \"  DIGEST MISMATCH ${repo}/${path}\"\
+    \n    echo \"      expected ${sha}\"\n    echo \"      got      ${got}\"\n   \
+    \ echo \"  Refusing to publish. The pinned revision is immutable, so this means\"\
+    \n    echo \"  a corrupt transfer \u2014 not an upstream change.\"\n    exit 1\n\
+    \  fi\n  fetched=$((fetched+1))\ndone < /manifest/hf.objects.tsv\n\necho \"===\
+    \ refs/ ===\"\n# Also emit the AiModel.localPath value each published repo corresponds\
+    \ to.\n# publish.sh prints it at the end for the operator; it is computed HERE\
+    \ because\n# this is the image that has the tools to do the repo -> cache-directory\n\
+    # conversion. Written OUTSIDE ${STAGE}/hf so it is never uploaded.\n: > \"${STAGE}/.hf-localpaths.txt\"\
+    \nwhile IFS=\"$(printf '\\t')\" read -r repo rev consumer selected; do\n  [ -n\
+    \ \"${repo:-}\" ] || continue\n  case \"$repo\" in \\#*) continue ;; esac\n  org=\"\
+    ${repo%%/*}\"; name=\"${repo#*/}\"\n  refs=\"${HUB}/models--${org}--${name}/refs\"\
+    \n  mkdir -p \"$refs\"\n  # WARNING: printf '%s', NEVER echo. huggingface_hub\
+    \ reads this file with a\n  # bare f.read() and compares the result against a\
+    \ snapshots/ directory NAME,\n  # so a TRAILING NEWLINE makes the revision \"\
+    <sha>\\n\" \u2014 which matches nothing\n  # and raises LocalEntryNotFoundError\
+    \ under HF_HUB_OFFLINE=1. MEASURED on both\n  # 0.36.2 and 1.16.1: without the\
+    \ newline both resolve, with it both fail.\n  # It is always rewritten, even when\
+    \ every object was skipped, so a run that\n  # only moves a revision still lands\
+    \ the pointer.\n  printf '%s' \"$rev\" > \"${refs}/main\"\n  echo \"  models--${org}--${name}/refs/main\
+    \ -> ${rev}   (${consumer}, ${selected})\"\n  printf '%s\\t/mnt/models-bucket/hf/hub/models--%s--%s/snapshots/%s\\\
+    t%s\\tcommit-pinned\\n' \\\n    \"$repo\" \"$org\" \"$name\" \"$rev\" \"$selected\"\
+    \ >> \"${STAGE}/.hf-localpaths.txt\"\ndone < /manifest/hf.models.tsv\n\necho \"\
+    === staged (huggingface cache) ===\"\ndu -sh \"${STAGE}/hf\" 2>/dev/null || true\n\
+    echo \"fetch-hf OK \u2014 ${fetched} fetched (${verified} digest-verified, ${sized}\
+    \ size-verified), ${skipped} already in the bucket\"\n"
+  fetch-hf-private.sh: "#!/bin/sh\n# Fetch the PRIVATE HuggingFace repos into the\
+    \ same /stage/hf cache tree.\n#\n# \u2500\u2500 WHY THIS IS A SEPARATE SCRIPT\
+    \ FROM fetch-hf.sh \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\n# Everything fetch-hf.sh publishes is COMMIT-PINNED: its revision,\
+    \ path, size\n# and sha256 were read from the public API at authoring time and\
+    \ committed to\n# hf.objects.tsv, so the manifest in Git is the audit record.\
+    \ A private repo\n# answers HTTP 401 anonymously, so none of that can be known\
+    \ at commit time\n# without putting a credential on a laptop. These rows are therefore\n\
+    # RUNTIME-RESOLVED: the same three API calls, made in-cluster with the token,\n\
+    # at the moment of publication.\n#\n# The VERIFICATION does not weaken. Size and\
+    \ sha256 are still checked against\n# what the publisher declares \u2014 the difference\
+    \ is only WHEN the declaration is\n# read, not whether it is enforced. What is\
+    \ genuinely lost is the Git-side\n# audit trail: hf.private.tsv names a repo,\
+    \ not a digest, so review cannot see\n# which bytes will arrive. That is the cost\
+    \ of keeping a private default, and\n# it is stated here rather than hidden.\n\
+    #\n# \u2500\u2500 THE TOKEN \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\n# HF_TOKEN arrives from Secret hope-secrets, key HF_TOKEN, marked `optional`.\n\
+    # ABSENT IS NOT AN ERROR: every private row is skipped with a named reason and\n\
+    # the Job still publishes the whole public set. A publish that fails outright\n\
+    # because a credential is missing would be a worse outcome than one that\n# publishes\
+    \ 9 of 10 models and says so.\n#\n# The token value is NEVER passed on a command\
+    \ line and NEVER echoed. It is\n# written once, under `umask 077`, into a curl\
+    \ --config file that is removed by\n# an EXIT trap. That keeps it out of `ps`,\
+    \ out of `set -x` (never enabled here)\n# and out of every message this script\
+    \ can emit.\nset -eu\n\nSTAGE=/stage\nHUB=\"${STAGE}/hf/hub\"\nLIST=\"${STAGE}/.present.list\"\
+    \nCURLRC=/tmp/hf.curlrc\nFAILURES=\"${STAGE}/.hf-private-failures.txt\"\nAPI=https://huggingface.co/api/models\n\
+    \nmkdir -p \"$HUB\"\n: > \"$FAILURES\"\n\necho \"=== fetch (private repos, runtime-resolved)\
+    \ ===\"\n\nif [ -z \"${HF_TOKEN:-}\" ]; then\n  echo \"  NO TOKEN \u2014 Secret\
+    \ hope-secrets has no HF_TOKEN key, or it is empty.\"\n  echo \"  Every row below\
+    \ is SKIPPED. The public set still publishes.\"\n  while IFS=\"$(printf '\\t')\"\
+    \ read -r repo revision consumer selected quant; do\n    [ -n \"${repo:-}\" ]\
+    \ || continue\n    case \"$repo\" in \\#*) continue ;; esac\n    echo \"  SKIP\
+    \ ${repo}  (${consumer}: ${selected})\"\n    printf '%s\\tno HF_TOKEN provided\\\
+    n' \"$repo\" >> \"$FAILURES\"\n  done < /manifest/hf.private.tsv\n  echo \"fetch-hf-private:\
+    \ skipped (no token)\"\n  exit 0\nfi\n\numask 077\n# The ONLY place the token\
+    \ is handled. `-K` keeps it out of argv; the trap\n# removes the file even on\
+    \ failure.\nprintf 'header = \"Authorization: Bearer %s\"\\n' \"$HF_TOKEN\" >\
+    \ \"$CURLRC\"\ntrap 'rm -f \"$CURLRC\"' EXIT INT TERM\n\n# curl --config carries\
+    \ the credential. --fail so a 401/404 is an error rather\n# than an HTML page\
+    \ written over a model file. No --show-error suppression:\n# curl reports the\
+    \ URL and status, never the request headers.\napi_get() {\n  curl --fail --silent\
+    \ --show-error --location -K \"$CURLRC\" \\\n       --retry 3 --retry-delay 2\
+    \ --retry-connrefused \"$1\"\n}\napi_post() {\n  curl --fail --silent --show-error\
+    \ --location -K \"$CURLRC\" \\\n       --retry 3 --retry-delay 2 --retry-connrefused\
+    \ \\\n       -H \"Content-Type: application/json\" -d \"$2\" \"$1\"\n}\n\npresent()\
+    \ {\n  [ -s \"$LIST\" ] || return 1\n  while read -r p; do\n    if [ \"$p\" =\
+    \ \"$1\" ]; then return 0; fi\n    if [ \"hf/$p\" = \"$1\" ]; then return 0; fi\n\
+    \  done < \"$LIST\"\n  return 1\n}\n\nresolved=0; skipped=0; failed=0\nwhile IFS=\"\
+    $(printf '\\t')\" read -r repo revision consumer selected quant; do\n  [ -n \"\
+    ${repo:-}\" ] || continue\n  case \"$repo\" in \\#*) continue ;; esac\n\n  org=\"\
+    ${repo%%/*}\"; name=\"${repo#*/}\"\n  cachedir=\"models--${org}--${name}\"\n \
+    \ echo \"  ${repo}  (${consumer}: ${selected}, quant=${quant})\"\n\n  # \u2500\
+    \u2500 1. resolve the ref to an immutable commit sha \u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\n  if ! info=\"$(api_get \"${API}/${repo}\" 2>/tmp/err)\"\
+    ; then\n    echo \"    FAILED to read ${API}/${repo} \u2014 $(cat /tmp/err)\"\n\
+    \    echo \"    A 401 here means the token cannot see this repo; a 404 means the\"\
+    \n    echo \"    repo id in hf.private.tsv is wrong. Neither is guessed around.\"\
+    \n    printf '%s\\tAPI read failed (see log)\\n' \"$repo\" >> \"$FAILURES\"\n\
+    \    failed=$((failed+1)); continue\n  fi\n  sha=\"$(printf '%s' \"$info\" | awk\
+    \ '{ if (match($0, /\"sha\":\"[0-9a-f][0-9a-f]*\"/)) print substr($0, RSTART +\
+    \ 7, RLENGTH - 8) }')\"\n  if [ -z \"$sha\" ]; then\n    echo \"    FAILED: no\
+    \ commit sha in the API response\"\n    printf '%s\\tno sha in API response\\\
+    n' \"$repo\" >> \"$FAILURES\"\n    failed=$((failed+1)); continue\n  fi\n  echo\
+    \ \"    ${revision} -> ${sha}\"\n\n  # \u2500\u2500 2. which files: an explicit\
+    \ list, or the one weights file the LOADER would pick \u2500\u2500\n  # quant\
+    \ `files:a,b,c` (TASK-1055) publishes exactly those repo files \u2014 the shape\n\
+    \  # a transformers / safetensors repo needs (config + weights + tokenizer), which\n\
+    \  # the single-ggml-file selection below cannot express. Every listed file gets\n\
+    \  # the same paths-info size + sha256 verification. Anything else = the GGUF\n\
+    \  # selection, unchanged.\n  case \"$quant\" in\n    files:*)\n      sels=\"\
+    $(printf '%s' \"${quant#files:}\" | tr ',' ' ')\"\n      echo \"    explicit file\
+    \ list: ${sels}\"\n      ;;\n    *)\n      # \u2500\u2500 2. pick the weights\
+    \ file the LOADER would pick \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \n      # This mirrors apps/stt/src/stt/models/whisper_cpp_loader.py:122-163\n\
+    \      # (_select_gguf_file) EXACTLY, so the one file published here is the one\
+    \ file\n      # the runtime would have chosen out of the full repo:\n      # \
+    \  candidates = *.gguf + *.bin, sorted, excluding AppleDouble \"._\" sidecars;\n\
+    \      #   if any live under whisper.cpp/, use only those;\n      #   prefer a\
+    \ BASENAME containing the configured quantization;\n      #   else the first candidate.\n\
+    \      # Publishing one file instead of the whole repo is deliberate: the loader\n\
+    \      # globs whatever directory it is given, so a single-file snapshot resolves\n\
+    \      # identically and costs a fraction of the quota.\n      all=\"$(printf\
+    \ '%s' \"$info\" | awk '{ s = $0\n        while (match(s, /\"rfilename\":\"[^\"\
+    ]*\"/)) {\n          print substr(s, RSTART + 13, RLENGTH - 14); s = substr(s,\
+    \ RSTART + RLENGTH) } }')\"\n      cands=\"$(printf '%s\\n' \"$all\" | grep -E\
+    \ '\\.(gguf|bin)$' | grep -v '\\._' | sort || true)\"\n      sub=\"$(printf '%s\\\
+    n' \"$cands\" | grep '^whisper\\.cpp/' || true)\"\n      [ -n \"$sub\" ] && cands=\"\
+    $sub\"\n      if [ -z \"$cands\" ]; then\n        echo \"    FAILED: repo ships\
+    \ no .gguf/.bin ggml weights. It contains:\"\n        printf '%s\\n' \"$all\"\
+    \ | sed 's/^/      /'\n        printf '%s\\tno ggml weights in repo\\n' \"$repo\"\
+    \ >> \"$FAILURES\"\n        failed=$((failed+1)); continue\n      fi\n      sel=\"\
+    \"\n      if [ -n \"$quant\" ] && [ \"$quant\" != \"-\" ]; then\n        for c\
+    \ in $cands; do\n          b=\"${c##*/}\"\n          case \"$b\" in *\"$quant\"\
+    *) sel=\"$c\"; break ;; esac\n        done\n      fi\n      if [ -z \"$sel\" ];\
+    \ then\n        sel=\"$(printf '%s\\n' \"$cands\" | head -1)\"\n        echo \"\
+    \    no basename contains '${quant}' \u2014 falling back to the first candidate,\"\
+    \n        echo \"    which is exactly what the loader does. Candidates were:\"\
+    \n        printf '%s\\n' \"$cands\" | sed 's/^/      /'\n      fi\n      echo\
+    \ \"    selected ${sel}\"\n      sels=\"$sel\"\n      ;;\n  esac\n\n  repo_failed=0\n\
+    \  for sel in $sels; do\n\n    target=\"${HUB}/${cachedir}/snapshots/${sha}/${sel}\"\
+    \n    key=\"hf/hub/${cachedir}/snapshots/${sha}/${sel}\"\n    if present \"$key\"\
+    ; then\n      echo \"    SKIP \u2014 already in the bucket\"\n      skipped=$((skipped+1))\n\
+    \    else\n      # \u2500\u2500 3. the publisher's own size + sha256 for that\
+    \ one path \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \n      if ! pi=\"$(api_post \"${API}/${repo}/paths-info/${sha}\" \"{\\\"paths\\\
+    \":[\\\"${sel}\\\"]}\" 2>/tmp/err)\"; then\n        echo \"    FAILED paths-info\
+    \ \u2014 $(cat /tmp/err)\"\n        printf '%s\\tpaths-info failed\\n' \"$repo\"\
+    \ >> \"$FAILURES\"\n        repo_failed=1; break\n      fi\n      meta=\"$(printf\
+    \ '%s' \"$pi\" | awk '{ s = $0; lfsoid = \"-\"\n        i = index(s, \"\\\"lfs\\\
+    \":{\")\n        if (i > 0) { rest = substr(s, i + 7); j = index(rest, \"}\")\n\
+    \          lfsobj = substr(rest, 1, j - 1)\n          s = substr(s, 1, i - 1)\
+    \ substr(rest, j + 1)\n          if (match(lfsobj, /\"oid\":\"[0-9a-f]+\"/)) lfsoid\
+    \ = substr(lfsobj, RSTART + 7, RLENGTH - 8) }\n        size = \"-\"\n        if\
+    \ (match(s, /\"size\":[0-9]+/)) size = substr(s, RSTART + 7, RLENGTH - 7)\n  \
+    \      printf \"%s\\t%s\\n\", size, lfsoid }')\"\n      bytes=\"$(printf '%s'\
+    \ \"$meta\" | cut -f1)\"\n      sha256=\"$(printf '%s' \"$meta\" | cut -f2)\"\n\
+    \      if [ -z \"$bytes\" ] || [ \"$bytes\" = \"-\" ]; then\n        echo \" \
+    \   FAILED: publisher declared no size for ${sel}\"\n        printf '%s\\tno size\
+    \ from paths-info\\n' \"$repo\" >> \"$FAILURES\"\n        repo_failed=1; break\n\
+    \      fi\n      echo \"    declared ${bytes} bytes, sha256=${sha256}\"\n\n  \
+    \    # \u2500\u2500 4. fetch and VERIFY \u2014 identical guarantee to the pinned\
+    \ rows \u2500\u2500\u2500\u2500\u2500\u2500\n      mkdir -p \"${target%/*}\"\n\
+    \      if ! curl --fail --silent --show-error --location -K \"$CURLRC\" \\\n \
+    \               --retry 5 --retry-delay 3 --retry-connrefused --retry-all-errors\
+    \ \\\n                --continue-at - --speed-limit 10240 --speed-time 60 \\\n\
+    \                -o \"$target\" \"https://huggingface.co/${repo}/resolve/${sha}/${sel}\"\
+    ; then\n        echo \"    FETCH FAILED ${repo}/${sel}\"\n        printf '%s\\\
+    tdownload failed\\n' \"$repo\" >> \"$FAILURES\"\n        repo_failed=1; break\n\
+    \      fi\n      got=\"$(wc -c < \"$target\" | tr -d ' ')\"\n      if [ \"$got\"\
+    \ != \"$bytes\" ]; then\n        echo \"    SIZE MISMATCH: declared ${bytes},\
+    \ got ${got}\"\n        rm -f \"$target\"\n        printf '%s\\tsize mismatch\\\
+    n' \"$repo\" >> \"$FAILURES\"\n        repo_failed=1; break\n      fi\n      if\
+    \ [ \"$sha256\" != \"-\" ]; then\n        dg=\"$(sha256sum \"$target\" | cut -d'\
+    \ ' -f1)\"\n        if [ \"$dg\" != \"$sha256\" ]; then\n          echo \"   \
+    \ DIGEST MISMATCH: declared ${sha256}, got ${dg}\"\n          rm -f \"$target\"\
+    \n          printf '%s\\tdigest mismatch\\n' \"$repo\" >> \"$FAILURES\"\n    \
+    \      repo_failed=1; break\n        fi\n        echo \"    verified against publisher\
+    \ digest\"\n      else\n        echo \"    size-verified (publisher exposes no\
+    \ sha256 for this object)\"\n      fi\n      resolved=$((resolved+1))\n    fi\n\
+    \  done\n  if [ \"$repo_failed\" -ne 0 ]; then failed=$((failed+1)); continue;\
+    \ fi\n\n  # \u2500\u2500 5. the ref, so snapshot_download(revision=\"main\") resolves\
+    \ \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n  case \"\
+    $revision\" in\n    [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*)\
+    \ : ;;\n    *) mkdir -p \"${HUB}/${cachedir}/refs\"\n       # printf, NEVER echo\
+    \ \u2014 a trailing newline breaks offline resolution.\n       printf '%s' \"\
+    $sha\" > \"${HUB}/${cachedir}/refs/${revision}\" ;;\n  esac\n  printf '%s\\t/mnt/models-bucket/hf/hub/%s/snapshots/%s\\\
+    t%s\\truntime-resolved\\n' \\\n    \"$repo\" \"$cachedir\" \"$sha\" \"$selected\"\
+    \ >> \"${STAGE}/.hf-localpaths.txt\"\ndone < /manifest/hf.private.tsv\n\necho\
+    \ \"fetch-hf-private: ${resolved} resolved+verified, ${skipped} already in the\
+    \ bucket, ${failed} failed\"\nif [ \"$failed\" -ne 0 ]; then\n  echo \"  NOTE:\
+    \ failures above do NOT stop the public set from publishing.\"\n  echo \"  publish.sh\
+    \ reprints them at the end so they cannot be missed.\"\nfi\n"
+  publish.sh: "#!/bin/sh\n# Upload each staged prefix. REFUSES to overwrite an existing\
+    \ one.\nset -eu\n\nSTAGE=/stage\nBUCKET=hope-models\nALIAS=hope\n\n# \u26A0\uFE0F\
+    \ The mc image HAS NO sed, grep, awk OR jq (measured on `minio/mc`, and\n# still\
+    \ true of pgsty/silo \u2014 see minio-bootstrap.yaml). Everything here is\n# shell\
+    \ builtins plus\n# sh/od/head/printf/tr/cut/sha256sum/date/ls/cat/mkdir.\numask\
+    \ 077\nmkdir -p \"$MC_CONFIG_DIR\"\nprintf '{\"version\":\"10\",\"aliases\":{\"\
+    %s\":{\"url\":\"%s\",\"accessKey\":\"%s\",\"secretKey\":\"%s\",\"api\":\"s3v4\"\
+    ,\"path\":\"auto\"}}}' \\\n  \"$ALIAS\" \"$AWS_ENDPOINT_URL\" \"$AWS_ACCESS_KEY_ID\"\
+    \ \"$AWS_SECRET_ACCESS_KEY\" \\\n  > \"$MC_CONFIG_DIR/config.json\"\n\n# -- NO\
+    \ `--insecure`. TLS VERIFICATION IS ON (TASK-847). ---------------\n# `SSL_CERT_FILE=/etc/ssl/arcaai/ca.crt`\
+    \ is set on this container, pointing\n# at the ARCAAI Internal CA mounted from\
+    \ ConfigMap `arcaai-internal-ca` \u2014\n# the issuer of `hope-minio`'s leaf.\
+    \ mc is Go, and Go's x509 honours\n# SSL_CERT_FILE for the system pool, so it\
+    \ covers EVERY mc invocation here\n# rather than one command at a time.\n#\n#\
+    \ \u26A0\uFE0F THAT ALSO NARROWS THE TRUST STORE, AND THAT IS FINE HERE BUT ONLY\
+    \ HERE.\n# SSL_CERT_FILE REPLACES the system roots rather than adding to them,\
+    \ so this\n# container trusts the ARCAAI CA and nothing else. This mc container\
+    \ talks to\n# `hope-minio` alone; the SEPARATE `fetch` initContainer downloads\
+    \ from\n# huggingface.co over the public trust store and must never have this\n\
+    # variable set.\nMC=\"mc --quiet\"\n\necho \"=== publish ===\"\nrm -f /tmp/models.tsv;\
+    \ : > /tmp/models.tsv\nfor d in \"$STAGE\"/*/; do\n  # No `basename` in the original\
+    \ `minio/mc` toolset \u2014 see the note above.\n  slug=\"${d%/}\"; slug=\"${slug##*/}\"\
+    \n  [ \"$slug\" = \".versions\" ] && continue\n  # The HuggingFace-cache tree\
+    \ is NOT a slug \u2014 no version segment, no\n  # SHA256SUMS, no manifest.json,\
+    \ and no .versions/hf to read. Skipping it\n  # here is LOAD-BEARING: without\
+    \ it `cat ${STAGE}/.versions/hf` fails and\n  # `set -e` kills the Job after the\
+    \ fetch has already been paid for. It is\n  # uploaded by its own block below.\n\
+    \  [ \"$slug\" = \"hf\" ] && continue\n  version=\"$(cat \"${STAGE}/.versions/${slug}\"\
+    )\"\n  prefix=\"${slug}/${version}\"\n\n  # \u2500\u2500 NEVER OVERWRITE A PUBLISHED\
+    \ PREFIX \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\n  # \"Promotion is a NEW prefix plus a config\
+    \ change, never an overwrite\"\n  # (minio/README.md \xA75.5). Content-addressing\
+    \ makes an overwrite with\n  # DIFFERENT bytes impossible to express, so a prefix\
+    \ that already exists\n  # holds the same bytes and re-uploading buys nothing\
+    \ \u2014 but skipping it\n  # also makes a re-run after a partial failure safe\
+    \ and cheap.\n  if $MC ls \"${ALIAS}/${BUCKET}/${prefix}/\" > /tmp/existing 2>/dev/null\
+    \ && [ -s /tmp/existing ]; then\n    echo \"  SKIP ${prefix} \u2014 already published\
+    \ (content-addressed, so identical)\"\n  else\n    echo \"  uploading ${prefix}\"\
+    \n    # --checksum SHA256 asks MinIO to verify each object IN FLIGHT; the\n  \
+    \  # prefix's own SHA256SUMS is what verifies the ARTIFACT afterwards.\n    $MC\
+    \ cp --recursive --checksum SHA256 \"${d}\" \"${ALIAS}/${BUCKET}/${prefix}/\"\n\
+    \    echo \"  published ${prefix}\"\n  fi\n  $MC ls --recursive \"${ALIAS}/${BUCKET}/${prefix}/\"\
+    \n\n  role=\"$(cat \"${STAGE}/.versions/${slug}.role\")\"\n  format=\"$(cat \"\
+    ${STAGE}/.versions/${slug}.format\")\"\n  # Appended to a FILE, not accumulated\
+    \ in a shell variable: a variable\n  # holding embedded newlines cannot be written\
+    \ inside a YAML block scalar\n  # without breaking the block.\n  printf '%s\\\
+    t%s\\t%s\\t%s\\n' \"$slug\" \"$version\" \"$role\" \"$format\" >> /tmp/models.tsv\n\
+    done\n\n# \u2500\u2500 the HuggingFace-cache tree \u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\
+    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n# Uploaded wholesale rather\
+    \ than prefix-by-prefix, because the `probe`\n# initContainer already removed\
+    \ everything the bucket holds from the stage:\n# what is left here is exactly\
+    \ the new bytes. There is no \"refuse to\n# overwrite\" guard because there is\
+    \ nothing immutable to protect \u2014 a\n# snapshots/<sha> directory is keyed\
+    \ by an immutable upstream revision and\n# so is never rewritten with different\
+    \ content, while refs/main is a POINTER\n# that a promotion is supposed to move.\n\
+    if [ -d \"${STAGE}/hf\" ]; then\n  echo \"  uploading hf/  (HuggingFace cache\
+    \ \u2014 read in place, not synced to a PVC)\"\n  $MC cp --recursive --checksum\
+    \ SHA256 \"${STAGE}/hf/\" \"${ALIAS}/${BUCKET}/hf/\"\n  echo \"  published hf/\"\
+    \n  $MC ls --recursive \"${ALIAS}/${BUCKET}/hf/\"\nfi\n\necho \"\"\necho \"\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\"\necho \" PUBLISHED \u2014 RECEIPT ONLY. THERE IS NOTHING TO COMMIT.\"\
+    \necho \" TASK-855 retired the models.tsv round-trip along with the sync Job:\"\
+    \necho \" the serving pod mounts this bucket through its s3fs sidecar and picks\"\
+    \necho \" the NEWEST <slug>/<version>/ prefix itself (base/lmstudio.yaml), so\
+    \ a\"\necho \" version committed to Git could only go stale. Keep the table below\"\
+    \necho \" with the run record; do not paste it into any manifest.\"\necho \"\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\"\ncat /tmp/models.tsv\necho \"\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\"\n\nif [ -s \"${STAGE}/.hf-localpaths.txt\"\
+    \ ]; then\n  echo \"\"\n  echo \"\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\"\n  echo \" HF-CACHE TREE \u2014\
+    \ repo, the AiModel.localPath it corresponds to, and\"\n  echo \" the task that\
+    \ selects it. These paths are OPTIONAL: a service whose\"\n  echo \" HF_HOME points\
+    \ at /mnt/models-bucket/hf resolves the repo id offline\"\n  echo \" with no localPath\
+    \ at all. They are printed because localPath is the\"\n  echo \" ONLY route for\
+    \ a service that has no such HF_HOME, and because\"\n  echo \" unlike <quant>-<sha256(SHA256SUMS)>\
+    \ these are stable enough to be\"\n  echo \" hand-authored into a seed row \u2014\
+    \ the segment is the upstream commit.\"\n  echo \"\"\n  echo \" NOTE a single-file\
+    \ loader wants the FILE, not the directory:\"\n  echo \" llama.cpp takes Llama(model_path=...),\
+    \ so MiniCheck's localPath is\"\n  echo \" the .gguf inside the snapshot directory\
+    \ below, not the directory.\"\n  echo \"\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\"\n  cat \"${STAGE}/.hf-localpaths.txt\"\
+    \n  echo \"\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\"\nfi\n\n# A private repo that could not be fetched does\
+    \ NOT fail this Job \u2014 losing\n# the whole public set over one missing credential\
+    \ would be the worse\n# outcome. It must still be impossible to miss, so it is\
+    \ reprinted here,\n# after everything else, where the operator is already looking.\n\
+    if [ -s \"${STAGE}/.hf-private-failures.txt\" ]; then\n  echo \"\"\n  echo \"\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\"\n  echo \" NOT PUBLISHED \u2014 private repos that could not be\
+    \ fetched\"\n  echo \"\"\n  echo \" The public set above published normally. Each\
+    \ line is a repo whose\"\n  echo \" weights are NOT in the bucket, so any AiModel\
+    \ row pointing at it\"\n  echo \" will fail to load. Fix the credential and re-run\
+    \ this Job; the\"\n  echo \" probe makes the re-run cost only the bytes still\
+    \ missing.\"\n  echo \"\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\"\n  cat \"${STAGE}/.hf-private-failures.txt\"\
+    \n  echo \"\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\
+    \u2550\u2550\u2550\u2550\"\nfi\n"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hope-models-publish
+  labels:
+    app: hope-models-publish
+    app.kubernetes.io/part-of: project-hope
+spec:
+  backoffLimit: 2
+  parallelism: 1
+  completions: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: hope-models-publish
+        app.kubernetes.io/part-of: project-hope
+        environment: dev
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      imagePullSecrets:
+      - name: hope-registry-creds
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      initContainers:
+      - name: probe
+        image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - /bin/sh
+        - /scripts/probe.sh
+        env:
+        - name: AWS_ENDPOINT_URL
+          valueFrom:
+            configMapKeyRef:
+              name: hope-models-publish
+              key: MINIO_ENDPOINT_URL
+        - name: SSL_CERT_FILE
+          value: /etc/ssl/arcaai/ca.crt
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: hope-secrets
+              key: MINIO_ACCESS_KEY
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: hope-secrets
+              key: MINIO_SECRET_KEY
+        - name: MC_CONFIG_DIR
+          value: /home/hope/.mc
+        - name: HOME
+          value: /home/hope
+        volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
+        - name: stage
+          mountPath: /stage
+        - name: mc-home
+          mountPath: /home/hope
+        - name: tmp
+          mountPath: /tmp
+        - name: arcaai-ca
+          mountPath: /etc/ssl/arcaai
+          readOnly: true
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+      - name: fetch
+        image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - /bin/sh
+        - /scripts/fetch.sh
+        env:
+        - name: HOME
+          value: /tmp
+        - name: ONLY
+          value: ''
+        volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
+        - name: manifest
+          mountPath: /manifest
+          readOnly: true
+        - name: stage
+          mountPath: /stage
+        - name: tmp
+          mountPath: /tmp
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+      - name: fetch-hf
+        image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - /bin/sh
+        - /scripts/fetch-hf.sh
+        env:
+        - name: HOME
+          value: /tmp
+        volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
+        - name: manifest
+          mountPath: /manifest
+          readOnly: true
+        - name: stage
+          mountPath: /stage
+        - name: tmp
+          mountPath: /tmp
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+      - name: fetch-hf-private
+        image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - /bin/sh
+        - /scripts/fetch-hf-private.sh
+        env:
+        - name: HOME
+          value: /tmp
+        - name: HF_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: hope-secrets
+              key: HF_TOKEN
+              optional: true
+        volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
+        - name: manifest
+          mountPath: /manifest
+          readOnly: true
+        - name: stage
+          mountPath: /stage
+        - name: tmp
+          mountPath: /tmp
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: '2'
+            memory: 1Gi
+      containers:
+      - name: publish
+        image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        command:
+        - /bin/sh
+        - /scripts/publish.sh
+        env:
+        - name: AWS_ENDPOINT_URL
+          valueFrom:
+            configMapKeyRef:
+              name: hope-models-publish
+              key: MINIO_ENDPOINT_URL
+        - name: SSL_CERT_FILE
+          value: /etc/ssl/arcaai/ca.crt
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: hope-secrets
+              key: MINIO_ACCESS_KEY
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: hope-secrets
+              key: MINIO_SECRET_KEY
+        - name: MC_CONFIG_DIR
+          value: /home/hope/.mc
+        - name: HOME
+          value: /home/hope
+        volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
+        - name: stage
+          mountPath: /stage
+        - name: mc-home
+          mountPath: /home/hope
+        - name: tmp
+          mountPath: /tmp
+        - name: arcaai-ca
+          mountPath: /etc/ssl/arcaai
+          readOnly: true
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: '2'
+            memory: 2Gi
+      volumes:
+      - name: scripts
+        configMap:
+          name: hope-models-publish
+          items:
+          - key: probe.sh
+            path: probe.sh
+          - key: fetch.sh
+            path: fetch.sh
+          - key: fetch-hf.sh
+            path: fetch-hf.sh
+          - key: fetch-hf-private.sh
+            path: fetch-hf-private.sh
+          - key: publish.sh
+            path: publish.sh
+      - name: manifest
+        configMap:
+          name: hope-models-publish
+          items:
+          - key: models.source.tsv
+            path: models.source.tsv
+          - key: objects.tsv
+            path: objects.tsv
+          - key: hf.models.tsv
+            path: hf.models.tsv
+          - key: hf.objects.tsv
+            path: hf.objects.tsv
+          - key: hf.private.tsv
+            path: hf.private.tsv
+      - name: stage
+        hostPath:
+          path: /data-medisk/models-stage
+          type: DirectoryOrCreate
+      - name: mc-home
+        emptyDir:
+          medium: Memory
+          sizeLimit: 1Mi
+      - name: tmp
+        emptyDir: {}
+      - name: arcaai-ca
+        configMap:
+          name: arcaai-internal-ca
+          items:
+          - key: ca.crt
+            path: ca.crt
+      nodeSelector:
+        kubernetes.io/hostname: lab-cpu-1

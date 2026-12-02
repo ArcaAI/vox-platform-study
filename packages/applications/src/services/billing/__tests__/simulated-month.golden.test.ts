@@ -7,7 +7,8 @@ import { AiCapability, AiDeploymentKind, AiUsageUnit, BillingInvoiceStatus, Bill
  * A PRO tenant's August 2026 combining every mechanism at once: full plan fee,
  * STT overage (streaming sessions), LLM overage with the D16 guardrail
  * deduction and a pro-rata multi-unit split, TTS inside its allowance, BYOK
- * notional spend on the DTO, and a prior-period credit memo carried forward.
+ * notional spend on the DTO, BYO platform overhead on its own line (TASK-1188 H5 / OD-19), and a
+ * prior-period credit memo carried forward.
  * Every number is hand-derived below; the test prints the draft so the run
  * output doubles as the pasted evidence.
  *
@@ -17,11 +18,13 @@ import { AiCapability, AiDeploymentKind, AiUsageUnit, BillingInvoiceStatus, Bill
  *        crossing on d22, split pro-rata: input 160k × 2µ = 320,000µ ·
  *        output 40k × 6µ = 240,000µ
  *   TTS: 50k chars · allowance 100k → no line
+ *   BYO overhead (TASK-1188): 100 s BYOK CPU × 50µ = 5,000µ · 5,000 B egress × 0µ = 0µ
+ *        (the 40 s SELF_HOSTED CPU is platform COGS → no line; none of it touches an allowance)
  *   fee: PRO full month = 999,000,000µ
  *   memo issued in August against July's finalized invoice: −10,000,000µ
  *
- *   subtotal = 999,000,000 + 3,600 + 320,000 + 240,000 = 999,563,600
- *   total    = 999,563,600 − 10,000,000                = 989,563,600
+ *   subtotal = 999,000,000 + 3,600 + 320,000 + 240,000 + 5,000 = 999,568,600
+ *   total    = 999,568,600 − 10,000,000                        = 989,568,600
  */
 import { makeSimulatedWorld } from './simulated-month.world';
 
@@ -57,12 +60,19 @@ describe('SIMULATED MONTH (DoD evidence)', () => {
     const llmOutput = overage.find((line) => line.unit === AiUsageUnit.OUTPUT_TOKEN)!;
     expect([llmOutput.quantity, llmOutput.overageQuantity, llmOutput.amountMicros]).toEqual(['100000', '40000', '240000']);
 
+    // TASK-1188 H5 / OD-19 — updated deliberately: the month now carries BYO platform overhead.
+    const overhead = byKind(BillingLineKind.OVERHEAD);
+    expect(overhead.map((line) => [line.capability, line.unit, line.quantity, line.unitPriceMicros, line.amountMicros])).toEqual([
+      [AiCapability.LLM, AiUsageUnit.CPU_SECOND, '100', '50', '5000'],
+      [AiCapability.LLM, AiUsageUnit.EGRESS_BYTE, '5000', '0', '0'],
+    ]);
+
     const memos = byKind(BillingLineKind.ADJUSTMENT);
     expect(memos).toHaveLength(1);
     expect(memos[0].amountMicros).toBe('-10000000');
 
-    expect(draft.subtotalMicros).toBe('999563600');
-    expect(draft.totalMicros).toBe('989563600');
+    expect(draft.subtotalMicros).toBe('999568600');
+    expect(draft.totalMicros).toBe('989568600');
     expect(draft.byokNotionalCostMicros).toBe('555555');
 
     // Σ lines == total, re-proven on the persisted draft.

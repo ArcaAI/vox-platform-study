@@ -192,9 +192,10 @@ def test_toxicity_multi_label_can_return_zero_or_all_labels(client, clean_deps) 
     assert body["threshold"] == 0.5  # the request-schema default
 
 
-def test_toxicity_multi_label_requires_model_name_fails_closed_503(client, clean_deps) -> None:
+def test_toxicity_multi_label_requires_model_name_400_model_required(client, clean_deps) -> None:
     resp = client.post("/api/v1/classify/text/multi-label", json={"text": "hello"})
-    assert resp.status_code == 503
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["code"] == "MODEL_REQUIRED"  # bare app: no envelope handler
 
 
 def test_sentiment_and_toxicity_are_the_same_generic_path_no_task_specific_branching(

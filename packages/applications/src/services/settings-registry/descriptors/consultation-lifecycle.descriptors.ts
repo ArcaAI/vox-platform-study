@@ -48,8 +48,8 @@ const STOP_TIMEOUT_MAX_SECONDS = 120;
 
 export const CONSULTATION_CAPTURE_EXCLUSIVE_DEFAULT = false;
 export const CONSULTATION_CAPTURE_STOP_IS_FINAL_DEFAULT = false;
-/** ≥ 2 × the default WS resume grace (15 s), so a reconnect inside the grace never loses the lease. */
-export const CONSULTATION_CAPTURE_LEASE_SECONDS_DEFAULT = 45;
+/** 3 × the default WS resume grace (60 s, TASK-1184 OD-W7-19a), so a reconnect inside the grace never loses the lease. */
+export const CONSULTATION_CAPTURE_LEASE_SECONDS_DEFAULT = 180;
 export const CONSULTATION_CAPTURE_LEASE_SECONDS_MIN = 20;
 export const CONSULTATION_CAPTURE_LEASE_SECONDS_MAX = 300;
 
@@ -185,7 +185,7 @@ export const CONSULTATION_LIFECYCLE_SETTINGS: SettingDescriptor[] = [
       'How long the exclusive capture lease outlives its last renewal. The recording socket renews it every third of this ' +
       'while it is open or reconnecting, so a crashed tab frees the consultation after at most this long. Keep it at least ' +
       'twice the STT WS resume grace window (sttStreaming.resumeGraceMs), or a reconnecting holder can lose the capture. ' +
-      'Whole seconds, 20 to 300. Default 45.',
+      'Whole seconds, 20 to 300. Default 180.',
     default: CONSULTATION_CAPTURE_LEASE_SECONDS_DEFAULT,
     validate: captureLeaseSecondsProblem,
   },

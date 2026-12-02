@@ -1,0 +1,13 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: IOChaos
+metadata: {name: e12-pilot, namespace: hope-v2}
+spec:
+  action: latency
+  mode: all
+  selector: {pods: {hope-v2: [hope-valkey-1]}}
+  containerNames: [valkey]
+  volumePath: /data
+  path: /data/**
+  delay: 20ms
+  percent: 100
+  duration: 60s

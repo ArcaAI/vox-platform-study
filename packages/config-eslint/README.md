@@ -5,6 +5,8 @@ Shared ESLint configuration for the HOPE monorepo: an ESLint 9 flat-config prese
 [`eslint-plugin-arcaai-internal`](../eslint-plugin-arcaai-internal/README.md) and ships the shared
 Prettier config.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
@@ -22,7 +24,7 @@ Prettier config.
 
 | Preset | Consumers |
 |---|---|
-| `flat/library.js` | `packages/agentic-sdk-v2`, `applications`, `domains`, `exceptions`, `logger`, `med-ner`, `noise-filter`, `pipeline`, `room`, `stt`, `ui`, `vad`, `vox-node`, `vox-codegen`, `vox-node-codegen`, `workflow-contract`, `async-contract`, `json-schema-subset` |
+| `flat/library.js` | `packages/agentic-sdk-v2`, `applications`, `domains`, `database`, `exceptions`, `pipeline`, `room`, `stt`, `ui`, `vox-node`, `vox-codegen`, `vox-node-codegen`, `workflow-contract`, `async-contract`, `json-schema-subset` |
 | `flat/nestjs.js` | `apps/api` |
 | `flat/next.js` | `apps/admin-console` |
 | `flat/react-library.js` | (no current consumer) |
@@ -36,6 +38,7 @@ boundaries:
 - `arcaai-internal/no-direct-downstream-url-env` (error) on `**/modules/**/*.ts` — downstream service URLs must come from `IConfigService.getConfigValue(...)`, not `process.env`.
 - `arcaai-internal/require-internal-tenant-header` (error) on `**/src/**/*.ts` (tests excluded) — an outbound internal call sending `X-Service-Token` must also carry a tenant channel.
 - `arcaai-internal/require-api-key-justification` (error) on `**/modules/**/*.controller.ts` (tests excluded) — a business-plane `@ForbidApiKey()` must record WHY in an `// API-KEY-NOTE`.
+- `arcaai-internal/no-silent-catch` (warn) on `**/src/services/**` and `**/src/modules/**` (tests excluded) — `.catch(() => null)` and empty `catch {}` are flagged unless marked `// swallow-ok: <reason>`.
 - `no-restricted-syntax` on `**/services/**/*.service.ts` — application services must route data access through domain repositories, with a scoped allow-list (`services/audit/**`, `services/tenant/**`, `services/user/userRoleAssignment/**`, `services/baseServices/**`).
 - `no-restricted-imports` for `getPlatformAdminPrismaClient_Unscoped` — the unscoped Prisma client bypasses tenant scoping and soft delete.
 - `@typescript-eslint/no-unused-vars` honors the `_`-prefix convention for intentionally unused identifiers.

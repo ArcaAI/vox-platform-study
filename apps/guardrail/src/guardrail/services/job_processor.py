@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import redis.asyncio as aioredis
+from hope_env.redis_keys import scan_keys
 
 from guardrail.core.logging import get_logger
 
@@ -183,14 +184,13 @@ class JobProcessor:
         both describe the caller's own jobs — paginating a cross-tenant key list would
         leak other tenants' job COUNTS through the offsets even with the rows hidden.
 
-        The unbounded ``KEYS`` scan below is pre-existing and tracked separately as F-23
-        in ``docs/programs/agentic-workflow-platform/conformance/python-services.md``;
-        this change deliberately does not widen its scope.
+        The keyspace walk is a SCAN (TASK-1184 W5b), no longer the ``KEYS`` call F-23 in
+        ``docs/architecture/agentic-workflow-platform/conformance/python-services.md`` recorded.
         """
 
-        # Get all job status keys
-        keys = await self.redis.keys(f"{self.status_key_prefix}*")
-        keys.sort()
+        # Get all job status keys. TASK-1184 W5b: a SCAN walk over every primary on a
+        # Cluster (``scan_keys``), never KEYS.
+        keys = sorted(await scan_keys(self.redis, f"{self.status_key_prefix}*"))
 
         matched = []
         for key in keys:
@@ -257,11 +257,11 @@ class JobProcessor:
         """Get job processing statistics for the calling tenant's own jobs.
 
         Counts are tenant-scoped too: a platform-wide total tells one tenant how much
-        work every other tenant is submitting. (Same F-23 ``KEYS`` caveat as
+        work every other tenant is submitting. (Same SCAN walk as
         :meth:`list_jobs`.)
         """
 
-        keys = await self.redis.keys(f"{self.status_key_prefix}*")
+        keys = await scan_keys(self.redis, f"{self.status_key_prefix}*")
 
         stats = {
             "total_jobs": 0,

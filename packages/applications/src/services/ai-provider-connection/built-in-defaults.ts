@@ -115,12 +115,13 @@ export const BUILT_IN_CONNECTION_DEFAULTS: Readonly<Record<string, BuiltInConnec
     apiKey: SELF_HOST_PLACEHOLDER_API_KEY,
     extraJson: null,
   },
-  // vLLM at the in-cluster Service address, enabled, no credential.
+  // Generic vLLM — RETIRED (TASK-1188 P1-OD-1): the `hope-vllm` Service is no longer deployed, so a
+  // reset restores the row DISABLED, matching the seed. The pooled ASR vLLM (`stt:vllm`) is separate.
   'llm:vllm': {
     service: 'llm',
     provider: 'vllm',
     baseUrl: 'http://hope-vllm:8000/v1',
-    enabled: true,
+    enabled: false,
     apiKey: SELF_HOST_PLACEHOLDER_API_KEY,
     extraJson: null,
   },

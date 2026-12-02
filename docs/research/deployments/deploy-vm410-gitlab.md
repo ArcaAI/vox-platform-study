@@ -1,5 +1,7 @@
 # Deploy GitLab CE — VM 410 (10.10.1.110)
 
+> Status: historical homelab record (point-in-time, VM-level); cluster deploys are documented in `hope-v2-deployment` `docs/deployment-runbook.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: BUILT — GitLab exists and is live on VM 410 per ground-truth VM inventory; the homelab infrastructure includes working GitLab with runner integration.
 
 **Date**: 2026-03-16

@@ -10,6 +10,8 @@ const EXPECTED: Array<[keyof typeof INFERENCE_HEALTH_KEYS, string, number | bool
   ['windowMinutes', 'inference.health.windowMinutes', 15],
   ['degradedErrorRate', 'inference.health.degradedErrorRate', 0.2],
   ['degradedMinAttempts', 'inference.health.degradedMinAttempts', 5],
+  // TASK-1188 P2-OD-3 — the engine hysteresis threshold rides the same registry block.
+  ['engineDegradedAfterFailures', 'inference.health.engineDegradedAfterFailures', 3],
 ];
 
 describe('inference.health.* (TASK-1166 AC-D7)', () => {

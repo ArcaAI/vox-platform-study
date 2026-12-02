@@ -21,6 +21,8 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { ActionConfirmationService } from '../../settings-registry/action-confirmation.service';
 import { ClsService } from 'nestjs-cls';
 import { Observable, type Subscription } from 'rxjs';
+import { NoteCitationPolicyService } from '../note-composition/note-citation-policy.service';
+import { withLiveCitationPolicy } from './live-citation-strip';
 import {
   AgentSessionKind,
   AgentStepStatus,
@@ -2575,6 +2577,9 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     @Optional()
     @Inject(AgentVersionResolverService)
     private readonly agentVersions?: Pick<AgentVersionResolverService, 'resolveVersion'>,
+    // TASK-1183 OD-9 — citations off ⇒ the relayed live note carries no inline labels. Optional +
+    // trailing; ABSENT ⇒ the frames are relayed as published.
+    @Optional() @Inject(NoteCitationPolicyService) private readonly citationPolicy?: Pick<NoteCitationPolicyService, 'resolve'>,
   ) {
     this.nlpServiceUrl = this.configService.get<string>('NLP_URL') ?? 'http://localhost:8864';
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -6802,7 +6807,7 @@ return 0`;
     // while the read itself runs later inside the relay. The local session's tenant covers a
     // subscriber with no request context. Neither ⇒ no section replay, never a guessed tenant.
     const tenantId = this.cls?.get('tenantId') || this.sessions.get(consultationId)?.tenantId;
-    return sseFromRedisChannel(this.redisSubscriber, this.logger, {
+    const relay = sseFromRedisChannel(this.redisSubscriber, this.logger, {
       channel: this.channel(consultationId),
       // TASK-940 — the last RESOLVED heartbeat. This call site is synchronous and
       // holds no tenant, so it reads the snapshot the most recent flush refreshed;
@@ -6819,6 +6824,13 @@ return 0`;
       setupErrorPayload: JSON.stringify({ error: 'Failed to subscribe to live summary', consultationId }),
       logContext: { consultationId },
     });
+    // TASK-1183 OD-9 — the citation policy, resolved once per subscription, applied to every relayed
+    // frame (late join included). The Redis snapshot and the persisted note keep their labels.
+    if (!this.citationPolicy || !tenantId) return relay;
+    return withLiveCitationPolicy(
+      relay,
+      this.citationPolicy.resolve({ tenantId, consultationId }).then((policy) => policy.enabled),
+    );
   }
 
   /**

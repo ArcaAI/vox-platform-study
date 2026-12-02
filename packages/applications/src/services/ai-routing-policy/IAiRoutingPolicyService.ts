@@ -11,6 +11,7 @@ import {
   TaskDefaultTier,
   UpdateAiRoutingPolicyRequest,
 } from './dto';
+import type { ModelGateCheck } from '../ai-model/model-availability';
 import { RoutingRequestContext } from './routing-policy.contract';
 import { ProviderConfigurationExport } from './provider-configuration';
 
@@ -223,6 +224,15 @@ export interface IAiRoutingPolicyService {
    * elected configuration for `taskKey`.
    */
   resolveDefault(tenantId: string, taskKey: string, options?: ResolveDefaultOptions): Promise<ResolvedTaskDefault>;
+
+  /**
+   * TASK-1188 C-5 — the `platform-task` gate a SYSTEM-only election's resolver holds: engine
+   * registration and health only, its reads pinned to the SYSTEM scope. Optional so a fake that
+   * predates it keeps its shape; the production service always implements it. A fake WITHOUT it, or
+   * an unwired engine registry, FAILS CLOSED: `platformTaskVerdicts` answers 503
+   * `ELIGIBILITY_GATE_UNAVAILABLE` (TASK-1188 Phase 2 follow-up), never "admit everything".
+   */
+  openPlatformTaskGate?(): Promise<ModelGateCheck | null>;
 
   /**
    * TASK-1166 OD-5 — EVERY live row of ONE tier for `taskKey`, as the inference chain's task

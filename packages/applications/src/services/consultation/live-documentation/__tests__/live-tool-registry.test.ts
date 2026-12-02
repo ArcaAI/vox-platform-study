@@ -22,6 +22,7 @@ import {
   mapGroundednessResponse,
   mapVitals,
 } from '../live-tool-registry';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const logger = { warn: vi.fn(), log: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as Logger;
 
@@ -48,7 +49,7 @@ function makeDeps(post = vi.fn()): { deps: LiveToolRegistryDeps; post: ReturnTyp
         httpService,
         nlpServiceUrl: 'http://nlp.test:8864',
         logger,
-        routingPolicies: { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
+        routingPolicies: { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
         cls: { run: vi.fn((callback: () => unknown) => callback()), set: vi.fn(), get: vi.fn() } as never,
       },
       groundedness: {

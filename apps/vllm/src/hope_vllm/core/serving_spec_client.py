@@ -22,6 +22,19 @@ injectable transport + clock) and ``core/model_credentials.py`` (per-key entries
   :class:`ServingSpecUnavailable` and caches NOTHING — a gateway blip must not become a TTL
   of refused requests;
 * single-flight per key: concurrent first calls share ONE request and its outcome.
+
+TASK-1184 W8 F1 (E-19 F-19.1) — a lookup must not fail ASR because ONE gateway endpoint died.
+After a node loss the gateway Service lists the dead pod for tens of seconds, so a connection can
+land on it and time out; every such lookup failed the transcription (503
+``serving_spec_unavailable``) and the live final was lost. Two bounded defences:
+
+* a CONNECT failure (the request never reached the gateway) is retried at once on a fresh
+  connection, up to :data:`MAX_CONNECT_RETRIES` times, with a short :data:`CONNECT_TIMEOUT_S`
+  so the retries fit inside a caller's budget; a read timeout or a 5xx is not retried here;
+* a FAULT is answered with the LAST GOOD spec of the same ``(tenant_id, slug)`` for up to
+  :data:`STALE_GRACE_S` past its expiry (never another tenant's, never after a settled
+  404 / 409 replaced it), held for :data:`STALE_HOLD_S` so a burst does not pay the fault per
+  request. The worst case is the previous version for that grace while the gateway is down.
 """
 
 from __future__ import annotations
@@ -30,7 +43,7 @@ import asyncio
 import functools
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NoReturn
 from urllib.parse import quote
 
 import httpx
@@ -49,6 +62,14 @@ NEGATIVE_TTL_S = 10.0
 #: without limit. Expired entries are pruned on every insert; past the cap the oldest go.
 MAX_CACHE_ENTRIES = 1024
 DEFAULT_TIMEOUT_S = 5.0
+#: In-cluster connects take milliseconds; a dead endpoint should cost one second, not five.
+CONNECT_TIMEOUT_S = 1.0
+#: Fresh-connection retries after a connect failure (the request never reached the gateway).
+MAX_CONNECT_RETRIES = 2
+#: How long past its expiry the last good spec of a key may answer a fault.
+STALE_GRACE_S = 300.0
+#: How long a stale answer is held before the gateway is asked again.
+STALE_HOLD_S = 5.0
 
 
 class ModelNotFound(Exception):
@@ -104,6 +125,8 @@ class ServingSpecClient:
         self._transport = transport
         self._time = time_func or time.monotonic
         self._cache: dict[tuple[str, str], tuple[_Outcome, float]] = {}
+        #: ``(tenant_id, slug)`` → (last good spec, served-stale-until). Same key as the cache.
+        self._last_good: dict[tuple[str, str], tuple[ResolvedServingSpec, float]] = {}
         self._inflight: dict[tuple[str, str], asyncio.Task[_Outcome]] = {}
 
     async def resolve(self, slug: str, tenant_id: str) -> ResolvedServingSpec:
@@ -127,6 +150,7 @@ class ServingSpecClient:
 
     def clear_cache(self) -> None:
         self._cache.clear()
+        self._last_good.clear()
 
     def cache_size(self) -> int:
         return len(self._cache)
@@ -145,38 +169,70 @@ class ServingSpecClient:
         self._inflight.pop(key, None)
 
     async def _fetch_and_cache(self, key: tuple[str, str]) -> _Outcome:
-        outcome = await self._fetch(*key)
-        ttl = (
-            self._positive_ttl_s
-            if isinstance(outcome, ResolvedServingSpec)
-            else self._negative_ttl_s
-        )
-        self._store(key, outcome, ttl)
+        try:
+            outcome = await self._fetch(*key)
+        except ServingSpecUnavailable:
+            stale = self._stale(key)
+            if stale is None:
+                raise
+            logger.warning("vllm.serving_spec.served_stale", slug=key[1], tenant_id=key[0])
+            self._store(key, stale, STALE_HOLD_S)
+            return stale
+        if isinstance(outcome, ResolvedServingSpec):
+            self._store(key, outcome, self._positive_ttl_s)
+            self._remember(key, outcome)
+        else:
+            self._store(key, outcome, self._negative_ttl_s)
+            self._last_good.pop(key, None)  # a settled refusal is never answered stale
         return outcome
+
+    def _remember(self, key: tuple[str, str], spec: ResolvedServingSpec) -> None:
+        now = self._time()
+        for gone in [k for k, (_, until) in self._last_good.items() if until <= now]:
+            del self._last_good[gone]
+        self._last_good.pop(key, None)
+        while len(self._last_good) >= self._max_entries:
+            del self._last_good[next(iter(self._last_good))]
+        self._last_good[key] = (spec, now + self._positive_ttl_s + STALE_GRACE_S)
+
+    def _stale(self, key: tuple[str, str]) -> ResolvedServingSpec | None:
+        entry = self._last_good.get(key)
+        if entry is None or self._time() >= entry[1]:
+            return None
+        return entry[0]
 
     async def _fetch(self, tenant_id: str, slug: str) -> _Outcome:
         """One bounded fetch. A settled answer is RETURNED; a fault RAISES (uncached)."""
         if not self._base_url:
             raise ServingSpecUnavailable("no gateway configured (VLLM_API_GATEWAY_URL is blank)")
         path = f"/internal/models/{quote(slug, safe='')}/serving-spec"
-        try:
-            async with httpx.AsyncClient(
-                base_url=self._base_url,
-                timeout=self._timeout_s,
-                transport=self._transport,
-                headers={"X-Service-Token": self._token, "X-Tenant-Id": tenant_id},
-            ) as client:
-                response = await client.get(path, params={"service": SERVICE_NAME})
-        except httpx.HTTPError as exc:
-            logger.warning(
-                "vllm.serving_spec.fetch_failed",
-                slug=slug,
-                tenant_id=tenant_id,
-                error_type=type(exc).__name__,
-            )
-            raise ServingSpecUnavailable(
-                f"serving-spec lookup failed: {type(exc).__name__}"
-            ) from exc
+        timeout = httpx.Timeout(self._timeout_s, connect=min(self._timeout_s, CONNECT_TIMEOUT_S))
+        connect_retries = 0
+        while True:
+            try:
+                # A fresh client per attempt = a fresh connection, which the Service may route
+                # to a live endpoint.
+                async with httpx.AsyncClient(
+                    base_url=self._base_url,
+                    timeout=timeout,
+                    transport=self._transport,
+                    headers={"X-Service-Token": self._token, "X-Tenant-Id": tenant_id},
+                ) as client:
+                    response = await client.get(path, params={"service": SERVICE_NAME})
+                break
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                if connect_retries >= MAX_CONNECT_RETRIES:
+                    _raise_unavailable(slug, tenant_id, exc)
+                connect_retries += 1
+                logger.info(
+                    "vllm.serving_spec.connect_retry",
+                    slug=slug,
+                    tenant_id=tenant_id,
+                    error_type=type(exc).__name__,
+                    retry=connect_retries,
+                )
+            except httpx.HTTPError as exc:
+                _raise_unavailable(slug, tenant_id, exc)
 
         if response.status_code == 404:
             return ModelNotFound(slug)
@@ -212,6 +268,16 @@ class ServingSpecClient:
             owner_tenant_id=spec.tenant_id,
         )
         return spec
+
+
+def _raise_unavailable(slug: str, tenant_id: str, exc: httpx.HTTPError) -> NoReturn:
+    logger.warning(
+        "vllm.serving_spec.fetch_failed",
+        slug=slug,
+        tenant_id=tenant_id,
+        error_type=type(exc).__name__,
+    )
+    raise ServingSpecUnavailable(f"serving-spec lookup failed: {type(exc).__name__}") from exc
 
 
 def _reason(response: httpx.Response) -> str:

@@ -63,7 +63,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from stt.core.metering import DEVICE_CPU
+from stt.core.metering import DEVICE_CPU, DEVICE_CUDA
 
 
 @dataclass(frozen=True)
@@ -81,6 +81,9 @@ class EngineUsageCounters:
     request_bytes: int = 0
     response_bytes: int = 0
     byte_source: str | None = None
+    #: TASK-1188 P3-OD-2 — the worker's ``cumulative_engine_seconds``: a remote engine's own
+    #: measured decode time (the vLLM pool). Its span delta is the segment's measured GPU time.
+    engine_seconds: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -109,9 +112,14 @@ class UsageSegment:
     #: ``wire`` (real HTTP) or ``app`` (an application-level proxy). ``None``
     #: alongside null byte counts.
     byte_source: str | None = None
+    #: TASK-1188 P3-OD-2 — the engine's OWN measured decode time on its own device (the vLLM
+    #: pool's `x_hope.decode_ms`, on its GPU), in whole milliseconds. ``None`` on every engine that
+    #: measures none; ``processing_seconds`` on ``device`` stays this service's own occupancy.
+    engine_ms: int | None = None
+    engine_device: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        wire = {
             "engine": self.engine,
             "deployment": self.deployment,
             "audio_seconds": self.audio_seconds,
@@ -123,6 +131,12 @@ class UsageSegment:
             "response_bytes": self.response_bytes,
             "byte_source": self.byte_source,
         }
+        # Omitted, never null, when unmeasured: a self-hosted in-process engine keeps the exact
+        # shape an older gateway reads.
+        if self.engine_ms is not None:
+            wire["engine_ms"] = self.engine_ms
+            wire["engine_device"] = self.engine_device
+        return wire
 
 
 @dataclass
@@ -195,6 +209,7 @@ class _Totals:
     request_bytes: int | None = None
     response_bytes: int | None = None
     byte_source: str | None = None
+    engine: float = 0.0
 
     def add_bytes(self, *, request: int, response: int, byte_source: str | None) -> None:
         """Fold one span's byte deltas in, keeping ``None`` distinct from ``0``.
@@ -362,6 +377,7 @@ class EngineUsageAccumulator:
             bucket.audio += span_audio
             bucket.wall += span_wall
             bucket.processing += span_processing
+            bucket.engine += max(0.0, ended.engine_seconds - span.counters_start.engine_seconds)
             bucket.add_bytes(
                 request=ended.request_bytes - span.counters_start.request_bytes,
                 response=ended.response_bytes - span.counters_start.response_bytes,
@@ -380,6 +396,9 @@ class EngineUsageAccumulator:
                 request_bytes=bucket.request_bytes,
                 response_bytes=bucket.response_bytes,
                 byte_source=bucket.byte_source,
+                engine_ms=round(bucket.engine * 1000) if bucket.engine > 0 else None,
+                # Only the vLLM pool measures its own decode today, and it runs on GPUs.
+                engine_device=DEVICE_CUDA if bucket.engine > 0 else None,
             )
             for (engine, deployment, connection_id), bucket in totals.items()
             if bucket.audio > 0.0 or bucket.wall > 0.0

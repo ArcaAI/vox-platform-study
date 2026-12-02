@@ -324,7 +324,7 @@ describe('ConfigService', () => {
 
       // Verify BEHAVIOR: default host allows Redis to be considered configured
       expect(service.isRedisConfigured()).toBe(true);
-      expect(service.getRedisConfig().host).toBe('localhost');
+      expect(service.getRedisConnectionSpec().endpoints[0].host).toBe('localhost');
     });
 
     it('should return false for port 0 (invalid)', () => {
@@ -368,18 +368,16 @@ describe('ConfigService', () => {
     });
   });
 
-  describe('getRedisConfig', () => {
-    it('should return Redis configuration when valid', () => {
+  describe('getRedisConnectionSpec (TASK-1184 OD-7)', () => {
+    it("unset REDIS_MODE is today's standalone REDIS_HOST/REDIS_PORT/REDIS_PASS", () => {
       process.env.REDIS_HOST = 'redis.example.com';
       process.env.REDIS_PORT = '6380';
       process.env.REDIS_PASS = 'secret';
+      delete process.env.REDIS_MODE;
 
-      const service = createService();
-      const redisConfig = service.getRedisConfig();
+      const spec = createService().getRedisConnectionSpec();
 
-      expect(redisConfig.host).toBe('redis.example.com');
-      expect(redisConfig.port).toBe(6380);
-      expect(redisConfig.password).toBe('secret');
+      expect(spec).toEqual({ mode: 'standalone', endpoints: [{ host: 'redis.example.com', port: 6380 }], password: 'secret', tls: false });
     });
 
     it('should return undefined password when not set', () => {
@@ -387,19 +385,59 @@ describe('ConfigService', () => {
       process.env.REDIS_PORT = '6379';
       delete process.env.REDIS_PASS;
 
-      const service = createService();
-      const redisConfig = service.getRedisConfig();
-
-      expect(redisConfig.password).toBeUndefined();
+      expect(createService().getRedisConnectionSpec().password).toBeUndefined();
     });
 
     it('should throw error when Redis is not configured', () => {
       process.env.REDIS_HOST = 'localhost';
       process.env.REDIS_PORT = '0'; // Invalid port
 
+      expect(() => createService().getRedisConnectionSpec()).toThrow('Redis configuration is not available or invalid');
+    });
+
+    it('sentinel: endpoints + master set name from env, both passwords from the secret path', async () => {
+      process.env.REDIS_MODE = 'sentinel';
+      process.env.REDIS_ENDPOINTS = 's0:26379,s1:26379';
+      process.env.REDIS_SENTINEL_NAME = 'hope';
+      process.env.REDIS_PASS = 'env-data-pass';
+      process.env.REDIS_SENTINEL_PASS = 'env-sentinel-pass';
+      const secrets = { getSecrets: vi.fn().mockResolvedValue({ REDIS_PASS: 'vault-data-pass', REDIS_SENTINEL_PASS: 'vault-sentinel-pass' }) };
+      const service = new ConfigService({}, secrets as never);
+
+      await service.loadConfig();
+
+      expect(secrets.getSecrets).toHaveBeenCalledWith(expect.arrayContaining(['REDIS_PASS', 'REDIS_SENTINEL_PASS']));
+      expect(service.isRedisConfigured()).toBe(true);
+      expect(service.getRedisConnectionSpec()).toEqual({
+        mode: 'sentinel',
+        endpoints: [
+          { host: 's0', port: 26379 },
+          { host: 's1', port: 26379 },
+        ],
+        sentinelName: 'hope',
+        password: 'vault-data-pass',
+        sentinelPassword: 'vault-sentinel-pass',
+        tls: false,
+      });
+    });
+
+    it('sentinel falls back to the env secret when the secret store has none', () => {
+      process.env.REDIS_MODE = 'sentinel';
+      process.env.REDIS_ENDPOINTS = 's0:26379';
+      process.env.REDIS_SENTINEL_NAME = 'hope';
+      process.env.REDIS_SENTINEL_PASS = 'env-sentinel-pass';
+
+      expect(createService().getRedisConnectionSpec().sentinelPassword).toBe('env-sentinel-pass');
+    });
+
+    it('a broken topology fails the boot instead of silently falling back to standalone', async () => {
+      process.env.REDIS_MODE = 'sentinel';
+      delete process.env.REDIS_ENDPOINTS;
+      process.env.REDIS_SENTINEL_NAME = 'hope';
       const service = createService();
 
-      expect(() => service.getRedisConfig()).toThrow('Redis configuration is not available or invalid');
+      expect(service.isRedisConfigured()).toBe(false);
+      await expect(service.loadConfig()).rejects.toThrow(/REDIS_ENDPOINTS/);
     });
   });
 

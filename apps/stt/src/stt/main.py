@@ -223,6 +223,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifecycle management."""
     logger.info("Starting STT Service", version=settings.app_version)
 
+    # TASK-1184 — fail fast: the TEST-ONLY synthetic ASR engine may not come up in a deployed
+    # environment. Raises before any infrastructure is touched; a no-op when the switch is off.
+    from stt.streaming.synthetic_asr import validate_at_startup as validate_synthetic_asr
+
+    validate_synthetic_asr()
+
     # Configure CPU threading BEFORE any model loading
     _configure_torch_threading()
 
@@ -239,19 +245,24 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Startup — infrastructure
     await initialize_redis()
     await initialize_minio()
-    await initialize_streaming()
 
     # Pull the ~70 control-plane-owned settings ONCE at boot, so the values in
     # force are the platform's rather than this process's bootstrap defaults
-    # from the first request onward. Deliberately AFTER the infrastructure block
-    # and deliberately non-fatal: an unreachable gateway leaves every field on
-    # its bootstrap value (the earlier behaviour), and boot must never
-    # depend on the config plane being up.
+    # from the first request onward. Deliberately non-fatal: an unreachable
+    # gateway leaves every field on its bootstrap value (the earlier behaviour),
+    # and boot must never depend on the config plane being up.
+    # TASK-1184 W2d (E-4 §6.4) — BEFORE `initialize_streaming()`: the
+    # SessionManager copies its knobs (audio trim, reaper, session timeout,
+    # heartbeat, inference queue, tail wait, snapshot, pause) from `get_settings()`
+    # when it is built, so a pull after it left the manager on the bootstrap
+    # values while the log said "applied".
     from stt.core.runtime_limits import refresh_settings_from_control_plane
 
     applied = await refresh_settings_from_control_plane()
     if applied:
         logger.info("STT control-plane settings applied", fields=len(applied))
+
+    await initialize_streaming()
 
     # Push invalidation for the control-plane pull client. Rule 09
     # invalidation is the propagation path, the TTL is only a

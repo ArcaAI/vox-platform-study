@@ -6,6 +6,7 @@ import type { ModuleRef } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { RedisService } from '../redis.service';
 import type { IConfigService } from '../../_meta/config';
+import { standaloneRedisSpec } from '../connection/redis-connection-spec';
 
 vi.mock('@nestjs/bullmq', () => ({ getQueueToken: vi.fn((n: string) => `QUEUE_${n}`) }));
 vi.mock('bullmq', () => ({ Queue: vi.fn() }));
@@ -20,7 +21,10 @@ describe('RedisService.addJob trace carrier', () => {
 
   beforeEach(async () => {
     add = vi.fn().mockResolvedValue({ id: 'j' });
-    const config = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) } as unknown as IConfigService;
+    const config = {
+      isRedisConfigured: () => true,
+      getRedisConnectionSpec: () => standaloneRedisSpec({ host: 'h', port: 1 }),
+    } as unknown as IConfigService;
     service = new RedisService(['q'], config, { get: () => ({ add }) } as unknown as ModuleRef);
     await service.onModuleInit();
     cls = new ClsService(new AsyncLocalStorage() as never);
@@ -56,8 +60,7 @@ describe('RedisService.addJob trace carrier', () => {
   it('an enqueue is a debug line, not info', async () => {
     const info = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     const debug = vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
-    const about = (spy: typeof info) =>
-      spy.mock.calls.filter(([entry]) => (entry as { message?: string }).message === 'Job added to queue').length;
+    const about = (spy: typeof info) => spy.mock.calls.filter(([entry]) => (entry as { message?: string }).message === 'Job added to queue').length;
     await service.addJob({ queueName: 'q', jobType: 'x', data: { id: 1 } });
     expect(about(info)).toBe(0);
     expect(about(debug)).toBe(1);

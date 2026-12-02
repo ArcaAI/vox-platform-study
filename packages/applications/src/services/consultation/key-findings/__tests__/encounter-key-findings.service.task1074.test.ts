@@ -7,6 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { EncounterKeyFindingsService } from '../encounter-key-findings.service';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const SNAPSHOT = { subType: 'LIVE_SOAP_SNAPSHOT' };
 const NOTE_1 = '## Allergies\nAllergic to penicillin.\n\n## Plan\nECG and troponin.';
@@ -35,7 +36,7 @@ function make(overrides: { routingMeta?: unknown; routingFails?: boolean; entiti
     }),
   };
   const routing = {
-    resolveDefault: overrides.routingFails
+    openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: overrides.routingFails
       ? vi.fn().mockRejectedValue(new Error('no election'))
       : vi.fn().mockResolvedValue({
           tenantId: SYSTEM_TENANT_ID,

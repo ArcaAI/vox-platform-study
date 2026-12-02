@@ -79,6 +79,16 @@ export class HarnessPolicyResponse {
   @ApiPropertyOptional({ description: 'LLM-as-judge model id (null = harness env/code default).', nullable: true })
   judgeModel: string | null;
 
+  // TASK-1188 J2 / C-6 — the elected judge model's `AiModel.deploymentKind`. The harness
+  // screens judge PHI by this locality (SELF_HOSTED ⇒ local, raw; CLOUD/BYOK ⇒ pseudonymized)
+  // and treats null as cloud (fail closed).
+  @ApiPropertyOptional({
+    description: "Elected judge model's deployment kind (SELF_HOSTED | CLOUD | BYOK); null = no election, the harness treats the judge as cloud.",
+    nullable: true,
+    enum: ['SELF_HOSTED', 'CLOUD', 'BYOK'],
+  })
+  judgeDeploymentKind: string | null;
+
   @ApiProperty({ description: 'Bounded-regen budget.', example: 2 })
   maxRegen: number;
 

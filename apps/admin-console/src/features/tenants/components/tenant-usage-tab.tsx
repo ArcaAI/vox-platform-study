@@ -4,9 +4,11 @@ import { Card } from '@arcaai/ui/components/shadcn/card';
 import { Progress } from '@arcaai/ui/components/shadcn/progress';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { formatBytes, formatNumber, formatPercent } from '@/shared/format';
+import { ByoActivityCard, ProviderLatencyCard } from '@/shared/ai-platform/inference-quality-panels';
 import { ErrorState } from '@/shared/state/error-state';
 import { useTenantStorageBreakdown, useTenantUsage } from '../api/hooks';
 import { TenantAiUsageSection } from './tenant-ai-usage-section';
+import { TenantSpendCapsSection } from './tenant-spend-caps-section';
 
 /** TASK-959 — fixed-point decimal-string GB -> "1.23 GB"; extra precision under 1 GB so a small figure doesn't round to "0.00 GB". */
 function formatDecimalGb(value: string | null | undefined): string {
@@ -76,7 +78,12 @@ export function TenantUsageTab({ id }: { id: string }) {
           </div>
         ) : null}
       </Card>
+      {/* TASK-1188 C-4 — monthly caps on this tenant's platform-funded spend, per provider. */}
+      <TenantSpendCapsSection tenantId={id} />
       <TenantAiUsageSection tenantId={id} />
+      {/* TASK-1188 G3 / H6 — this tenant's latency per provider and its BYO calls with their safety checks. */}
+      <ProviderLatencyCard source={{ scope: 'admin', tenantId: id }} />
+      <ByoActivityCard source={{ scope: 'admin', tenantId: id }} />
     </div>
   );
 }

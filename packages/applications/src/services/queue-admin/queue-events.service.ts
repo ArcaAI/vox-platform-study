@@ -4,6 +4,8 @@ import { Observable, merge, Subject } from 'rxjs';
 import { filter, map, finalize } from 'rxjs/operators';
 import { JobQueue, type QueueEventPayload, type QueueEventType } from '@arcaai/domains';
 import { IConfigService } from '../baseServices/_meta/config/IConfigService';
+import { bullmqConnection } from '../baseServices/redis/connection/redis-client.factory';
+import { bullmqQueuePrefix } from '../baseServices/redis/connection/bullmq-prefix';
 
 @Injectable()
 export class QueueEventsService implements OnModuleDestroy {
@@ -47,14 +49,10 @@ export class QueueEventsService implements OnModuleDestroy {
   private ensureQueueEvents(queueName: string): void {
     if (this.queueEventsInstances.has(queueName)) return;
 
-    const redisConfig = this.configService.getRedisConfig();
+    // TASK-1184 W1 — the `bullmq` role (maxRetriesPerRequest: null, READONLY reconnect, any topology).
     const queueEvents = new QueueEvents(queueName, {
-      connection: {
-        host: redisConfig.host,
-        port: redisConfig.port,
-        password: redisConfig.password,
-        maxRetriesPerRequest: null,
-      },
+      prefix: bullmqQueuePrefix(queueName),
+      connection: bullmqConnection(this.configService.getRedisConnectionSpec(), { connectionName: `hope-queue-events-${queueName}` }),
     });
 
     const subject = new Subject<QueueEventPayload>();

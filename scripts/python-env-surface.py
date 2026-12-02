@@ -102,7 +102,15 @@ SERVICES: tuple[ServiceSpec, ...] = (
     # names, so `env:sync` computed a globalEnv that omitted them and silently
     # deleted the declaration TASK-990 had added by hand — a generated artifact
     # quietly undoing a correct change, which is worse than either state alone.
-    ServiceSpec("stt", 8861, "Speech-to-Text", ("stt.core.config.settings", "stt.worker")),
+    # `stt.transcription.temporal.client` (TASK-1184 W5) defines `TemporalBatchSettings`, the
+    # batch-STT Temporal worker's bootstrap floor (pool, payload-encryption mode, the hope-stt
+    # AppRole). Listed for the same reason as `stt.worker`.
+    ServiceSpec(
+        "stt",
+        8861,
+        "Speech-to-Text",
+        ("stt.core.config.settings", "stt.worker", "stt.transcription.temporal.client"),
+    ),
     ServiceSpec("text", 8862, "Text Generation & Summarization", ("text.core.config",)),
     ServiceSpec("tts", 8865, "Text-to-Speech", ("tts.core.config",)),
     # `name` is the FOLDER under `apps/` (`vllm`); the importable package is

@@ -13,6 +13,7 @@ import {
   CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_DEFAULT,
   CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT,
 } from '../../../settings-registry/descriptors/consultation-realtime.descriptors';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const CID = 'consultation-1076-ner';
 
@@ -37,7 +38,7 @@ function buildService(metaData: unknown) {
   );
   const resolveDefault = vi.fn(async () => ({ model: { sourceUri: 'blaze999/Medical-NER', metaData } }));
   Object.assign(service as object, {
-    routingPolicies: { resolveDefault },
+    routingPolicies: { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault },
     cls: { run: (cb: () => unknown) => cb(), set: vi.fn(), get: vi.fn() },
   });
   return { service, resolveDefault };

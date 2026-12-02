@@ -23,6 +23,7 @@ import {
   SYSTEM_TENANT_ID,
   SysEventType,
 } from '@arcaai/domains';
+import { PlatformTaskModelRefusedException, platformTaskVerdicts } from '../ai-model/platform-task-gate';
 import type { AiModelEntity, GuardrailPolicyRevisionEntity } from '@arcaai/domains';
 import {
   GUARDRAIL_JUDGE_LANES,
@@ -452,6 +453,15 @@ export class GuardrailPolicyService extends BaseService implements IGuardrailPol
       assertRoutingModelServesJudgeLane(taskKey, model);
       plan.push({ lane, taskKey, model });
     }
+    // TASK-1188 C-5 — the platform-task gate, before any write: a judge on an engine that is not
+    // registered, retired or degraded cannot be elected (409, the reason as the code).
+    const verdicts = await platformTaskVerdicts(
+      this.routing,
+      plan.map((step) => step.model),
+    );
+    verdicts.forEach((verdict, index) => {
+      if (!verdict.available) throw new PlatformTaskModelRefusedException(verdict.reason, plan[index]!.model.slug, plan[index]!.taskKey);
+    });
 
     const changed: string[] = [];
     for (const step of plan) {

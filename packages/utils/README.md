@@ -5,6 +5,8 @@ the release-tag version grammar, and a browser-oriented ML model management stac
 registry lookup, Cache Storage integration for Transformers.js and ONNX models). Built with tsup to
 dual CJS/ESM output. Depends only on `@arcaai/types`.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
@@ -79,7 +81,7 @@ isPlatformTrainTag('ALL-1.4.0'); // true
 formatUntaggedVersion('feature/foo', 'abc1234567'); // '0.0.0-feature-foo.abc12345'
 ```
 
-### Model management (browser)
+### Model management (browser, no in-repo consumer)
 
 Singletons orchestrate download, caching, and loading of ML models. The model-management modules
 target browsers (they use `fetch`, Cache Storage, and IndexedDB-adjacent APIs) — do not use them
@@ -101,9 +103,10 @@ const svc = getModelManagementService();
 const model = getModelById('silero-vad');
 ```
 
-Per `.claude/rules/08-vox-sdk.md`, the browser never runs a model by default — this stack backs the
-deprecated client-inference path and any first-party admin surface is lint-banned from reaching it
-directly.
+No workspace package imports these modules today (the only consumer of `@arcaai/utils` is
+`packages/applications`, for `formatUntaggedVersion`). The browser never runs a model
+(`.claude/rules/08-vox-sdk.md`), so treat this stack as unused legacy surface; do not build new
+features on it.
 
 ### Transformers.js cache helpers
 
@@ -120,6 +123,10 @@ getTransformersCacheName({ source: 'custom', tenantId: 't1' }); // 'vox/t1/trans
 await isTransformersModelCached('Xenova/whisper-tiny');
 await clearTenantCustomTransformersCache('t1');
 ```
+
+## Used by
+
+`@arcaai/applications` (only `formatUntaggedVersion`, for build-info).
 
 ## Related
 

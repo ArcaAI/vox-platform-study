@@ -196,7 +196,11 @@ async def test_a_transport_failure_raises_and_is_not_cached() -> None:
     for _ in range(2):
         with pytest.raises(ServingSpecUnavailable):
             await client.resolve(SLUG, TENANT_A)
-    assert calls == 2
+    # TASK-1184 W8 F1 — a CONNECT failure is retried on a fresh connection before it raises;
+    # nothing is cached, so the second resolve pays the same bounded attempts again.
+    from hope_vllm.core.serving_spec_client import MAX_CONNECT_RETRIES
+
+    assert calls == 2 * (1 + MAX_CONNECT_RETRIES)
 
 
 async def test_no_gateway_configured_is_unavailable_without_a_request() -> None:
@@ -290,3 +294,145 @@ def test_the_default_bound_is_1024() -> None:
     from hope_vllm.core.serving_spec_client import MAX_CACHE_ENTRIES
 
     assert MAX_CACHE_ENTRIES == 1024
+
+
+# ── TASK-1184 W8 F1 (E-19 F-19.1): a stale gateway endpoint must not fail ASR ──────────────
+#
+# After a node loss the gateway Service still lists the dead API pod for tens of seconds, so a
+# connection can land on it and time out (`serving-spec lookup failed: ConnectTimeout`). Every
+# such lookup failed the transcription with 503 `serving_spec_unavailable`, and STT dropped the
+# final. Two defences: a connect failure is retried on a fresh connection (the request never
+# reached the gateway), and a fault is served the LAST GOOD spec of the same (tenant, slug) for a
+# bounded grace — never another tenant's.
+
+
+def _connect_failing_handler(gateway: Gateway, failures: int, exc: type[Exception]) -> Any:
+    seen = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal seen
+        seen += 1
+        if seen <= failures:
+            gateway.requests.append(request)
+            raise exc("dead endpoint", request=request)
+        return await gateway.handler(request)
+
+    return handler
+
+
+@pytest.mark.parametrize("exc", [httpx.ConnectTimeout, httpx.ConnectError])
+async def test_a_connect_failure_is_retried_on_a_fresh_connection(exc: type[Exception]) -> None:
+    gateway = Gateway()
+    client = ServingSpecClient(
+        base_url=GATEWAY,
+        token="t",
+        transport=httpx.MockTransport(_connect_failing_handler(gateway, 1, exc)),
+        time_func=Clock(),
+    )
+    spec = await client.resolve(SLUG, TENANT_A)
+    assert spec.slug == SLUG
+    assert len(gateway.requests) == 2
+
+
+async def test_connect_retries_are_bounded() -> None:
+    from hope_vllm.core.serving_spec_client import MAX_CONNECT_RETRIES
+
+    gateway = Gateway()
+    client = ServingSpecClient(
+        base_url=GATEWAY,
+        token="t",
+        transport=httpx.MockTransport(
+            _connect_failing_handler(gateway, 10_000, httpx.ConnectTimeout)
+        ),
+        time_func=Clock(),
+    )
+    with pytest.raises(ServingSpecUnavailable):
+        await client.resolve(SLUG, TENANT_A)
+    assert len(gateway.requests) == 1 + MAX_CONNECT_RETRIES
+
+
+async def test_a_read_timeout_is_not_connect_retried() -> None:
+    calls = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client = ServingSpecClient(
+        base_url=GATEWAY, token="t", transport=httpx.MockTransport(handler), time_func=Clock()
+    )
+    with pytest.raises(ServingSpecUnavailable):
+        await client.resolve(SLUG, TENANT_A)
+    assert calls == 1
+
+
+async def test_the_connect_timeout_is_short_and_the_read_timeout_unchanged() -> None:
+    from hope_vllm.core.serving_spec_client import CONNECT_TIMEOUT_S, DEFAULT_TIMEOUT_S
+
+    gateway = Gateway()
+    await make_client(gateway).resolve(SLUG, TENANT_A)
+    (request,) = gateway.requests
+    timeouts = request.extensions["timeout"]
+    assert timeouts["connect"] == CONNECT_TIMEOUT_S < DEFAULT_TIMEOUT_S
+    assert timeouts["read"] == DEFAULT_TIMEOUT_S
+
+
+@pytest.mark.parametrize("fault", ["status", "transport"])
+async def test_a_fault_after_expiry_serves_the_last_good_spec(fault: str) -> None:
+    gateway, clock = Gateway(), Clock()
+    client = make_client(gateway, clock)
+    good = await client.resolve(SLUG, TENANT_A)
+
+    clock.now += 61  # the positive entry expired
+    if fault == "status":
+        gateway.default = (503, {"message": "down"})
+    else:
+
+        async def dead(request: httpx.Request) -> httpx.Response:
+            gateway.requests.append(request)
+            raise httpx.ConnectTimeout("dead endpoint", request=request)
+
+        client._transport = httpx.MockTransport(dead)
+    assert await client.resolve(SLUG, TENANT_A) == good
+    # Served stale, it is held briefly: the next call does not pay the fault again.
+    before = len(gateway.requests)
+    assert await client.resolve(SLUG, TENANT_A) == good
+    assert len(gateway.requests) == before
+
+
+async def test_the_stale_grace_is_bounded() -> None:
+    from hope_vllm.core.serving_spec_client import POSITIVE_TTL_S, STALE_GRACE_S
+
+    gateway, clock = Gateway(), Clock()
+    client = make_client(gateway, clock)
+    await client.resolve(SLUG, TENANT_A)
+    clock.now += POSITIVE_TTL_S + STALE_GRACE_S + 1
+    gateway.default = (503, {"message": "down"})
+    with pytest.raises(ServingSpecUnavailable):
+        await client.resolve(SLUG, TENANT_A)
+
+
+async def test_a_stale_spec_is_never_served_to_another_tenant() -> None:
+    gateway, clock = Gateway(), Clock()
+    client = make_client(gateway, clock)
+    await client.resolve(SLUG, TENANT_A)
+    clock.now += 61
+    gateway.default = (503, {"message": "down"})
+    with pytest.raises(ServingSpecUnavailable):
+        await client.resolve(SLUG, TENANT_B)
+
+
+async def test_a_settled_refusal_replaces_the_last_good_spec() -> None:
+    """A row disabled since: the gateway's settled 409 wins, the old spec is not served again."""
+    gateway, clock = Gateway(), Clock()
+    client = make_client(gateway, clock)
+    await client.resolve(SLUG, TENANT_A)
+    clock.now += 61
+    gateway.default = (409, {"reason": "DISABLED"})
+    with pytest.raises(ModelNotServable):
+        await client.resolve(SLUG, TENANT_A)
+    clock.now += 11  # the negative entry expired
+    gateway.default = (503, {"message": "down"})
+    with pytest.raises(ServingSpecUnavailable):
+        await client.resolve(SLUG, TENANT_A)

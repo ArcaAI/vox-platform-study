@@ -93,6 +93,11 @@ export function makeSimulatedWorld() {
       rollup(22, AiCapability.LLM, AiUsageUnit.INPUT_TOKEN, 400_000),
       rollup(22, AiCapability.LLM, AiUsageUnit.OUTPUT_TOKEN, 100_000),
       rollup(20, AiCapability.TTS, AiUsageUnit.CHARACTER, 50_000),
+      // TASK-1188 H5 / OD-19 — the platform CPU and bytes of the tenant's BYO calls: an OVERHEAD line.
+      rollup(12, AiCapability.LLM, AiUsageUnit.CPU_SECOND, 100, 'anthropic', AiDeploymentKind.BYOK),
+      rollup(12, AiCapability.LLM, AiUsageUnit.EGRESS_BYTE, 5_000, 'anthropic', AiDeploymentKind.BYOK),
+      // Platform-funded CPU on the same day: COGS, never a tenant line.
+      rollup(12, AiCapability.LLM, AiUsageUnit.CPU_SECOND, 40, 'lm-studio', AiDeploymentKind.SELF_HOSTED),
     ]),
   };
 
@@ -133,6 +138,8 @@ export function makeSimulatedWorld() {
     [AiUsageUnit.INPUT_TOKEN, 2n],
     [AiUsageUnit.OUTPUT_TOKEN, 6n],
     [AiUsageUnit.CHARACTER, 2n],
+    [AiUsageUnit.CPU_SECOND, 50n],
+    [AiUsageUnit.EGRESS_BYTE, 0n],
   ]);
   const priceBook = {
     resolveSellPrice: vi.fn(async (input: { unit: AiUsageUnit }) => {

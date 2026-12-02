@@ -82,6 +82,8 @@ ASR_FORMAT_TO_NAME: dict[AiModelFormat, str] = {
     AiModelFormat.VLLM: "vllm",
     # TASK-1150 — a tenant's own OpenAI-compatible server (stt-side pseudo-format).
     AiModelFormat.OPENAI_COMPATIBLE: "openai_compatible",
+    # TASK-1184 — TEST-ONLY synthetic engine (CPU-only lab). Refused in production.
+    AiModelFormat.SYNTHETIC: "synthetic",
 }
 
 
@@ -744,9 +746,46 @@ class OpenAICompatibleEngine(AsrEngine):
         tenant_id: str | None = None,
     ) -> Any:
         if task != "transcribe":
-            raise RuntimeError(
-                f"openai-compatible serves task=transcribe only, not task={task!r}"
-            )
+            raise RuntimeError(f"openai-compatible serves task=transcribe only, not task={task!r}")
         return manager._make_openai_compatible_callable(
             loaded_model, inference_config, initial_prompt=initial_prompt
         )
+
+
+class SyntheticEngine(AsrEngine):
+    """TEST-ONLY synthetic engine for the CPU-only multi-node lab (TASK-1184 W0).
+
+    Streaming only: it returns deterministic text at a configured realtime factor and loads no
+    model. Batch is refused by name. The production refusal lives HERE as well as in the
+    session manager's hook (defence in depth): building the callable re-resolves the deployment
+    switch, so a caller that hand-builds a synthetic ``LoadedModel`` in production still fails.
+    """
+
+    async def run_batch(self, *args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("the synthetic ASR engine is live-streaming only")
+
+    def make_streaming_callable(
+        self,
+        manager: Any,
+        loaded_model: Any,
+        inference_config: Any,
+        *,
+        initial_prompt: str | None = None,
+        task: str = "transcribe",
+        tenant_id: str | None = None,
+    ) -> Any:
+        from stt.streaming.synthetic_asr import (
+            ENV_VAR,
+            SyntheticAsrAdapter,
+            SyntheticAsrRefusedError,
+            resolve_synthetic_asr,
+        )
+
+        if task != "transcribe":
+            raise RuntimeError(f"synthetic serves task=transcribe only, not task={task!r}")
+        config = resolve_synthetic_asr()  # raises SyntheticAsrRefusedError in a deployed env
+        if config is None:
+            raise SyntheticAsrRefusedError(
+                f"the synthetic ASR engine is off: {ENV_VAR} is not set on this deployment"
+            )
+        return SyntheticAsrAdapter(config)

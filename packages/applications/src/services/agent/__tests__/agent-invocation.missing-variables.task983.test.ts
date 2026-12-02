@@ -22,6 +22,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { ResolvedAgent } from '@arcaai/types';
 import { AgentInvocationService } from '../agent-invocation.service';
 import { asInputBlock, withPlatformRules, readByModel } from './compose-expectations';
+import { admittingTextResolver } from '../../ai-model/__tests__/permissive-model-gate';
 
 // TASK-1047 FC-1 — placeholders are POINTERS in the system message and their values data blocks; the
 // rendering assertions below read the system as the model does (`readByModel`).
@@ -38,7 +39,7 @@ const enrichment = {
 } as never;
 
 function service(): AgentInvocationService {
-  return new AgentInvocationService(httpService, configService, enrichment);
+  return new AgentInvocationService(httpService, configService, enrichment, undefined, undefined, undefined, undefined, undefined, admittingTextResolver() as never);
 }
 
 function resolved(compiledOver: Record<string, unknown>): ResolvedAgent {

@@ -17,6 +17,7 @@ import { IApiKeyService } from '../services/apiKey/IApiKeyService';
 import { IApiKeyRateLimiter, RateLimitResult } from '../services/apiKey/apikey-rate-limiter.service';
 import { PERMISSION_MODE_KEY, PermissionMode, REQUIRED_PERMISSIONS_KEY, RequiredPermission, SKIP_AUTH_KEY } from './authorization.guard';
 import { AppAbility, PolicyEngine } from './policy.engine';
+import { AUTH_UNAVAILABLE_RETRY_AFTER_SECONDS, authenticationUnavailableException, isInfrastructureFault } from './infrastructure-fault';
 import { serviceAccountPolicyRules } from '../services/serviceAccount/service-account-scopes.registry';
 // Relative, not through the package barrel: this guard is INSIDE the package
 // that now owns the primitive (TASK-993 lane J).
@@ -37,6 +38,19 @@ function withFailureLog<E>(err: E, ctx: Record<string, unknown>): E {
     Object.defineProperty(err, FAILURE_LOG_CONTEXT, { value: { ...previous, ...ctx }, enumerable: false, configurable: true, writable: true });
   }
   return err;
+}
+
+/**
+ * `Retry-After` on the response a guard is about to fail. Guards run before the interceptors that
+ * stamp it on handler 503s, so the header is written here; the gateway's envelope filter keeps
+ * headers already set. A value an earlier layer chose wins.
+ */
+function setRetryAfter(context: ExecutionContext, seconds: number): void {
+  type HeaderWriter = { setHeader?: (name: string, value: string) => void; getHeader?: (name: string) => unknown; headersSent?: boolean };
+  const response = context.switchToHttp().getResponse?.() as HeaderWriter | undefined;
+  if (typeof response?.setHeader !== 'function' || response.headersSent) return;
+  if (typeof response.getHeader === 'function' && response.getHeader('Retry-After') !== undefined) return;
+  response.setHeader('Retry-After', String(seconds));
 }
 
 /** The route TEMPLATE, never the URL (which carries the query string and raw ids). */
@@ -468,6 +482,17 @@ export class UnifiedAuthGuard implements CanActivate {
         return await this.handleApiKeyAuth(context, request, rawApiKey, ipAddress, method, path);
       } catch (error) {
         if (error instanceof HttpException) throw error;
+        // TASK-1184 W11b (F-E14-2) — a lookup that could not be COMPLETED (DB pool timeout, DB or
+        // Redis unreachable) says nothing about the key. 401 would tell the client to stop
+        // retrying a credential that is fine; 503 + Retry-After tells it to back off and retry.
+        if (isInfrastructureFault(error)) {
+          setRetryAfter(context, AUTH_UNAVAILABLE_RETRY_AFTER_SECONDS);
+          throw withFailureLog(authenticationUnavailableException(), {
+            reason: 'api_key_auth_unavailable',
+            clientIp: ipAddress,
+            error,
+          });
+        }
         throw withFailureLog(new UnauthorizedException('Invalid API key'), {
           reason: 'api_key_auth_error',
           clientIp: ipAddress,

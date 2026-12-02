@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useId } from 'react';
 import { useModelCatalogue } from '@/shared/catalog/hooks';
 import { humanizeEnum } from './model-meta';
+import { TASK_REASON_TEXT } from './tenant-model-reasons';
 
 /**
  * TASK-1150 — the models this tenant declared on its own connections. The registry grids below read
@@ -70,7 +71,7 @@ export function TenantModelsPanel() {
                   <TableCell>{connection?.connectionName || connection?.connectionSlug || connection?.name}</TableCell>
                   <TableCell>{model.providerClass === 'tenant-self-host' ? 'Self-hosted' : 'Cloud'}</TableCell>
                   <TableCell>
-                    {model.usable ? <Badge variant="outline">Usable</Badge> : <span className="text-xs">{model.unusableReason ?? 'Not usable'}</span>}
+                    {model.usable ? <Badge variant="outline">Usable</Badge> : <span className="text-xs">{model.unusableReason ? (TASK_REASON_TEXT[model.unusableReason] ?? model.unusableReason) : 'Not usable'}</span>}
                   </TableCell>
                 </TableRow>
               );

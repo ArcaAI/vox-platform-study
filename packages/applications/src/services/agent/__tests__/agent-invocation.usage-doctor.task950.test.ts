@@ -24,6 +24,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedAgent } from '@arcaai/types';
 import { AgentInvocationService } from '../agent-invocation.service';
+import { admittingTextResolver } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
 const SERVICE_ACCOUNT_ID = 'svc-account-1';
@@ -52,7 +53,7 @@ const clsFor = (principal: 'machine' | 'human') =>
   }) as never;
 
 function service(principal: 'machine' | 'human' = 'machine'): AgentInvocationService {
-  return new AgentInvocationService(httpService, configService, enrichment, undefined, clsFor(principal), userIdentity);
+  return new AgentInvocationService(httpService, configService, enrichment, undefined, clsFor(principal), userIdentity, undefined, undefined, admittingTextResolver() as never);
 }
 
 /** A published TEXT_GENERATION agent with the given `contextSchema` FROZEN onto its compiled config. */

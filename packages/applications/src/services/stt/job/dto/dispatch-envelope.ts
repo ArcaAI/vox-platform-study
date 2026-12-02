@@ -60,4 +60,10 @@ export interface BatchDispatchEnvelope {
    * job read is lifted from it.
    */
   languageResolution?: LanguageResolution;
+  /**
+   * TASK-1184 W5 — written only when the job was dispatched onto Temporal (`stt.batch.engine =
+   * temporal`). The Temporal worker pulls this envelope instead of reading a queue message, and the
+   * stale-PROCESSING reaper marks such a job DEAD rather than FAILED. Absent means Dramatiq.
+   */
+  engine?: 'temporal';
 }

@@ -9,6 +9,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import { ArgumentInvalidException, OptimisticConcurrencyException } from '@arcaai/exceptions';
@@ -173,6 +174,8 @@ function governedFieldNames(fields: string[]): string[] {
 
 @Injectable()
 export class AiProviderConnectionService extends BaseService implements IProviderConnectionService {
+  /** TASK-1188 Phase 2 follow-up — the after-commit queue of the `upsertRow` call in flight, if any. */
+  private readonly deferredSysEvents = new AsyncLocalStorage<Array<() => void>>();
   private readonly logger = new Logger(AiProviderConnectionService.name);
 
   constructor(
@@ -223,7 +226,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     const scopedTenantId = this.resolveScopedTenantId(tenantId);
     const tx = this.crossTenantLane(scopedTenantId);
     const rows = await this.connectionRepository.findByTenantIdAndService(service, scopedTenantId, tx, OWNER_VIEW);
-    const own = rows.filter((r) => this.isVisibleToTier(service, r.provider, scopedTenantId)).map((r) => AiProviderConnectionDtoMapper.toResponse(r));
+    const visible = rows.filter((r) => this.isVisibleToTier(service, r.provider, scopedTenantId));
+    const own = visible.map((r) => this.withPublishScope(r, AiProviderConnectionDtoMapper.toResponse(r)));
     if (scopedTenantId === SYSTEM_TENANT_ID) return own;
     return [...own, ...(await this.listPlatformBuiltIns(service))];
   }
@@ -280,7 +284,16 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       // TASK-1166 AC-E5 — the latest platform action on a TENANT row; the platform does not govern its own rows.
       row.tenantId === SYSTEM_TENANT_ID || !this.governance ? Promise.resolve(null) : this.governance.governanceFor(row),
     ]);
-    return { ...AiProviderConnectionDtoMapper.toResponse(row, models), governance };
+    return this.withPublishScope(row, { ...AiProviderConnectionDtoMapper.toResponse(row, models), governance });
+  }
+
+  /**
+   * TASK-1188 C-3 — attach a SYSTEM row's publish list for a platform admin. The list names OTHER
+   * tenants, so a tenant row, or any caller who is not a platform admin, never gets it.
+   */
+  private withPublishScope<T extends AiProviderConnectionResponse>(row: AiProviderConnectionEntity, response: T): T {
+    if (row.tenantId !== SYSTEM_TENANT_ID || !isSuperAdmin(this.requestUser)) return response;
+    return { ...response, limitedToTenants: [...(row.limitedToTenants ?? [])] };
   }
 
   /**
@@ -554,6 +567,34 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     dto: UpsertAiProviderConnectionRequest,
     tenantId?: string,
     expectedVersion?: number,
+    lane?: unknown,
+    afterCommit?: Array<() => void>,
+  ): Promise<AiProviderConnectionResponse> {
+    // TASK-1188 Phase 2 follow-up — on a caller's OUTER transaction, every sys-event this write raises
+    // waits in the caller's queue until that transaction commits; a rollback discards them unsent.
+    if (afterCommit) return this.deferredSysEvents.run(afterCommit, () => this.writeRow(service, slug, dto, tenantId, expectedVersion, lane));
+    return this.writeRow(service, slug, dto, tenantId, expectedVersion, lane);
+  }
+
+  /**
+   * TASK-1188 Phase 2 follow-up — a sys-event raised inside `upsertRow(…, afterCommit)` is queued for
+   * the caller's post-commit step instead of emitted. The envelope (actor, tenant, id) is built NOW,
+   * so the deferred event says exactly what an immediate one would have.
+   */
+  override broadcastSysEvent(type: SysEventType, data: Parameters<BaseService['broadcastSysEvent']>[1]): void {
+    const queue = this.deferredSysEvents.getStore();
+    if (!queue) return super.broadcastSysEvent(type, data);
+    const envelope = this.sysEventEnvelope(type, data);
+    queue.push(() => this.eventEmitter.emit(type, envelope));
+  }
+
+  private async writeRow(
+    service: ProviderService,
+    slug: string,
+    dto: UpsertAiProviderConnectionRequest,
+    tenantId?: string,
+    expectedVersion?: number,
+    lane?: unknown,
   ): Promise<AiProviderConnectionResponse> {
     const scopedTenantId = this.resolveScopedTenantId(tenantId);
     // TASK-958 — the slug is a URL segment, the prefix of every model slug this
@@ -576,7 +617,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // to the DTO — so the gateway may pass it either way during the transition.
     const ev = expectedVersion ?? dto.expectedVersion;
 
-    const tx = this.crossTenantLane(scopedTenantId);
+    // TASK-1188 — an outer transaction (engine registration) wins over the cross-tenant lane.
+    const tx = (lane as CoreDatabaseService['baseClient'] | undefined) ?? this.crossTenantLane(scopedTenantId);
     const existing = await this.connectionRepository.findByTenantServiceSlug(service, slug, scopedTenantId, tx, OWNER_VIEW);
     if (existing && ev === 0) await this.assertSystemSiblingSlugFree(service, slug, dto, existing, scopedTenantId, tx);
 
@@ -1064,7 +1106,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         // on. This is also what stops a SYSTEM row's `base_url` from being
         // mistaken for a credential — an entry only ever exists behind real key
         // material.
-        if (!row.enabled || !row.encryptedApiKey) continue;
+        // TASK-1188 — a keyless tenant endpoint with no stored stand-in is still a credential (see `toOverrideEntry`).
+        if (!row.enabled || (!row.encryptedApiKey && !isUnstoredKeylessTenantEndpoint(row))) continue;
 
         const isCloud = isCloudByoProvider(service, row.provider);
 
@@ -1486,9 +1529,15 @@ export class AiProviderConnectionService extends BaseService implements IProvide
    * funding derivation cannot fork. Gateway-side only: the result is plaintext.
    */
   async toOverrideEntry(row: AiProviderConnectionEntity, service: ProviderService): Promise<ProviderOverrideEntry | null> {
-    if (!this.secretsService || !row.encryptedApiKey) return null;
+    // TASK-1188 — a KEYLESS tenant endpoint (`authMode: none`) authenticates with nothing; its stored
+    // key is only the non-secret stand-in. A row written before the stand-in existed has none stored,
+    // and dropping it here sent its calls with NO entry, which the services read as the platform's
+    // own credential (`funding = platform`): a tenant's BYO call metered as platform spend. Such a row
+    // now gets the stand-in it would have stored, and the derived `funding: 'tenant'` below.
+    const keylessUnstored = !row.encryptedApiKey && isUnstoredKeylessTenantEndpoint(row);
+    if (!keylessUnstored && (!this.secretsService || !row.encryptedApiKey)) return null;
     try {
-      const apiKey = await decryptSecretField(this.secretsService, row.encryptedApiKey);
+      const apiKey = keylessUnstored ? SELF_HOST_PLACEHOLDER_API_KEY : await decryptSecretField(this.secretsService!, row.encryptedApiKey!);
       // C.2 — VALIDATED PASSTHROUGH, not an allow-list.
       //
       // This used to forward exactly four keys (`model`/`foundryModel`,
@@ -2389,6 +2438,13 @@ export class AiProviderConnectionService extends BaseService implements IProvide
    *
    * When nothing needs clearing the work runs on the caller's own lane, so the
    * ordinary edit costs no transaction.
+   *
+   * TASK-1188 — on a caller's lane (an OUTER transaction, e.g. an engine
+   * registration creating its connection) the flip JOINS it: the clear and the
+   * work run on that lane and nothing new is opened, so they commit or roll
+   * back with the caller. Opening a transaction of its own there committed the
+   * clear outside the caller's, and a rolled-back caller left the provider with
+   * its previous default cleared. Only a lane-less call opens one.
    */
   private async withDefaultFlip<T>(
     willBeDefault: boolean,
@@ -2401,8 +2457,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     if (!mustClear) return work(tx);
 
     const previous = currentDefault!;
-    return this.databaseService.baseClient.$transaction(async (client) => {
-      const lane = client as unknown as CoreDatabaseService['baseClient'];
+    const flip = async (lane: CoreDatabaseService['baseClient']): Promise<T> => {
       const previousVersion = previous.version;
       await this.updateEntity(previous, { defaultForProvider: null });
       await this.connectionRepository.updateWithVersion(previous.id, previous, previousVersion, lane);
@@ -2418,7 +2473,9 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         },
       });
       return result;
-    });
+    };
+    if (tx) return flip(tx);
+    return this.databaseService.baseClient.$transaction(async (client) => flip(client as unknown as CoreDatabaseService['baseClient']));
   }
 
   /**
@@ -2607,4 +2664,9 @@ function suggestFreeSlug(slug: string, taken: ReadonlySet<string>): string {
     const candidate = `${slug.slice(0, 63 - suffix.length).replace(/-+$/, '')}${suffix}`;
     if (!taken.has(candidate)) return candidate;
   }
+}
+
+/** TASK-1188 — a tenant-owned keyless (`authMode: none`) self-hosted endpoint with no stored stand-in key. */
+function isUnstoredKeylessTenantEndpoint(row: AiProviderConnectionEntity): boolean {
+  return row.tenantId !== SYSTEM_TENANT_ID && !row.encryptedApiKey && isKeylessSelfHostConnection(row);
 }

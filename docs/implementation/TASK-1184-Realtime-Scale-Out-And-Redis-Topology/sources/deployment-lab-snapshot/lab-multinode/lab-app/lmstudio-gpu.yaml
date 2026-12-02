@@ -1,0 +1,25 @@
+# TASK-1184 W7, OD-W7-11a (owner, 2026-11-21): LM Studio serves gemma-4-e2b on GPU, time-sliced like dev.
+# GPU nodes are labelled nvidia.com/device-plugin.config=ts-4 (components/gpu-sharing): 4 units per card.
+# LM Studio's base request is 4 units, i.e. ONE lab GPU node: placement pinned to lab-gpu-1, leaving lab-gpu-2's
+# 4 units for vLLM / STT. Image: dev's own (amd64 manifest of sha256:3072313a...), copied to the lab registry.
+# E-1 runs with this Deployment scaled to 0 (OD-W7-11a), E-18 with it active.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hope-lmstudio
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 1200
+  template:
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: lab-gpu-1
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      # Caveat #68 (OD-W7-24g): NO ephemeral-storage limit on LM Studio. Its s3fs bucket is mounted under an emptyDir
+      # (models-bucket), and the kubelet's emptyDir accounting walks into the FUSE mount: the whole hope-models bucket
+      # (22 GB) counts as local use, so a 12Gi limit evicted every pod within ~60 s (measured 2026-11-21). vLLM's own
+      # ephemeral-storage request (vllm-lab) is what protects ASR: under DiskPressure the kubelet evicts pods whose use
+      # exceeds their request first, and vLLM stays far below its 1Gi.

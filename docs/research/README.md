@@ -1,111 +1,94 @@
-# Research & Infrastructure Documentation — a dated homelab research archive
+# Research — brainstorming and assessments (not operational guidance)
 
-Technical research, deployment guides, and configuration snapshots for the HOPE platform's
-Proxmox/k3s homelab infrastructure, plus AI/ML investigations. **This is a point-in-time research
-archive, not current operational guidance** — several documents in `deployments/` and
-`infrastructure/` carry their own `Status: BUILT / SUPERSEDED / UNVERIFIED` header because the
-live infrastructure has since diverged from what they describe; verify against
-`.claude/rules/09-infrastructure-devops.md` and the live cluster/estate before acting on anything
-here. One finding is worth flagging even in an index: a 2026-08-31 investigation
-([`infrastructure/cloudflare-lan-path-incident-2026-08-31.md`](./infrastructure/cloudflare-lan-path-incident-2026-08-31.md))
-found LAN-to-LAN traffic between VMs metres apart transiting a Cloudflare edge; the image-pull half
-was fixed, the Rancher-websocket half was not — read that document before touching Rancher/Argo
-network paths on VM 200.
+Purpose: point-in-time research, assessments and homelab records for HOPE. Nothing here is
+authoritative for current code or infrastructure. Each document carries a `> Status:` banner;
+verify against the sources below before acting.
+Status checked 2026-11-30 against hope-v2@9454ba28f (banners only; document bodies are as written at their dates).
 
-## Layout
+Authoritative sources: `.claude/rules/09-infrastructure-devops.md` (topology), the `hope-v2-deployment`
+repo (`docs/deployment-runbook.md`, `docs/lab-multinode.md`, manifests), `../operations/vault/README.md` (live Vault),
+`../architecture/` (current design). A later code-verified assessment of the consultation vertical:
+[`../architecture/consultation-session-workflow/assessment/README.md`](../architecture/consultation-session-workflow/assessment/README.md).
 
-| Directory | Contents |
+Status values: `current` (still a valid reference) · `historical` (accurate for its date only) ·
+`superseded` (replaced, pointer in banner) · `research` (not adopted as written).
+
+## Infrastructure (`infrastructure/`) — all historical
+
+| Document | Status | Note |
+|---|---|---|
+| [proxmox-setup-dell-7920-step-by-step](./infrastructure/proxmox-setup-dell-7920-step-by-step.md) | historical | Proxmox install, IOMMU, GPU passthrough |
+| [proxmox-gpu-self-hosted-deployment-2026-03-12](./infrastructure/proxmox-gpu-self-hosted-deployment-2026-03-12.md) | historical | Architecture analysis |
+| [proxmox-infrastructure-gitlab-rancher-plan](./infrastructure/proxmox-infrastructure-gitlab-rancher-plan.md) | historical | VM/LXC plan; see rule 09 for current topology |
+| [proxmox-network-topology-design](./infrastructure/proxmox-network-topology-design.md) | historical | VLANs, NAT, cloudflared ingress |
+| [proxmox-shared-storage-nfs](./infrastructure/proxmox-shared-storage-nfs.md) | historical | NFS vs Samba |
+| [resource-reallocation-plan](./infrastructure/resource-reallocation-plan.md) | historical | 2026-03-24 live-migration plan |
+| [cloudflare-lan-path-incident-2026-08-31](./infrastructure/cloudflare-lan-path-incident-2026-08-31.md) | historical | LAN traffic transiting Cloudflare; read before touching Rancher/Argo network paths on VM 200 |
+
+## Deployments (`deployments/`) — per-VM homelab records
+
+| Document | Status | Current source |
+|---|---|---|
+| [deploy-vm430-432-vault](./deployments/deploy-vm430-432-vault.md) | superseded | `../operations/vault/README.md` |
+| [dr-break-glass-runbook](./deployments/dr-break-glass-runbook.md) | superseded | `../operations/vault/README.md` |
+| [vault-transit-key-rotation](./deployments/vault-transit-key-rotation.md) | superseded | `../operations/vault/README.md` |
+| [encryption-at-rest-luks-minio-sse-runbook](./deployments/encryption-at-rest-luks-minio-sse-runbook.md) | historical | unverified spec |
+| [deploy-vm500-502-postgres-ha](./deployments/deploy-vm500-502-postgres-ha.md) | historical | deployment repo `docs/data-tier-ha-s-to-m-postgres.md` |
+| [deploy-vm420-421-redis](./deployments/deploy-vm420-421-redis.md) | historical | deployment repo `docs/data-tier-ha-s-to-m-valkey.md` |
+| [deploy-vm402-minio](./deployments/deploy-vm402-minio.md) | historical | deployment repo `docs/data-tier-ha-s-to-m-minio.md` |
+| [deploy-ct101-cloudflare-tunnel](./deployments/deploy-ct101-cloudflare-tunnel.md) | historical | deployment repo `docs/cloudflare-tunnel.md` |
+| [deploy-vm200-k3s-gpu](./deployments/deploy-vm200-k3s-gpu.md) | historical | deployment repo `docs/deployment-runbook.md` |
+| [deploy-vm400-master](./deployments/deploy-vm400-master.md) | historical | VM 400 = Argo CD + Rancher |
+| [deploy-vm400-langfuse](./deployments/deploy-vm400-langfuse.md) | historical | unverified; no Langfuse manifest in the deployment repo |
+| [deploy-vm410-gitlab](./deployments/deploy-vm410-gitlab.md) | historical | VM 410 = GitLab + registry |
+| [deploy-vm411-gitlab-runner](./deployments/deploy-vm411-gitlab-runner.md) | historical | |
+
+## Networking (`networking/`) — historical
+
+| Document | Note |
 |---|---|
-| `infrastructure/` | Proxmox host setup, GPU passthrough, networking, shared storage |
-| `deployments/` | Per-VM/CT deployment guides |
-| `networking/` | SSH access, Cloudflare Tunnel, database connectivity |
-| `ai-ml/` | STT realtime+batch SOTA assessment (+ captured research set), Whisper ONNX, MLflow/vLLM/s3fs inference research |
-| `architecture/` | Application audits, fit-gap analysis, streaming timeouts, a multi-tenancy config design set |
-| `configs/` | Ready-to-deploy configuration files (Docker Compose, HAProxy, Patroni, etc.) |
-| `clinical-harness/` | Medical-AI + harness-engineering research (scribes, RAG, evals, governance, India, FHIR) |
-| `heidi/` | Heidi Health competitor benchmark (2026-12-01): features, UX/UI, tech/compliance, market, ideas for HOPE verified against `dev-2.3` |
+| [ssh-cloudflared-setup-mac](./networking/ssh-cloudflared-setup-mac.md) | Mac SSH via Cloudflare Tunnel |
+| [setup-database-access-cloudflare-tunnel](./networking/setup-database-access-cloudflare-tunnel.md) | DB access patterns |
+| [ubuntu-desktop-networkmanager-conflict](./networking/ubuntu-desktop-networkmanager-conflict.md) | VM 400 NetworkManager conflict |
 
-### Infrastructure — Proxmox host setup
+## AI / ML (`ai-ml/`)
 
-| Document | Description |
+| Document | Status |
 |---|---|
-| `proxmox-setup-dell-7920-step-by-step.md` | Proxmox VE 9.1 installation on Dell 7920 (96 CPU, 256 GB RAM, 2x RTX 2000 Ada) — BIOS, IOMMU, GPU passthrough, VM creation, networking |
-| `proxmox-gpu-self-hosted-deployment-2026-03-12.md` | Architecture analysis for HOPE on Dell 7920 with GPU passthrough |
-| `proxmox-infrastructure-gitlab-rancher-plan.md` | Master infrastructure overview — all VMs/LXCs, IPs, specs, apps, status, Cloudflare tunnel routes |
-| `cloudflare-lan-path-incident-2026-08-31.md` | Investigation write-up — LAN traffic transiting Cloudflare (see the lede above) |
-| `proxmox-network-topology-design.md` | Network topology design — VLAN-aware bridges, IP addressing, NAT, firewall, cloudflared ingress |
-| `proxmox-shared-storage-nfs.md` | Shared NFS storage from an external disk — NFS vs Samba, Docker bind mounts |
-| `resource-reallocation-plan.md` | Live-migration resource reallocation plan (2026-03-24) |
+| [stt-realtime-batch-sota-assessment-2026-07](./ai-ml/stt-realtime-batch-sota-assessment-2026-07.md) | historical |
+| [stt-realtime-batch-sota-2026-07/](./ai-ml/stt-realtime-batch-sota-2026-07/README.md) (captured source reports 01-19) | historical |
+| [whisper-onnx-apple-silicon-best-practices](./ai-ml/whisper-onnx-apple-silicon-best-practices.md) | historical |
+| [whisper-onnx-optimum-inference-optimization-2025](./ai-ml/whisper-onnx-optimum-inference-optimization-2025.md) | historical |
+| [mlflow-vllm-minio-onprem-inference-2026-09](./ai-ml/mlflow-vllm-minio-onprem-inference-2026-09.md) | research |
+| [mlflow-gateway-jit-model-serving-2026-09](./ai-ml/mlflow-gateway-jit-model-serving-2026-09.md) | research |
+| [s3fs-model-store-for-lmstudio-2026-09](./ai-ml/s3fs-model-store-for-lmstudio-2026-09.md) | research |
 
-### Deployments — per VM/CT guides
+## Architecture (`architecture/`)
 
-| Document | VM/CT | IP | Note |
-|---|---|---|---|
-| `deploy-ct101-cloudflare-tunnel.md` | CT 101 | 10.10.1.2 | |
-| `deploy-vm200-k3s-gpu.md` | VM 200 | 10.10.1.10 | |
-| `deploy-vm400-master.md` | VM 400 | 10.10.1.100 | |
-| `deploy-vm400-langfuse.md` | VM 400 | 10.10.1.100 | Self-declared `Status: UNVERIFIED` — no evidence Langfuse is actually running |
-| `deploy-vm402-minio.md` | VM 402 | 10.10.1.102 | |
-| `deploy-vm410-gitlab.md` | VM 410 | 10.10.1.110 | |
-| `deploy-vm411-gitlab-runner.md` | VM 411 | 10.10.1.111 | |
-| `deploy-vm420-421-redis.md` | VMs 420-421 | | Self-declared `Status: BUILT` — live per ground-truth VM inventory |
-| `deploy-vm430-432-vault.md` | VMs 430-432 | | Self-declared `Status: SUPERSEDED` — describes a Shamir design; the actual deployment used Raft + Transit auto-unseal, itself since retired (see `../operations/vault/README.md`) |
-| `deploy-vm500-502-postgres-ha.md` | VMs 500-502 | 10.10.1.200-202 | Pairs with `../configs/postgres-ha/` |
-| `dr-break-glass-runbook.md` | | | Self-declared `Status: SUPERSEDED` — Shamir-based break-glass procedures, inapplicable to the Raft/Transit design that replaced them |
-| `encryption-at-rest-luks-minio-sse-runbook.md` | | | Self-declared `Status: UNVERIFIED` — a specification/playbook, not a record of current state |
-| `vault-transit-key-rotation.md` | | | Self-declared `Status: BUILT (PARTIAL)` — Transit auto-unseal is live; routine key rotation is an untested operator procedure |
-
-### Networking & access
-
-| Document | Description |
+| Document | Status |
 |---|---|
-| `ssh-cloudflared-setup-mac.md` | Mac SSH client setup for homelab VMs via Cloudflare Tunnel |
-| `setup-database-access-cloudflare-tunnel.md` | Database access patterns — SSH port forwarding, `cloudflared access tcp`, HAProxy dashboard |
-| `ubuntu-desktop-networkmanager-conflict.md` | Ubuntu Desktop + NetworkManager conflict resolution on VM 400 |
+| [ai-streaming-timeout-audit-2026](./architecture/ai-streaming-timeout-audit-2026.md) | historical (2026-03-09) |
+| [encounter-workflow-fit-gap-analysis-2026-03-10](./architecture/encounter-workflow-fit-gap-analysis-2026-03-10.md) | historical |
+| [smr-task-key-findings](./architecture/smr-task-key-findings.md) | historical (TASK-707 finding; moved here from `docs/programs/`) |
+| [system-config-multi-tenancy/](./architecture/system-config-multi-tenancy/00-overview.md) (00-04) | partly superseded by `../architecture/model-and-config-plane.md` |
 
-### AI / ML research
+## Clinical harness (`clinical-harness/`) — current research reference
 
-| Document | Description |
-|---|---|
-| `stt-realtime-batch-sota-assessment-2026-07.md` | STT realtime + batch SOTA assessment (2026-07) — architecture map, findings, scorecard, roadmap |
-| `stt-realtime-batch-sota-2026-07/` | Complete captured source material behind the assessment — see [its own README](./ai-ml/stt-realtime-batch-sota-2026-07/README.md) |
-| `whisper-onnx-apple-silicon-best-practices.md` | Whisper + ONNX Runtime on Apple Silicon |
-| `whisper-onnx-optimum-inference-optimization-2025.md` | Whisper inference optimization — VAD+Whisper pipelines, batched inference |
-| `mlflow-vllm-minio-onprem-inference-2026-09.md` | MLflow + vLLM + MinIO for on-prem k8s inference |
-| `s3fs-model-store-for-lmstudio-2026-09.md` | Mounting the MinIO models bucket into LM Studio with an s3fs sidecar |
-| `mlflow-gateway-jit-model-serving-2026-09.md` | Whether MLflow can front inference with JIT model loading |
+See [clinical-harness/README.md](./clinical-harness/README.md) (documents 00-06: foundations, ambient documentation,
+knowledge grounding, evaluation/governance, interoperability, India regulation, SOTA implementation).
 
-### Architecture & audits
+## Competitor research (`heidi/`)
 
-| Document | Description |
-|---|---|
-| `ai-streaming-timeout-audit-2026.md` | Timeout audit across the gateway, Text, STT, NLP for HTTP/SSE/WebSocket streaming |
-| `encounter-workflow-fit-gap-analysis-2026-03-10.md` | Fit-gap analysis of the HOPE data model against a standard outpatient encounter workflow |
-| `system-config-multi-tenancy/` | A 5-document config design set: `00-overview.md`, `01-layered-resolution-migration.md`, `02-secrets-cloud-kms-migration.md`, `03-pgbouncer-prisma.md`, `04-optimistic-locking.md` |
+See [heidi/README.md](./heidi/README.md) — Heidi Health benchmark (2026-12-01, `research`): features, UX/UI,
+technology and compliance, market and peers (00-04), and the 12 ideas for HOPE verified against `dev-2.3` (05).
 
-### Clinical Documentation Harness research
+## Config samples (`configs/`)
 
-Fully-cited research backing the harness design. See
-[`clinical-harness/README.md`](./clinical-harness/README.md) for the full index.
+Historical homelab samples (`gitlab`, `gitlab-runner`, `langfuse`, `minio`, `redis`, `postgres-ha`).
+Credentials in them are placeholders (`<...>`); never paste real values back.
 
-### Competitor research — Heidi Health
+## Lessons, ALaaS and AI Platform (`lessons/`, `alaas/`, `ai-platform/`)
 
-Cited competitor research on Heidi Health (2026-12-01). See
-[`heidi/README.md`](./heidi/README.md) for the index (00 report, 01-04 notes, 05 HOPE gap verification).
-
-### Configuration files
-
-| Folder | Used by |
-|---|---|
-| `configs/gitlab/` | VM 410 — GitLab CE (`gitlab.rb`, `docker-compose.yml`) |
-| `configs/gitlab-runner/` | VM 411 — GitLab Runner (`config.toml`) |
-| `configs/langfuse/` | VM 400 — Langfuse (`docker-compose.yml`) |
-| `configs/minio/` | VM 402 — MinIO (`docker-compose.yml`, `create-gitlab-buckets.sh`) |
-| `configs/redis/` | Application caching/queuing Redis (`docker-compose.yml`, `redis-dev.conf`, `redis-staging.conf`, `backup.sh`) |
-| `configs/postgres-ha/` | VMs 500-502 — TimescaleDB HA; see [its own README](./configs/postgres-ha/README.md) |
-
-## Related
-
-- [`../../.claude/rules/09-infrastructure-devops.md`](../../.claude/rules/09-infrastructure-devops.md) — current, authoritative cluster/infrastructure state
-- [`../operations/vault/README.md`](../operations/vault/README.md) — the current, live Vault (superseding two designs recorded in `deployments/` above)
-- [`../architecture/consultation-session-workflow/assessment/README.md`](../architecture/consultation-session-workflow/assessment/README.md) — a later, code-verified assessment covering the consultation vertical
+- [lessons/](lessons/README.md) — durable engineering lessons by topic (STT, consultation notes, model platform, guardrails, observability, runtime, live proofs, ALaaS), each dated and ticket-linked
+- [alaas/](alaas/README.md) — historical assessment of the ALaaS PRD against HOPE (2026-10-26)
+- [ai-platform/](ai-platform/README.md) — historical browser e2e record of the AI Platform console screens (2026-11-09)

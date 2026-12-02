@@ -14,8 +14,13 @@ import {
   lifecycleChannel,
   LIFECYCLE_REPLAY_SIZE,
   liveChannel,
+  liveReplayKey,
+  liveSeqKey,
   planLiveReplay,
+  replayKey,
+  seqKey,
 } from '../lifecycle-event.publisher';
+import { keyHashSlot } from '../../../baseServices/redis/connection/redis-slot';
 
 const subject = {
   id: 'c-1',
@@ -38,13 +43,35 @@ function make() {
   return new ConsultationLifecycleEventPublisher(eventEmitter as never, clsService as never, cache as never, subscriber as never);
 }
 
-/** The arguments of the one script a lifecycle publish runs. */
-function publishCall() {
-  expect(cache.eval).toHaveBeenCalledTimes(1);
-  const [script, numKeys, ...args] = cache.eval.mock.calls[0] as [string, number, ...unknown[]];
-  const keys = args.slice(0, numKeys) as string[];
+type EvalCall = { script: string; numKeys: number; keys: string[]; argv: unknown[]; frames: Array<Record<string, unknown>> };
+
+function parseCall(call: unknown[]): EvalCall {
+  const [script, numKeys, ...args] = call as [string, number, ...unknown[]];
   const argv = args.slice(numKeys);
-  return { script, numKeys, keys, argv, frames: argv.filter((a) => typeof a === 'string' && a.startsWith('{')).map((a) => JSON.parse(a as string)) };
+  return {
+    script,
+    numKeys,
+    keys: args.slice(0, numKeys) as string[],
+    argv,
+    frames: argv.filter((a) => typeof a === 'string' && a.startsWith('{')).map((a) => JSON.parse(a as string)),
+  };
+}
+
+/**
+ * TASK-1184 W5b — what a lifecycle publish hands Redis: one script per Cluster slot, the
+ * consultation half then the tenant half, merged here in that order (frames[0] = consultation,
+ * frames[1] = tenant). A single-stream publish (activity, governing run) is the tenant call alone.
+ */
+function publishCall(): EvalCall & { calls: EvalCall[] } {
+  const calls = cache.eval.mock.calls.map(parseCall).filter((call) => call.frames.length > 0);
+  return {
+    calls,
+    script: calls.map((c) => c.script).join('\n'),
+    numKeys: calls.reduce((n, c) => n + c.numKeys, 0),
+    keys: calls.flatMap((c) => c.keys),
+    argv: calls.flatMap((c) => c.argv),
+    frames: calls.flatMap((c) => c.frames),
+  };
 }
 
 beforeEach(() => {
@@ -53,12 +80,19 @@ beforeEach(() => {
   cache.eval.mockResolvedValue(1);
 });
 
-describe('publish: consultation and tenant frames go out in one script', () => {
-  it('writes both channels and both buffers atomically, with one eval', async () => {
+// Updated by TASK-1184 W5b: TASK-1143 wrote both streams in ONE script, which a Cluster refuses
+// (consultation keys and tenant keys hash to different slots). Each stream now has its own script,
+// keyed on one slot, and each is best-effort on its own.
+describe('publish: consultation and tenant frames, one script per slot', () => {
+  it('writes both channels and both buffers, each script on one Cluster slot', async () => {
     await make().publish(subject, 'started');
-    const { script, keys, argv } = publishCall();
+    const { calls, script, keys, argv } = publishCall();
+    expect(calls).toHaveLength(2);
     expect(script.match(/'PUBLISH'/g)).toHaveLength(2);
     expect(script.match(/'RPUSH'/g)).toHaveLength(2);
+    expect(calls[0].keys).toEqual([replayKey('c-1'), seqKey('c-1')]);
+    expect(calls[1].keys).toEqual([liveReplayKey('tenant-a'), liveSeqKey('tenant-a')]);
+    for (const call of calls) expect(new Set(call.keys.map((k) => keyHashSlot(k))).size).toBe(1);
     expect(argv).toContain(lifecycleChannel('c-1'));
     expect(argv).toContain(-LIFECYCLE_REPLAY_SIZE);
     expect(argv).toContain(liveChannel('tenant-a'));
@@ -67,14 +101,24 @@ describe('publish: consultation and tenant frames go out in one script', () => {
     expect(keys.filter((key) => key.includes('c-1'))).toHaveLength(2);
   });
 
+  it('still publishes the tenant frame when the consultation half fails, and the reverse', async () => {
+    cache.eval.mockRejectedValueOnce(new Error('consultation slot down'));
+    await make().publish(subject, 'started');
+    expect(publishCall().calls.map((c) => c.keys[0])).toEqual([replayKey('c-1'), liveReplayKey('tenant-a')]);
+
+    cache.eval.mockReset();
+    cache.eval.mockResolvedValueOnce(1).mockRejectedValueOnce(new Error('tenant slot down'));
+    await expect(make().publish(subject, 'stopped')).resolves.toMatchObject({ type: 'stopped' });
+  });
+
   it('gives the tenant frame its own sequence, allocated inside the script', async () => {
     await make().publish(subject, 'started');
-    const { script, frames, keys } = publishCall();
+    const { calls, frames } = publishCall();
     // The tenant seq is not in the frame the publisher hands over: Redis numbers it, so frames
     // can never reach the buffer out of order.
     expect(frames[1]).not.toHaveProperty('seq');
-    expect(script).toContain("redis.call('INCR', KEYS[4])");
-    expect(keys[3]).toContain('tenant-a');
+    expect(calls[1].script).toContain("redis.call('INCR', KEYS[2])");
+    expect(calls[1].keys[1]).toBe(liveSeqKey('tenant-a'));
     // Exactly the one per-consultation seq was allocated outside it.
     expect(cache.incr).toHaveBeenCalledTimes(1);
     expect(frames[0].seq).toBe(7);
@@ -113,7 +157,7 @@ describe('publish: consultation and tenant frames go out in one script', () => {
     expect(publishCall().frames[1].processingReason).toBeNull();
   });
 
-  it('sends a change another service announced down the same script, for that payload`s tenant', async () => {
+  it('sends a change another service announced down the same scripts, for that payload`s tenant', async () => {
     await make().onLifecycleChanged({
       consultationId: 'c-1',
       tenantId: 'tenant-b',
@@ -169,16 +213,28 @@ describe('activity frames (AC-7)', () => {
     version: 3,
   };
 
-  it('throttles per consultation inside one script, on the tenant stream only', async () => {
+  // Updated by TASK-1184 W5b: the throttle marker (consultation key) and the tenant frame (tenant
+  // keys) are two slots, so the marker is taken first and the frame follows only if it was taken.
+  it('throttles per consultation, then numbers the frame on the tenant stream only', async () => {
+    cache.eval.mockResolvedValueOnce('OK').mockResolvedValueOnce(1);
     await make().onSegmentsStored(stored as never);
-    const { script, keys, argv, frames } = publishCall();
-    expect(script).toContain("'SET', KEYS[1], '1', 'NX', 'PX'");
-    expect(keys[0]).toContain('c-1');
+    const throttle = parseCall(cache.eval.mock.calls[0]);
+    expect(throttle.script).toContain("'SET', KEYS[1], '1', 'NX', 'PX'");
+    expect(throttle.keys).toEqual(['consultation:live:activity:c-1']);
+    const { calls, argv, frames } = publishCall();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].keys).toEqual([liveReplayKey('tenant-a'), liveSeqKey('tenant-a')]);
     expect(argv).toContain(liveChannel('tenant-a'));
     expect(argv).not.toContain(lifecycleChannel('c-1'));
     expect(frames).toHaveLength(1);
     expect(Object.keys(frames[0]).sort()).toEqual(FRAME_KEYS);
     expect(frames[0]).toMatchObject({ type: 'activity', consultationId: 'c-1', at: stored.timestamp });
+  });
+
+  it('publishes nothing inside the throttle window', async () => {
+    cache.eval.mockResolvedValueOnce(null);
+    await make().onSegmentsStored(stored as never);
+    expect(cache.eval).toHaveBeenCalledTimes(1);
   });
 
   it('allocates no per-consultation seq and emits no sys-event', async () => {
@@ -281,7 +337,7 @@ describe('governing run frames (F1)', () => {
     const { script, keys, argv, frames } = publishCall();
     expect(script).toContain("redis.call('INCR', KEYS[2])");
     expect(script.match(/'PUBLISH'/g)).toHaveLength(1);
-    expect(keys).toEqual([`${liveChannel('tenant-a')}:replay`, `${liveChannel('tenant-a')}:seq`]);
+    expect(keys).toEqual([liveReplayKey('tenant-a'), liveSeqKey('tenant-a')]);
     expect(argv).toContain(liveChannel('tenant-a'));
     expect(argv).toContain(-CONSULTATION_LIVE_REPLAY_SIZE);
     expect(argv).not.toContain(lifecycleChannel('c-1'));
@@ -380,7 +436,7 @@ describe('subscribeTenant when Redis restarts or goes away (F4)', () => {
 
     expect(frames).toEqual([{ type: 'heartbeat', seq: 42, at: expect.any(String) }]);
     expect(cache.eval).toHaveBeenCalledTimes(1);
-    expect(cache.eval.mock.calls[0]).toContain(`${liveChannel('tenant-a')}:seq`);
+    expect(cache.eval.mock.calls[0]).toContain(liveSeqKey('tenant-a'));
     subscription.unsubscribe();
   });
 
@@ -495,7 +551,7 @@ describe('currentLiveSeq', () => {
   it('reads the head of the tenant stream', async () => {
     cache.eval.mockResolvedValue('41');
     await expect(make().currentLiveSeq('tenant-a')).resolves.toBe(41);
-    expect(cache.eval.mock.calls[0]).toContain(`${liveChannel('tenant-a')}:seq`);
+    expect(cache.eval.mock.calls[0]).toContain(liveSeqKey('tenant-a'));
   });
 
   it('is 0 before anything was published', async () => {

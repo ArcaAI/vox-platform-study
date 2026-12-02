@@ -20,6 +20,7 @@ written by either path replays correctly.
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -44,6 +45,38 @@ logger = structlog.get_logger(__name__)
 _TASK_KEY_PREFIX = "text:task:"
 _STREAM_KEY_PREFIX = "text:stream:"
 _CANCEL_KEY_PREFIX = "text:gen:cancel:"
+#: TASK-1184 W8 F4 — the producer's liveness lease (a TTL key) and the record it
+#: declares alongside it (task TTL). The record outlives the lease on purpose: it is
+#: what proves a lease was ever held, and what the tail closes the lost attempt from.
+_PRODUCER_LEASE_KEY_PREFIX = "text:gen:producer:"
+_PRODUCER_RECORD_KEY_PREFIX = "text:gen:producer-record:"
+#: TASK-1184 W8 F5 — ONE sorted set of the generations that ever declared a lease,
+#: scored by when they first did. It is what the periodic sweep walks instead of a
+#: keyspace SCAN. Only ever touched by single-key commands, so it lives in one slot.
+#: An older pod never writes it, so its producers are never swept (rolling-deploy safe).
+_PRODUCER_INDEX_KEY = "text:gen:producers"
+#: How many index members one ``ZRANGE`` reads.
+_PRODUCER_INDEX_PAGE = 500
+
+#: How long one lease refresh keeps a producer alive. Four refresh periods
+#: (``routing/streaming.py`` ``PRODUCER_LEASE_REFRESH_S`` = 2 s): a live producer
+#: survives three consecutive missed refreshes (a Redis blip, a stalled event loop)
+#: before any tail may judge it lost, and a dead one is detected within ~8 s plus
+#: one tail block — seconds, not ``maxGenerationSeconds``. An algorithmic constant
+#: like ``_TAIL_BLOCK_MS``: it names no engine, model or threshold a tenant tunes.
+PRODUCER_LEASE_TTL_MS = 8_000
+
+#: TASK-1184 W8 F5 — how often each pod sweeps the producer index: one lease lifetime,
+#: so a producer that dies with no reader anywhere is failed within sweep interval +
+#: lease TTL (~16 s). Derived, never configured: it moves with the lease.
+PRODUCER_SWEEP_INTERVAL_S = PRODUCER_LEASE_TTL_MS / 1000
+
+#: The terminal vocabulary of a generation whose producer died without one.
+#: ``PRODUCER_LOST_ERROR`` is the task record's ``error``; ``PRODUCER_LOST_CODE`` is
+#: the ``error`` frame's ``code``, beside ``RATE_LIMITED`` and the guardrail codes.
+PRODUCER_LOST_ERROR = "producer_lost"
+PRODUCER_LOST_CODE = "GENERATION_PRODUCER_LOST"
+_PRODUCER_LOST_MESSAGE = "The generation stopped because the service producing it was lost."
 
 #: Compact separators so a replayed delta is **byte-identical** to the one the
 #: live subscriber received. ``StreamChunk.model_dump_json()`` emits no spaces;
@@ -71,6 +104,39 @@ end
 local updated_json = cjson.encode(task)
 redis.call('SET', key, updated_json, 'EX', ttl)
 return updated_json
+"""
+
+
+#: The compare-and-set a tail runs when the stream has gone idle. ONE script, so the
+#: status flip and the terminal frame are atomic: of any number of tails, exactly one
+#: sees the lease gone with the task still RUNNING, and the frame it writes is the one
+#: every reader (itself included) then reads through the normal ``XREAD`` path.
+#:
+#: KEYS: task, lease, producer record, stream.
+#: ARGV: error, completed_at, frame JSON, stream maxlen, task TTL.
+#: Returns the producer record on a win, ``false`` (``None``) otherwise.
+_FAIL_IF_PRODUCER_LOST_LUA = """
+if redis.call('EXISTS', KEYS[2]) == 1 then
+    return false
+end
+local record = redis.call('GET', KEYS[3])
+if not record then
+    return false
+end
+local raw = redis.call('GET', KEYS[1])
+if not raw then
+    return false
+end
+local task = cjson.decode(raw)
+if task['status'] ~= 'running' then
+    return false
+end
+task['status'] = 'failed'
+task['error'] = ARGV[1]
+task['completed_at'] = ARGV[2]
+redis.call('SET', KEYS[1], cjson.encode(task), 'EX', tonumber(ARGV[5]))
+redis.call('XADD', KEYS[4], 'MAXLEN', '~', ARGV[4], '*', 'data', ARGV[3])
+return record
 """
 
 
@@ -409,6 +475,96 @@ class TaskManager:
         heard of it", which is the **204** in
         """
         return bool(await self._redis.exists(self._stream_key(task_id)))
+
+    # ── Producer liveness (TASK-1184 W8 F4) ──────────────────────────────────
+    #
+    # A producer that dies (pod killed) writes no terminal status, so without this a
+    # cross-process tail waits out ``maxGenerationSeconds`` on a RUNNING task.
+
+    def _producer_lease_key(self, task_id: str) -> str:
+        return f"{_PRODUCER_LEASE_KEY_PREFIX}{task_id}"
+
+    def _producer_record_key(self, task_id: str) -> str:
+        return f"{_PRODUCER_RECORD_KEY_PREFIX}{task_id}"
+
+    async def refresh_producer_lease(
+        self,
+        task_id: str,
+        attempt_row: dict[str, Any] | None,
+        *,
+        ttl_ms: int = PRODUCER_LEASE_TTL_MS,
+    ) -> None:
+        """Hold the lease for ``ttl_ms`` more, and restate the producer's record.
+
+        ``attempt_row`` is ``AttemptMeter.snapshot()`` — ids and counts, never text
+        — so a tail that finds this producer lost can close its open attempt.
+        """
+        await self._redis.set(
+            self._producer_record_key(task_id),
+            json.dumps({"attempt_row": attempt_row}, separators=_COMPACT, default=str),
+            ex=self._task_ttl,
+        )
+        await self._redis.set(self._producer_lease_key(task_id), "1", px=ttl_ms)
+        # After the lease, so a sweeper that finds the entry finds the lease too. NX
+        # keeps the first-declared score; restating it on every refresh is what
+        # re-indexes a live producer a sweeper raced out of the index.
+        await self._redis.zadd(_PRODUCER_INDEX_KEY, {task_id: time.time()}, nx=True)
+
+    async def producer_lease_held(self, task_id: str) -> bool:
+        """Whether the producer's lease is live right now."""
+        return bool(await self._redis.exists(self._producer_lease_key(task_id)))
+
+    async def producer_index_ids(self) -> list[str]:
+        """Every indexed generation, oldest first, read a page at a time."""
+        ids: list[str] = []
+        start = 0
+        while True:
+            page = await self._redis.zrange(
+                _PRODUCER_INDEX_KEY, start, start + _PRODUCER_INDEX_PAGE - 1
+            )
+            ids.extend(m.decode() if isinstance(m, bytes) else str(m) for m in page)
+            if len(page) < _PRODUCER_INDEX_PAGE:
+                return ids
+            start += _PRODUCER_INDEX_PAGE
+
+    async def leave_producer_index(self, task_id: str) -> None:
+        await self._redis.zrem(_PRODUCER_INDEX_KEY, task_id)
+
+    async def fail_if_producer_lost(self, task_id: str) -> dict[str, Any] | None:
+        """FAIL a RUNNING task whose producer's lease lapsed, and write its ``error`` frame.
+
+        Atomic (one Lua script): returns the producer's record to the ONE caller that
+        made the transition, ``None`` to every other caller and whenever the lease is
+        held, the task is not RUNNING, or no producer ever declared a lease (a
+        pre-lease producer on a pod mid rolling deploy is never failed by this).
+        """
+        frame = StreamChunk(
+            type="error",
+            data={
+                "error": _PRODUCER_LOST_MESSAGE,
+                "code": PRODUCER_LOST_CODE,
+                "retryable": True,
+            },
+        ).model_dump_json()
+        result = await self._redis.eval(
+            _FAIL_IF_PRODUCER_LOST_LUA,
+            4,
+            self._task_key(task_id),
+            self._producer_lease_key(task_id),
+            self._producer_record_key(task_id),
+            self._stream_key(task_id),
+            PRODUCER_LOST_ERROR,
+            datetime.now(UTC).isoformat(),
+            frame,
+            str(self._stream_max_len),
+            str(self._task_ttl),
+        )
+        if not result:
+            return None
+        if isinstance(result, bytes):
+            result = result.decode()
+        record = json.loads(result)
+        return record if isinstance(record, dict) else {}
 
     # ── Explicit cancellation ( ────────────────────────────────────
     #

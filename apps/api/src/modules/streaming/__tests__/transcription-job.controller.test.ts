@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { Observable, of } from 'rxjs';
@@ -539,6 +540,17 @@ describe('TranscriptionJobController', () => {
 
     it('rejects empty sessionId', async () => {
       await expect(controller.refreshStreamTicket('   ')).rejects.toThrow(/sessionId is required/);
+    });
+
+    // TASK-1184 W2e (OD-W7-19) — the ticket service refuses (503) a ticket it could not store; the
+    // route must surface that, never answer 200 with a ticket the WS handshake would reject 4401.
+    it('surfaces the 503 when the ticket store is unavailable, returning no ticket', async () => {
+      mockStreamTicketService.issueTicket.mockRejectedValueOnce(new ServiceUnavailableException('Stream ticket store is unavailable; retry shortly.'));
+
+      const error = await controller.refreshStreamTicket('sess-refresh').catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(ServiceUnavailableException);
+      expect((error as ServiceUnavailableException).getStatus()).toBe(503);
     });
   });
 

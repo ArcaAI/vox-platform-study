@@ -238,7 +238,10 @@ def ensure_invalidation_listener(app_state: Any) -> None:
         return
 
     try:
-        import redis.asyncio as redis_asyncio
+        # The availability probe stays `redis.asyncio` itself, then the shared connection
+        # spec (TASK-1184 W1) is imported on top of it.
+        import redis.asyncio  # noqa: F401
+        from hope_env.redis_connection import create_redis, redis_spec_from_env
     except ImportError:
         # The package cannot appear at runtime: give up ONCE rather than warn on every
         # refresh. (Absent from the vLLM image today — see the README.)
@@ -252,9 +255,10 @@ def ensure_invalidation_listener(app_state: Any) -> None:
 
     try:
         # Bounded and non-retrying ON PURPOSE: this connection only receives
-        # invalidations and the TTL covers everything it does.
-        invalidation_redis = redis_asyncio.from_url(
-            settings.redis_url,
+        # invalidations and the TTL covers everything it does. `pubsub` role.
+        invalidation_redis = create_redis(
+            redis_spec_from_env(settings.redis_url),
+            "pubsub",
             socket_connect_timeout=2.0,
             socket_timeout=5.0,
             retry_on_timeout=False,

@@ -37,6 +37,15 @@ export interface SystemNotificationInput {
   patientDisplayName?: string | null;
 }
 
+/** TASK-1188 G1 — amend a producer's OWN row, addressed by the key it was created with. */
+export interface UpdateSystemNotificationDataInput {
+  tenantId: string;
+  targetUserId: string;
+  dedupeKey: string;
+  /** Shallow-merged into `metaData.data`. Non-secret, non-PHI, like `SystemNotificationInput.data`. */
+  data: Record<string, unknown>;
+}
+
 export interface SupersedeNoteFailuresInput {
   tenantId: string;
   targetUserId: string;
@@ -62,9 +71,16 @@ export interface INotificationInboxService {
   /**
    * A producer's write, idempotent on `dedupeKey`. Runs in a CLS context whose tenant is
    * `input.tenantId` (the producer sets it; the sys-event is stamped from it). 404 when the target is
-   * not a member of the tenant.
+   * not a member of the tenant. In the SYSTEM tier (which has no departments) membership is an ENABLED
+   * role assignment in SYSTEM (TASK-1188 G1: platform-admin alerts).
    */
   createSystem(input: SystemNotificationInput): Promise<{ id: string; created: boolean }>;
+  /**
+   * TASK-1188 G1 — merge `data` into the `metaData.data` of the row `createSystem` wrote under the same
+   * `(tenantId, targetUserId, dedupeKey)`. `null` when there is none; `updated: false` when nothing changed.
+   * Same CLS-tenant precondition as `createSystem`.
+   */
+  updateSystemData(input: UpdateSystemNotificationDataInput): Promise<{ id: string; updated: boolean } | null>;
   /** AC-6 — mark the owner's unread NOTE_FAILED rows of one encounter read, `metaData.supersededBy`. */
   supersedeNoteFailures(input: SupersedeNoteFailuresInput): Promise<number>;
 }

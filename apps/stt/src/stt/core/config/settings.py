@@ -579,6 +579,16 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------------------
     # Streaming settings
     # -------------------------------------------------------------------------
+    capacity_max_streams: int = Field(
+        validation_alias=moved_alias("capacity_max_streams"),
+        default=0,
+        ge=0,
+        description=(
+            "TASK-1184 W4 — the live-session limit of the WHOLE STT fleet "
+            "(`stt.capacity.maxStreams`). 0 = no fixed limit: the fleet admits up to the "
+            "sum of the capacities its live workers declare. Control plane only."
+        ),
+    )
     streaming_max_concurrent: int = Field(
         validation_alias=moved_alias("streaming_max_concurrent"),
         default=0,
@@ -708,13 +718,51 @@ class Settings(BaseSettings):
     )
     streaming_worker_heartbeat_s: int = Field(
         validation_alias=moved_alias("streaming_worker_heartbeat_s"),
-        default=10,
-        description="Interval (seconds) between worker heartbeat extensions in Redis.",
+        default=5,
+        description=(
+            "Interval (seconds) between worker heartbeats: the worker key, the session-lease "
+            "renewals and the admission beat (TASK-1184 W8, decision a)."
+        ),
     )
     streaming_worker_heartbeat_ttl_s: int = Field(
         validation_alias=moved_alias("streaming_worker_heartbeat_ttl_s"),
-        default=30,
-        description="TTL (seconds) for the worker heartbeat key in Redis.",
+        default=15,
+        description=(
+            "TTL (seconds) of the worker heartbeat key AND of every session lease it renews. "
+            "At least 3 x the interval: a smaller value is raised to that at start."
+        ),
+    )
+    streaming_orphan_sweep_interval_s: int = Field(
+        validation_alias=moved_alias("streaming_orphan_sweep_interval_s"),
+        default=10,
+        description=(
+            "Interval (seconds) of the maintenance loop: capacity reconcile, unclaimed "
+            "teardown summaries and the orphan sweep (TASK-1184 W8, off the heartbeat)."
+        ),
+    )
+    streaming_recovery_max_attempts: int = Field(
+        validation_alias=moved_alias("streaming_recovery_max_attempts"),
+        default=5,
+        description=(
+            "Failed rebuilds of an orphaned streaming session before it is ended as "
+            "unrecoverable (TASK-1184 W8 A6)."
+        ),
+    )
+    streaming_recovery_backoff_cap_s: int = Field(
+        validation_alias=moved_alias("streaming_recovery_backoff_cap_s"),
+        default=300,
+        description=(
+            "Longest wait (seconds) between rebuild attempts of an orphaned streaming session; "
+            "the wait doubles from the orphan-sweep interval (TASK-1184 W8 A6)."
+        ),
+    )
+    streaming_recovery_full_scan_interval_s: int = Field(
+        validation_alias=moved_alias("streaming_recovery_full_scan_interval_s"),
+        default=600,
+        description=(
+            "Interval (seconds) of the recovery sweep's full keyspace pass, the safety net for "
+            "sessions missing from the open-session index (TASK-1184 W8 A7)."
+        ),
     )
     streaming_audio_stream_maxlen: int = Field(
         validation_alias=moved_alias("streaming_audio_stream_maxlen"),

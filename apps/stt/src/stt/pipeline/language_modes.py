@@ -124,6 +124,9 @@ _CODE_SWITCH_CAPABILITY: dict[AiModelFormat, CodeSwitchCapability] = {
     # TASK-1150 — a tenant's OpenAI-compatible server is typically Whisper behind the same
     # schema: pin the primary and let a code-switch fine-tune transcribe the mix itself.
     AiModelFormat.OPENAI_COMPATIBLE: "native",
+    # TASK-1184 — the lab's synthetic engine accepts every mode so a load run is not blocked by
+    # the agent's language choice; it ignores language entirely.
+    AiModelFormat.SYNTHETIC: "native",
     # NEMO/Parakeet ignore code_switching; parakeet.cpp has no translate/prompt;
     # OpenAI is single-language; Azure Foundry is batch/preview.
     # (absent => not code-switch capable)
@@ -131,7 +134,11 @@ _CODE_SWITCH_CAPABILITY: dict[AiModelFormat, CodeSwitchCapability] = {
 
 # Every engine format in the platform catalog. The "entire engine catalog"
 # scope intersects mode support across ALL of these.
-CATALOG_ENGINES: tuple[AiModelFormat, ...] = tuple(AiModelFormat)
+# TASK-1184 — the synthetic engine is test-only and never a catalogue entry, so it must not
+# widen (or narrow) what "every engine" can serve.
+CATALOG_ENGINES: tuple[AiModelFormat, ...] = tuple(
+    fmt for fmt in AiModelFormat if fmt is not AiModelFormat.SYNTHETIC
+)
 
 
 @dataclass(frozen=True)

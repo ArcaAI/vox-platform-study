@@ -948,6 +948,9 @@ export class SttInternalService extends BaseService implements ISttInternalServi
           requestBytes: dto.requestBytes,
           responseBytes: dto.responseBytes,
           byteSource: dto.byteSource,
+          // TASK-1188 P3-OD-2 — the vLLM pool's measured decode, its own compute row.
+          remoteEngineMs: dto.engineMs,
+          remoteEngineDevice: dto.engineDevice,
         },
       );
 

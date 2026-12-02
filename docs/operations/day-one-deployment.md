@@ -5,13 +5,16 @@
 - Covers the one-time human steps after the FIRST seed of a new cluster: the first logins, the optional
   day-1 machine credential, correcting seeded provider/storage endpoints, and verifying the governed-prompt registry.
 - Applies to every environment seeded with `RUN_SEED=safe` (staging, prod, any new cluster). `hope-v2-dev` is seeded `all` and already has demo accounts.
-- Last verified: 2026-11-19 against the monorepo `dev-2.3` seed code and deployment repo 99a847d (+ live dev snapshot).
-- Start at §2.0 (how the seed runs on a cluster), then §2 -> §3 -> §4 checklist. Vault/secrets bootstrap is NOT here: see deployment repo `docs/vault-fresh-cluster-bootstrap.md`.
+- Last verified: 2026-11-30 against hope-v2@dev-2.3 seed code (`packages/database/src/prisma/db_main/seed/`) and `hope-v2-deployment` → `deployment/k8s/out-of-band/hope-db-seed.yaml`. The live dev cluster was not re-read.
+- Start at §2.0 (how the seed runs on a cluster), then §2 -> §3 -> §4 checklist. Vault/secrets bootstrap is NOT here: see `hope-v2-deployment` → `docs/vault-fresh-cluster-bootstrap.md`.
+
+Contents: [1 Why](#1-why-this-exists) · [2 Credentials](#2-bootstrap-credentials-first-login-human-and-tenant) · [3 Endpoints](#3-correcting-the-seeded-endpoints-provider-connections--storage) · [4 Checklist](#4-checklist)
+See also: [vault/README.md](vault/README.md) · [deployment/README.md](deployment/README.md) · [versioning.md](versioning.md)
 
 | | |
 |---|---|
 | **Audience** | Whoever brings up a fresh cluster (a namespace that has never been seeded before). |
-| **Companion tickets** | `docs/implementation/TASK-763-Day-One-Seed-Data/README.md` §5 (OD-2, OD-4, OD-5) and `docs/implementation/TASK-766-Day-One-Seed-Completeness/README.md` §5 (OD-3) |
+| **Companion tickets** | [TASK-763 README](../archive/TASK-763-Day-One-Seed-Data/README.md) §5 (OD-2, OD-4, OD-5) and [TASK-766 README](../archive/TASK-766-Day-One-Seed-Completeness/README.md) §5 (OD-3) |
 | **Scope** | Two things a fresh deploy needs a human to do that the seed deliberately cannot do for itself: (1) provision the first two human credentials, (2) correct the seeded provider/storage endpoints that can only ever be right on the laptop that authored them. |
 
 ---
@@ -42,12 +45,12 @@ why. This page is the fix: the concrete, one-time operator sequence.
 
 `pnpm db:seed` in this document is the seed entry point (`package.json` `db:seed` ->
 `pnpm --filter @arcaai/database seed`). **On a Kubernetes cluster nobody types it**: the seed is run by the
-`hope-db-seed` Job (`deployment/k8s/out-of-band/hope-db-seed.yaml` in the deployment repo, procedure in its
+`hope-db-seed` Job (`hope-v2-deployment` → `deployment/k8s/out-of-band/hope-db-seed.yaml`, procedure in its
 `docs/database-fresh-init.md`). `hope-db-migrate` (the Argo PreSync hook) runs with `RUN_SEED=none` and creates
 schema only. The Job is non-destructive and exits 0 without writing if the SYSTEM tenant already exists, so
 the CREATE-ONLY phases below get exactly one chance: set their values BEFORE the first run.
 
-Environment mapping for the Job (state at deployment repo 99a847d):
+Environment mapping for the Job (per `hope-v2-deployment` → `deployment/k8s/out-of-band/hope-db-seed.yaml`):
 
 | Variable | How it reaches the seed on a cluster |
 |---|---|
@@ -190,13 +193,13 @@ each write busts the relevant process-wide cache.
 ### 3.1 Local LLM engine endpoints (TASK-763 §5 OD-4)
 
 `17-ai-provider-connection.ts` seeds SYSTEM-tenant `llm` rows `enabled: true` (so they serve Day-1 with no
-other configuration). Seeded `baseUrl` values (seed code at monorepo `dev-2.3`):
+other configuration). Seeded `baseUrl` values (seed code at dev-2.3):
 
 | Row (`service`/`provider`) | Seeded `baseUrl` | Check on a cluster |
 |---|---|---|
 | `llm` / `ollama` | `http://localhost:11434` (literal) | Always wrong in a cluster: no cluster-run Ollama exists (`hope-ollama` was removed). Point it at a reachable engine or disable the row. |
 | `llm` / `lm-studio` | `http://hope-lmstudio:1234/v1` (override at seed time with `SEED_LMSTUDIO_BASE_URL`) | Correct if the `hope-lmstudio` Service exists in the namespace (dev: yes). Otherwise disable the row. |
-| `llm` / `vllm` | `http://hope-vllm:8000/v1` | Only if a Service of that name exists. Dev has none (its pool Service is `hope-vllm-asr`, used by the `stt`/`vllm` row below). |
+| `llm` / `vllm` | `http://hope-vllm:8000/v1` | Seeded **disabled** (retired generic vLLM, TASK-1188 P1-OD-1; a SYSTEM veto, no tier serves it). Leave it disabled unless you deploy a Service of that name. |
 | `llm` / `llama-cpp` | `http://hope-llama-cpp:8080` | Only if that Service exists. Dev has none. |
 | `stt` / `vllm` | `http://hope-vllm-asr:8867/v1` (override: `SEED_VLLM_ASR_BASE_URL`) | Correct if the vLLM ASR pool Service exists. |
 
@@ -270,7 +273,7 @@ If-Match: "<version from step 1>"
 Credentials are never accepted in this body — `credentialsRef` is a Vault kv-v2 path (logical path
 `platform/storage/minio`, stored at `secret/hope/platform/storage/minio`, JSON in field `value`); write the
 actual `{ "accessKeyId": ..., "secretAccessKey": ... }` JSON there directly in Vault. In a cluster
-`scripts/vault-seed-secrets.sh` / the Vault runbook (deployment repo `docs/vault-fresh-cluster-bootstrap.md`) is
+`scripts/vault-seed-secrets.sh` / the Vault runbook (`hope-v2-deployment` → `docs/vault-fresh-cluster-bootstrap.md`) is
 the supported way to write it. Until
 that Vault path is populated, the runtime falls back to the legacy `S3_ACCESS_KEY` /
 `S3_SECRET_KEY` secrets, which is what keeps a dev box working with zero extra setup — do not
@@ -312,7 +315,7 @@ To heal at once instead of waiting, restart `hope-api` (the boot pass runs after
 
 ## 4. Checklist
 
-- [ ] Vault/secrets bootstrap done first (deployment repo `docs/vault-fresh-cluster-bootstrap.md`)
+- [ ] Vault/secrets bootstrap done first (`hope-v2-deployment` → `docs/vault-fresh-cluster-bootstrap.md`)
 - [ ] `BOOTSTRAP_SUPER_ADMIN_EMAIL` / `_PASSWORD` set (cluster: keys in `hope-secrets`, applied server-side); seed run once
 - [ ] `BOOTSTRAP_TENANT_ADMIN_EMAIL` / `_PASSWORD` (and `_TENANT_KEY` if not ArcaAI) set; seed run
 - [ ] `BOOTSTRAP_SERVICE_ACCOUNT_SECRET` set (≥ 32 chars) if CI/automation needs the ArcaAI
@@ -330,12 +333,12 @@ To heal at once instead of waiting, restart `hope-api` (the boot pass runs after
 
 ## Related
 
-- `docs/implementation/TASK-763-Day-One-Seed-Data/README.md` — the seed audit that found these
+- [TASK-763 README](../archive/TASK-763-Day-One-Seed-Data/README.md) — the seed audit that found these
   gaps (§5 OD-2 — RESOLVED 2026-08-20, see §2.4 above —, OD-4, OD-5)
-- `docs/implementation/TASK-766-Day-One-Seed-Completeness/README.md` — the tenant-level bootstrap
+- [TASK-766 README](../archive/TASK-766-Day-One-Seed-Completeness/README.md) — the tenant-level bootstrap
   (§5 OD-3; §5 OD-2 there is the unrelated tenant-plan/ENTERPRISE decision)
-- `packages/database/src/prisma/db_main/seed/94-service-account.ts` — the implementation (see its
+- [`94-service-account.ts`](../../packages/database/src/prisma/db_main/seed/94-service-account.ts) — the implementation (see its
   "OD-2 revisited, 2026-08-20" docblock section) and `__tests__/service-account-seed.test.ts` for
   the pinned tests
-- `.claude/rules/09-infrastructure-devops.md` §Configuration Tiers — why these are seed-time/env
+- [`09-infrastructure-devops.md`](../../.claude/rules/09-infrastructure-devops.md#configuration-tiers-task-558--where-a-setting-belongs) §Configuration Tiers — why these are seed-time/env
   and never a `SettingDescriptor`

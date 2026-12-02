@@ -1,5 +1,7 @@
 # 06 · SOTA Harness Implementation (2026)
 
+> Status: current research reference for the Clinical Documentation Harness (dated 2026-06, engineering research, not legal advice). Status checked 2026-11-30; body is as written at its date.
+
 > The implementation-level state of the art for building the `guides → generate → sensors → gate` loop: orchestration
 > approach, durability/HITL, structured-output enforcement, groundedness sensors, PHI redaction, eval harness, and
 > PHI-safe observability. **Headline:** hand-roll the bounded loop in FastAPI (Anthropic-aligned), add a **durable

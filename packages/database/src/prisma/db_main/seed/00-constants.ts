@@ -77,6 +77,7 @@
  *                     file's `cloneId`, so they need no allocation here.
  *   8b000000-…-XXXX-… → their pinned v1 DocumentTemplateVersion snapshots
  *                     (mirror slot, same rule for the clones)
+ *   8d000000-xxxx → SYSTEM InferenceEngine rows (TASK-1188, `17a-inference-engine.ts`)
  *                     LOWER-CASE hex, deliberately: PostgreSQL `uuid` is
  *                     CASE-INSENSITIVE, and the E0/F0 collision recorded below
  *                     came from mixing cases across two blocks. Never write

@@ -202,6 +202,11 @@ export class FakeRedisConnection {
     return this.run('get', async () => this.server.strings.get(key) ?? null);
   }
 
+  /** TASK-1184 W5b — the hub probes a run's key layout (tagged vs legacy `seq`). */
+  exists(key: string): Promise<number> {
+    return this.run('exists', async () => Number(this.server.strings.has(key) || this.server.streams.has(key) || this.server.hashes.has(key)));
+  }
+
   xrevrange(key: string, _max: string, _min: string, _countWord?: string, count?: number): Promise<Entry[]> {
     return this.run('xrevrange', async () => {
       const all = [...(this.server.streams.get(key) ?? [])].reverse();

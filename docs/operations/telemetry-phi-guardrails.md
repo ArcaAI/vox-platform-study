@@ -1,7 +1,11 @@
-# PHI-Safe Telemetry Guardrails
+# PHI-safe telemetry guardrails
 
-> Operator + developer reference for keeping PHI (transcripts, prompts, completions,
-> summaries) out of metrics, traces, and logs.
+Purpose: operator and developer reference for keeping PHI (transcripts, prompts, completions, summaries) out of metrics, traces and logs.
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (text `TelemetryPhiGuardConfig`, `test_phi_safe_telemetry.py`) and `hope-v2-deployment` →
+`deployment/k8s/base/observability/otel-collector-config.yaml`.
+See also: [observability index](observability/README.md) · [python-logging-and-tracing.md](observability/python-logging-and-tracing.md) · [log-line-contract.md](observability/log-line-contract.md)
+
+Contents: [1 Defense layers](#1-the-four-defense-layers) · [2 Collector allow-list](#2-otel-collector-allow-list-layer-3) · [3 Naming](#3-naming-conventions)
 
 HOPE's telemetry plane (OTel traces/metrics/logs) is a **separate system** from the
 usage ledger and from the HIPAA audit log. Telemetry exists to answer "is the system
@@ -21,8 +25,8 @@ failure mode the others might miss.
 |---|---|---|---|
 | 1 | **`NO_CONTENT` pinned everywhere** | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=NO_CONTENT` in every env file, enforced at process boot in production | `.env.sample` / `.env.dev` / `.env.test`; `apps/api/src/bootstrap/genai-content-capture-audit.ts`; `apps/text/src/text/core/config.py` (`TelemetryPhiGuardConfig`) |
 | 2 | **Attribute allow-list** (not a deny-list) | Every `gen_ai.*` attribute a service is allowed to stamp is enumerated explicitly; anything not on the list fails CI | `apps/text/src/text/tests/unit/test_phi_safe_telemetry.py` |
-| 3 | **OTel Collector allow-list** | An independent stage drops every attribute NOT explicitly allowed, even if a misbehaving library ignores layer 1 | Collector config (§2 below) — defense-in-depth for libraries that ignore the capture switch |
-| 4 | **CI assertions** | The allow-list test above runs in `pnpm py:text:test` (and the equivalent job in CI); a new content-bearing attribute anywhere in the scanned tree fails the build before it ships | CI job that runs `py:text:test` |
+| 3 | **OTel Collector allow-list** | An independent stage drops every span and metric attribute NOT explicitly allowed, even if a misbehaving library ignores layer 1 | Collector config ([§2](#2-otel-collector-allow-list-layer-3)); defense in depth for libraries that ignore the capture switch |
+| 4 | **CI assertions** | The allow-list test above runs in `pnpm text:test` (and the `test-text` CI job); a new content-bearing attribute anywhere in the scanned tree fails the build before it ships | CI job `test-text` ([ci-gates.md](testing/ci-gates.md#test-stage)) |
 
 ### Layer 1 — why `NO_CONTENT` needs an explicit pin, not just a good default
 
@@ -78,7 +82,7 @@ gen_ai.retrieval.*
 ### Layer 4 — CI
 
 `apps/text/src/text/tests/unit/test_phi_safe_telemetry.py` runs as part of
-`pnpm py:text:test`, which is a monorepo CI gate. It scans every non-test `.py` file
+`pnpm text:test`, which is a CI gate (`test-text`). It scans every non-test `.py` file
 under `apps/text/src/text` for `gen_ai.*` string literals and asserts the found set is a
 subset of the allow-list and disjoint from the banned list above. No OTel runtime is
 started — it is a pure static/regex scan, so it is cheap and cannot flake.
@@ -87,17 +91,15 @@ started — it is a pure static/regex scan, so it is cheap and cannot flake.
 
 ## 2. OTel Collector allow-list (layer 3)
 
-> **Corrected 2026-09-18 (TASK-987 F-14).** This section previously prescribed a *deny-list* of
-> known-bad `gen_ai.*` keys. The deployed collector has been an **allow-list** for some time —
-> stronger, and the dangerous direction for a doc to be stale in, because a reader assumes a new
-> attribute survives by default. It does not.
+The deployed collector is an **allow-list for spans and metrics** (`redaction/phi`): a new attribute does not survive by default. **Log records** use a key
+deny-list plus a PHI value scrub in the `logs` pipeline (`transform/logs_contract`, then `redaction/phi_logs` with `allow_all_keys: true`), so for logs the
+emitter-side rules in [log-line-contract.md](observability/log-line-contract.md#4-noise-budget-what-we-do-not-log) are the first control.
 
 Even with layers 1, 2 and 4 in place, a dependency upgrade or a newly auto-instrumented library
 could start emitting a content-bearing attribute before a human notices. The collector is the layer
 that catches that in a running system, independent of application code.
 
-**What is actually deployed** — `deployment/k8s/base/observability-config.yaml` in the
-`arca/hope-v2-deployment` repo:
+**What is deployed** (`hope-v2-deployment` → `deployment/k8s/base/observability/otel-collector-config.yaml`):
 
 ```yaml
 processors:
@@ -110,16 +112,16 @@ processors:
 
 service:
   pipelines:
-    logs:    { processors: [memory_limiter, resource, redaction/phi, batch] }
+    logs:    { processors: [memory_limiter, transform/logs_contract, resource, redaction/phi_logs, batch] }
     traces:  { processors: [memory_limiter, resource, redaction/phi, batch] }
     metrics: { processors: [memory_limiter, resource, redaction/phi, batch] }
 ```
 
 Three properties worth knowing before you add an emitter:
 
-1. **It runs on all three pipelines, and before `batch`** — nothing unredacted is ever buffered in
-   memory or flushed on shutdown.
-2. **Anything not allow-listed is dropped, silently.** This is not hypothetical: `apps/nlp`'s OTel
+1. **Redaction runs on all three pipelines, and before `batch`** — nothing unredacted is ever buffered in
+   memory or flushed on shutdown (the allow-list on traces and metrics, the deny-list and value scrub on logs).
+2. **On spans and metrics, anything not allow-listed is dropped, silently.** This is not hypothetical: `apps/nlp`'s OTel
    metrics carried `model`, `entity_type` and `label`, none of which were on the list, and arrived
    stripped of every dimension that made them useful (TASK-987 F-18). Use `hope.*` (§3) and add the
    key to `allowed_keys` **in the same change** as the emitter.

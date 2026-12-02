@@ -181,6 +181,7 @@ async def interpreter_consultation_inferential_sensors(
                 safety_enabled=policy.safety_enabled,
                 judge_provider=policy.judge_provider,
                 judge_model=policy.judge_model,
+                judge_locality=policy.judge_locality,
                 phi_enabled=policy.phi_enabled,
                 phi_fail_closed=policy.phi_fail_closed,
                 consultation_id=identity.consultation_id,

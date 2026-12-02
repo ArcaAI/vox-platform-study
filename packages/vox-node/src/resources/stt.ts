@@ -235,7 +235,14 @@ export class SttResource {
     return new RealtimeSttSocket({
       ...rest,
       baseUrl: this.transport.baseUrl,
-      session: { sessionId: session.sessionId, ticket: session.ticket, ticketExpiresAt: session.ticketExpiresAt, wsUrl: session.wsUrl },
+      session: {
+        sessionId: session.sessionId,
+        ticket: session.ticket,
+        ticketExpiresAt: session.ticketExpiresAt,
+        wsUrl: session.wsUrl,
+        // TASK-1184 W8 E1 — the served, tenant-governed ack-stall timeout reaches the socket.
+        ...(session.reconnectPolicy ? { reconnectPolicy: session.reconnectPolicy } : {}),
+      },
       refreshTicket: refreshTicket ?? ((sessionId) => this.refreshTicket(sessionId)),
     });
   }

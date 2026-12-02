@@ -8,6 +8,8 @@ by every backend layer: `packages/domains` (`DataNotFoundException`, `Optimistic
 ...), `packages/applications` (`ArgumentInvalidException`, `QuotaExceededException`, ...), and
 `apps/api` (exception filters map codes to HTTP status codes).
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
@@ -123,6 +125,10 @@ try {
 
 HTTP-only errors such as NestJS `BadRequestException` / `ForbiddenException` are intentionally not
 duplicated here; controller-level code uses `@nestjs/common` exceptions directly.
+
+## Used by
+
+`@arcaai/domains`, `@arcaai/applications`, `apps/api`.
 
 ## Related
 

@@ -34,6 +34,7 @@ import { GuardrailPolicyService, GUARDRAIL_CONFIG_INVALIDATE_CHANNEL } from '../
 import { GuardrailDryRunRejectedError, GuardrailDryRunUnavailableError } from '../guardrail-judge-dry-run.client';
 import { parseGuardrailPolicyKeyCatalogue } from '../policy-key-catalogue';
 import { realCatalogue as fixture } from './real-catalogue';
+import { permissivePlatformTaskGate } from '../../ai-model/__tests__/permissive-model-gate';
 
 const CUSTOMER_TENANT = 'aaaaaaaa-0000-0000-0000-000000000001';
 const GRANITE = 'model-granite';
@@ -117,6 +118,7 @@ function makeService(opts: { roles?: string[]; clsTenantId?: string | null; cata
     }),
   };
   const routing = {
+    openPlatformTaskGate: permissivePlatformTaskGate(),
     resolveDefault: vi.fn(async (_tenant: string, taskKey: string) => {
       const id = elected[taskKey];
       return { tenantId: SYSTEM_TENANT_ID, taskKey, source: id ? 'system' : null, policy: id ? { id: `policy-${taskKey}`, modelId: id } : null, model: id ? store[id] : null };

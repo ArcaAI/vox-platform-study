@@ -1,5 +1,7 @@
 # Database Access via Cloudflare Tunnel — Domain Setup
 
+> Status: historical homelab access runbook; current exposure guidance is `hope-v2-deployment` `docs/cloudflare-tunnel.md` and `docs/exposure-and-access.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-03-21
 **Services**: PostgreSQL HA Cluster (VMs 500–502) + HAProxy Dashboard
 **Domains**: `db.taphuynh.dev` (PostgreSQL TCP) | `ha-db.taphuynh.dev` (HAProxy Stats HTTP)
@@ -13,8 +15,8 @@
 2. [Architecture](#2-architecture)
 3. [Access Methods Summary](#3-access-methods-summary)
 4. [Method 1 — SSH Port Forwarding (Recommended for Dev/Admin)](#4-method-1--ssh-port-forwarding-recommended-for-devadmin)
-5. [Method 2 — cloudflared access tcp with db.taphuynh.dev](#5-method-2--cloudflared-access-tcp-with-dbtaphuynh-dev)
-6. [HAProxy Dashboard — ha-db.taphuynh.dev](#6-haproxy-dashboard--ha-dbtaphuynh-dev)
+5. [Method 2 — cloudflared access tcp with db.taphuynh.dev](#5-method-2--cloudflared-access-tcp-with-dbtaphuynhdev)
+6. [HAProxy Dashboard — ha-db.taphuynh.dev](#6-haproxy-dashboard--ha-dbtaphuynhdev)
 7. [Internal Application Access](#7-internal-application-access)
 8. [Shell Aliases and Convenience](#8-shell-aliases-and-convenience)
 9. [Security Considerations](#9-security-considerations)

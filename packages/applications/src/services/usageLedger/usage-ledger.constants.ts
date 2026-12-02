@@ -99,3 +99,14 @@ export const PRUNE_BATCH_SIZE = 1000;
 
 /** Caps a single scheduled tick's batch count, same purpose as `AuditRetentionService`'s `maxBatchesPerRun`. */
 export const PRUNE_MAX_BATCHES_PER_RUN = 1000;
+
+/**
+ * TASK-1188 H2 — emitted (in-process, `EventEmitter2`) after a drain batch that appended ledger rows,
+ * with the distinct tenants it appended for: `{ tenantIds: string[] }`. The provider spend-cap notice
+ * check listens to it, so the check runs when spend changes and never on a request path.
+ */
+export const USAGE_LEDGER_APPENDED_EVENT = 'usage.ledger.appended';
+
+export interface UsageLedgerAppendedEvent {
+  tenantIds: string[];
+}

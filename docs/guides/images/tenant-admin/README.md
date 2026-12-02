@@ -6,7 +6,7 @@ missing file shows up as a broken image rather than as silently absent guidance.
 
 | File                               | Screen                                          | Capture it showing                                                       |
 | ---------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------ |
-| `01-sign-in.png`                   | The sign-in page                                | Username, Password and "Tenant key (optional for super admins)"          |
+| `01-sign-in.png`                   | The sign-in page                                | Username, Password and "Tenant key or ID (optional for super admins)"          |
 | `02-departments.png`               | Tenancy → Departments                           | The create form, with Name and Code visible                              |
 | `03-users.png`                     | Identity & Access → Users                       | The user list                                                            |
 | `04-patient-consent.png`           | Clinical → Patient consent                      | The consent register                                                     |

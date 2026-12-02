@@ -111,6 +111,20 @@ export const BOOTSTRAP_ENV_SETTINGS: SettingDescriptor[] = [
     'open-to-default',
     15,
   ),
+  // TASK-1184 W11a (F-E14-1, OD-W7-54). Env-tier because it bounds the socket that REACHES the
+  // database, so it cannot be read from it. It is the only one of the pool's dead-peer bounds that is
+  // tunable — keepalive, idle and connect timeouts are fixed socket mechanics in
+  // `packages/database/src/pool-resilience.ts` — because a workload with a legitimately long query is
+  // the one case that may need to raise it.
+  envFloor(
+    'prisma.pgQueryTimeoutMs',
+    'number',
+    'Bootstrap',
+    'Prisma query timeout (ms)',
+    'CLIENT-side ceiling on one query on every Prisma pg pool (`pg` `query_timeout`), in ms; integer in [1000, 600000]. Anything else is a hard error at pool construction, not a silent fallback. It exists because a primary whose node is lost never resets its sockets: without it a query on such a socket waits for the kernel (`tcp_retries2`, ~15 min), and the pool stays full of dead connections (lab E-14, F-E14-1). A timed-out connection is destroyed, never reused. A server-side `statement_timeout` cannot do this job (the server is gone) and is not sent at all, because PgBouncer rejects it as a startup parameter.',
+    'open-to-default',
+    30_000,
+  ),
 
   // ── Reaching Redis ────────────────────────────────────────────────────────
   {
@@ -126,7 +140,6 @@ export const BOOTSTRAP_ENV_SETTINGS: SettingDescriptor[] = [
   },
   envFloor('redis.host', 'string', 'Bootstrap', 'Redis host', 'Redis host, used when `REDIS_URL` is unset.', 'open-to-default', 'localhost'),
   envFloor('redis.port', 'number', 'Bootstrap', 'Redis port', 'Redis port, used when `REDIS_URL` is unset.', 'open-to-default', 6379),
-
   // ── Authenticating to Vault (the other half of the floor) ─────────────────
   {
     ...envFloor(

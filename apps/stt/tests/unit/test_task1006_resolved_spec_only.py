@@ -197,7 +197,7 @@ async def test_recovery_skips_a_session_persisted_without_a_spec(_isolate_struct
     mgr._session_specs = {}
     mgr._worker_id = "w-1"
     mgr._redis = AsyncMock()
-    mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:legacy-1"]))
+    mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{legacy-1}:session"]))
     mgr._redis.hgetall = AsyncMock(return_value=meta.to_redis_dict())
     mgr._capacity_guard = MagicMock()
     mgr._capacity_guard.try_acquire = AsyncMock(return_value=True)

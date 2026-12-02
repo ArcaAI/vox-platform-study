@@ -12,6 +12,8 @@ import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Switch } from '@arcaai/ui/components/shadcn/switch';
+import { publishScopeLabel } from '@/shared/ai-platform/publish-scope';
+import { SYSTEM_TENANT_ID } from '@/shared/catalog';
 import { formatNumber } from '@/shared/format';
 import { deleteProviderConnection, putProviderConnection, testProviderConnection } from '../../api/client';
 import { providerConnectionKeys } from '../../api/keys';
@@ -19,6 +21,7 @@ import type { ProviderConnection, UpsertProviderConnectionRequest } from '../../
 import { capabilityLabel, maskedKey, type ProviderGroup } from '../../model/provider-catalogue';
 import { baseUrlProblem } from '../../model/register-provider';
 import { ReasonConfirmDialog } from '../shared/reason-confirm-dialog';
+import { ConnectionAvailabilityDialog } from './connection-availability-dialog';
 
 const CEILINGS = [
   ['maxConcurrent', 'Max concurrent'],
@@ -67,6 +70,7 @@ export function ProviderSettingsTab({ group, tenantId, attempts24h }: ProviderSe
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [publishing, setPublishing] = useState<ProviderConnection | null>(null);
   const ids = { name: useId(), slug: useId(), baseUrl: useId() };
 
   const urlProblem = group.kind === 'self-hosted' && baseUrl !== (group.baseUrl ?? '') ? baseUrlProblem(baseUrl) : null;
@@ -221,6 +225,32 @@ export function ProviderSettingsTab({ group, tenantId, attempts24h }: ProviderSe
       </div>
 
       <div className="flex flex-col gap-4">
+        {tenantId === SYSTEM_TENANT_ID ? (
+          // TASK-1188 C-3 — a platform connection's publish list. Platform tier only: the API refuses a working tenant.
+          <Card data-slot="provider-publishing">
+            <CardHeader>
+              <CardTitle className="text-sm">Published to</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <p className="text-muted-foreground text-xs">Choose which tenants can see and use its built-in models. A tenant outside the list never sees them.</p>
+              {group.rows
+                .filter((row) => row.id)
+                .map((row) => (
+                  <div key={row.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex flex-col">
+                      <span className="text-sm">{capabilityLabel(row.service)}</span>
+                      {row.limitedToTenants !== undefined ? (
+                        <span className="text-muted-foreground text-xs">{row.limitedToTenants.length === 0 ? 'Every tenant' : publishScopeLabel(row.limitedToTenants)}</span>
+                      ) : null}
+                    </span>
+                    <Button variant="outline" size="sm" aria-label={`Change who ${capabilityLabel(row.service)} is published to`} onClick={() => setPublishing(row)}>
+                      Change…
+                    </Button>
+                  </div>
+                ))}
+            </CardContent>
+          </Card>
+        ) : null}
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">Provider on</CardTitle>
@@ -280,6 +310,7 @@ export function ProviderSettingsTab({ group, tenantId, attempts24h }: ProviderSe
         pending={busy}
         onConfirm={() => void remove()}
       />
+      <ConnectionAvailabilityDialog connection={publishing} providerName={group.name} open={publishing !== null} onOpenChange={(next) => !next && setPublishing(null)} />
       <RotateKeyDialog group={group} tenantId={tenantId} open={rotating} onOpenChange={setRotating} onRotated={refresh} attempts24h={attempts24h} />
     </div>
   );

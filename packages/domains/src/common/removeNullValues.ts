@@ -14,6 +14,12 @@
  * which destructured `Buffer` / `Uint8Array` (`Bytes?` ciphertext columns) into
  * `{ "0": 12, ... }` and `Date` into `{}` — silently corrupting binary and
  * timestamp values on create(). Binary blobs and Dates are leaf values.
+ *
+ * TASK-1184 — `verbatimKeys` names top-level columns whose (non-null) value is
+ * copied AS-IS, nested nulls included. Use it for a JSONB column that stores a
+ * cross-language wire snapshot (e.g. `TranscriptionJob.resolvedSpec`): there a
+ * nested `null` is a REQUIRED key with "no value", and a consumer validating
+ * with `extra='forbid'` + required-but-nullable fields rejects the scrubbed copy.
  */
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -29,7 +35,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- scrubs arbitrary Prisma persistence payloads (every model's `toPersistence()` shape) before an already-`any`-typed dynamic delegate.create() call; `unknown` here wouldn't add real safety, only require a cast at every call site
-export function removeNullValues(obj: Record<string, any>): Record<string, any> {
+export function removeNullValues(obj: Record<string, any>, verbatimKeys: readonly string[] = []): Record<string, any> {
   // Create a new object to avoid mutating the original object
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- same reason as the parameter/return type above
   const cleanedObject: Record<string, any> = {};
@@ -39,6 +45,9 @@ export function removeNullValues(obj: Record<string, any>): Record<string, any> 
     if (value === null) {
       // Skip keys with null values
       continue;
+    } else if (verbatimKeys.includes(key)) {
+      // A wire-contract snapshot: its nested nulls are data (see the note above).
+      cleanedObject[key] = value;
     } else if (isPlainRecord(value)) {
       // Recursively clean nested plain objects (JSONB payloads)
       cleanedObject[key] = removeNullValues(value);

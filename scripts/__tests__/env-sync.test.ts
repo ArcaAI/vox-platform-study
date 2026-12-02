@@ -76,6 +76,7 @@ describe('env:sync — managed artifacts', () => {
         // copied. Adding them here is the point of that change, not drift.
         'apps/guardrail/.env.sample',
         'apps/harness/.env.sample',
+        'apps/mcp/.env.sample',
         'apps/nlp/.env.sample',
         'apps/stt/.env.sample',
         'apps/text/.env.sample',
@@ -227,9 +228,11 @@ describe('env:sync — rendered documentation is not a read', () => {
    * list with TASK-931: `vox-codegen`'s business-plane mode reads it as the
    * fallback for `--api-key` (`packages/vox-codegen/src/cli.ts`), the same way
    * the CLI already reads `HOPE_API_TOKEN` — a real member expression, not a
-   * rendered snippet.
+   * rendered snippet. `HOPE_TENANT_ID` left this list with TASK-1186: `apps/mcp`
+   * reads it for an API-key session (`env.HOPE_TENANT_ID`, declared in
+   * `MCP_ENV_SETTINGS`), so it is a real read, not a snippet name.
    */
-  const CONSUMER_SNIPPET_ONLY = ['HOPE_API_URL', 'HOPE_SA_CLIENT_ID', 'HOPE_SA_CLIENT_SECRET', 'HOPE_TENANT_ID'];
+  const CONSUMER_SNIPPET_ONLY = ['HOPE_API_URL', 'HOPE_SA_CLIENT_ID', 'HOPE_SA_CLIENT_SECRET'];
 
   it('registers no snippet-only consumer variable in turbo.json#globalEnv', () => {
     const globalEnv: string[] = JSON.parse(artifact('turbo.json')).globalEnv;

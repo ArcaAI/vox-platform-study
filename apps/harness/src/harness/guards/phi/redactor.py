@@ -10,14 +10,13 @@
 * :meth:`PhiRedactor.ensure_safe_for_cloud` — the **fail-closed** egress gate for the
   DIRECT (non-``/generate``) hops only — today the inferential judge, which posts to its
   provider from this process. Every ``apps/text`` ``/generate`` call is redacted by text
-  itself since TASK-1035 and never reaches this gate. For any transport **not** in
-  :data:`harness.core.llm_egress.LOCAL_DIRECT_TRANSPORTS` (i.e. every cloud provider,
-  known or not) it redacts and *confirms* removal before returning the cleaned text; if
-  the analyzer raises **or** removal cannot be confirmed, and ``fail_closed`` is set, it
-  RAISES :class:`PhiEgressBlocked` so **no** text egresses. For a *known-local* transport
-  it is a pure pass-through (local calls are not egress) — a default-deny allowlist held
-  in code (the env allowlist ``HARNESS_PHI_LOCAL_PROVIDERS`` is retired): an unrecognized
-  provider string is treated as cloud, never as local.
+  itself since TASK-1035 and never reaches this gate. It redacts and *confirms* removal
+  before returning the cleaned text; if the analyzer raises **or** removal cannot be
+  confirmed, and ``fail_closed`` is set, it RAISES :class:`PhiEgressBlocked` so **no** text
+  egresses. Whether a payload is cloud-bound at all is the CALLER's decision, from the
+  gateway candidate's locality (``guards/phi/egress.py``, TASK-1188 J2 / C-6): this gate no
+  longer holds a list of "local" transport names, so a provider name never buys a
+  pass-through.
 
 Why a custom "confirm removal" check (not a re-analyze): after anonymization the
 placeholders themselves (``<MRN>``) and leftover label words (``DOB``) get
@@ -39,8 +38,6 @@ import re
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
-
-from harness.core.llm_egress import is_local_direct_transport
 
 # Presidio's recommended production NER model. Recorded here as the single source
 # of truth; the integration phase / ops pull it via
@@ -208,20 +205,14 @@ class PhiRedactor:
         return RedactionResult(text=anonymized.text, entities=entities)
 
     def ensure_safe_for_cloud(self, text: str, *, provider: str, fail_closed: bool) -> str:
-        """Clear ``text`` for DIRECT egress to ``provider`` (fail-closed for cloud).
+        """Clear ``text`` for DIRECT egress to the cloud ``provider`` (fail-closed).
 
-        * ``provider`` a known-local transport
-          (:func:`~harness.core.llm_egress.is_local_direct_transport`) → returned
-          untouched (no redaction).
-        * everything else (a known cloud provider OR an unrecognized provider
-          string — default-deny) → redact + confirm removal. On analyzer failure
-          or an unconfirmed removal: RAISE :class:`PhiEgressBlocked` when
-          ``fail_closed`` (the run-effective policy value); otherwise degrade open
-          (return the best-available text).
+        Called only for a payload whose consumer is cloud (or of unknown locality) by its
+        gateway candidate; ``provider`` names the destination in a refusal and decides
+        nothing. Redact + confirm removal. On analyzer failure or an unconfirmed removal:
+        RAISE :class:`PhiEgressBlocked` when ``fail_closed`` (the run-effective policy value);
+        otherwise degrade open (return the best-available text).
         """
-        if is_local_direct_transport(provider):
-            return text
-
         try:
             result = self.redact(text)
             confirmed = self._removal_confirmed(text, result)

@@ -1,0 +1,17 @@
+# Lab values (10.10.1.0/24 on vmbr1, docs/lab-multinode.md §1):
+#   controlPlaneCidr 10.10.1.60/30 = the VIP .60 and the three k3s servers .61-.63 (the API
+#                    server's endpoints, and the source of its calls to the metrics apiserver).
+#   nodeCidr         10.10.1.64/28 = .64-.79: the agents .71-.74 (+ GPU agents later) where
+#                    KEDA runs; the servers are tainted, so no KEDA pod is probed from them.
+#                    Excludes lab-load (.80) and every dev VM.
+#   platformNamespace hope-v2 (the lab is its own cluster, so the profile's namespace is kept).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keda-environment
+  annotations:
+    config.kubernetes.io/local-config: "true"
+data:
+  controlPlaneCidr: 10.10.1.60/30
+  nodeCidr: 10.10.1.64/28
+  platformNamespace: hope-v2

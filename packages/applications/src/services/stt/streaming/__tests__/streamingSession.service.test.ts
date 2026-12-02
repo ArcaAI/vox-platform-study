@@ -830,6 +830,32 @@ describe('StreamingSessionService', () => {
         ]);
       });
 
+      // TASK-1188 P3-OD-2 — a vLLM leg reports the pool's measured decode (`engine_ms` on
+      // `engine_device`), only when measured: its own GPU row beside this service's CPU row.
+      it('bills a vLLM leg’s measured decode as GPU_SECOND beside the service CPU_SECOND (TASK-1188)', async () => {
+        const [vllm] = await emit([
+          {
+            ...selfHostedLeg,
+            engine: 'vllm',
+            processing_seconds: 2.5,
+            device: 'cpu',
+            request_bytes: 96000,
+            response_bytes: 800,
+            byte_source: 'wire',
+            engine_ms: 1200,
+            engine_device: 'cuda',
+          },
+        ]);
+        expect(vllm.units).toEqual([
+          { unit: 'SESSION_SECOND', quantity: 30.0 },
+          { unit: 'AUDIO_SECOND', quantity: 22.5 },
+          { unit: 'CPU_SECOND', quantity: '2.500', attributesJson: { device: 'cpu' } },
+          { unit: 'GPU_SECOND', quantity: '1.200', attributesJson: { device: 'cuda' } },
+          { unit: 'EGRESS_BYTE', quantity: '96000', attributesJson: { byteSource: 'wire' } },
+          { unit: 'INGRESS_BYTE', quantity: '800', attributesJson: { byteSource: 'wire' } },
+        ]);
+      });
+
       it('emits no compute row for a RECOVERED session — 0.0 seconds on the default device', async () => {
         // A crash-restarted session keeps no accumulator, so `to_dict` reports
         // `processing_seconds: 0.0, device: "cpu"`. Billing a zero-second CPU row

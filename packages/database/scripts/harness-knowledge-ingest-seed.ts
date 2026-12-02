@@ -113,13 +113,15 @@ async function main() {
   }
 
   // 2) Enqueue the REAL BullMQ ingest jobs (consumed by the running apps/api
-  //    worker). Same queue name + connection the app uses (default prefix).
+  //    worker). Same queue name, connection and prefix the app uses.
   const connection = {
     host: process.env.REDIS_HOST ?? 'localhost',
     port: Number(process.env.REDIS_PORT ?? 6379),
     password: process.env.REDIS_PASS || undefined,
   };
-  const queue = new Queue('IngestKnowledgeDocument', { connection });
+  // TASK-1184 W5b — the platform's per-queue prefix (`bullmqQueuePrefix` in @arcaai/applications,
+  // which `packages/database` cannot import): `bull:{<queue>}`.
+  const queue = new Queue('IngestKnowledgeDocument', { connection, prefix: 'bull:{IngestKnowledgeDocument}' });
 
   for (const d of docs) {
     const jobId = `live-ingest-${d.id}`;

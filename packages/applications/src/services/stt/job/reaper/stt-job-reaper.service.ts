@@ -15,6 +15,7 @@ import { ClsService } from 'nestjs-cls';
 import { BaseService, createWorkerSession } from '../../../../common';
 import { IActiveUserContext } from '../../../../interfaces';
 import { IAppSettingsService } from '../../../baseServices/_meta/appSettings/IAppSettingsService';
+import { IRedisCacheService } from '../../../baseServices/redis/redis-cache.service';
 import {
   STT_BATCH_DEFAULTS,
   STT_BATCH_REAPER_CRON_KEY,
@@ -23,10 +24,31 @@ import {
   STT_STREAMING_STALE_MINUTES_KEY,
 } from '../../../settings-registry/descriptors/stt-gateway.descriptors';
 import { StreamingSessionService } from '../../streaming/streamingSession.service';
+import type { BatchDispatchEnvelope } from '../dto/dispatch-envelope';
 import { STT_SESSION_GONE_ERROR_CODE } from '../transcriptionJob.service';
 
 const JOB_NAME = 'stt-batch-job-reaper';
 const MS_PER_MINUTE = 60_000;
+
+/**
+ * TASK-1184 W11b (F-E14-3) — one replica sweeps per tick. Every gateway pod schedules this cron on
+ * the same minute boundary; without the lock N pods each poll STT for every stale STREAMING row
+ * and race each other's writes. Held for TTL rather than released: a released lock would let a
+ * pod whose timer fired a few ms later run the same tick again. The TTL is below the one-minute
+ * cron granularity, so the next tick is always free to run. Same `SET NX EX` shape as the
+ * attachment / recording-retention reapers.
+ */
+const LOCK_KEY = 'stt-job-reaper:lock';
+const LOCK_TTL_SECONDS = 50;
+
+/** Rows per page of the stranded-STREAMING query (a batch size, not a threshold: every page is read). */
+const STREAMING_PAGE_SIZE = 100;
+
+/**
+ * Session statuses STT reports for a session that is OVER. STT keeps a closed session in its table
+ * for a while (resume grace, summary retrieval), so "STT still has it" is not "it is live".
+ */
+const ENDED_SESSION_STATUSES: ReadonlySet<string> = new Set(['closed', 'rejected']);
 
 /**
  * The `errorCode` a reaped job carries.
@@ -120,6 +142,8 @@ export class SttJobReaperService extends BaseService implements OnModuleInit, On
     // BUG-042 — STT's session view for the STREAMING pass. Optional + trailing so every existing
     // construction keeps its arity; absent ⇒ the streaming pass does nothing.
     @Optional() @Inject(StreamingSessionService) private readonly streamingSessions?: SessionStatusReader,
+    // TASK-1184 W11b — the single-replica tick lock. Optional + trailing like the one above; absent ⇒ every replica sweeps.
+    @Optional() @Inject(IRedisCacheService) private readonly redis?: Pick<IRedisCacheService, 'eval'>,
   ) {
     super(eventEmitter, clsService, ResourceType.TranscriptionJob);
   }
@@ -157,6 +181,7 @@ export class SttJobReaperService extends BaseService implements OnModuleInit, On
   }
 
   async handleScheduledSweep(): Promise<void> {
+    if (!(await this.acquireTickLock())) return;
     try {
       const result = await this.sweepOnce();
       if (result.eligible > 0) {
@@ -236,8 +261,8 @@ export class SttJobReaperService extends BaseService implements OnModuleInit, On
    *
    * A STREAMING row is written at open and at teardown only, so age alone proves nothing: a
    * long consultation is old AND live. Each stale candidate is therefore checked against STT:
-   * a session STT no longer has (`null`) — or a row that never got a session id — is failed as
-   * `STT_SESSION_GONE`; a live session is left alone; and an STT that cannot be asked leaves the
+   * a session STT no longer has (`null`) or holds only as `closed` / `rejected` (TASK-1184 W11b) —
+   * or a row that never got a session id — is failed as `STT_SESSION_GONE`; a live session is left alone; and an STT that cannot be asked leaves the
    * row for the next tick (fail safe — never close a session on a guess).
    */
   async sweepStreamingOnce(): Promise<SttStreamingReaperResult> {
@@ -253,42 +278,86 @@ export class SttJobReaperService extends BaseService implements OnModuleInit, On
       return result;
     }
 
-    const candidates = await this.jobRepository.findStaleStreamingJobs(new Date(Date.now() - staleMinutes * MS_PER_MINUTE));
-    result.eligible = candidates.length;
-
-    for (const job of candidates) {
-      if (job.streamSessionId) {
-        try {
-          if ((await this.streamingSessions.getSessionStatus(job.streamSessionId, job.tenantId)) !== null) {
-            result.live++;
-            continue;
-          }
-        } catch (error) {
-          // swallow-ok: STT unreachable is "unknown", counted and retried next tick, never a close.
-          this.logger.debug({
-            message: 'Stranded streaming-job sweep: STT could not be asked',
-            jobId: job.id,
-            error: error instanceof Error ? error.message : String(error),
-          });
-          result.unknown++;
-          continue;
-        }
+    // TASK-1184 W11b (F-E14-3) — every page, keyset on (createdAt, id). The query used to read only
+    // the oldest page, so a page of genuinely live long consultations hid every stranded row behind
+    // it. A row closed below drops out of the predicate but never moves the cursor backwards.
+    const cutoff = new Date(Date.now() - staleMinutes * MS_PER_MINUTE);
+    let after: { createdAt: Date; id: string } | undefined;
+    for (;;) {
+      const page = await this.jobRepository.findStaleStreamingJobs(cutoff, STREAMING_PAGE_SIZE, after);
+      result.eligible += page.length;
+      for (const job of page) {
+        await this.reconcileStreamingRow(job, staleMinutes, result, this.streamingSessions);
       }
-      try {
-        await this.closeStrandedStream(job, staleMinutes);
-        result.reaped++;
-      } catch (error) {
-        result.failed++;
-        this.logger.warn({
-          message: 'Stranded streaming-job sweep: failed to close a row (non-fatal — the sweep continues with the next row)',
-          jobId: job.id,
-          tenantId: job.tenantId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+      if (page.length < STREAMING_PAGE_SIZE) break;
+      const last = page[page.length - 1];
+      after = { createdAt: last.createdAt, id: last.id };
     }
 
     return result;
+  }
+
+  /**
+   * One stale STREAMING row: ask STT, then close it or leave it. A session STT reports as live
+   * (`active` / `finalizing`) is left alone; one it no longer has (404), or holds only as
+   * `closed` / `rejected`, has ended and its row is failed `STT_SESSION_GONE`. An STT that cannot be
+   * asked leaves the row for the next tick.
+   */
+  private async reconcileStreamingRow(
+    job: TranscriptionJobEntity,
+    staleMinutes: number,
+    result: SttStreamingReaperResult,
+    sessions: SessionStatusReader,
+  ): Promise<void> {
+    if (job.streamSessionId) {
+      try {
+        const session = await sessions.getSessionStatus(job.streamSessionId, job.tenantId);
+        if (session !== null && !ENDED_SESSION_STATUSES.has(session.status)) {
+          result.live++;
+          return;
+        }
+      } catch (error) {
+        // swallow-ok: STT unreachable is "unknown", counted and retried next tick, never a close.
+        this.logger.debug({
+          message: 'Stranded streaming-job sweep: STT could not be asked',
+          jobId: job.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        result.unknown++;
+        return;
+      }
+    }
+    try {
+      await this.closeStrandedStream(job, staleMinutes);
+      result.reaped++;
+    } catch (error) {
+      result.failed++;
+      this.logger.warn({
+        message: 'Stranded streaming-job sweep: failed to close a row (non-fatal — the sweep continues with the next row)',
+        jobId: job.id,
+        tenantId: job.tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * TASK-1184 W11b — true when this replica owns the tick. Fails OPEN when the lock store cannot be
+   * asked: every write the sweep makes is conditional on the row still being open, so an overlapping
+   * run is wasted work, not a wrong close (the same posture as the attachment reaper's lock).
+   */
+  private async acquireTickLock(): Promise<boolean> {
+    if (!this.redis) return true;
+    try {
+      const reply = await this.redis.eval("return redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2])", 1, LOCK_KEY, 'held', LOCK_TTL_SECONDS);
+      return reply === 'OK';
+    } catch (error) {
+      this.logger.warn({
+        message: 'STT stranded-job reaper lock unavailable; sweeping without it',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return true;
+    }
   }
 
   private async closeStrandedStream(job: TranscriptionJobEntity, staleMinutes: number): Promise<void> {
@@ -324,17 +393,31 @@ export class SttJobReaperService extends BaseService implements OnModuleInit, On
       this.clsService.set('tenantId', job.tenantId);
       this.clsService.set('user', createWorkerSession({ tenantId: job.tenantId, kind: 'stt-job-reaper' }));
 
+      // TASK-1184 W5 — on Temporal the workflow owns retries. A job still PROCESSING past this window
+      // has outlived its heartbeat timeout AND its whole bounded retry policy: nothing will run it
+      // again, so it is DEAD (terminal, and it frees its tenant's fairness slot), not FAILED, which
+      // reads as "may be retried". The reason and code are kept, written by `fail` first.
+      const onTemporal = (job.dispatchEnvelope as unknown as BatchDispatchEnvelope | null | undefined)?.engine === 'temporal';
       job.fail(
-        `Worker ${job.workerId ?? 'unknown'} stopped reporting progress for more than ${staleProcessingMinutes} minutes; the job was never redelivered.`,
+        onTemporal
+          ? `Worker ${job.workerId ?? 'unknown'} stopped reporting progress for more than ${staleProcessingMinutes} minutes and Temporal has no attempt left.`
+          : `Worker ${job.workerId ?? 'unknown'} stopped reporting progress for more than ${staleProcessingMinutes} minutes; the job was never redelivered.`,
         STT_JOB_REAPER_ERROR_CODE,
       );
+      if (onTemporal) {
+        job.markAsDead();
+      }
 
       await this.jobRepository.update(job.id, job);
 
       this.broadcastSysEvent(SysEventType.ResourceUpdated, {
         resourceId: job.id,
         responsibleEntityId: job.createdBy || undefined,
-        data: { status: TranscriptionJobStatus.FAILED, errorCode: STT_JOB_REAPER_ERROR_CODE, workerId: job.workerId ?? undefined },
+        data: {
+          status: onTemporal ? TranscriptionJobStatus.DEAD : TranscriptionJobStatus.FAILED,
+          errorCode: STT_JOB_REAPER_ERROR_CODE,
+          workerId: job.workerId ?? undefined,
+        },
       });
     });
   }

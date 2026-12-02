@@ -66,7 +66,14 @@ from ...streaming.engine_switch import (
     STT_TASK_KEY,
 )
 from ..batch_service import get_batch_service
+from ..temporal.models import (
+    SKIP_TYPE_JOB_CANCELLED,
+    SKIP_TYPE_LANGUAGE_MODE_UNSUPPORTED,
+    SKIP_TYPE_NOT_FOUND,
+    SKIP_TYPE_RESOLVED_SPEC_REQUIRED,
+)
 from .job_context import current_platform_defaults_off, current_trace_carrier, job_context
+from .run_hooks import STOP_CANCELLED, AttemptInterrupted, BatchRunHooks
 
 logger = get_logger(__name__)
 
@@ -224,12 +231,16 @@ async def _transcribe_file_impl(
     language_mode: str | None = None,
     language_mode_source: str | None = None,
     platform_defaults_off: bool = False,
+    hooks: BatchRunHooks | None = None,
 ) -> None:
     """Async implementation of file transcription.
 
     In addition to the gateway API lifecycle calls, this function
     publishes real-time events to Redis Pub/Sub so the NestJS API
     Gateway can relay them to clients via SSE.
+
+    TASK-1184 — ``hooks`` is the Temporal activity's seam (``run_hooks.py``). The
+    Dramatiq actor passes none, and every branch below then behaves exactly as before.
     """
     # Track the control-plane job ceiling. This job already holds
     # its slot, so a resize applies to SUBSEQUENT admissions: the bound converges
@@ -258,11 +269,17 @@ async def _transcribe_file_impl(
     # collide freely between pods, so a bare `worker-<pid>` could make a
     # genuine reclaim look like the same worker re-sending its claim — which
     # the gateway answers idempotently, leaving two workers on one job.
-    worker_id = f"{socket.gethostname()}-{os.getpid()}"
+    worker_id = (
+        hooks.worker_id
+        if hooks is not None and hooks.worker_id
+        else f"{socket.gethostname()}-{os.getpid()}"
+    )
     logger.info("stt.batch.started", job=redact_id(job_id), worker=worker_id)
 
     # Cancellation check helper — polls API for job status
     async def _check_cancelled() -> None:
+        if hooks is not None:
+            _raise_if_stopped(hooks, job_id)
         try:
             status = await api_client.get_job_status(job_id, tenant_id=tenant_id)
             if status == "CANCELLED":
@@ -290,6 +307,8 @@ async def _transcribe_file_impl(
 
         # Publish status: PROCESSING
         await publisher.publish_status(job_id, "PROCESSING", worker_id=worker_id)
+        if hooks is not None:
+            hooks.checkpoint("claimed")
 
         # Step 2: Assemble the engine chain from the resolved spec
         if bundle is None:
@@ -329,6 +348,8 @@ async def _transcribe_file_impl(
         logger.debug(
             "stt.batch.downloaded_audio", job=redact_id(job_id), size_bytes=len(audio_bytes)
         )
+        if hooks is not None:
+            hooks.checkpoint("downloaded")
 
         # Check for cancellation before starting transcription
         await _check_cancelled()
@@ -391,7 +412,16 @@ async def _transcribe_file_impl(
                         )
 
         async def on_chunk(chunk: object) -> None:
-            """Publish each partial transcript chunk for real-time SSE."""
+            """Publish each partial transcript chunk for real-time SSE.
+
+            TASK-1184 — with hooks, a chunk boundary is also where a cancel or a worker
+            shutdown stops the decode loop, and where the decode checkpoint advances. A
+            chunk a previous attempt already published is not published again.
+            """
+            if hooks is not None:
+                _raise_if_stopped(hooks, job_id)
+                if not hooks.should_publish_chunk():
+                    return
             await publisher.publish_chunk(job_id, chunk)
 
         def _schedule_progress_task(coro: Coroutine[Any, Any, Any]) -> None:
@@ -451,10 +481,16 @@ async def _transcribe_file_impl(
                 provider_overrides,
                 tenant_id=tenant_id,
                 job_id=job_id,
-                call=lambda: _call_transcribe(pc),
+                call=lambda: _call_transcribe(pc, runtime_key),
             )
 
-        async def _call_transcribe(pc: Any) -> Any:
+        async def _call_transcribe(pc: Any, runtime_key: str) -> Any:
+            # TASK-1184 — each engine of the chain decodes through its own memo sequence.
+            memo = (
+                {"decode_memo": hooks.decode_memo.for_engine(runtime_key)}
+                if hooks is not None and hooks.decode_memo is not None
+                else {}
+            )
             return await batch_service.transcribe(
                 job_id=job_id,
                 audio_bytes=audio_bytes,
@@ -469,10 +505,13 @@ async def _transcribe_file_impl(
                 provider_overrides=provider_overrides,
                 model_configs=bundle.model_configs,
                 voice_profiles=voice_profiles,
+                **memo,
             )
 
         # The fallback engines: the spec's own `fallback` chain, in order.
         served_config = pipeline_config
+        if hooks is not None:
+            hooks.checkpoint("decoding")
         walk_started = time.monotonic()
         try:
             result = await _do_transcribe(pipeline_config, job_language.runtime_key)
@@ -542,6 +581,8 @@ async def _transcribe_file_impl(
         if _pending_progress_tasks:
             await asyncio.gather(*_pending_progress_tasks, return_exceptions=True)
             _pending_progress_tasks.clear()
+        if hooks is not None:
+            hooks.checkpoint("decoded")
 
         # Check for cancellation before uploading results
         await _check_cancelled()
@@ -564,6 +605,8 @@ async def _transcribe_file_impl(
             format="json",
         )
         result.transcript_uri = transcript_uri
+        if hooks is not None:
+            hooks.checkpoint("transcript_stored")
 
         # Step 5b: Upload job metadata
         try:
@@ -643,6 +686,9 @@ async def _transcribe_file_impl(
             request_bytes=result.request_bytes,
             response_bytes=result.response_bytes,
             byte_source=result.byte_source,
+            # TASK-1188 P3-OD-2 — the vLLM pool's measured decode time, its GPU figure.
+            engine_ms=result.engine_ms,
+            engine_device=result.engine_device,
             # TASK-1004 — what the engine that PRODUCED the result applied for the
             # job's language mode; a typed sibling for the same reason as the
             # fields above (the metadata blob is encrypted on persist).
@@ -650,6 +696,12 @@ async def _transcribe_file_impl(
                 language_resolution.to_wire() if language_resolution is not None else None
             ),
         )
+
+        if hooks is not None:
+            hooks.checkpoint("completed")
+            # The chunk checkpoints hold transcript text; the job has its outcome now.
+            if hooks.decode_memo is not None:
+                await hooks.decode_memo.discard()
 
         # Publish status: COMPLETED
         await publisher.publish_status(job_id, "COMPLETED")
@@ -666,7 +718,7 @@ async def _transcribe_file_impl(
         logger.error("stt.batch.not_found", job=redact_id(job_id), error_type=type(e).__name__)
         await publisher.publish_error(job_id, "NOT_FOUND", str(e))
         await _fail_job(api_client, publisher, job_id, str(e), "NOT_FOUND", tenant_id=tenant_id)
-        raise dramatiq.middleware.SkipMessage() from e
+        raise _skip(hooks, SKIP_TYPE_NOT_FOUND, e) from e
 
     except ResolvedSpecRequiredError as e:
         # TASK-1006 — a message queued for the removed pipeline path. There is no
@@ -678,7 +730,7 @@ async def _transcribe_file_impl(
         )
         await publisher.publish_error(job_id, e.error_code, e.message)
         await _fail_job(api_client, publisher, job_id, e.message, e.error_code, tenant_id=tenant_id)
-        raise dramatiq.middleware.SkipMessage() from e
+        raise _skip(hooks, SKIP_TYPE_RESOLVED_SPEC_REQUIRED, e) from e
 
     except LanguageModeUnsupportedError as e:
         # TASK-1004 — no engine in the job's chain can serve the requested mode:
@@ -698,18 +750,20 @@ async def _transcribe_file_impl(
             "LANGUAGE_MODE_UNSUPPORTED",
             tenant_id=tenant_id,
         )
-        raise dramatiq.middleware.SkipMessage() from e
+        raise _skip(hooks, SKIP_TYPE_LANGUAGE_MODE_UNSUPPORTED, e) from e
 
     except JobCancelledError as e:
         # Job was cancelled by user — stop processing, skip retries
         logger.info("stt.batch.cancelled", job=redact_id(job_id))
         await publisher.publish_status(job_id, "CANCELLED")
-        raise dramatiq.middleware.SkipMessage() from e
+        raise _skip(hooks, SKIP_TYPE_JOB_CANCELLED, e) from e
 
     except JobTerminalError:
         # Job was already completed/failed by a previous attempt -- skip silently.
         # Safe to drop: the job HAS an outcome and the client can see it.
         logger.warning("stt.batch.duplicate_delivery_skipped", job=redact_id(job_id))
+        if hooks is not None:
+            hooks.duplicate = True
         return
 
     except JobConflictError as e:
@@ -790,6 +844,23 @@ async def _transcribe_file_impl(
         await api_client.close()
 
 
+def _skip(hooks: BatchRunHooks | None, skip_type: str, exc: BaseException) -> BaseException:
+    """The error that ends a job with no retry: ``SkipMessage`` for Dramatiq, else the hook's."""
+    if hooks is not None and hooks.skip is not None:
+        return hooks.skip(skip_type, exc)
+    return dramatiq.middleware.SkipMessage()
+
+
+def _raise_if_stopped(hooks: BatchRunHooks, job_id: str) -> None:
+    """TASK-1184 — stop at this boundary when the activity was cancelled or is shutting down."""
+    reason = hooks.stop_reason
+    if reason is None:
+        return
+    if reason == STOP_CANCELLED:
+        raise JobCancelledError(f"Job {job_id} was cancelled")
+    raise AttemptInterrupted(reason)
+
+
 def _platform_defaults_off_error(
     last_exc: BaseException, job_id: str, tenant_id: str | None
 ) -> PlatformDefaultsOffJobError:
@@ -840,6 +911,44 @@ async def _fail_job(
 
     # Publish status: FAILED
     await publisher.publish_status(job_id, "FAILED")
+
+
+async def report_job_failed(job_id: str, tenant_id: str, error_code: str) -> bool:
+    """TASK-1184 — the Temporal workflow's terminal failure report (lab E-17 T0).
+
+    The same ``/fail`` contract and FAILED status event as ``_fail_job``, for a failure
+    the job body never reported: one raised before the claim (the resolved-spec
+    validation, the dispatch pull), an activity timeout, or a cancelled workflow.
+
+    Idempotent through the gateway's job state machine, which keeps no opinion here: a
+    job that already has its outcome (COMPLETED, CANCELLED, or FAILED by the body itself)
+    refuses the transition, which is ``False`` and publishes nothing. Unlike ``_fail_job``,
+    any other gateway error is RAISED, so the activity retries the report.
+    """
+    api_client = get_api_client()
+    try:
+        await api_client.fail_job(
+            job_id=job_id,
+            error_message=f"Batch transcription failed ({error_code})",
+            error_code=error_code,
+            tenant_id=tenant_id,
+        )
+    except (JobTerminalError, JobConflictError):
+        logger.info(
+            "stt.batch.failure_report_skipped", job=redact_id(job_id), error_code=error_code
+        )
+        return False
+    finally:
+        await api_client.close()
+
+    logger.warning("stt.batch.failure_reported", job=redact_id(job_id), error_code=error_code)
+    publisher = TranscriptionEventPublisher()
+    try:
+        await publisher.connect()
+        await publisher.publish_status(job_id, "FAILED")
+    finally:
+        await publisher.close()
+    return True
 
 
 # ---------------------------------------------------------------------------

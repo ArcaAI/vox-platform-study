@@ -7,9 +7,10 @@ the two hops that do NOT go through ``/generate``:
 
 * :func:`ensure_inferential_egress_safe` — the inferential judge posts to its selected provider
   DIRECTLY from this process (``build_judge_client``), so its premise (transcript, per-claim
-  hypotheses & evidence quotes, knowledge chunks) is redacted here when the judge transport is
-  cloud. The local set is code (:data:`harness.core.llm_egress.LOCAL_DIRECT_TRANSPORTS`), not
-  the retired ``HARNESS_PHI_LOCAL_PROVIDERS`` env.
+  hypotheses & evidence quotes, knowledge chunks) is redacted here unless the judge's gateway
+  candidate is ``local`` (TASK-1188 J2 / C-6). No transport name is local: an absent or unknown
+  locality is cloud, so a self-hosted judge whose candidate does not say ``local`` is
+  pseudonymized too.
 * :func:`ensure_mcp_args_safe` — outbound MCP tool args to an EXTERNAL server are BLOCKED if they
   carry PHI (never an LLM call at all).
 
@@ -25,7 +26,6 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-from harness.core.llm_egress import is_local_direct_transport
 from harness.guards.phi.redactor import PhiEgressBlocked, PhiRedactor
 
 
@@ -92,48 +92,55 @@ def ensure_inferential_egress_safe(
     safety_provider: str | None,
     phi_enabled: bool,
     phi_fail_closed: bool,
+    judge_locality: str | None = None,
+    safety_locality: str | None = None,
     redactor: PhiRedactor | None = None,
 ) -> tuple[str, str, dict[str, Any], dict[str, str]]:
     """Redact every cloud-bound field of the inferential pass before the DIRECT judge calls.
 
     The safety screen sends the **note** to ``safety_provider``; the judge sees the
     **transcript**, every claim hypothesis + evidence quote (the premise), and the **knowledge
-    chunks** via ``judge_provider``. Each field is gated against *its own* consumer's
-    transport, so only the payload actually destined for a cloud consumer is redacted. When
-    neither consumer is a cloud transport (the default all-local deployment) the inputs are
-    returned unchanged — identity, so the pass replays byte-identical and pays no Presidio
-    cost. A fail-closed block propagates :class:`PhiEgressBlocked` so the activity can degrade
-    the whole pass.
+    chunks** via ``judge_provider``. Each field is gated against *its own* consumer, so only
+    the payload actually destined for a cloud consumer is redacted. A consumer is local only
+    when its gateway candidate says ``local`` (``judge_locality`` / ``safety_locality``,
+    TASK-1188 J2); ``None`` or anything else is cloud. When neither consumer is cloud the
+    inputs are returned unchanged — identity, so the pass replays byte-identical and pays no
+    Presidio cost. A fail-closed block propagates :class:`PhiEgressBlocked` so the activity
+    can degrade the whole pass.
     """
     if not phi_enabled:
         return note_text, transcript_text, citations_map, knowledge_chunks
 
-    def _is_cloud(provider: str | None) -> bool:
-        # None ⇒ no egress target (pass-through); everything else defaults to
-        # cloud unless it is a recognized local transport (default-deny).
-        return provider is not None and not is_local_direct_transport(provider)
+    def _is_cloud(provider: str | None, locality: str | None) -> bool:
+        # None provider ⇒ no egress target (pass-through); otherwise cloud unless the
+        # candidate itself says local (fail closed on absent / unknown).
+        return provider is not None and locality != "local"
 
-    if not _is_cloud(judge_provider) and not _is_cloud(safety_provider):
+    judge_cloud = _is_cloud(judge_provider, judge_locality)
+    safety_cloud = _is_cloud(safety_provider, safety_locality)
+    if not judge_cloud and not safety_cloud:
         return note_text, transcript_text, citations_map, knowledge_chunks
 
     guard = redactor if redactor is not None else PhiRedactor()
 
-    def _gate(value: str, provider: str | None) -> str:
-        if provider is None:
+    def _gate(value: str, provider: str | None, cloud: bool) -> str:
+        if provider is None or not cloud:
             return value
         return guard.ensure_safe_for_cloud(value, provider=provider, fail_closed=phi_fail_closed)
 
-    safe_note = _gate(note_text, safety_provider)
-    safe_transcript = _gate(transcript_text, judge_provider)
-    safe_citations = _redact_citations_map(citations_map, _gate, judge_provider)
-    safe_chunks = {cid: _gate(text, judge_provider) for cid, text in knowledge_chunks.items()}
+    def _judge_gate(value: str) -> str:
+        return _gate(value, judge_provider, judge_cloud)
+
+    safe_note = _gate(note_text, safety_provider, safety_cloud)
+    safe_transcript = _judge_gate(transcript_text)
+    safe_citations = _redact_citations_map(citations_map, _judge_gate)
+    safe_chunks = {cid: _judge_gate(text) for cid, text in knowledge_chunks.items()}
     return safe_note, safe_transcript, safe_citations, safe_chunks
 
 
 def _redact_citations_map(
     citations_map: dict[str, Any],
-    gate: Callable[[str, str | None], str],
-    provider: str | None,
+    gate: Callable[[str], str],
 ) -> dict[str, Any]:
     """Copy ``citations_map`` with each claim hypothesis + evidence quote redacted.
 
@@ -153,14 +160,14 @@ def _redact_citations_map(
         new_claim = dict(claim)
         text = new_claim.get("text")
         if isinstance(text, str):
-            new_claim["text"] = gate(text, provider)
+            new_claim["text"] = gate(text)
         evidence = new_claim.get("evidence")
         if isinstance(evidence, list):
             new_evidence: list[Any] = []
             for ev in evidence:
                 if isinstance(ev, dict) and isinstance(ev.get("quote"), str):
                     new_ev = dict(ev)
-                    new_ev["quote"] = gate(new_ev["quote"], provider)
+                    new_ev["quote"] = gate(new_ev["quote"])
                     new_evidence.append(new_ev)
                 else:
                     new_evidence.append(ev)

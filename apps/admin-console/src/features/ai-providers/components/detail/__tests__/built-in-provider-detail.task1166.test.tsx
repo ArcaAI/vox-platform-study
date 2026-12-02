@@ -60,7 +60,10 @@ describe('header, tabs and Overview (board AIProviders-Detail)', () => {
     stubProviderFetch({ rows });
     renderWithProviders(<BuiltInProviderDetail id="lm-studio" />);
     expect(await screen.findByRole('heading', { level: 1, name: /LM Studio \(lab\)/ })).toBeTruthy();
-    expect(screen.getByText(/LM Studio · Self-hosted · Built-in for all tenants/)).toBeTruthy();
+    // TASK-1188 C-3: these fixture rows carry no `limitedToTenants`, so who it is published to is unknown and the
+    // header no longer claims "Built-in for all tenants" (asserted with the field in connection-availability.task1188).
+    expect(screen.getByText(/LM Studio · Self-hosted/)).toBeTruthy();
+    expect(screen.queryByText(/Built-in for all tenants/)).toBeNull();
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Overview', 'Models', 'Runtime', 'Activity', 'Settings']);
     cleanup();
     renderWithProviders(<BuiltInProviderDetail id="speech-pool" />);

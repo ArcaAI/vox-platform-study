@@ -15,7 +15,7 @@ const enrichment = {
   applyTextRuntimeProfile: vi.fn().mockResolvedValue(undefined),
   applyTenantProviderOverrides: vi.fn().mockResolvedValue(undefined),
 };
-const textAgents = { resolveFromAgent: vi.fn() };
+const textAgents = { resolveFromAgent: vi.fn(), admitPrimary: vi.fn() };
 
 const agent = {
   agentId: 'a2',
@@ -98,6 +98,42 @@ const hints = () => enrichment.applyTenantProviderOverrides.mock.calls.map((call
 beforeEach(() => {
   vi.clearAllMocks();
   textAgents.resolveFromAgent.mockResolvedValue(spec());
+  textAgents.admitPrimary.mockResolvedValue({ available: true });
+});
+
+describe('TASK-1188 Phase 0 finding 7 — the PRIMARY passes the tenant model gate before it is called', () => {
+  it('a primary the tenant may not use is never called; the chain serves (autoSwitch on)', async () => {
+    textAgents.admitPrimary.mockResolvedValue({ available: false, reason: 'NOT_IN_PLAN' });
+    post.mockResolvedValueOnce(ok);
+    const result = await service().invokeText(agent, TENANT, { message: 'hi' }, 'blocking');
+    expect(textAgents.admitPrimary).toHaveBeenCalledWith(agent, TENANT);
+    expect(bodies().map((b) => [b.provider, b.model])).toEqual([['openai', 'openai-wire']]);
+    expect(result.candidateKind).toBe('tenant-default');
+  });
+
+  it('autoSwitch off: the refusal propagates and nothing is called', async () => {
+    const refusal = Object.assign(new Error('MODEL_NOT_IN_PLAN'), { status: 409 });
+    textAgents.admitPrimary.mockRejectedValue(refusal);
+    await expect(service().invokeText(agent, TENANT, { message: 'hi' }, 'blocking')).rejects.toBe(refusal);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('a refused primary with no candidate left fails as MODEL_NOT_IN_PLAN, never by calling the primary', async () => {
+    textAgents.admitPrimary.mockResolvedValue({ available: false, reason: 'NOT_IN_PLAN' });
+    textAgents.resolveFromAgent.mockResolvedValue(spec({ chain: [] }));
+    const error = await service().invokeText(agent, TENANT, { message: 'hi' }, 'blocking').catch((e: unknown) => e);
+    expect((error as { getStatus?: () => number }).getStatus?.()).toBe(409);
+    expect((error as { reason?: string }).reason).toBe('NOT_IN_PLAN');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('a refused primary whose candidates all fail surfaces the last candidate failure, not a primary call', async () => {
+    textAgents.admitPrimary.mockResolvedValue({ available: false, reason: 'MODEL_OPTED_OUT' });
+    const last = providerDown();
+    post.mockRejectedValueOnce(providerDown()).mockRejectedValueOnce(last);
+    await expect(service().invokeText(agent, TENANT, { message: 'hi' }, 'blocking')).rejects.toBe(last);
+    expect(bodies().map((b) => b.provider)).toEqual(['openai', 'lm-studio']);
+  });
 });
 
 describe('AgentInvocationService.invokeText — blocking', () => {
@@ -223,11 +259,14 @@ describe('AgentInvocationService.invokeText — blocking', () => {
     await expect(service().invokeText(agent, TENANT, { message: 'hi' }, 'blocking')).rejects.toBe(original);
   });
 
-  it('with no resolver wired the call is what it always was', async () => {
-    const original = providerDown();
-    post.mockRejectedValueOnce(original);
-    await expect(service(false).invokeText(agent, TENANT, { message: 'hi' }, 'blocking')).rejects.toBe(original);
-    expect(post).toHaveBeenCalledTimes(1);
+  // TASK-1188 Phase 2 follow-up — with no text resolver wired there is no model gate, and the primary
+  // used to be called unchecked. It now fails closed before anything is called.
+  it('with no resolver wired nothing is called: 503 ELIGIBILITY_GATE_UNAVAILABLE', async () => {
+    await expect(service(false).invokeText(agent, TENANT, { message: 'hi' }, 'blocking')).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'ELIGIBILITY_GATE_UNAVAILABLE' },
+    });
+    expect(post).not.toHaveBeenCalled();
   });
 });
 

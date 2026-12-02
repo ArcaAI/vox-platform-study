@@ -66,10 +66,17 @@ export type { ProviderTypeId, ProviderTypeSpec } from '@arcaai/types';
  * token to be spent — there are no tenant tokens here — and a shared in-process
  * weight cache is safe by construction rather than by convention.
  */
-export type ProviderService = 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
+export type ProviderService = 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment' | 'nlp';
 
-/** Every service, for iteration/validation (the route's `:service` guard reads this). */
-export const PROVIDER_SERVICES = ['llm', 'stt', 'tts', 'embeddings', 'rerank', 'vector', 'model-registry', 'deployment'] as const;
+/**
+ * Every service, for iteration/validation (the route's `:service` guard reads this).
+ *
+ * `nlp` (TASK-1188 P3-OD-5) is the plane of `apps/nlp`, the platform's own NER / classifier / guard
+ * model server. It holds ONE row, the SYSTEM `nlp:hope-nlp` connection its inference engine owns, so
+ * the engine gate (`ENGINE_NOT_REGISTERED` / `ENGINE_UNHEALTHY`) reaches the nlp models declared on
+ * it. No vendor serves it and no tenant holds a row on it (`CLOUD_BYO_PROVIDERS.nlp` is empty).
+ */
+export const PROVIDER_SERVICES = ['llm', 'stt', 'tts', 'embeddings', 'rerank', 'vector', 'model-registry', 'deployment', 'nlp'] as const;
 
 /**
  * C5 — the CLOUD VENDORS, per service. A tenant may hold its own account at one of these;
@@ -132,6 +139,9 @@ export const CLOUD_BYO_PROVIDERS: Record<ProviderService, readonly string[]> = {
   // (`baseUrl`, `extraJson.{project, env}`). A deployment repo is platform infrastructure shared
   // by every tenant, so a tenant row is a 403 — the `model-registry` shape.
   deployment: [],
+  // `nlp` — DELIBERATELY EMPTY (TASK-1188 P3-OD-5). `apps/nlp` is the platform's own model server;
+  // there is no vendor account to bring, so a tenant row is a 403 and only the SYSTEM row exists.
+  nlp: [],
 };
 
 /**
@@ -178,6 +188,29 @@ export const PLATFORM_SELF_HOST_PROVIDERS: Readonly<Partial<Record<ProviderServi
   // bring for it, so a tenant row is a 403 and the platform-default entitlement never suppresses it.
   stt: Object.freeze(['vllm'] as const),
 });
+
+/**
+ * TASK-1188 P3-OD-4/5 — the HOPE services that load model weights IN PROCESS, as the provider id of
+ * the one keyless, endpoint-less SYSTEM row each holds: `stt:hope-stt` (`apps/stt`: every `built-in`
+ * ASR / VAD / denoise / speaker / punctuation model) and `nlp:hope-nlp` (`apps/nlp`: NER, classifiers,
+ * guard models). The row exists for ONE reason: an inference engine owns it, and the `built-in` models
+ * those services load are declared on it (`AiModel.sourceConnectionId`), which puts them behind the
+ * engine gate (`ENGINE_NOT_REGISTERED` / `ENGINE_UNHEALTHY`).
+ *
+ * DELIBERATELY NOT in `PLATFORM_SELF_HOST_PROVIDERS`: that list is the CREDENTIAL plane (the ASR
+ * whole-service pull resolves every provider on it, the tenant built-in list shows them), and these
+ * rows carry no endpoint, no key and nothing to fold. No model names them as `provider` either: the
+ * models keep `built-in`, so no routing, credential or ledger path changes.
+ */
+export const PLATFORM_IN_PROCESS_ENGINE_PROVIDERS: Readonly<Partial<Record<ProviderService, readonly string[]>>> = Object.freeze({
+  stt: Object.freeze(['hope-stt'] as const),
+  nlp: Object.freeze(['hope-nlp'] as const),
+});
+
+/** Whether `(service, provider)` names a HOPE service's in-process engine row (P3-OD-4/5). */
+export function isPlatformInProcessEngineProvider(service: ProviderService, provider: string): boolean {
+  return (PLATFORM_IN_PROCESS_ENGINE_PROVIDERS[service] ?? []).includes(provider);
+}
 
 /** Whether `(service, provider)` names one of the platform's own self-hosted serving engines. */
 export function isPlatformSelfHostProvider(service: ProviderService, provider: string): boolean {
@@ -485,6 +518,7 @@ export const KNOWN_PROVIDER_IDS: ReadonlySet<string> = new Set<string>([
   ...Object.values(CLOUD_BYO_PROVIDERS).flatMap((ids) => [...ids]),
   ...Object.values(PLATFORM_SELF_HOST_PROVIDERS).flatMap((ids) => [...(ids ?? [])]),
   ...Object.values(TENANT_SELF_HOST_PROVIDERS).flatMap((ids) => [...(ids ?? [])]),
+  ...Object.values(PLATFORM_IN_PROCESS_ENGINE_PROVIDERS).flatMap((ids) => [...(ids ?? [])]),
   ...ENGINE_SERVED_PROVIDERS,
   PLATFORM_SELF_HOST_MODEL_PROVIDER,
   'huggingface',

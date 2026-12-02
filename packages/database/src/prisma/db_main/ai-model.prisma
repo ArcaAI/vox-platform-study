@@ -158,6 +158,11 @@ model AiModel {
   // the model at any tier. TRIAL is never written (OD-3, TASK-1167).
   limitedToPlans TenantPlan[] @default([])
 
+  // TASK-1188 C-3 (OD-4) — tenants this built-in model is published to. EMPTY =
+  // every tenant. A tenant outside the list never sees the model (hidden, not
+  // greyed: `NOT_PUBLISHED`). Configuration, never a row copy.
+  limitedToTenants String[] @default([])
+
   // Resource requirements (for scheduling/allocation)
   memorySizeMb Int? // Estimated GPU/CPU memory in MB
   computeType  String? // float32, float16, int8

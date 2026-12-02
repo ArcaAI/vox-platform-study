@@ -5,6 +5,8 @@ plain ESM (`.mjs`), require **only Node ≥ 18** (no dependencies, no build step
 the repo root from their own location, and exit non-zero on failure so CI can gate on
 them.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f
+
 | Script | Checks |
 |---|---|
 | [`scripts/verify-traceability.mjs`](../../scripts/verify-traceability.mjs) | The per-domain traceability rows in `docs/traceability/*.md` do not drift from code. |
@@ -42,8 +44,8 @@ rooted target is skipped rather than flagged, so a reported failure is a real on
 `apps/admin-console/src/features/*` that is referenced in **no** traceability file, so a
 new capability cannot ship without a row. Exits `1` if any surface is unreferenced.
 
-Current tree: **verify mode passes (0 failures, ~750 claims); coverage mode passes (all
-46 modules + 41 features referenced).**
+Current tree (2026-11-30): **verify mode passes (0 failures, 1055 claims); coverage mode passes (all
+87 modules + 66 features referenced).**
 
 ## verify-doc-claims.mjs
 
@@ -56,7 +58,7 @@ Scans `docs/**/*.md` plus every `README.md` in the repo and verifies:
 
 1. **Repo-relative paths** — backtick tokens rooted at a known repo dir (as above) exist,
    using an *exists-somewhere* suffix fallback so a package-relative path such as
-   `tests/unit/temporal/test_replay_compat.py` (which lives under `apps/harness/…`) is not
+   `tests/unit/temporal/test_replay_compat.py` (which lives under `apps/harness/src/harness/tests/…`) is not
    flagged.
 2. **`pnpm <script>` references** — the script name exists in some workspace
    `package.json`. `pnpm` built-ins (`install`, `exec`, `dlx`, …) and `node_modules/.bin`

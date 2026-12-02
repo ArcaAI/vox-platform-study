@@ -30,6 +30,7 @@ import {
   GetObjectParams,
   GetObjectRangeParams,
   IBlobStorageProvider,
+  isStreamPutObjectParams,
   LifecycleRule,
   ListObjectsParams,
   ListObjectsResult,
@@ -181,6 +182,9 @@ export class S3BlobProvider implements IBlobStorageProvider {
           Bucket: params.bucket,
           Key: params.key,
           Body: params.body,
+          // A stream has no length of its own; S3 needs one to send it as a single PutObject
+          // without buffering it first.
+          ...(isStreamPutObjectParams(params) ? { ContentLength: params.contentLength } : {}),
           ContentType: params.contentType,
           Metadata: params.metadata,
         }),

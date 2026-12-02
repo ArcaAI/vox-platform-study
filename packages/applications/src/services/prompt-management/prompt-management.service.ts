@@ -772,6 +772,12 @@ export class PromptManagementService extends BaseService implements IPromptManag
     if (!template) throw new NotFoundException(`Prompt template ${id} not found`);
 
     this.assertCanApprove(template, id);
+    // The If-Match precondition (412) is a property of the request: it is answered after existence and
+    // privilege, and before everything else. That includes the idempotent short-circuit below (a stale
+    // client is told to refetch, never a silent 200; owner, 2026-11-20), the screen and the eval gate
+    // (both costly, and the screen registers verdict rows). The CAS in the transaction stays the
+    // authoritative check against a writer racing this one.
+    this.assertExpectedVersion(template, dto.expectedVersion, 'promptTemplate');
     if (dto.override) await this.assertScreeningOverrideAllowed(dto.override);
     const approvalReason = dto.reason ?? dto.override?.reason;
     const confirmation = this.confirmations?.assert('promptTemplate.approve', { value: approvalReason });

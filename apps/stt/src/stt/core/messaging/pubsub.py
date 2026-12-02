@@ -74,10 +74,12 @@ class TranscriptionEventPublisher:
             return
 
         try:
-            import redis.asyncio as aioredis
+            from hope_env.redis_connection import create_redis, redis_spec_from_env
 
-            self._redis = aioredis.from_url(
-                settings.redis_url,
+            # TASK-1184 W1 — the `command` role of the shared connection spec (it PUBLISHes).
+            self._redis = create_redis(
+                redis_spec_from_env(settings.redis_url),
+                "command",
                 decode_responses=True,
             )
             # Verify connectivity

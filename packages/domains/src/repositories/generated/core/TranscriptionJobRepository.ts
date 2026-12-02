@@ -26,6 +26,13 @@ export class TranscriptionJobRepository extends Repository<TranscriptionJobEntit
     super(unitOfWorkService, 'transcriptionJob', TranscriptionJobEntityMapper.getInstance());
   }
 
+  /**
+   * TASK-1184 (lab E-17 T0) — `resolvedSpec` is the `ResolvedAsrSpec` snapshot `apps/stt` validates
+   * (`extra='forbid'`, required-but-nullable fields such as `models.*.localPath` and
+   * `instruction.initialPrompt`). The base null-scrub would drop those keys and fail every batch job.
+   */
+  protected override readonly verbatimJsonColumns: readonly string[] = ['resolvedSpec'];
+
   // ============================================
   // Custom Query Methods
   // ============================================
@@ -184,16 +191,25 @@ export class TranscriptionJobRepository extends Repository<TranscriptionJobEntit
    * BUG-042 — STREAMING rows still open (QUEUED/PROCESSING, no `completedAt`) that were created
    * before `createdBefore`. Keyed on `createdAt`, not `updatedAt`: a live session's row is not
    * written between open and teardown, so it has no heartbeat to go stale.
+   *
+   * TASK-1184 W11b (F-E14-3) — keyset-paged on `(createdAt, id)`: pass the last row of the previous
+   * page as `after`. Without it the sweep only ever saw the oldest `limit` rows, so a full page of
+   * genuinely live long consultations hid every stranded row created after them.
    */
-  async findStaleStreamingJobs(createdBefore: Date, limit: number = 100): Promise<TranscriptionJobEntity[]> {
+  async findStaleStreamingJobs(
+    createdBefore: Date,
+    limit: number = 100,
+    after?: { createdAt: Date; id: string },
+  ): Promise<TranscriptionJobEntity[]> {
     const models = await (this as any).db.findMany({
       where: {
         jobType: TranscriptionJobType.STREAMING,
         status: { in: [TranscriptionJobStatus.QUEUED, TranscriptionJobStatus.PROCESSING] },
         completedAt: null,
         createdAt: { lt: createdBefore },
+        ...(after ? { OR: [{ createdAt: { gt: after.createdAt } }, { createdAt: after.createdAt, id: { gt: after.id } }] } : {}),
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: limit,
     });
 
@@ -237,8 +253,11 @@ export class TranscriptionJobRepository extends Repository<TranscriptionJobEntit
    * Optional `ownerId` narrows the counts to a single creator
    * (`createdBy`) so the end-user surface reports only the caller's jobs while
    * the admin surface (no `ownerId`) keeps the tenant-wide totals.
+   *
+   * TASK-1184 W11b (F-E14-3) — optional `jobType` narrows to one kind of job: the batch
+   * concurrency cap counts BATCH rows only, never the owner's realtime (STREAMING) sessions.
    */
-  async countByStatus(tenantId: string, ownerId?: string): Promise<Record<TranscriptionJobStatus, number>> {
+  async countByStatus(tenantId: string, ownerId?: string, jobType?: TranscriptionJobType): Promise<Record<TranscriptionJobStatus, number>> {
     const counts: Record<TranscriptionJobStatus, number> = {
       [TranscriptionJobStatus.QUEUED]: 0,
       [TranscriptionJobStatus.PROCESSING]: 0,
@@ -251,6 +270,9 @@ export class TranscriptionJobRepository extends Repository<TranscriptionJobEntit
     const where: Record<string, unknown> = { tenantId };
     if (ownerId) {
       where.createdBy = ownerId;
+    }
+    if (jobType) {
+      where.jobType = jobType;
     }
 
     const results = await (this as any).db.groupBy({

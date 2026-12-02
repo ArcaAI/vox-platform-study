@@ -14,6 +14,7 @@ import { Logger } from '@nestjs/common';
 import { Subject, finalize } from 'rxjs';
 import { AGENTIC_CONTEXT_DEFAULTS } from '../../../settings-registry/descriptors/agentic-context.descriptors';
 import { LiveDocumentationService } from '../live-documentation.service';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const CID = 'consultation-001';
 const TENANT = 'tenant-abc';
@@ -189,7 +190,7 @@ function buildDeps(httpMock = buildHttpMock(), opts: BuildDepsOpts = {}) {
   const routingPolicies =
     'routingPolicies' in opts
       ? opts.routingPolicies
-      : { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) };
+      : { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) };
   const cls = 'cls' in opts ? opts.cls : { run: vi.fn((callback: () => unknown) => callback()), set: vi.fn(), get: vi.fn() };
 
   const service = new LiveDocumentationService(
@@ -419,7 +420,7 @@ describe('LiveDocumentationService', () => {
 
     it('injects the effective nlp.ner model_name when the routing-policy service resolves one', async () => {
       const routingPolicies = {
-        resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }),
+        openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }),
       };
       const cls = makeCls();
       const { service, httpMock } = buildDeps(buildHttpMock(), { routingPolicies, cls });
@@ -433,7 +434,7 @@ describe('LiveDocumentationService', () => {
 
     it('never posts to /classify/tokens (fail-closed) when routing-election resolution fails', async () => {
       const routingPolicies = {
-        resolveDefault: vi.fn().mockRejectedValue(new Error('registry unavailable')),
+        openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockRejectedValue(new Error('registry unavailable')),
       };
       const cls = makeCls();
       const { service, httpMock } = buildDeps(buildHttpMock(), { routingPolicies, cls });

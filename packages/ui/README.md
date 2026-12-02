@@ -8,6 +8,8 @@ dependency (with `react-dom`); `react-hook-form` is an optional peer (only neede
 Styling is Tailwind CSS v4, CSS-first, no JS config. Variants use `class-variance-authority` (cva)
 + `cn()` (clsx + tailwind-merge). Consumed by `apps/admin-console`.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
@@ -142,6 +144,10 @@ polymorphism via `Slot.Root` (from `radix-ui`) where it makes sense, semantic co
 Storybook 10 (react-vite framework), configured in `.storybook/main.ts` with a11y, docs, vitest,
 and Chromatic addons. Stories live in `src/components/__stories__/`, picked up via
 `src/**/*.stories.*`.
+
+## Used by
+
+`apps/admin-console`.
 
 ## Related
 

@@ -199,8 +199,9 @@ function buildService(
   ];
   // TASK-1102 — the template resolver, then (W4) the writing-style resolver and the house-style table;
   // TASK-1101 appended the summary-trigger resolver after them, and TASK-1182 the pinned-version
-  // resolver after that (both left unwired here).
-  while (positional.length < LiveDocumentationService.length - 5) positional.push(undefined);
+  // resolver after that (both left unwired here). TASK-1183 OD-9 appended the citation policy after
+  // that: one further from the end.
+  while (positional.length < LiveDocumentationService.length - 6) positional.push(undefined);
   positional.push(options.wired === false ? undefined : templateResolution, undefined, undefined);
   const service = new (LiveDocumentationService as unknown as new (...args: unknown[]) => LiveDocumentationService)(...positional);
   return { service, documentTemplateService, templateResolution, consultationRepository, workflowAssignments };

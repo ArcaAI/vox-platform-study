@@ -262,6 +262,15 @@ export class AiProviderConnectionRepository extends Repository<AiProviderConnect
     return this.findDeletedByTenantServiceSlug('llm', provider, tenantId, tx);
   }
 
+  /**
+   * TASK-1188 — one non-deleted connection by id (suspended included), or null. The engine registry
+   * reads it to classify a connection (SYSTEM self-hosted or not) and to link or disable the one an
+   * engine owns. Pass the unscoped base client as `tx` for a tenant-independent read.
+   */
+  async findLiveById(id: string, tx?: Prisma.TransactionClient | any): Promise<AiProviderConnectionEntity | null> {
+    return this.findOne({ id, resourceStatus: { not: ResourceStatusType.DELETED } }, tx);
+  }
+
   /** @deprecated Use `findByTenantIdAndService('llm', tenantId, tx)`. */
   async findByTenantId(tenantId: string, tx?: Prisma.TransactionClient | any): Promise<AiProviderConnectionEntity[]> {
     return this.findByTenantIdAndService('llm', tenantId, tx);

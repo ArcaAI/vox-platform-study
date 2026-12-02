@@ -1,8 +1,15 @@
-# vllm — HOPE inference shell on vLLM
+# apps/vllm — HOPE inference shell on vLLM
 
-**Status:** TASK-1021 Phase 1 — Whisper ASR only (D-7). Renamed from the TASK-1010 spike
-`apps/asr-vllm`. Port **8867**, package `hope_vllm` (a package named `vllm` would shadow
-the engine), settings prefix `VLLM_`.
+Purpose: ASR-only (pool `acceptedKinds: ["asr"]`; model families `whisper` and `transcription`) inference tier on vLLM. Package `hope_vllm` (a package named `vllm` would shadow the engine), settings prefix `VLLM_`.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
+## Port & entry point
+
+| | |
+|---|---|
+| Port | `8867` (`HOPE_VLLM_PORT` in `scripts/dev-service.sh`; never `VLLM_PORT`, which vLLM itself reads) |
+| Entry | `src/hope_vllm/main.py` (`create_app`, `uvicorn --factory hope_vllm.main:create_app`); `pnpm vllm:dev` |
 
 An OpenAI-compatible, pool-managed inference tier. A client names a registered model
 (`model=<slug>`); the shell resolves the slug through the gateway **for the calling tenant**
@@ -13,7 +20,7 @@ sessions, segmentation, lexicon and metering and sends each ~7 s window here.
 Nothing ties a request to a replica: a pool scales out as N identical replicas behind one
 k8s Service.
 
-## Run
+## Run (dev / test / lint)
 
 | Where | How | What you get |
 |---|---|---|
@@ -21,11 +28,12 @@ k8s Service.
 | Linux + NVIDIA | `docker build -f apps/vllm/Dockerfile -t hope-vllm .` then `docker run --gpus all -p 8867:8867 -e INTERNAL_ACCESS_TOKEN=… -e VLLM_API_GATEWAY_URL=http://<gateway>:8868/api/v1 -e VLLM_POOL=default -v <models>:/mnt/models-bucket:ro hope-vllm` | the real engine |
 | Bare GPU VM, no Docker | `cd apps/vllm && uv sync --extra vllm` (Python 3.11, this service's own `uv.lock`), then `uvicorn --factory hope_vllm.main:create_app --port 8867` | the real engine |
 
-Tests / gates (none needs a GPU — the vLLM adapter is exercised against a stand-in module):
-`pnpm vllm:test`, `vllm:lint`, `vllm:typecheck`, `vllm:format:check`. The launcher's port
+Root scripts (no `vllm:setup`: vLLM is never installed into `arcaenv`): `pnpm vllm:dev` / `vllm:dev:watch`, `vllm:test` / `:test:unit` / `:test:cov`, `vllm:lint` / `:lint:fix`, `vllm:typecheck`, `vllm:format` / `:format:check`. None needs a GPU — the vLLM adapter is exercised against a stand-in module. The launcher's port
 override is `HOPE_VLLM_PORT` — never `VLLM_PORT`, which vLLM itself reads.
 
-## API (C-3)
+## API surface (C-3)
+
+Summary: `POST /v1/audio/transcriptions`, `GET /v1/models` (OpenAI wire), `POST /api/v1/engines/warm|unload`, `GET /api/v1/engines`, health under `/api/v1/health*`, `/metrics`. Dependencies: the gateway (serving spec, effective config, model-registry credential), Redis (invalidation + residency heartbeat), the published models bucket. Caller: `apps/stt`.
 
 Every non-probe route needs the shared `INTERNAL_ACCESS_TOKEN` as `X-Service-Token` **or**
 `Authorization: Bearer <token>` (what a stock OpenAI client sends as its `api_key`). Empty
@@ -315,9 +323,13 @@ the image's versions. `redis` (push invalidation and the residency heartbeat) is
 export VLLM_BENCH_TOKEN=…   # never on argv
 python apps/vllm/scripts/bench_concurrency.py --base-url https://<replica> \
   --tenant-id <uuid> --model arcaai-whisper-large-ml-en-vllm --language ml --output results.json \
-  --wav "/Users/taphuynh/Desktop/lab/Woodman-2/output_aligned/Probiotic_Foods_Dr_Manoj_Johnson/0001_0.86_12.58/audio.wav"
+  --wav <path-to-ml-en-fixture>.wav
 ```
 
 Posts each window as a WAV to `/v1/audio/transcriptions`; the slug is resolved by the shell
 for `--tenant-id`. The WAV is a TASK-994 ml-en fixture held **outside git**.
 `--hop-s` < `--window-s` adds sliding partial decodes on top of finals.
+
+## Tests
+
+`pnpm vllm:test` — `src/hope_vllm/tests/` (contracts under `tests/contracts/`). No GPU required.

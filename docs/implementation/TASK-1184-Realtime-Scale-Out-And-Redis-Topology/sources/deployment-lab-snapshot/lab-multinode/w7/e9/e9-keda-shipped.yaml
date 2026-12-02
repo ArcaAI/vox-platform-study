@@ -1,0 +1,169 @@
+# TASK-1184 E-9 (lab only, applied by hand on lab-srv-1): the Profile M KEDA objects for the gateway, rendered from overlays/profile-m
+# (kubectl kustomize, deployment repo HEAD) with one lab change: sessions threshold 20/pod (a test parameter that exercises 2 -> 4, not a sizing).
+# Phase 0 applies it as shipped (memory trigger on); the ramp uses e9-keda-ramp.yaml (memory trigger removed, see the E-9 write-up).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  labels:
+    hope.arcaai/profile: m
+    scaling.hope/managed: "true"
+  name: keda-scale-hope-api
+  namespace: hope-v2
+rules:
+  - apiGroups:
+      - apps
+    resourceNames:
+      - hope-api
+    resources:
+      - deployments/scale
+    verbs:
+      - get
+      - patch
+      - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/part-of: project-hope
+    hope.arcaai/profile: m
+  name: keda-operator
+  namespace: hope-v2
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: keda-operator-namespaced
+subjects:
+  - kind: ServiceAccount
+    name: keda-operator
+    namespace: keda
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    hope.arcaai/profile: m
+    scaling.hope/managed: "true"
+  name: keda-scale-hope-api
+  namespace: hope-v2
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: keda-scale-hope-api
+subjects:
+  - kind: ServiceAccount
+    name: keda-operator
+    namespace: keda
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app: hope-api
+    app.kubernetes.io/part-of: project-hope
+    hope.arcaai/profile: m
+  name: hope-api
+  namespace: hope-v2
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: hope-api
+      app.kubernetes.io/part-of: project-hope
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+    scaling.hope/gpu: "false"
+  labels:
+    hope.arcaai/profile: m
+    scaling.hope/managed: "true"
+  name: hope-api
+  namespace: hope-v2
+spec:
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          policies:
+            - periodSeconds: 600
+              type: Pods
+              value: 1
+          selectPolicy: Min
+          stabilizationWindowSeconds: 1800
+        scaleUp:
+          policies:
+            - periodSeconds: 60
+              type: Pods
+              value: 2
+          selectPolicy: Max
+          stabilizationWindowSeconds: 0
+    restoreToOriginalReplicaCount: false
+  cooldownPeriod: 300
+  fallback:
+    behavior: currentReplicasIfHigher
+    failureThreshold: 3
+    replicas: 2
+  maxReplicaCount: 4
+  minReplicaCount: 2
+  pollingInterval: 15
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: hope-api
+  triggers:
+    - metadata:
+        ignoreNullValues: "false"
+        query: sum(hope:inference_replica_active:sum{service="hope-api",namespace="hope-v2"})
+        serverAddress: http://prometheus.hope-v2.svc:9090
+        threshold: "20"
+        timeout: 5s
+      metricType: AverageValue
+      name: gateway-sessions
+      type: prometheus
+    - metadata:
+        ignoreNullValues: "false"
+        query: max(hope:inference_replica_latency_p95:seconds{service="hope-api",namespace="hope-v2"})
+        serverAddress: http://prometheus.hope-v2.svc:9090
+        threshold: "0.1"
+        timeout: 5s
+      metricType: Value
+      name: gateway-write-latency
+      type: prometheus
+    - metadata:
+        value: "75"
+      metricType: Utilization
+      type: cpu
+    - metadata:
+        value: "80"
+      metricType: Utilization
+      type: memory
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app: prometheus
+    app.kubernetes.io/part-of: project-hope
+    hope.arcaai/profile: m
+  name: allow-keda-operator-to-prometheus
+  namespace: hope-v2
+spec:
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+          podSelector:
+            matchLabels:
+              app: keda-operator
+      ports:
+        - port: 9090
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app: prometheus
+  policyTypes:
+    - Ingress

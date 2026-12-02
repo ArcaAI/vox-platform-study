@@ -9,11 +9,11 @@
 #                (.gitlab/ci/templates.yml → .build-template)
 #   service set .github/services.json (the single source of
 #                truth the services-manifest contract test enforces)
-#   tag sha-<sha8> — the immutable audit tag EVERY build pushes, on
-#                every branch and every release tag. Env tags (dev-/staging-/
-#                prod-/<branch>-<sha8>) point at the same manifest; this is the
-#                one that always exists, which is why .gitlab/ci/promote.sh
-#                promotes from it and why it is the default here.
+#   tag sha-<sha8> — the one tag EVERY build pushes, on every branch and
+#                every release tag (TASK-1189: a build pushes no other branch
+#                tag). .gitlab/ci/promote.sh promotes from it, which is why it
+#                is the default here. The registry keeps only the 5 newest
+#                builds per image.
 #
 # "Latest" = the newest SUCCESSFUL pipeline on a ref, resolved through the
 # GitLab API — not whatever tag happens to sort highest in the registry.
@@ -47,7 +47,7 @@ Usage: scripts/fetch-images.sh [options] [service ...]
   -r, --ref REF      git ref whose latest successful pipeline to use
                      (default: the current branch)
   -t, --tag TAG      use this image tag verbatim; skips the GitLab API entirely
-                     (e.g. sha-a4b1c2d3, dev-a4b1c2d3, ALL-2.1.0)
+                     (e.g. sha-a4b1c2d3, ALL-2.1.0)
       --status S pipeline status to match (default: success)
   -o, --out DIR      output directory (default: ./image-bundles/<tag>)
       --registry H registry host (default: auto — 10.10.1.110:5050 when the

@@ -8,7 +8,8 @@ both see the end of one attempt.
 Compute leaves here ``unavailable`` on every row (OD-13, `enums.prisma:605-609`). This service is
 stateless per call and is never told which device an engine runs on: the gateway knows
 (`usageLedger/compute-device.resolver.ts`) and labels a platform engine's row from ``total_ms`` at
-ingest (`ai-inference-attempt.service.ts`). A tenant endpoint or cloud vendor stays ``unavailable``.
+ingest (`ai-inference-attempt.service.ts`). A cloud vendor stays ``unavailable``. A tenant's own
+self-hosted endpoint records this service's CPU while it waited, and never a GPU (TASK-1188 H5).
 """
 
 from __future__ import annotations
@@ -17,7 +18,12 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from hope_obs.inference_attempt import CANDIDATE_KINDS, agent_slug_token
+from hope_obs.inference_attempt import (
+    CANDIDATE_KINDS,
+    agent_slug_token,
+    is_byo_self_hosted,
+    platform_cpu_fields,
+)
 
 from text.core.connection import resolve_connection
 from text.core.inference_attempts import emit_attempt, endpoint_host
@@ -164,11 +170,12 @@ class AttemptMeter:
         self._open = False
         try:
             estimated = status == _STATUS_OK and self._estimate_missing_usage()
+            elapsed = time.monotonic() - self._started
             emit_attempt(
                 started_at=self._started_at,
                 attempt=self._attempt,
                 status=status,
-                total_ms=int((time.monotonic() - self._started) * 1000),
+                total_ms=int(elapsed * 1000),
                 ttft_ms=self._ttft_ms,
                 response_chars=self._response_chars,
                 input_tokens=self._input_tokens,
@@ -178,10 +185,38 @@ class AttemptMeter:
                 http_status=_http_status(exc),
                 usage_estimated=True if estimated else None,
                 **self._bytes(),
+                **self._compute(elapsed),
                 **self._common,
             )
         except Exception as error:  # noqa: BLE001 — a report on a call must never fail that call
             logger.warning("text.inference_attempts.emit_failed", error_type=type(error).__name__)
+
+    def snapshot(self) -> dict[str, Any] | None:
+        """The open attempt as of now, for the producer's liveness record (TASK-1184 W8 F4).
+
+        Ids and counts only, the same fields its row would carry. ``None`` when no
+        attempt is open: there is nothing a tail would have to close.
+        """
+        if not self._open or self._common is None:
+            return None
+        return {
+            "attempt": self._attempt,
+            "started_at": self._started_at.isoformat(),
+            "total_ms": int((time.monotonic() - self._started) * 1000),
+            "ttft_ms": self._ttft_ms,
+            "response_chars": self._response_chars,
+            "input_tokens": self._input_tokens,
+            "output_tokens": self._output_tokens,
+            "common": dict(self._common),
+        }
+
+    def _compute(self, elapsed: float) -> dict[str, Any]:
+        """TASK-1188 H5: a tenant's own endpoint costs the platform this service's CPU, no GPU."""
+        common = self._common or {}
+        funding, locality = common.get("funding_tier"), common.get("locality")
+        if is_byo_self_hosted(funding_tier=funding, locality=locality):
+            return platform_cpu_fields(round(elapsed, 3))
+        return {}
 
     def _estimate_missing_usage(self) -> bool:
         """Fill a count the engine did not report with an estimate. True if one was filled.
@@ -207,6 +242,39 @@ class AttemptMeter:
             "request_bytes": counts.request_bytes - self._base[1],
             "response_bytes": counts.response_bytes - self._base[2],
         }
+
+
+def emit_lost_attempt(snapshot: dict[str, Any]) -> None:
+    """Close the attempt a lost producer left open: one ``error`` row, class ``ProducerLost``.
+
+    Written by the ONE tail that won ``TaskManager.fail_if_producer_lost``, from the
+    last :meth:`AttemptMeter.snapshot` the producer stated, so ``total_ms`` is a lower
+    bound (at most one lease refresh short). No usage is estimated: a failed attempt
+    is never estimated on the producer's own failure path either.
+    """
+    try:
+        common = snapshot["common"]
+        total_ms = snapshot.get("total_ms")
+        compute: dict[str, Any] = {}
+        if total_ms is not None and is_byo_self_hosted(
+            funding_tier=common.get("funding_tier"), locality=common.get("locality")
+        ):
+            compute = platform_cpu_fields(round(total_ms / 1000, 3))
+        emit_attempt(
+            started_at=datetime.fromisoformat(snapshot["started_at"]),
+            attempt=int(snapshot.get("attempt") or 0),
+            status=_STATUS_ERROR,
+            total_ms=total_ms,
+            ttft_ms=snapshot.get("ttft_ms"),
+            response_chars=snapshot.get("response_chars"),
+            input_tokens=snapshot.get("input_tokens"),
+            output_tokens=snapshot.get("output_tokens"),
+            error_class="ProducerLost",
+            **compute,
+            **common,
+        )
+    except Exception as error:  # noqa: BLE001 — a report on a call must never fail that call
+        logger.warning("text.inference_attempts.emit_failed", error_type=type(error).__name__)
 
 
 def _deployment(funding: str, locality: str) -> str:

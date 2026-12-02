@@ -16,6 +16,7 @@ import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { AGENT_CONNECTION_UNAVAILABLE, AgentResolverService, providerOverrideKey } from '../agent-resolver.service';
 import { TtsAgentResolverService } from '../tts-agent-resolver.service';
 import { AgentDraftTestService } from '../agent-draft-test.service';
+import { permissiveAvailabilityFor } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 
@@ -80,6 +81,7 @@ function ttsHarness(rows: Row[]) {
     }),
   };
   const credentials = {
+    availabilityFor: permissiveAvailabilityFor(),
     resolve: vi.fn(async (_s: string, provider: string, _t: string, options?: { connectionId?: string }) => {
       const id = options?.connectionId;
       const row = id ? byId.get(id) : undefined;
@@ -223,7 +225,7 @@ function agentHarness(resolveCredential: (options?: { connectionId?: string }) =
   };
   const assignments = { resolve: vi.fn() };
   const providerConnections = { resolveTenantCloudOverrides: vi.fn(async () => ({ overrides: { openai: { api_key: 'DEFAULT-ACCOUNT', funding: 'tenant' } } })) };
-  const credentials = { resolve: vi.fn(async (_s: string, _p: string, _t: string, options?: { connectionId?: string }) => resolveCredential(options)) };
+  const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn(async (_s: string, _p: string, _t: string, options?: { connectionId?: string }) => resolveCredential(options)) };
   const service = new AgentResolverService(
     agentRepository as never,
     fallbackRepository as never,

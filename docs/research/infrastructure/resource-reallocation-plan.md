@@ -1,5 +1,7 @@
 # Resource Reallocation Plan — Live Migration
 
+> Status: historical Proxmox homelab design record; current topology is in `.claude/rules/09-infrastructure-devops.md` and `hope-v2-deployment` `docs/lab-multinode.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-03-24
 **Host**: Dell Precision 7920 Tower — Proxmox VE 9.1
 **Hardware**: 2x Intel Xeon Platinum 8168 (96 logical CPUs) | 256 GB DDR4 ECC | 2x NVIDIA RTX 2000 Ada 16 GB | 2 TB SSD

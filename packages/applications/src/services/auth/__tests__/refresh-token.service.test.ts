@@ -15,7 +15,9 @@
  * mock `IRedisCacheService`, no Nest container.
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { REFRESH_TOKEN_CONSUME_LUA, RefreshTokenService } from '../refresh-token.service';
+import { LEGACY_REFRESH_TOKEN_KEYS, REFRESH_TOKEN_CONSUME_LUA, RefreshTokenService } from '../refresh-token.service';
+import { keyHashSlot } from '../../baseServices/redis/connection/redis-slot';
+import * as crypto from 'node:crypto';
 
 interface MockCache {
   get: ReturnType<typeof vi.fn>;
@@ -94,7 +96,9 @@ function createMockCache(): { mock: MockCache; store: Map<string, string> } {
     if (script !== REFRESH_TOKEN_CONSUME_LUA) {
       throw new Error(`Unexpected Lua script: ${script.slice(0, 40)}…`);
     }
-    const [activeKey, consumedKey, familyMemberPrefix, hashSuffix, nowArg] = args as [string, string, string, string, string];
+    // TASK-1184 W5b — every key is declared: KEYS = active, consumed, family member; ARGV = family, now.
+    expect(_numKeys).toBe(3);
+    const [activeKey, consumedKey, memberKey, familyArg, nowArg] = args as [string, string, string, string, string];
     const now = parseInt(nowArg, 10);
     const raw = store.get(activeKey);
     if (raw === undefined) return null;
@@ -110,7 +114,7 @@ function createMockCache(): { mock: MockCache; store: Map<string, string> } {
       store.delete(activeKey);
       return null;
     }
-    const memberKey = `${familyMemberPrefix}${record.family}${hashSuffix}`;
+    if (record.family !== familyArg) return null;
     const remainingTtl = Math.max(1, record.expiresAt - now);
     store.delete(activeKey);
     store.delete(memberKey);
@@ -353,8 +357,11 @@ describe('RefreshTokenService', () => {
       expect(err.status).toBe(401);
     });
 
-    it('the Lua eval is called once per consume with the expected key/argv layout', async () => {
-      const { rawToken } = await service.issue({
+    // Updated by TASK-1184 W5b: the family-member key is now DECLARED (KEYS[3]) instead of being
+    // built inside the script from an ARGV prefix, and every key carries the token hash as its
+    // Cluster hash tag, so all three map to one slot.
+    it('the Lua eval is called once per consume with every key declared and tagged by the token hash', async () => {
+      const { rawToken, family } = await service.issue({
         userId: 'u1',
         tenantId: 't1',
         jti: 'j1',
@@ -366,16 +373,66 @@ describe('RefreshTokenService', () => {
       expect(cache.mock.eval).toHaveBeenCalledTimes(1);
       const [script, numKeys, ...args] = cache.mock.eval.mock.calls[0];
       expect(script).toBe(REFRESH_TOKEN_CONSUME_LUA);
-      expect(numKeys).toBe(2);
-      const [activeKey, consumedKey, familyMemberPrefix, hashSuffix, nowArg] = args as string[];
-      expect(activeKey).toMatch(/^refresh-token:[0-9a-f]{64}$/);
-      expect(consumedKey).toMatch(/^refresh-token-consumed:[0-9a-f]{64}$/);
-      expect(familyMemberPrefix).toBe('refresh-token-family:');
-      // hashSuffix = ':<sha>' matches the sha embedded in the active key.
-      const sha = activeKey.split(':')[1];
-      expect(hashSuffix).toBe(`:${sha}`);
+      expect(numKeys).toBe(3);
+      const [activeKey, consumedKey, memberKey, familyArg, nowArg] = args as string[];
+      expect(activeKey).toMatch(/^refresh-token:\{[0-9a-f]{64}\}$/);
+      const sha = activeKey.slice('refresh-token:{'.length, -1);
+      expect(consumedKey).toBe(`refresh-token-consumed:{${sha}}`);
+      expect(memberKey).toBe(`refresh-token-family:${family}:{${sha}}`);
+      expect(familyArg).toBe(family);
+      expect(new Set([activeKey, consumedKey, memberKey].map((k) => keyHashSlot(k))).size).toBe(1);
       // now is the current epoch seconds as a string.
       expect(parseInt(nowArg, 10)).toBeGreaterThan(1_700_000_000);
+    });
+
+    it('the script reads no key it was not given in KEYS', () => {
+      expect(REFRESH_TOKEN_CONSUME_LUA).not.toMatch(/ARGV\[\d+\]\s*\.\./);
+      for (const [, firstArg] of REFRESH_TOKEN_CONSUME_LUA.matchAll(/redis\.call\('\w+',\s*([^,)]+)/g)) {
+        expect(firstArg).toMatch(/^KEYS\[\d\]$/);
+      }
+    });
+  });
+
+  // W5B-LEGACY-KEYS — a token issued before W5b (untagged layout) must keep working until it
+  // expires: single use, reuse detection and family revocation all still apply to it.
+  describe('legacy (pre-W5b) key layout window', () => {
+    function seedLegacy(family: string): { rawToken: string; hash: string } {
+      const rawToken = crypto.randomBytes(48).toString('base64url');
+      const hash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const record = { userId: 'u-old', tenantId: 't-old', jti: 'j-old', family, expiresAt: Math.floor(Date.now() / 1000) + 3600 };
+      cache.store.set(LEGACY_REFRESH_TOKEN_KEYS.active(hash), JSON.stringify(record));
+      cache.store.set(LEGACY_REFRESH_TOKEN_KEYS.member(family, hash), '1');
+      return { rawToken, hash };
+    }
+
+    it('consumes a legacy token once and returns its record', async () => {
+      const { rawToken, hash } = seedLegacy('fam-old');
+      await expect(service.consume(rawToken)).resolves.toMatchObject({ userId: 'u-old', tenantId: 't-old', family: 'fam-old' });
+      expect(cache.store.has(LEGACY_REFRESH_TOKEN_KEYS.active(hash))).toBe(false);
+      expect(cache.store.has(LEGACY_REFRESH_TOKEN_KEYS.member('fam-old', hash))).toBe(false);
+      await expect(service.consume(rawToken)).rejects.toMatchObject({ status: 401 });
+    });
+
+    it('replaying a consumed legacy token revokes the whole family, both layouts', async () => {
+      const old = seedLegacy('fam-mixed');
+      const fresh = await service.issue({ userId: 'u-old', tenantId: 't-old', jti: 'j-new', family: 'fam-mixed' });
+      await service.consume(old.rawToken);
+
+      await expect(service.consume(old.rawToken)).rejects.toMatchObject({ status: 401 });
+
+      await expect(service.consume(fresh.rawToken)).rejects.toMatchObject({ status: 401 });
+      expect(Array.from(cache.store.keys()).filter((k) => k.startsWith('refresh-token-family:fam-mixed:'))).toEqual([]);
+    });
+
+    it('revokeFamily removes legacy and tagged members and active rows', async () => {
+      const old = seedLegacy('fam-r');
+      const fresh = await service.issue({ userId: 'u', tenantId: 't', jti: 'j', family: 'fam-r' });
+
+      await service.revokeFamily('fam-r');
+
+      await expect(service.consume(old.rawToken)).rejects.toMatchObject({ status: 401 });
+      await expect(service.consume(fresh.rawToken)).rejects.toMatchObject({ status: 401 });
+      expect(Array.from(cache.store.keys()).filter((k) => k.startsWith('refresh-token'))).toEqual([]);
     });
   });
 

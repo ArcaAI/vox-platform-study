@@ -155,7 +155,29 @@ export interface StubOptions {
   listStatus?: number;
   /** TASK-1168 — `GET admin/ai-services/hope-services`; a number answers that status. */
   hopeServices?: unknown;
+  /** TASK-1188 lane 2c — `GET admin/inference-engines`; a number answers that status. Default: one engine per provider type. */
+  engines?: unknown;
 }
+
+/** TASK-1188 lane 2c — registered engines for every provider type (placeholder data). */
+export const ENGINES = ['lmstudio', 'vllm', 'ollama', 'llama-cpp', 'external-openai-compatible'].map((engineType, index) => ({
+  id: `eng-${index}`,
+  tenantId: '00000000-0000-0000-0000-000000000000',
+  slug: engineType,
+  name: engineType,
+  engineType,
+  servedTasks: ['llm'],
+  acceptedFormats: ['GGUF'],
+  mode: 'placed',
+  healthProbe: null,
+  status: 'REGISTERED',
+  statusChangedAt: null,
+  statusDetail: null,
+  connectionId: `conn-${index}`,
+  version: 1,
+  createdAt: '2026-11-23T00:00:00.000Z',
+  updatedAt: '2026-11-23T00:00:00.000Z',
+}));
 
 /** TASK-1168 — the five HOPE services as the frozen lane-B contract shapes them (placeholder data). */
 export const HOPE_SERVICES = {
@@ -249,6 +271,10 @@ export function stubProviderFetch(options: StubOptions = {}): RecordedCall[] {
       if (call.path === '/api/hope/admin/ai-services/hope-services') {
         const hope = options.hopeServices ?? { services: [], checkedAt: null };
         return typeof hope === 'number' ? Response.json({ message: 'nope' }, { status: hope }) : Response.json(hope);
+      }
+      if (call.path === '/api/hope/admin/inference-engines') {
+        const engines = options.engines ?? ENGINES;
+        return typeof engines === 'number' ? Response.json({ message: 'nope' }, { status: engines }) : Response.json(engines);
       }
       if (call.path === '/api/hope/admin/ai-services/readiness/refresh' && call.method === 'POST') return Response.json({ checkedAt: '2026-11-10T09:00:00.000Z' });
       if (call.path === '/api/hope/admin/inference-activity/providers') {

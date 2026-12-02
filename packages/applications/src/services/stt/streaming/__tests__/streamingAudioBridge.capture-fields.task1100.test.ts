@@ -12,6 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstValueFrom, take } from 'rxjs';
 import { StreamingAudioBridgeService } from '../streamingAudioBridge.service';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 const mockXreadgroup = vi.fn().mockResolvedValue(null);
 const mockXautoclaim = vi.fn().mockResolvedValue(['0-0', [], []]);
@@ -35,7 +36,7 @@ vi.mock('ioredis', () => ({ default: MockRedis }));
 const configService = () =>
   ({
     isRedisConfigured: vi.fn().mockReturnValue(true),
-    getRedisConfig: vi.fn().mockReturnValue({ host: 'localhost', port: 6379, password: undefined }),
+    getRedisConnectionSpec: vi.fn().mockReturnValue(standaloneRedisSpec({ host: 'localhost', port: 6379, password: undefined })),
   }) as any;
 
 const GROUP = '0193a000-0000-7000-8000-0000000000a0';

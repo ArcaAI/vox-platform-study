@@ -24,6 +24,7 @@ import { ModelTaskType, SYSTEM_TENANT_ID, SysEventType } from '@arcaai/domains';
 import { GuardModelDryRunRefusedError } from '../guard-model-test.client';
 import { GuardrailDryRunUnavailableError } from '../guardrail-judge-dry-run.client';
 import { GuardrailModelSelectionService } from '../guardrail-model-selection.service';
+import { permissivePlatformTaskGate } from '../../ai-model/__tests__/permissive-model-gate';
 
 const CLASSIFIER_TAXONOMY = {
   threshold: 0.5,
@@ -106,6 +107,7 @@ function harness(opts: { user?: any; tenantId?: string | null; rows?: Record<str
     previewLoad: vi.fn(async () => ({ needBytes: 1000, freeBytes: 5000, headroomBytes: 1000 })),
   };
   const routing = {
+    openPlatformTaskGate: permissivePlatformTaskGate(),
     resolveDefault: vi.fn(async (_tenant: string, taskKey: string) => {
       const model = rows[taskKey] ?? null;
       return { model, policy: model ? { id: `policy-${taskKey}`, modelId: model.id } : null };

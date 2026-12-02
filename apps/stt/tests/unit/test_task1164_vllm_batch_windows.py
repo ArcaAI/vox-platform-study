@@ -185,7 +185,14 @@ async def _sequential_reference(
         ),
         "request_bytes": sum(int(r["request_bytes"]) for r in results),
         "response_bytes": sum(int(r["response_bytes"]) for r in results),
-        "byte_source": None,
+        # TASK-1188 P3-OD-1/2: the pool's bytes are wire bytes, and its measured decode time
+        # sums over the windows (None when no window reported one).
+        "byte_source": "wire",
+        "engine_ms": (
+            sum(r["engine_ms"] for r in results if r.get("engine_ms") is not None)
+            if any(r.get("engine_ms") is not None for r in results)
+            else None
+        ),
     }
 
 

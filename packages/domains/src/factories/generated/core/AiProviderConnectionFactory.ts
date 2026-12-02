@@ -43,6 +43,7 @@ export interface CreateAiProviderConnectionProps extends BaseEntityFactoryCreate
   tpmLimit?: IAiProviderConnectionEntity['tpmLimit'];
   timeoutS?: IAiProviderConnectionEntity['timeoutS'];
   providerType?: IAiProviderConnectionEntity['providerType'];
+  limitedToTenants?: IAiProviderConnectionEntity['limitedToTenants'];
 
   createdAt?: IAiProviderConnectionEntity['createdAt'];
   updatedAt?: IAiProviderConnectionEntity['updatedAt'];
@@ -89,6 +90,7 @@ export class AiProviderConnectionFactory {
       healthStatus: 'NOT_TESTED',
       healthCheckedAt: null,
       healthDetail: null,
+      limitedToTenants: [...new Set(props.limitedToTenants ?? [])],
     });
   }
 }

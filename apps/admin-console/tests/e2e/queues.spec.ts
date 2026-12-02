@@ -29,7 +29,8 @@ let activeFixture: QueueFixture | undefined;
 
 async function findEmptyQueue(): Promise<Queue> {
   for (const queueName of QUEUE_CANDIDATES) {
-    const queue = new Queue(queueName, { connection: REDIS_CONNECTION });
+    // TASK-1184 W5b — the platform registers each queue under its own Cluster hash tag `bull:{<queue>}`.
+    const queue = new Queue(queueName, { connection: REDIS_CONNECTION, prefix: `bull:{${queueName}}` });
     let available = false;
     try {
       await queue.waitUntilReady();
@@ -65,7 +66,7 @@ async function createQueueFixture(): Promise<QueueFixture> {
         if (job.id === failedJobId) throw new Error('queues E2E fixture failure');
         return undefined;
       },
-      { connection: REDIS_CONNECTION },
+      { connection: REDIS_CONNECTION, prefix: `bull:{${queueName}}` },
     );
     await worker.waitUntilReady();
 

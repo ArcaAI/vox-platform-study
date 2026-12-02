@@ -188,7 +188,9 @@ describe('TENANT_SCOPED_MODELS allow-list', () => {
     // +1 (103): TASK-1150 adds `AiInferenceAttempt` — the per-attempt inference record, tenant-owned, never SYSTEM-shared-read.
     // +2 (105): TASK-1166 adds `AiProviderConnectionAction` (platform actions on a tenant endpoint) and
     // `TenantAiOptOut` (a tenant's switch-off of a built-in model or provider). Both tenant-owned, never shared-read.
-    expect(TENANT_SCOPED_MODELS.size).toBe(105);
+    // +1 (106): TASK-1188 C-1 adds `InferenceEngine` — SYSTEM-only engine registrations, shared-read (below).
+    // +1 (107): TASK-1188 C-4 adds `ProviderSpendCap` — tenant-owned caps, never shared-read.
+    expect(TENANT_SCOPED_MODELS.size).toBe(107);
   });
 
   it('TASK-1166 — scopes AiProviderConnectionAction + TenantAiOptOut and never widens them to SYSTEM', () => {
@@ -489,6 +491,8 @@ describe('SYSTEM_SHARED_READ_MODELS allow-list', () => {
         'ServiceInstance',
         'ChangelogEntry',
         'AiProviderConnection',
+        // TASK-1188 C-1: SYSTEM-only engine registrations read by every tenant's eligibility check.
+        'InferenceEngine',
         // AiRoutingPolicy's SYSTEM row is the platform-default candidate
         // chain ( Same "tenant row → SYSTEM row" shape as
         // AiTaskDefault; the resolver runs under the caller's own CLS, so

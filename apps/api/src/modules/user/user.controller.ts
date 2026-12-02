@@ -576,6 +576,11 @@ export class UserController {
   @ApiResponse({ status: 200, description: 'Per-item results', type: BulkUserActionResponse })
   async bulkActions(@Body() body: BulkUserActionRequest, @UserAbility() ability?: AppAbility): Promise<BulkUserActionResponse> {
     if (body.action === 'assign-role') {
+      // TASK-1138 AC-4: a machine gets no bulk path to a role, whatever ability it carries. This used to
+      // hold only because the guard discarded a service account's ability; it publishes it now.
+      if (this.cls.get('serviceAccount')) {
+        throw new ForbiddenException('A service account cannot assign roles in bulk; use POST admin/users/:id/roles');
+      }
       if (!ability?.can('manage', 'UserRoleAssignment')) {
         throw new ForbiddenException('You do not have permission to assign roles');
       }

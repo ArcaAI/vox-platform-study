@@ -73,6 +73,10 @@ SOURCE_DIR="${CI_PROJECT_DIR:-$(pwd)}"
 # file for why a plain `kustomize edit set image` on the overlay is not safe).
 # shellcheck source=lib/pin-images.sh
 . "${SOURCE_DIR}/.gitlab/ci/lib/pin-images.sh"
+# build_tags / promote_release_tag: the registry tag rules the
+# cleanup policy depends on (TASK-1189).
+# shellcheck source=lib/image-tags.sh
+. "${SOURCE_DIR}/.gitlab/ci/lib/image-tags.sh"
 
 # The username half of the HTTPS basic-auth pair. GitLab accepts ANY non-empty
 # username alongside a personal or project access token, which is why the
@@ -84,6 +88,10 @@ DEPLOY_TOKEN_USERNAME="${DEPLOY_TOKEN_USERNAME:-gitlab-ci-token}"
 SHORT_SHA=$(echo "$CI_COMMIT_SHA" | cut -c1-8)
 SOURCE_TAG="sha-${SHORT_SHA}"
 
+# ENV_TAG is the promotion's LABEL (commit message, state file). Since
+# TASK-1189 it is pushed to the registry only on prod, where it is the release
+# tag; dev/staging push no per-promote tag (each one would cost a slot in the
+# 5-tag retention). The overlay pins the digest of the build's `sha-<sha8>`.
 case "$DEPLOY_ENV" in
   dev|staging)
     ENV_TAG="${DEPLOY_ENV}-${SHORT_SHA}"
@@ -278,11 +286,10 @@ guard_refuse() {
   # guard exists to remove.
   if [ "${IMAGES_RETAGGED:-no}" = "yes" ]; then
     echo "##  NO MANIFEST WAS PINNED and nothing was pushed to the deployment repo," >&2
-    echo "##  so ${DEPLOY_ENV} still runs what it ran before. The registry tag" >&2
-    echo "##  ${ENV_TAG} WAS already moved onto this commit's images before the" >&2
-    echo "##  race was detected. For dev/staging that tag is sha-specific and" >&2
-    echo "##  unreferenced, so it is inert; for prod it is the release tag and" >&2
-    echo "##  you should check where it points before retrying." >&2
+    echo "##  so ${DEPLOY_ENV} still runs what it ran before. On prod the release" >&2
+    echo "##  tag ${ENV_TAG} WAS already" >&2
+    echo "##  moved onto this commit's images before the race was detected;" >&2
+    echo "##  check where it points before retrying." >&2
   else
     echo "##  NOTHING WAS CHANGED. No image was re-tagged, no manifest was pinned," >&2
     echo "##  nothing was pushed to the deployment repo. ${DEPLOY_ENV} is untouched." >&2
@@ -368,8 +375,13 @@ for svc in $SERVICES; do
     continue
   fi
 
-  echo "  COPY  ${svc}  ${source_ref} (${digest}) → ${image_repo}:${ENV_TAG}"
-  docker buildx imagetools create --tag "${image_repo}:${ENV_TAG}" "${image_repo}@${digest}"
+  release_tag=$(promote_release_tag "$DEPLOY_ENV" "${CI_COMMIT_TAG:-}")
+  if [ -n "$release_tag" ]; then
+    echo "  COPY  ${svc}  ${source_ref} (${digest}) → ${image_repo}:${release_tag}"
+    docker buildx imagetools create --tag "${image_repo}:${release_tag}" "${image_repo}@${digest}"
+  else
+    echo "  PICK  ${svc}  ${source_ref} (${digest})"
+  fi
 
   PROMOTED="${PROMOTED} ${svc}=${digest}"
 done
@@ -420,7 +432,7 @@ apply_image_pins() {
 
   lines_before="$(wc -l < "$kfile")"
   if ! pin_images "$kfile" "$@"; then
-    echo "Pinning ${OVERLAY_PATH} failed — nothing was committed or pushed. The registry tags for ${ENV_TAG} ARE already promoted." >&2
+    echo "Pinning ${OVERLAY_PATH} failed — nothing was committed or pushed (prod: the release tag ${ENV_TAG} WAS already pushed)." >&2
     exit 1
   fi
   echo "  pinned ${#} image(s) in ${OVERLAY_PATH} (${lines_before} → $(wc -l < "$kfile") lines; only images: changed)"
@@ -505,7 +517,7 @@ while :; do
   fi
 
   if [ "$attempt" -ge "$MAX_PUSH_ATTEMPTS" ]; then
-    echo "Push to main rejected ${MAX_PUSH_ATTEMPTS} times — giving up. The registry tags for ${ENV_TAG} ARE already promoted; only the manifest pin is missing, so re-running this job is safe PROVIDED the freshness guard still passes (it re-checks on every run — a newer promotion having landed meanwhile is exactly when re-running is NOT safe, and it will refuse)." >&2
+    echo "Push to main rejected ${MAX_PUSH_ATTEMPTS} times — giving up (prod: the release tag ${ENV_TAG} WAS already pushed); only the manifest pin is missing, so re-running this job is safe PROVIDED the freshness guard still passes (it re-checks on every run — a newer promotion having landed meanwhile is exactly when re-running is NOT safe, and it will refuse)." >&2
     exit 1
   fi
 

@@ -8,6 +8,7 @@ import { AiModelDownloadService } from './ai-model-download.service';
 import { HuggingFaceModelSourceClient } from './huggingface-model-source.client';
 import { ModelPublisherJobsService } from './model-publisher-jobs.service';
 import { publisherCancelFlagsProvider } from './publisher-cancel-flags';
+import { queueRegistration } from '../../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * AiModelDownloadProducerModule — the PRODUCER half of the model publisher
@@ -35,7 +36,7 @@ import { publisherCancelFlagsProvider } from './publisher-cancel-flags';
     CommonServiceModule,
     CoreDatabaseModule,
     AiProviderConnectionServiceModule,
-    BullModule.registerQueue({ name: JobQueue.DownloadAiModel }),
+    BullModule.registerQueue(queueRegistration(JobQueue.DownloadAiModel)),
   ],
   // TASK-1023 D-C — job control (cancel + list) and the Redis cancel flag it sets.
   providers: [AiModelDownloadService, HuggingFaceModelSourceClient, ModelPublisherJobsService, publisherCancelFlagsProvider],

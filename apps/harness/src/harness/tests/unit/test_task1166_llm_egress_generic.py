@@ -2,20 +2,19 @@
 
 The harness stamps `provider_locality` from the resolved model's `deploymentKind` alone, never
 from the provider name, so a model registered from a SYSTEM `openai-compatible` connection
-(`SELF_HOSTED`) is stamped `local` with no list to extend. The judge's direct-transport set is
-unchanged: the judge has no `openai-compatible` transport (`eval/judge/selection.py`), so the id
-is not on it and an unknown transport keeps its Presidio screen.
+(`SELF_HOSTED`) is stamped `local` with no list to extend.
+
+TASK-1188 J2 / C-6 rewrote the judge half of this file. It used to pin
+`LOCAL_DIRECT_TRANSPORTS`, a hardcoded list of engine transport names that made the judge's
+Presidio screen a pass-through. That list is removed: the judge's locality now comes from the
+gateway candidate the same way the stamp does, so these tests pin the candidate rule instead.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from harness.core.llm_egress import (
-    LOCAL_DIRECT_TRANSPORTS,
-    is_local_direct_transport,
-    provider_locality,
-)
+from harness.core.llm_egress import candidate_locality, provider_locality
 
 ENGINES = ("lm-studio", "lmstudio", "ollama", "vllm", "llama-cpp")
 
@@ -29,14 +28,10 @@ class TestEngineRowsUnchanged:
     def test_an_engine_name_alone_produces_no_stamp(self, engine: str) -> None:
         assert provider_locality(engine, None) is None
 
-    def test_the_direct_transport_set_is_unchanged(self) -> None:
-        assert LOCAL_DIRECT_TRANSPORTS == frozenset(
-            {"lm-studio", "lmstudio", "openai_compat", "ollama", "vllm", "llama-cpp", "built-in"}
-        )
-
-    @pytest.mark.parametrize("engine", ENGINES)
-    def test_engine_transports_are_local(self, engine: str) -> None:
-        assert is_local_direct_transport(engine) is True
+    def test_an_engine_candidate_is_local_by_its_deployment_kind(self) -> None:
+        """The judge used to be local by transport name; now only the candidate says so."""
+        assert candidate_locality(None, "SELF_HOSTED") == "local"
+        assert candidate_locality(None, None) is None
 
 
 class TestSystemOpenAICompatible:
@@ -48,5 +43,6 @@ class TestSystemOpenAICompatible:
         """Text then fails closed to cloud — the TASK-1150 rule, for both tiers."""
         assert provider_locality("openai-compatible", None) is None
 
-    def test_it_is_not_a_judge_direct_transport(self) -> None:
-        assert is_local_direct_transport("openai-compatible") is False
+    def test_a_tenant_self_hosted_endpoint_is_local_from_its_candidate(self) -> None:
+        """A tenant's own endpoint is `local` (raw PHI) when the gateway says so (OD 2026-11-04)."""
+        assert candidate_locality("local", "SELF_HOSTED") == "local"

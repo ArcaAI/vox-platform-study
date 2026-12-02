@@ -84,13 +84,45 @@ export const NOTE_BEFORE_FINAL_TTL_SECONDS = 86_400;
  * (`consultation.noteRequest.finalTranscriptWaitSeconds`) has passed. One per consultation.
  */
 export function pendingNoteRequestKey(consultationId: string): string {
-  return `consultation:note-refinalize:pending-request:${consultationId}`;
+  return PENDING_NOTE_REQUEST_KEYS.request(consultationId);
 }
 
 /** BUG-412 — the job ids of every Generate that joined the waiting request (a set). */
 export function pendingNoteRequestJobsKey(consultationId: string): string {
-  return `consultation:note-refinalize:pending-request:jobs:${consultationId}`;
+  return PENDING_NOTE_REQUEST_KEYS.jobs(consultationId);
 }
+
+/**
+ * TASK-1184 W5b (OD-6) — where the waiting note requests live. RECORD and TAKE are atomic over a
+ * consultation's request, its joined job ids AND the one shared due set, so all three carry the
+ * `{pending-request}` hash tag: one Cluster slot. Waiting requests are few and short-lived (bounded
+ * by `consultation.noteRequest.finalTranscriptWaitSeconds`), so one slot is no hot spot.
+ */
+export interface PendingNoteRequestKeys {
+  request(consultationId: string): string;
+  jobs(consultationId: string): string;
+  due: string;
+}
+
+export const PENDING_NOTE_REQUEST_KEYS: PendingNoteRequestKeys = {
+  request: (consultationId) => `consultation:note-refinalize:{pending-request}:${consultationId}`,
+  jobs: (consultationId) => `consultation:note-refinalize:{pending-request}:jobs:${consultationId}`,
+  due: 'consultation:note-refinalize:{pending-request}:due',
+};
+
+/**
+ * W5B-LEGACY-KEYS — the pre-W5b layout. Never written; swept and taken so a request that was
+ * waiting at the deploy still runs exactly once. Delete it (and its uses, grep the tag) one release
+ * after W5b: a request waits at most the bounded final-transcript wait.
+ */
+export const LEGACY_PENDING_NOTE_REQUEST_KEYS: PendingNoteRequestKeys = {
+  request: (consultationId) => `consultation:note-refinalize:pending-request:${consultationId}`,
+  jobs: (consultationId) => `consultation:note-refinalize:pending-request:jobs:${consultationId}`,
+  due: 'consultation:note-refinalize:pending-request:due',
+};
+
+/** Read order for takes and sweeps: W5b first, then W5B-LEGACY-KEYS. */
+export const PENDING_NOTE_REQUEST_LAYOUTS: readonly PendingNoteRequestKeys[] = [PENDING_NOTE_REQUEST_KEYS, LEGACY_PENDING_NOTE_REQUEST_KEYS];
 
 /**
  * The note jobs no run carries — watched until the consultation's note lands or fails
@@ -101,7 +133,7 @@ export function noteJobWatchKey(consultationId: string): string {
 }
 
 /** BUG-412 — the waiting requests by deadline (a sorted set of consultation ids, score = deadline ms). */
-export const PENDING_NOTE_REQUEST_DUE_KEY = 'consultation:note-refinalize:pending-request:due';
+export const PENDING_NOTE_REQUEST_DUE_KEY = PENDING_NOTE_REQUEST_KEYS.due;
 
 /** BUG-412 — the job error a waiting note request that could not run at all settles its job with. */
 export const NOTE_REQUEST_NOT_RUN = 'NOTE_REQUEST_NOT_RUN';

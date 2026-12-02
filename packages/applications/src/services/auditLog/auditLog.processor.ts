@@ -9,11 +9,12 @@ import { IActiveUserContext } from '../../interfaces';
 import { AuditLogEncryptionService } from './auditLog-encryption.service';
 import { QUEUE_CONCURRENCY } from '../baseServices/redis/queue-concurrency';
 import { runJobInContext } from '../baseServices/observability/job-context';
+import { bullmqQueuePrefix } from '../baseServices/redis/connection/bullmq-prefix';
 
 // TASK-993 lane D — concurrency is DECLARED, not inherited. Every processor
 // ran at bullmq's default of 1 because no `@Processor` passed options; the
 // number, and the Prisma-pool budget it fits inside, live in one table.
-@Processor(JobQueue.AuditLog, { concurrency: QUEUE_CONCURRENCY[JobQueue.AuditLog] })
+@Processor(JobQueue.AuditLog, { prefix: bullmqQueuePrefix(JobQueue.AuditLog), concurrency: QUEUE_CONCURRENCY[JobQueue.AuditLog] })
 export class AuditLogProcessor extends WorkerHost {
   private readonly logger = new Logger(AuditLogProcessor.name);
 

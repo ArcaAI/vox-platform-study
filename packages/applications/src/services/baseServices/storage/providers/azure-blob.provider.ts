@@ -10,6 +10,7 @@ import {
   GetObjectParams,
   GetObjectRangeParams,
   IBlobStorageProvider,
+  isStreamPutObjectParams,
   LifecycleRule,
   ListObjectsParams,
   ListObjectsResult,
@@ -20,6 +21,10 @@ import {
   PutObjectParams,
   StorageNotSupportedError,
 } from './IBlobStorageProvider';
+
+/** Block size and parallelism for a streamed `putObject` — bounds its memory to 8 MiB. */
+const STREAM_BLOCK_BYTES = 4 * 1024 * 1024;
+const STREAM_MAX_CONCURRENCY = 2;
 
 /**
  * Construction config for {@link AzureBlobProvider}. Either a full
@@ -104,12 +109,17 @@ export class AzureBlobProvider implements IBlobStorageProvider {
 
   async putObject(params: PutObjectParams): Promise<void> {
     const blockBlobClient = this.client.getContainerClient(params.bucket).getBlockBlobClient(params.key);
-    await this.forContainer(params.bucket, () =>
-      blockBlobClient.uploadData(params.body, {
-        ...(params.contentType ? { blobHTTPHeaders: { blobContentType: params.contentType } } : {}),
-        metadata: params.metadata,
-      }),
-    );
+    const options = {
+      ...(params.contentType ? { blobHTTPHeaders: { blobContentType: params.contentType } } : {}),
+      metadata: params.metadata,
+    };
+    if (isStreamPutObjectParams(params)) {
+      // Staged block upload: at most STREAM_BLOCK_BYTES × STREAM_MAX_CONCURRENCY in memory,
+      // whatever the object size (the SDK defaults are 8 MiB × 5).
+      await this.forContainer(params.bucket, () => blockBlobClient.uploadStream(params.body, STREAM_BLOCK_BYTES, STREAM_MAX_CONCURRENCY, options));
+      return;
+    }
+    await this.forContainer(params.bucket, () => blockBlobClient.uploadData(params.body, options));
   }
 
   async getObject(params: GetObjectParams): Promise<Buffer> {

@@ -17,6 +17,7 @@ import type { ResolvedAgent } from '@arcaai/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AsrAgentResolverService } from '../asr-agent-resolver.service';
 import { GoverningWorkflowAsrReader } from '../governing-workflow-asr';
+import { permissiveAvailabilityFor } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const FIXTURE_PATH = resolve(__dirname, '../../../../../../../tests/contracts/resolved-asr-spec.fixture.json');
 const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf-8')) as Record<string, { input: { agent: ResolvedAgent } }>;
@@ -26,7 +27,7 @@ const TENANT = '50000000-0000-0000-0000-000000000001';
 const CONSULTATION = 'consultation-1';
 
 const agents = { resolve: vi.fn() };
-const credentials = { resolve: vi.fn() };
+const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn() };
 const consultations = { findById: vi.fn() };
 const runs = { findById: vi.fn(), findByRunKey: vi.fn() };
 const definitions = { findById: vi.fn(), findPublishedBySlug: vi.fn() };

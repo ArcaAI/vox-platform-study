@@ -102,6 +102,24 @@ export class SttStreamingUsageSegmentRequest {
   @IsIn([...BYTE_SOURCES])
   @IsOptional()
   byte_source?: ByteSource | null;
+
+  // TASK-1188 P3-OD-2 — the vLLM pool's own MEASURED decode time for this segment and its device,
+  // present only when measured (`to_dict` omits them otherwise).
+  @ApiPropertyOptional({
+    description:
+      "TASK-1188 — the remote engine's own measured decode time on this segment, whole milliseconds (vLLM `x_hope.decode_ms`). A GPU_SECOND " +
+      '(cuda/mps) or CPU_SECOND row on `engine_device`, beside the row `processing_seconds` makes on `device`. Absent when unmeasured.',
+  })
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  engine_ms?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'TASK-1188 — the device `engine_ms` was spent on.', enum: COMPUTE_DEVICES })
+  @IsString()
+  @IsIn([...COMPUTE_DEVICES])
+  @IsOptional()
+  engine_device?: ComputeDevice | null;
 }
 
 /**

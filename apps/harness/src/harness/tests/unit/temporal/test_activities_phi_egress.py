@@ -9,6 +9,9 @@ judge hop is gated: cloud safety, cloud block (whole pass degrades), local (no r
 TASK-1035 removed the ``generate`` half of this file: every ``apps/text`` ``/generate`` call is
 redacted by text itself (see ``test_task1035_activities_egress.py``). The judge stays here because
 it posts to its provider DIRECTLY.
+
+TASK-1188 J2: the judge is local only when its candidate says so (``judge_locality``, from the
+policy); the transport name decides nothing, and an absent locality is cloud.
 """
 
 from __future__ import annotations
@@ -20,7 +23,6 @@ import pytest
 from temporalio.testing import ActivityEnvironment
 
 from harness.core.config import Settings
-from harness.core.llm_egress import is_local_direct_transport
 from harness.eval.config import JudgeConfig, JudgeProvider
 from harness.guards.phi import PhiEgressBlocked
 from harness.temporal import activities
@@ -50,8 +52,8 @@ class _FakeGranite:
 
 
 class _ContractRedactor:
-    """Mirrors ``PhiRedactor.ensure_safe_for_cloud`` (local pass-through; cloud
-    transform/block) without loading a model — records every call."""
+    """Mirrors ``PhiRedactor.ensure_safe_for_cloud`` (cloud transform/block) without loading a
+    model — records every call. The egress screen only calls it for a cloud-bound payload."""
 
     def __init__(self, *, transform: Any = None, block: bool = False) -> None:
         self.calls: list[tuple[str, str]] = []
@@ -60,8 +62,6 @@ class _ContractRedactor:
 
     def ensure_safe_for_cloud(self, text: str, *, provider: str, fail_closed: bool) -> str:
         self.calls.append((text, provider))
-        if is_local_direct_transport(provider):
-            return text
         if self._block:
             raise PhiEgressBlocked(provider=provider, reason="contract block")
         return self._transform(text) if self._transform is not None else text
@@ -92,10 +92,11 @@ def _infer_input(**kw: Any) -> RunInferentialSensorsInput:
         "tenant_id": "11111111-1111-1111-1111-111111111111",
         "note_text": "Patient John Smith stable.",
         "transcript_text": "John Smith has hypertension.",
-        # SYSTEM harness.judge selection (a LOCAL judge here ⇒ the egress
-        # guard redacts only for the cloud SAFETY provider, never for the judge).
+        # SYSTEM harness.judge selection. LOCAL because its candidate says so
+        # (TASK-1188 J2), not because of the transport name.
         "judge_provider": "openai_compat",
         "judge_model": "stub-judge",
+        "judge_locality": "local",
         "citations_map": {"claims": []},
     }
     base.update(kw)
@@ -135,7 +136,9 @@ class TestRunInferentialSensorsPhiEgress:
 
         result = await env.run(
             activities.run_inferential_sensors,
-            _infer_input(note_text="John Smith stable", judge_provider="azure"),
+            _infer_input(
+                note_text="John Smith stable", judge_provider="azure", judge_locality=None
+            ),
         )
 
         # The redactor ran (cloud judge) — but never on the note, and never for a
@@ -168,7 +171,7 @@ class TestRunInferentialSensorsPhiEgress:
         with caplog.at_level(logging.WARNING):
             result = await env.run(
                 activities.run_inferential_sensors,
-                _infer_input(note_text="John Smith", judge_provider="azure"),
+                _infer_input(note_text="John Smith", judge_provider="azure", judge_locality=None),
             )
 
         assert result.degraded is True
@@ -238,6 +241,7 @@ class TestRunInferentialSensorsPhiEgress:
                 note_text=note,
                 transcript_text="Marla Quintrell reports chest pain.",
                 judge_provider="azure",
+                judge_locality="cloud",
                 citations_map={
                     "claims": [
                         {
@@ -266,6 +270,34 @@ class TestRunInferentialSensorsPhiEgress:
         # each is offered to the redactor on the JUDGE's (cloud) transport, never passed
         # through as the safety peer's cleared note. (This one-sentence note is one statement.)
         assert (note, "azure") in redactor.calls
+
+    @pytest.mark.asyncio
+    async def test_an_engine_judge_without_a_candidate_locality_is_pseudonymized(
+        self, env, monkeypatch
+    ):
+        """TASK-1188 J2 fail-closed: `openai_compat` used to be local by NAME. With no
+        candidate locality on the policy the judge premise is redacted like any cloud one."""
+        judge = _StubJudge()
+        redactor = _ContractRedactor(transform=lambda t: t.replace("John Smith", "<PERSON>"))
+        monkeypatch.setattr(activities, "_build_runtime_judge", lambda *a, **k: judge)
+        monkeypatch.setattr(
+            activities, "_safety_screen_client", lambda s, t: _FakeGranite(dimensions={})
+        )
+        monkeypatch.setattr(activities, "get_settings", _infer_settings)
+        monkeypatch.setattr(
+            activities,
+            "get_runtime_judge_config",
+            lambda: JudgeConfig(provider=JudgeProvider.OPENAI_COMPAT),
+        )
+        monkeypatch.setattr(activities, "_phi_redactor", lambda: redactor)
+
+        await env.run(
+            activities.run_inferential_sensors,
+            _infer_input(note_text="John Smith stable", judge_locality=None),
+        )
+
+        assert redactor.calls, "an absent locality must drive the redactor"
+        assert all(provider == "openai_compat" for _, provider in redactor.calls)
 
     def test_the_safety_screen_client_is_the_guardrail_peer_not_an_engine(self):
         """What makes ``safety_provider=None`` legitimate, asserted rather than commented.

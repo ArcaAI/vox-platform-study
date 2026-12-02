@@ -5,6 +5,8 @@ tracking and lifecycle methods, factories that mint UUIDv7 identities, mappers b
 Prisma models, repositories with a fluent query builder, optimistic concurrency, domain events, and
 the NestJS `CoreDatabaseModule` that wires it all together.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ```
 packages/database  ->  packages/domains  ->  packages/applications  ->  apps/api
 ```
@@ -28,7 +30,7 @@ directly — they go through the repositories exported here.
 | `src/common/queryBuilder.ts` | Fluent `QueryBuilder` (`Where`/`OrderBy`/`Take`/`Include`/`ToList`) |
 | `src/common/domainEvent.ts` | `DomainEvent<TProps>` base class |
 | `src/common/field-encryption.ts`, `phi-read-decrypt.ts` | PHI field encryption and decrypt-on-read |
-| `src/entities/generated/core/` | 101 domain entities (one per Prisma model, as counted in this pass) |
+| `src/entities/generated/core/` | 120 domain entities (one per Prisma model, as counted 2026-11-30) |
 | `src/factories/generated/core/` | Static factories (`XxxFactory.CreateXxx`) |
 | `src/mappers/generated/core/` | Entity to Prisma-model mappers |
 | `src/models/generated/core/` | Persistence model classes mirroring Prisma shapes |
@@ -190,6 +192,10 @@ then hand-author the entity, factory, mapper, and repository (follow `AiRoutingP
   INSERT throw and rolls the originating mutation into a 500.
 - `delete(id)` is a real, callable method but is reserved for genuinely immutable cleanup; the
   default for removing a row is `softDelete()`.
+
+## Used by
+
+`@arcaai/applications`, `apps/api`.
 
 ## Related
 

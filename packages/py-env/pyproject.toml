@@ -38,7 +38,12 @@ where = ["src"]
 hope_env = ["py.typed"]
 
 [project.optional-dependencies]
-dev = ["pytest>=9.0.2", "pytest-asyncio>=1.3.0", "ruff>=0.16.3", "mypy>=2.3.1"]
+# TASK-1184 W1 — `hope_env.redis_connection` (the Redis connection spec + role
+# factories). An EXTRA, not a base dependency: the vLLM image ships without redis
+# and `import hope_env` must keep working there; the root package never imports it.
+# Every service that uses the module already declares `redis>=8.1.0,<9.0` itself.
+redis = ["redis>=8.1.0,<9.0"]
+dev = ["redis>=8.1.0,<9.0", "pytest>=9.0.2", "pytest-asyncio>=1.3.0", "ruff>=0.16.3", "mypy>=2.3.1"]
 
 [tool.ruff]
 line-length = 100

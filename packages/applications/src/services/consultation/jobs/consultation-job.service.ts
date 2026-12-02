@@ -7,7 +7,7 @@ import { ConsultationProcessing, ConsultationRepository, JobQueue } from '@arcaa
 import { IRedisCacheService } from '../../baseServices/redis';
 import { RedisSubscriberService } from '../../stt/realtime/redisSubscriber.service';
 import { HarnessGatewayService } from '../harness/harness-gateway.service';
-import { noteJobWatchKey, pendingNoteRequestKey } from '../workflow-dispatch/encounter-refinalize';
+import { noteJobWatchKey, PENDING_NOTE_REQUEST_LAYOUTS } from '../workflow-dispatch/encounter-refinalize';
 import { GeneratePreSummaryJobPayload, ConsultationJobStatus, JobResponse, JobStatusResponse } from './dto';
 import { JobIdempotencyService } from './job-idempotency.service';
 import type { IdempotencyScope } from './job-idempotency.service';
@@ -236,7 +236,10 @@ export class ConsultationJobService implements IConsultationJobService {
       if (!consultation || consultation.processing !== ConsultationProcessing.FAILED) return null;
       const failedAt = consultation.processingUpdatedAt ? new Date(consultation.processingUpdatedAt).getTime() : NaN;
       if (!(failedAt > status.createdAt.getTime())) return null;
-      if (await this.cacheService.get(pendingNoteRequestKey(status.consultationId))) return null;
+      // W5b layout or W5B-LEGACY-KEYS: either one means a request is still waiting.
+      for (const layout of PENDING_NOTE_REQUEST_LAYOUTS) {
+        if (await this.cacheService.get(layout.request(status.consultationId))) return null;
+      }
       const watched = await this.cacheService.eval(WATCHED_SCRIPT, 1, noteJobWatchKey(status.consultationId), status.jobId);
       if (Number(watched) !== 1) return null;
       await this.notifyFailed(status.jobId, consultation.processingReason || 'NOTE_GENERATION_FAILED');

@@ -26,6 +26,7 @@ export class AiProviderConnection extends BaseTenantDataModel {
   public tpmLimit: number | null;
   public timeoutS: number | null;
   public providerType: string | null;
+  public limitedToTenants: string[];
   public healthStatus: string;
   public healthCheckedAt: Date | null;
   public healthDetail: JsonValue | null;
@@ -38,6 +39,10 @@ export class AiProviderConnection extends BaseTenantDataModel {
   public models: Models.AiModel[] | undefined;
   @VirtualDbProperty()
   public tenantOptOuts: Models.TenantAiOptOut[] | undefined;
+  @VirtualDbProperty()
+  public engine: Models.InferenceEngine | undefined;
+  @VirtualDbProperty()
+  public spendCaps: Models.ProviderSpendCap[] | undefined;
 
   constructor(data: AiProviderConnection & BaseTenantDataModel) {
     super(data);
@@ -59,6 +64,7 @@ export class AiProviderConnection extends BaseTenantDataModel {
     this.tpmLimit = data.tpmLimit;
     this.timeoutS = data.timeoutS;
     this.providerType = data.providerType;
+    this.limitedToTenants = data.limitedToTenants;
     this.healthStatus = data.healthStatus;
     this.healthCheckedAt = data.healthCheckedAt;
     this.healthDetail = data.healthDetail;
@@ -68,5 +74,7 @@ export class AiProviderConnection extends BaseTenantDataModel {
     this.routingPolicies = data.routingPolicies;
     this.models = data.models;
     this.tenantOptOuts = data.tenantOptOuts;
+    this.engine = data.engine;
+    this.spendCaps = data.spendCaps;
   }
 }

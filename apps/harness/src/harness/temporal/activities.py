@@ -883,13 +883,20 @@ def _build_runtime_judge(
     return build_judge_client(config)
 
 
-def _judge_attribution(tenant_id: str, credential: ProviderCredential) -> JudgeAttribution:
-    """TASK-1150 — who the judge's attempt rows belong to. Outside an activity, no run id."""
+def _judge_attribution(
+    tenant_id: str, credential: ProviderCredential, locality: str | None = None
+) -> JudgeAttribution:
+    """TASK-1150 — who the judge's attempt rows belong to. Outside an activity, no run id.
+
+    TASK-1188 J2: ``locality`` is the judge candidate's, as the gateway resolved it.
+    """
     try:
         run_id = activity.info().workflow_run_id
     except RuntimeError:
         run_id = None
-    return JudgeAttribution(tenant_id=tenant_id, request_id=run_id, funding=credential.funding)
+    return JudgeAttribution(
+        tenant_id=tenant_id, request_id=run_id, funding=credential.funding, locality=locality
+    )
 
 
 def _safety_screen_client(settings: Settings, tenant_id: str) -> GuardrailSafetyScreen:
@@ -3103,16 +3110,14 @@ async def _run_atomic_fact_sensor(
         # Resolve the weight path inside the ACTIVITY (never
         # the workflow: no determinism impact, `workflows.py` untouched). The
         # control plane wins; env is the fallback, so behaviour is unchanged
-        # until the effective-config `modelWeights` key appears.
-        from harness.models.source_resolver import (
-            ModelSourceConfig,
-            resolve_atomic_fact_model_path,
-        )
+        # until the effective-config `modelWeights` key appears. TASK-1188 P2-OD-6: only the
+        # published models-bucket path is read; nothing is downloaded here, and a named weight
+        # missing from the mount raises into the degrade below with its reason.
+        from harness.models.source_resolver import resolve_atomic_fact_model_path
 
         model_path = await resolve_atomic_fact_model_path(
             getattr(settings, "effective_config_client", None),
             env_path=settings.atomic_fact_model_path,
-            config=ModelSourceConfig(cache_dir=settings.atomic_fact_model_cache_dir),
         )
         # Call the incumbent single-arg form unless the control plane actually
         # supplied a path, so existing one-arg test doubles keep working and the
@@ -3215,7 +3220,7 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
     # Enforce the fail-closed PHI egress guard before any cloud judge/Granite
     # call — redact the Granite-screened note (safety provider) and the judge premise
     # (transcript + per-claim hypotheses/evidence + knowledge chunks, judge provider).
-    # Local providers (the default) are an identity no-op. A fail-closed block degrades
+    # A judge whose candidate is `local` is an identity no-op. A fail-closed block degrades
     # the whole inferential pass (reduced assurance) rather than raising into the loop —
     # the inferential degrade contract — so an unverifiable note never auto-PASSes.
     # Resolve the (possibly offloaded) note / transcript / chunk texts
@@ -3267,6 +3272,9 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
                 citations_map=payload.citations_map,
                 knowledge_chunks=knowledge_chunks_in,
                 judge_provider=judge_provider,
+                # TASK-1188 J2 — the judge candidate's own locality (policy snapshot); absent
+                # ⇒ cloud, so the premise is pseudonymized unless the gateway said `local`.
+                judge_locality=payload.judge_locality,
                 # `None` = NO EGRESS TARGET, so the note passes through UNREDACTED. On a
                 # PHI boundary that literal has to be earned, not assumed, and the reason
                 # is stronger than "guardrail owns its own posture": the outbound screen
@@ -3309,6 +3317,7 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
             citations_map={"claims": build_statement_claims(note_text_in, headings=plan_headings)},
             knowledge_chunks={},
             judge_provider=judge_provider,
+            judge_locality=payload.judge_locality,
             safety_provider=None,
             phi_enabled=payload.phi_enabled,
             phi_fail_closed=payload.phi_fail_closed,
@@ -3375,7 +3384,10 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
                 credential=judge_credential,
                 reasoning=resolve_judge_reasoning(await _config_snapshot()),
             )
-            attribute_judge(judge, _judge_attribution(payload.tenant_id, judge_credential))
+            attribute_judge(
+                judge,
+                _judge_attribution(payload.tenant_id, judge_credential, payload.judge_locality),
+            )
         except Exception as exc:  # noqa: BLE001 — un-buildable judge degrades, never raises
             reason = f"inferential judge unavailable: {exc}"
             degraded = [

@@ -15,6 +15,7 @@ import { QuotaExceededException } from '@arcaai/exceptions';
 import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { ProviderVetoedException } from '../../ai-provider-connection/provider-vetoed.exception';
 import { TEXT_SPEC_CACHE_TTL_MS, TextAgentResolverService } from '../text-agent-resolver.service';
+import { permissiveAvailabilityFor } from '../../ai-model/__tests__/permissive-model-gate';
 
 // A plain customer tenant. NOT `50000000-…` ("Global"): that is a RESERVED id — the
 // platform-admin playground tenant — and a cascade test whose caller is a reserved tenant
@@ -91,7 +92,7 @@ const platformClone = (): ResolvedAgent =>
 
 const agents = { resolve: vi.fn() };
 const assignments = { resolve: vi.fn() };
-const credentials = { resolve: vi.fn() };
+const credentials = { availabilityFor: permissiveAvailabilityFor(), resolve: vi.fn() };
 const versions = { resolveVersion: vi.fn() };
 const OTHER_TENANT = '6a1d2c3b-0000-4000-8000-000000000002';
 
@@ -150,7 +151,7 @@ describe('TextAgentResolverService.resolve — the primary', () => {
       { 'platform-summarization': platformClone() },
       agent({ models: [model({ slug: 'azure-gpt', provider: 'azure', sourceUri: 'gpt-5.4-mini' })] }),
     );
-    const spec = await make(false).resolve({ tenantId: TENANT });
+    const spec = await make().resolve({ tenantId: TENANT });
     expect(spec.primary.provider).toBe('azure-openai');
     expect(spec.primary.model).toBe('gpt-5.4-mini');
   });
@@ -413,7 +414,9 @@ describe('TextAgentResolverService.resolve — funding is derived per candidate 
     expect(spec2.primary.providerOverride).toBeUndefined();
   });
 
-  it('without TASK-862’s resolver wired, the agent resolver’s own providerOverride / fundingTier serve the primary', async () => {
+  // TASK-1188 Phase 2 follow-up — this used to serve the agent resolver's own providerOverride. With
+  // no credential resolver there is no eligibility gate either, and an unwired gate now fails closed.
+  it('without TASK-862’s resolver wired, nothing is served: 503 ELIGIBILITY_GATE_UNAVAILABLE', async () => {
     bySlug(
       { 'platform-summarization': platformClone() },
       agent({
@@ -422,8 +425,10 @@ describe('TextAgentResolverService.resolve — funding is derived per candidate 
         fundingTier: 'tenant',
       }),
     );
-    const spec = await make(false).resolve({ tenantId: TENANT });
-    expect(spec.primary).toMatchObject({ fundingTier: 'tenant', providerOverride: { provider: 'azure', api_key: 'k' } });
+    await expect(make(false).resolve({ tenantId: TENANT })).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'ELIGIBILITY_GATE_UNAVAILABLE' },
+    });
   });
 });
 

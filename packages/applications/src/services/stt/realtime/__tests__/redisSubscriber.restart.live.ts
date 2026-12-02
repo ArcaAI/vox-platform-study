@@ -20,6 +20,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { sseFromRedisChannel } from '../../../../common/sse/redis-channel-sse';
 import type { IConfigService } from '../../../baseServices/_meta/config';
 import { RedisSubscriberService } from '../redisSubscriber.service';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 const REDIS_IMAGE = 'redis:8-alpine';
 const PASSWORD = process.env.REDIS_RESTART_PASSWORD ?? 'test_redis_pass';
@@ -88,7 +89,7 @@ describe.skipIf(!dockerAvailable())('RedisSubscriberService across a real Redis 
   const newService = () =>
     new RedisSubscriberService({
       isRedisConfigured: () => true,
-      getRedisConfig: () => ({ host: '127.0.0.1', port, password: PASSWORD }),
+      getRedisConnectionSpec: () => standaloneRedisSpec({ host: '127.0.0.1', port, password: PASSWORD }),
     } as unknown as IConfigService);
 
   /** One SSE stream as a caller builds it. Returns what it has received, heartbeats left out. */
@@ -120,8 +121,20 @@ describe.skipIf(!dockerAvailable())('RedisSubscriberService across a real Redis 
     } else {
       port = await freePort();
       docker(
-        'run', '-d', '--name', CONTAINER, '-p', `127.0.0.1:${port}:6379`, REDIS_IMAGE,
-        'redis-server', '--requirepass', PASSWORD, '--appendonly', 'no', '--save', '',
+        'run',
+        '-d',
+        '--name',
+        CONTAINER,
+        '-p',
+        `127.0.0.1:${port}:6379`,
+        REDIS_IMAGE,
+        'redis-server',
+        '--requirepass',
+        PASSWORD,
+        '--appendonly',
+        'no',
+        '--save',
+        '',
       );
     }
     await startRedis();

@@ -14,8 +14,11 @@ retired from every ``/generate`` call; what the harness still owes text is what 
 * :func:`egress_counts` — the response's ``egress`` object, copied as COUNTS only.
 
 The judge is the one LLM hop that does NOT go through ``/generate`` (it posts to its provider
-directly), so its Presidio screen stays; :func:`is_local_direct_transport` is its local set, as
-code — the env allowlist ``HARNESS_PHI_LOCAL_PROVIDERS`` is gone (no configuration in env).
+directly), so its Presidio screen stays. TASK-1188 J2 / C-6: whether that hop is local is the
+gateway candidate's own answer — :func:`candidate_locality` over the candidate's ``locality`` and
+``deploymentKind`` — never a transport name. The hardcoded ``LOCAL_DIRECT_TRANSPORTS`` list (and
+the env allowlist ``HARNESS_PHI_LOCAL_PROVIDERS`` before it) is gone; an absent or unknown
+locality is cloud.
 
 Pure, total and dependency-free. Never logs a value.
 """
@@ -27,9 +30,8 @@ from typing import Any, Literal
 
 __all__ = [
     "KNOWN_PHI_MAX_ITEMS",
-    "LOCAL_DIRECT_TRANSPORTS",
+    "candidate_locality",
     "egress_counts",
-    "is_local_direct_transport",
     "known_phi_from",
     "locality_from_deployment_kind",
     "provider_locality",
@@ -69,14 +71,6 @@ _IDENTITY_KEY_LABELS: dict[str, str] = {
 _PERSON_CONTAINERS = frozenset({"patient", "clinician", "doctor", "practitioner"})
 _PERSON_NAME_KEYS = frozenset({"name", "fullname", "displayname"})
 
-#: Transports the judge reaches DIRECTLY that are self-hosted engines: `ENGINE_SERVED_PROVIDERS`
-#: (`ai-provider-connection/constants.ts` — `ollama` included, owner decision 2026-08-20) plus the
-#: judge's own OpenAI-compatible transport name and the platform `built-in` sentinel. This is the
-#: former `HARNESS_PHI_LOCAL_PROVIDERS` default, moved from env into code.
-LOCAL_DIRECT_TRANSPORTS = frozenset(
-    {"lm-studio", "lmstudio", "openai_compat", "ollama", "vllm", "llama-cpp", "built-in"}
-)
-
 _EGRESS_FIELDS = (
     "locality",
     "detected",
@@ -92,6 +86,24 @@ def locality_from_deployment_kind(kind: Any) -> Locality | None:
     if not isinstance(kind, str) or not kind:
         return None
     return _DEPLOYMENT_KIND_LOCALITY.get(kind.strip().upper())
+
+
+def candidate_locality(locality: Any, deployment_kind: Any) -> Locality | None:
+    """The locality the gateway resolved for ONE candidate, or ``None`` when it said nothing.
+
+    ``locality`` is the candidate's explicit ``local``/``cloud``; ``deployment_kind`` its
+    ``AiModel.deploymentKind``. When both are known and disagree the answer is ``cloud``
+    (fail closed). ``None`` means "unknown", which every caller treats as cloud.
+    """
+    explicit = locality.strip().lower() if isinstance(locality, str) else None
+    answers = {
+        answer
+        for answer in (explicit, locality_from_deployment_kind(deployment_kind))
+        if answer in ("local", "cloud")
+    }
+    if "cloud" in answers:
+        return "cloud"
+    return "local" if answers else None
 
 
 def provider_locality(provider: str | None, deployment_kind: Any) -> dict[str, Locality] | None:
@@ -156,8 +168,3 @@ def egress_counts(egress: Any) -> dict[str, Any] | None:
         return None
     counts = {field: egress[field] for field in _EGRESS_FIELDS if field in egress}
     return counts or None
-
-
-def is_local_direct_transport(transport: str | None) -> bool:
-    """Whether a DIRECT (non-``/generate``) LLM transport is a self-hosted engine."""
-    return isinstance(transport, str) and transport in LOCAL_DIRECT_TRANSPORTS

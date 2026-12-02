@@ -1,9 +1,11 @@
 # Research Report: MLflow + vLLM + MinIO for On-Prem LLM Inference (k8s)
 
+> Status: research, not adopted as written; the serving model is `hope-v2-deployment` `docs/model-bucket-and-serving.md` and `docs/architecture/vllm-whisper-serving.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-09-01
 **Topic**: Is MLflow-as-registry + vLLM-as-server + MinIO-as-weight-store worth it for on-prem k8s inference?
 **Scope**: Verdict, measured evidence, best practices, and deployment instructions for the HOPE homelab (k3s on VM 200, MinIO on VM 402)
-**Evidence**: Built and measured end to end — see [TASK-836](../../implementation/TASK-836-MLflow-Registry-vLLM-Metal/README.md) and [TASK-835](../../implementation/TASK-835-S3-Mounted-Model-Store/README.md)
+**Evidence**: Built and measured end to end — see [TASK-836](../../archive/TASK-836-MLflow-Registry-vLLM-Metal/README.md) and [TASK-835](../../archive/TASK-835-S3-Mounted-Model-Store/README.md)
 
 ---
 
@@ -500,4 +502,4 @@ Stated plainly, so nobody over-reads it:
 - [MLflow Model Registry](https://mlflow.org/docs/latest/ml/model-registry/)
 - [Production-Grade LLM Inference at Scale with KServe, llm-d, and vLLM](https://llm-d.ai/blog/production-grade-llm-inference-at-scale-kserve-llm-d-vllm)
 - [vLLM Kubernetes: Model Loading & Caching Strategies (DigitalOcean)](https://www.digitalocean.com/community/conceptual-articles/vllm-kubernetes-model-loading-caching-strategies)
-- Internal: [TASK-835](../../implementation/TASK-835-S3-Mounted-Model-Store/README.md), [TASK-836](../../implementation/TASK-836-MLflow-Registry-vLLM-Metal/README.md)
+- Internal: [TASK-835](../../archive/TASK-835-S3-Mounted-Model-Store/README.md), [TASK-836](../../archive/TASK-836-MLflow-Registry-vLLM-Metal/README.md)

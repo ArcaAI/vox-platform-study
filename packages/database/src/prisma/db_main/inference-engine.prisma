@@ -1,0 +1,68 @@
+// ============================================================================
+// TASK-1188 C-1 (P2-OD-1) — INFERENCE ENGINE REGISTRATION
+// ============================================================================
+// One SYSTEM configuration row per engine instance or endpoint the platform
+// runs (vLLM pool, LM Studio, stt, tts, nlp, guardrail, text, an external
+// OpenAI-compatible endpoint). CONFIGURATION, not content: never cloned into a
+// tenant, never tenant-owned — every row carries tenantId = SYSTEM.
+//
+// Registering an engine creates and OWNS its SYSTEM self-hosted
+// `AiProviderConnection` (TASK-1166 slug rows), so `AiModel.sourceConnectionId`
+// keeps working unchanged. Consoles list only registered rows (OD-7).
+//
+// `engineType`, `mode` and `status` are plain TEXT governed by constants in
+// @arcaai/applications (the `service` / `providerType` convention on
+// AiProviderConnection), so a new engine type costs no DDL.
+// ============================================================================
+
+model InferenceEngine {
+  // meta fields
+  metaData Json?  @map("_metadata") @db.JsonB
+  version  Int    @default(1) @map("_version")
+  id       String @id @default(uuid(7))
+
+  // multi tenant fields (always SYSTEM)
+  tenantId String
+
+  // core fields
+  // Identity, `^[a-z0-9][a-z0-9-]{1,62}$`, IMMUTABLE after create.
+  slug            String
+  name            String?
+  // vllm | lmstudio | ollama | llama-cpp | stt | tts | nlp | guardrail | text | external-openai-compatible
+  engineType      String
+  // Capability keys the engine serves (PROVIDER_SERVICES vocabulary: llm | stt | tts | embeddings | ...).
+  servedTasks     String[]
+  // Artifact formats the engine can load; a registration outside this list is refused (B2).
+  acceptedFormats AiModelFormat[]
+  // placed (platform-deployed workload) | external (an endpoint URL the platform does not deploy)
+  mode            String
+  // `{ path, expectStatus }` only — never a credential.
+  healthProbe     Json?           @db.JsonB
+  // REGISTERED | HEALTHY | DEGRADED | RETIRED. HEALTHY/DEGRADED are written only by
+  // the scheduled probe (P2-OD-3); RETIRED is an admin act.
+  status          String          @default("REGISTERED")
+  statusChangedAt DateTime?
+  // `{ errorClass, httpStatus, consecutiveFailures }` only, never a message, URL or body.
+  statusDetail    Json?           @db.JsonB
+  // The SYSTEM self-hosted connection this engine owns (1:1).
+  connectionId    String          @unique
+
+  // resource status fields
+  resourceStatus          ResourceStatusType @default(ENABLED)
+  resourceStatusUpdatedAt DateTime?
+  resourceStatusUpdatedBy String?
+
+  // audit fields
+  createdBy String?  @default("60000000-0000-0000-0000-000000000000")
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // relations
+  connection AiProviderConnection @relation("InferenceEngineConnection", fields: [connectionId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, slug], map: "InferenceEngine_tenant_slug_key")
+  @@index([tenantId], name: "InferenceEngine_tenantId_idx")
+  @@index([engineType], name: "InferenceEngine_engineType_idx")
+  @@schema("core")
+}

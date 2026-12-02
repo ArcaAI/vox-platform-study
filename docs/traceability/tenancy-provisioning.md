@@ -7,14 +7,14 @@ control plane** (the typed catalog / registry / effective-config facade layered 
 settings-control-plane row that never had a legacy home (the Wave-1 P1 gap: `settings-catalog`
 shares `/admin/settings` with row-30 `global-setting` and needed its own row + disambiguation).
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f
+
 Route paths are relative to the global prefix `/api/v1`. Test shorthand is defined in
 [`index.md`](./index.md#test-location-shorthand). `—` means verified-absent.
 
 The raw global-settings store + secrets (legacy row **30**, `global-setting`) is migrated in
 [`platform-ops.md`](./platform-ops.md) (PO2); TP6 below documents the typed control plane over
-it and disambiguates the shared `/admin/settings` base. The tenant pipeline-template resync
-route (`admin/tenants/:id/pipelines/resync`, physically on the `tenant` module) is a
-transcription concern and is migrated in [`transcription.md`](./transcription.md).
+it and disambiguates the shared `/admin/settings` base.
 
 ## Capabilities
 
@@ -25,7 +25,7 @@ transcription concern and is migrated in [`transcription.md`](./transcription.md
 | App / service | `apps/api` |
 | Key modules | `apps/api/src/modules/tenant` (`tenant.controller.ts`, `my-tenant.controller.ts`, `tenant-provision.controller.ts`); `packages/applications/src/services/tenant` (`tenant.service.ts`) |
 | Prisma models | `Tenant` (`db_main/tenant.prisma`); `Tag` (`db_main/tag.prisma`, via `:id/tags`) |
-| Key API endpoints | `@Controller('admin/tenants')` (class `@CanAny(['manage','Tenant'],['update','Tenant'])`): `POST ''`, `GET ''`, `GET user/:userId`, `GET :id`, `GET code-name/:code-name`, `PATCH :id`, `DELETE :id`, `GET :id/usage`, `POST :id/{suspend,archive,restore}` (each `@CanManage('Tenant')`), `GET/PUT :id/tags`, `GET configs/:identifier`, `PATCH configs/:identifier`. `@Controller('admin/tenants')` `TenantProvisionController`: `POST provision` (`@CanManage('Tenant')`). Self-service `@Controller('tenant')` (`@Authorize()`): `GET me`, `GET me/config`, `PATCH me/config` (`@Authorize(['update','Tenant'])`) |
+| Key API endpoints | `@Controller('admin/tenants')` (class `@CanAny(['manage','Tenant'],['update','Tenant'])`): `POST ''`, `GET ''`, `GET user/:userId`, `GET :id`, `GET code-name/:code-name`, `PATCH :id`, `DELETE :id`, `GET :id/usage`, `POST :id/{suspend,archive,restore}` (each `@CanManage('Tenant')`), `GET/PUT :id/tags`, `GET configs/:identifier`, `PATCH configs/:identifier`. `@Controller('admin/tenants')` `TenantProvisionController`: `POST provision` (`@CanManage('Tenant')`). Self-service `@Controller('tenants/me')` (`MyTenantController`): `GET tenants/me`, `GET tenants/me/config`, `PATCH tenants/me/config` (`update:Tenant`) |
 | Console | `apps/admin-console` feature `tenants` (`tenants-list-screen`, `tenant-detail-screen`, `create-tenant-dialog`, `tenant-lifecycle-dialogs`, `tenant-usage-tab`, `tenant-tags-tab`); routes `/tenants`, `/tenants/[id]` (tier 10–19, global) |
 | Tests | unit(app): `tenant/__tests__/*` (`tenant.service`, `tenant.service.lifecycle`, `tenant.service.mass-assignment`, `tenant.service.audit-scrub*`, `tenant.service.locked-runtime`, `tenantKey`, `createTenant.request`); unit(api): `tenant/__tests__/tenant-provision.controller.test.ts`; unit(console): `tenants/components/__tests__/{tenants-list-screen,tenant-detail-screen,create-tenant-dialog}.test.tsx`, `tenants/api/__tests__/*`; e2e: `tenants.spec.ts`, `tenant-detail-contract.spec.ts`, `tenant-dashboard-sources.spec.ts`, `tenant-data-model-contract.spec.ts`, `tenant-access-control.spec.ts` |
 
@@ -47,7 +47,7 @@ transcription concern and is migrated in [`transcription.md`](./transcription.md
 | App / service | `apps/api` |
 | Key modules | `apps/api/src/modules/entitlements` (`entitlements-admin.controller.ts`, `my-entitlements.controller.ts`); `packages/applications/src/services/entitlements` (`entitlements.service.ts`, `entitlements-lifecycle.service.ts`, `enforcement.ts`, `resolve-entitlements.ts`, `model-access.ts`), `packages/applications/src/services/metering` (`metering.service.ts`) |
 | Prisma models | `PlanEntitlement`, `TenantEntitlement`, `TenantUsageMeter` (`db_main/entitlement.prisma`) |
-| Key API endpoints | `@Controller('admin/entitlements')` (class `@Authorize(['manage','all'])` — SUPER_ADMIN): `GET/PUT enabled`, `GET plans`, `GET plans/:plan`, `PATCH plans/:plan`, `GET tenants/:tenantId`, `GET/PUT/DELETE tenants/:tenantId/override`, `POST tenants/:tenantId/downgrade` (`POST trial-expiry/run` removed by TASK-1167). `@Controller('entitlements')`: `GET me` (`@Authorize(['read','Tenant'])`) |
+| Key API endpoints | `@Controller('admin/entitlements')` (class `@Authorize(['manage','all'])` — SUPER_ADMIN): `GET/PUT enabled`, `GET plans`, `GET plans/:plan`, `PATCH plans/:plan`, `GET tenants/:tenantId`, `GET/PUT/DELETE tenants/:tenantId/override`, `POST tenants/:tenantId/downgrade` (`POST trial-expiry/run` removed by [TASK-1167](../archive/TASK-1167-Remove-Trial-Plan/README.md)). `@Controller('tenants/me')` (`MyEntitlementsController`): `GET tenants/me/entitlements` (`read:Tenant`) |
 | Console | `apps/admin-console` feature `entitlements` (`entitlements-screen`, `plan-edit-dialog`, `tenant-override-panel`); route `/entitlements` (tier 10–19, global) |
 | Tests | unit(app): `entitlements/__tests__/*` (`entitlements.service`, `entitlements-lifecycle.service`, `enforcement`, `resolve-entitlements`, `model-access`, `rate-limit-plan`), `metering/__tests__/{metering.service,metering-window}.test.ts`; unit(console): `entitlements/components/__tests__/entitlements-screen.test.tsx`; e2e: `super-admin-backend-backlog.spec.ts` (partial) |
 
@@ -58,7 +58,7 @@ transcription concern and is migrated in [`transcription.md`](./transcription.md
 | App / service | `apps/api` |
 | Key modules | `apps/api/src/modules/user` (`user.controller.ts`; `controllers/{user-roles,user-departments,user-departments-me,user-settings,user-preferences}.controller.ts`; `user-export.service.ts`); `packages/applications/src/services/user` |
 | Prisma models | `User`, `UserSettings`, `UserProfile`, `UserMedia`, `UserDepartment` (`db_main/user.prisma`) |
-| Key API endpoints | `@Controller('admin/users')`: `POST ''`, `GET ''`, `GET export`, `GET :id`, `GET tenant/:tenantId`, `PATCH :id`, `PATCH :id/status`, `DELETE :id`, `DELETE bulk`, `POST bulk-actions`, `GET :id/api-keys`, `GET :id/settings`, `PATCH :id/settings/:namespace/:key`, `POST :id/reset-password`, `GET/POST :id/roles`, `DELETE :id/roles/:assignmentId`, `GET/PATCH :id/profile`, `GET :id/voice-profiles`, `PATCH :id/departments`. Self-service `@Controller('user/me/settings')`, `@Controller('user/me/preferences')`, `@Controller('user/me/departments')` |
+| Key API endpoints | `@Controller('admin/users')`: `POST ''`, `GET ''`, `GET export`, `GET :id`, `GET tenant/:tenantId`, `PATCH :id`, `PATCH :id/status`, `DELETE :id`, `DELETE bulk`, `POST bulk-actions`, `GET :id/api-keys`, `GET :id/settings`, `PATCH :id/settings/:namespace/:key`, `POST :id/reset-password`, `GET/POST :id/roles`, `DELETE :id/roles/:assignmentId`, `GET/PATCH :id/profile`, `GET :id/voice-profiles`, `PATCH :id/departments`. Self-service `@Controller('users/me/settings')` (`GET`, `PATCH {namespace}/{key}`), `@Controller('users/me/preferences')` (`GET`, `PATCH`), `@Controller('users/me/departments')` (`GET`) |
 | Console | `apps/admin-console` feature `users` (`users-list-screen`, `user-detail-screen` + `user-{roles,departments,settings,profile,security}-tab`, `create-user-dialog`, `user-action-dialogs`); routes `/users`, `/users/[id]` (tier 20–29, shared) |
 | Tests | unit(app): `user/__tests__/*` (user service suite); unit(api): `user/__tests__/{user.controller,user-export.service}.test.ts`, `user/controllers/__tests__/{user-roles,user-departments-me,user-settings}.controller.test.ts`; unit(console): `users/components/__tests__/{users-list-screen,user-detail-screen}.test.tsx`; e2e: `users-management-contract.spec.ts`, `users-backend-backlog.spec.ts`, `users-bulk-role-export.spec.ts` |
 
@@ -67,7 +67,7 @@ transcription concern and is migrated in [`transcription.md`](./transcription.md
 | Field | Value |
 |---|---|
 | App / service | `apps/api` |
-| Key modules | `apps/api/src/modules/department` (`department.controller.ts`); `packages/applications/src/services/department` (`department.service.ts`, `department-prompt-config.service.ts`, `department-users.service.ts`) |
+| Key modules | `apps/api/src/modules/department` (`department.controller.ts`); `packages/applications/src/services/department` (`department.service.ts`) |
 | Prisma models | `Department` (`db_main/department.prisma`); `UserDepartment` (membership) |
 | Key API endpoints | `@Controller('admin/departments')` (class `@CanManage('Department')`): `POST ''`, `GET ''`, `GET roots`, `GET :id`, `GET code/:code`, `GET :id/children`, `PATCH :id`, `PATCH :id/prompt-config` (`@Authorize(['manage','Department'])`), `DELETE :id`, `GET :id/users`. `PATCH :id/prompt-config` binds a department's prompt configuration — the prompt-template side is documented in [`summarization.md`](./summarization.md) |
 | Console | `apps/admin-console` feature `departments` (`departments-screen`, `department-detail`, `department-hierarchy-panel`, `department-members-panel`, `department-prompt-config-panel`); route `/departments` (tier 30–49, tenant-scoped) |
@@ -93,8 +93,5 @@ persists overrides into `GlobalSetting`. It shares the `/admin/settings` base wi
 
 - **`/admin/settings` is shared by two capabilities.** The raw KV + secrets store (`global-setting`, legacy row 30) lives in [`platform-ops.md`](./platform-ops.md) (PO2); the typed control plane (`settings-catalog` + `settings-registry-write` + effective-config) is TP6 here. They mount on the same base path but are distinct controllers; overrides written through the registry persist into `GlobalSetting`.
 - **Password reset is NOT in this domain.** The `user` module also hosts `forgot-password.controller.ts` (`@Controller('auth')`) and `password-reset.controller.ts` (`@Controller('users/password-reset')`), plus `admin/users/:id/reset-password`; the forgot-password / reset flow is legacy row 8, migrated in [`auth-identity.md`](./auth-identity.md). TP4 records the user-management surface only.
-- **Tenant pipeline resync (formerly a transcription concern) was retired by TASK-1006.** `tenant-pipeline-resync.controller.ts` (`POST admin/tenants/:id/pipelines/resync`) sat on the `tenant` module physically but governed ASR pipeline-template propagation — see the retirement note in [`transcription.md`](./transcription.md#r4r5r6--asr-pipeline-registry-template-governance-tenant-stt-fallbackbyok--retired-task-1006).
 - **Department prompt-config crosses into summarization.** `PATCH admin/departments/:id/prompt-config` is on the department controller (TP5) but binds prompt templates; the template governance side is in [`summarization.md`](./summarization.md).
 - **No dedicated department e2e.** TP5 relies on unit(app) + unit(console); department behavior is exercised only incidentally by the tenant/users e2e suites.
-
-Last verified: 2026-07-22

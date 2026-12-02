@@ -107,12 +107,11 @@
 # ── Docker build template ───────────────────────────────────────────────────
 # Image versioning: NO `latest` tag.
 #
-# Tag strategy:
-#   semver tag (v1.2.3) → 1.2.3, 1.2, 1, sha-<sha8>
-#   staging branch      → staging-<sha8>, sha-<sha8>
-#   dev branch          → dev-<sha8>, sha-<sha8>
-#   cicd branch         → cicd-<sha8>, sha-<sha8>
-#   other branches      → <branch>-<sha8>, sha-<sha8>
+# Tag strategy (TASK-1189, rules in .gitlab/ci/lib/image-tags.sh):
+#   any branch build              → sha-<sha8>          (ONE tag per build)
+#   release tag (<SVC>-/ALL-x.y.z) → <tag>, sha-<sha8>
+#   promote.sh pushes no tag for dev/staging (it pins the digest); prod adds `vX.Y.Z`.
+# The registry cleanup policy keeps the 5 newest tags per repo.
 
 # ── Registry login + insecure-registry buildx builder ───────────────────────
 # Shared by .build-template (docker buildx build) AND the promote-* jobs in
@@ -151,7 +150,7 @@
       # purpose — removing one discards its layer cache, and a concurrent job on
       # the previous revision may still be using it.
       #
-      # They are NOT left forever: warm-up-base-images reclaims any builder that
+      # They are NOT left forever: buildx-housekeeping reclaims any builder that
       # is neither the newest nor younger than 24h. Read the comment there before
       # changing either side. In particular, do NOT "fix" this by reclaiming with
       # `docker buildx rm` — buildx's builder list lives in ~/.docker/buildx
@@ -256,35 +255,24 @@
       set -eu
 
       image_repo="$REGISTRY/$CI_PROJECT_PATH/$SERVICE_NAME"
-      cache_repo="$REGISTRY/$CI_PROJECT_PATH/${CACHE_SERVICE:-$SERVICE_NAME}/cache"
+      # BUILD_CACHE_SUFFIX (pipeline variable, default empty) moves every build to a fresh
+      # cache repo, e.g. `-o ci.variable=BUILD_CACHE_SUFFIX=-r2`. Use it when a cache repo
+      # references blobs the registry no longer stores ("blob unknown to registry" on push).
+      cache_repo="$REGISTRY/$CI_PROJECT_PATH/${CACHE_SERVICE:-$SERVICE_NAME}/cache${BUILD_CACHE_SUFFIX:-}"
       short_sha=$(echo "$CI_COMMIT_SHA" | cut -c1-8)
       created_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
       # ── Compute tags (NO `latest`) ────────────────────────────────────
-      # Release tags (<SVC>-<ver> / ALL-<ver>): use the raw tag verbatim + sha —
-      # no semver major/minor derivation (kept deliberately simple).
-      # Branch builds: env prefix + short sha. `case` matches the dev-*/staging-*/
-      # prod-* release-line globs.
+      # ONE tag per build, `sha-<sha8>`; release-tag builds (<SVC>-<ver> /
+      # ALL-<ver>) push the raw tag verbatim + sha. The rules and the reason
+      # (registry retention keeps 5 tags per repo, TASK-1189) live in
+      # .gitlab/ci/lib/image-tags.sh — do not add a per-branch tag here.
       #
-      # BRANCH_SLUG is computed unconditionally below (not just in the `*` case)
-      # because BUILD_VERSION needs it for EVERY untagged build, not
-      # only the branches that fall through to the generic case.
+      # BRANCH_SLUG is still needed for BUILD_VERSION below.
       BRANCH_SLUG=$(echo "${CI_COMMIT_BRANCH:-unknown}" | sed 's/[^a-zA-Z0-9]/-/g')
-
-      if [ -n "${CI_COMMIT_TAG:-}" ]; then
-        TAG_SLUG=$(echo "$CI_COMMIT_TAG" | sed 's/[^a-zA-Z0-9._-]/-/g')
-        TAGS="$TAG_SLUG sha-${short_sha}"
-      else
-        case "${CI_COMMIT_BRANCH:-}" in
-          prod-*)              TAGS="prod-${short_sha} sha-${short_sha}" ;;
-          staging-*)           TAGS="staging-${short_sha} sha-${short_sha}" ;;
-          dev-*)               TAGS="dev-${short_sha} sha-${short_sha}" ;;
-          cicd)                TAGS="cicd-${short_sha} sha-${short_sha}" ;;
-          *)
-            TAGS="${BRANCH_SLUG}-${short_sha} sha-${short_sha}"
-            ;;
-        esac
-      fi
+      # shellcheck source=lib/image-tags.sh
+      . "${CI_PROJECT_DIR}/.gitlab/ci/lib/image-tags.sh"
+      TAGS=$(build_tags "$CI_COMMIT_SHA" "${CI_COMMIT_TAG:-}")
 
       build_target_arg=""
       if [ -n "$BUILD_TARGET" ]; then
@@ -304,10 +292,9 @@
       # by each Dockerfile (frozen shape: contracts/build-info.schema.json).
       # BUILD_VERSION is the git tag's SemVer core (the tag IS the version — never
       # package.json/pyproject.toml), or, for an untagged build,
-      # 0.0.0-<branch-slug>.<sha8> — the SAME [^a-zA-Z0-9]->- branch-slug rule as
-      # the image tag above, and the SAME shape `formatUntaggedVersion` in
-      # packages/utils/src/version-grammar.ts produces, so the baked version and
-      # the image tag always agree.
+      # 0.0.0-<branch-slug>.<sha8> — the SAME shape `formatUntaggedVersion` in
+      # packages/utils/src/version-grammar.ts produces. Both end in the same
+      # <sha8> as the image's `sha-<sha8>` tag.
       if [ -n "${CI_COMMIT_TAG:-}" ]; then
         BUILD_VERSION=$(echo "$CI_COMMIT_TAG" | sed -E 's/^[A-Za-z]+-//')
         BUILD_RELEASE_TAG="$CI_COMMIT_TAG"

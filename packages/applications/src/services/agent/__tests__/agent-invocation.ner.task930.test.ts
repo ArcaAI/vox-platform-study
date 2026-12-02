@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
 import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { AgentInvocationService } from '../agent-invocation.service';
+import { admittingTextResolver } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
 
@@ -32,7 +33,7 @@ const enrichment = {
 } as never;
 
 function service(): AgentInvocationService {
-  return new AgentInvocationService(httpService, configService, enrichment);
+  return new AgentInvocationService(httpService, configService, enrichment, undefined, undefined, undefined, undefined, undefined, admittingTextResolver() as never);
 }
 
 function nerPrimary(over: Partial<ResolvedAgentModel> = {}): ResolvedAgentModel {

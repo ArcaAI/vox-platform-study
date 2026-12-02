@@ -21,7 +21,7 @@ function service(options: {
   const workflows = {
     citationsForConsultation: vi.fn(async () => {
       if (options.workflowMode instanceof Error) throw options.workflowMode;
-      return { mode: options.workflowMode ?? 'inherit', workflowDefinitionSlug: 'consult-flow', noteAgent: AGENT_REF };
+      return { mode: options.workflowMode ?? 'inherit', workflowDefinitionSlug: 'consult-flow', noteAgents: [AGENT_REF] };
     }),
   };
   const noteAgents = { read: vi.fn(async () => ({ factLedger: 'inherit' as const, citations: options.agentSwitch ?? 'inherit' })) };

@@ -1,5 +1,7 @@
 # Deploy Rancher + Argo — VM 400 `master` (10.10.1.100)
 
+> Status: historical homelab record (point-in-time, VM-level); cluster deploys are documented in `hope-v2-deployment` `docs/deployment-runbook.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: BUILT — VM 400 is the k3s control-plane node, confirmed live with ArgoCD (v1.11+ installed) and Rancher running in live-state discovery 2026-08-07.
 
 **Date**: 2026-03-18

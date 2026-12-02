@@ -13,6 +13,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuotaExceededException } from '@arcaai/exceptions';
 import { SummaryService } from '../summary.service';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 vi.mock('@arcaai/domains', async () => {
   const actual = await vi.importActual('@arcaai/domains');
@@ -172,7 +173,7 @@ describe('SummaryService.extractEntities — the NLP allowance is checked before
       undefined, // configResolver
       (entitlements ?? { assertMeterQuota: vi.fn().mockResolvedValue(undefined) }) as never,
       undefined, // trajectoryService
-      { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
+      { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
       undefined, // transcriptSegmentRepository
       (usageLedger ?? { recordUsage: vi.fn().mockResolvedValue({ outboxIds: [], events: 1 }) }) as never,
       undefined, // unitOfWork

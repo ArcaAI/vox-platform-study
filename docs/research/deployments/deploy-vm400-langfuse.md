@@ -1,5 +1,7 @@
 # Deploy Langfuse — VM 400 `master` (10.10.1.100)
 
+> Status: historical and unverified; no Langfuse manifest exists in `hope-v2-deployment`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: UNVERIFIED — this file describes a potential langfuse deployment on VM 400, but langfuse is not mentioned in any live-state or infrastructure audit documents (live-state 2026-08-07, vault-ha-deployment 2026-08-07). No evidence that langfuse is currently running; this may be a deployment guide for future use.
 
 **Date**: 2026-04-08

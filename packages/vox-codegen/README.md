@@ -4,6 +4,8 @@
 with the rest of the SDK family. A Node >= 22 build-time CLI that emits TypeScript types from a
 tenant's live HOPE configuration. Two mutually exclusive modes:
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 | Mode                                                      | Credential      | Emits                                                                                        |
 | --------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------- |
 | `--tenant <id> --token <jwt>`                             | SUPER_ADMIN JWT | the tenant's consultation context schema                                                     |
@@ -220,6 +222,10 @@ Full exported surface: `src/index.ts` (`runCodegenOnce`, `runCatalogueCodegenOnc
 - `CodegenError` on an `if`/`then`/`else` or discriminator-less `oneOf` means the upstream schema
   was published in a shape this generator (and the server's own authoring gate) should never
   have allowed through — treat it as a signal to check the source schema, not a generator bug.
+
+## Used by
+
+No workspace package depends on it; it is a published build-time CLI (root `pnpm sdk-codegen:*` scripts).
 
 ## Related
 

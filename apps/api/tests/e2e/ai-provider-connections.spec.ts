@@ -54,7 +54,9 @@ test.describe('AI provider connections', () => {
     // REVISED (owner decision 2026-08-17): Ollama's provider logic is
     // retained, so its SYSTEM connection row is back and the llm connection
     // count returns to eleven. Only its MODEL CATALOG rows stay purged.
-    const BUILTIN_LOCAL = new Set(['ollama', 'lm-studio', 'built-in', 'vllm', 'llama-cpp']);
+    // TASK-1188 P1-OD-1 — the generic `hope-vllm` LLM engine is RETIRED: its SYSTEM row stays (keyed
+    // placeholder, so a reset restores it) but ships DISABLED, matching `built-in-defaults.ts`.
+    const BUILTIN_LOCAL = new Set(['ollama', 'lm-studio', 'built-in', 'llama-cpp']);
     // The self-hosted ENGINE rows carry the non-secret `not-needed` placeholder (see the header):
     // `built-in` runs in-process, so it is the one built-in-local row with nothing to key.
     const SELF_HOST_KEYED = new Set(['ollama', 'lm-studio', 'vllm', 'llama-cpp']);

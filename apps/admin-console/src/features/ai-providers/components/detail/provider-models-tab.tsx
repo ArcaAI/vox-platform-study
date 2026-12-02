@@ -225,7 +225,7 @@ export function ProviderModelsTab({ group, tenantId }: { group: ProviderGroup; t
           </div>
         ))}
       </div>
-      <p className="text-muted-foreground text-xs">Registered models are built-in for all tenants unless limited to plans in Model registry. Tenant admins can switch a model off for their own tenant.</p>
+      <p className="text-muted-foreground text-xs">Registered models are built-in for every tenant it is published to (Settings), unless limited to plans in Model registry. Tenant admins can switch a model off for their own tenant.</p>
     </div>
   );
 }

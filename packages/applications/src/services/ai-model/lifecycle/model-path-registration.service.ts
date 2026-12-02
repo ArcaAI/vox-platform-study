@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { plainToInstance } from 'class-transformer';
@@ -35,6 +35,9 @@ import {
   type LocalModelFile,
 } from './local-model-preview';
 import { assertPlatformRegistryAdmin } from './platform-admin';
+// The files, not the inference-engine barrel (its module imports modules that import this one).
+import { InferenceEngineRegistrationGuard } from '../../inference-engine/inference-engine-registration.guard';
+import type { EngineRegistrationTarget } from '../../inference-engine/IInferenceEngineRegistry';
 
 type BucketPort = Pick<IS3Service, 'listFiles' | 'getFile'>;
 interface BucketObject {
@@ -70,6 +73,8 @@ export class ModelPathRegistrationService extends BaseService {
     @Inject(IS3Service) private readonly bucket: BucketPort,
     protected override readonly eventEmitter: EventEmitter2,
     protected override readonly clsService: ClsService<IActiveUserContext>,
+    // TASK-1188 B1/B2 — `@Optional()` and TRAILING; absent, an `engineSlug` answers 503.
+    @Optional() private readonly engines?: InferenceEngineRegistrationGuard,
   ) {
     super(eventEmitter, clsService, ResourceType.AiModel);
   }
@@ -108,6 +113,8 @@ export class ModelPathRegistrationService extends BaseService {
         message: `The artifact format of '${preview.bucketPrefix}' could not be inferred from its files; choose 'format'.`,
       });
     }
+    // TASK-1188 B1/B2 — before anything is written: the named engine must load this format.
+    const engine = await this.engineFor(request.engineSlug, format);
     // An overridden library may be single-file where the derived one was not: recompute.
     const primaryObject = primaryObjectFor(libraryName, preview.files, namedFile);
     if (primaryObject === null && SINGLE_FILE_LIBRARIES.has(libraryName)) {
@@ -147,7 +154,9 @@ export class ModelPathRegistrationService extends BaseService {
       throw new BadRequestException({ code: 'INVALID_REGISTRATION', message: detail.join('; '), errors: detail });
     }
 
-    const model = await this.aiModelService.create(createDto);
+    const model = engine
+      ? await this.aiModelService.create(createDto, { sourceConnectionId: engine.connectionId })
+      : await this.aiModelService.create(createDto);
 
     // The files were listed a moment ago, so the row is AVAILABLE now rather than UNKNOWN until the
     // hourly inventory; and OD-9 — a vLLM-served row is servable at once (derived `vramGiB`, never
@@ -170,6 +179,15 @@ export class ModelPathRegistrationService extends BaseService {
   }
 
   // ── Internals ───────────────────────────────────────────────────────────────
+
+  /** TASK-1188 B1/B2 — the engine `engineSlug` names, format-checked; null when none was named. */
+  private async engineFor(engineSlug: string | undefined, format: AiModelFormat | string | null): Promise<EngineRegistrationTarget | null> {
+    if (!engineSlug) return null;
+    if (!this.engines) throw new ServiceUnavailableException('The inference engine registry is unavailable; an engine cannot be named right now.');
+    const target = await this.engines.targetForSlug(engineSlug);
+    this.engines.assertFormatServed(target, format);
+    return target;
+  }
 
   /**
    * Resolve `path` to a folder in the bucket and derive its preview. A path naming an OBJECT

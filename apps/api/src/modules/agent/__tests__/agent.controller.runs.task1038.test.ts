@@ -60,6 +60,8 @@ function fakeHub() {
       .map(([id, fields]) => ({ id, fields }));
   return {
     available: () => true,
+    // TASK-1184 W5b — the controller asks the hub for the run's events key (its own layout).
+    eventsKeyFor: vi.fn(async (runId: string) => RUN_EVENTS_KEY(runId)),
     readNow: vi.fn(async (key: string, cursor: string) => after(key, cursor)),
     read: vi.fn(async (key: string, cursor: string) => after(key, cursor)),
   };

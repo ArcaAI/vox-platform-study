@@ -70,7 +70,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { AgentRunService } from '../agent/agent-run.service';
 import { getDnaJobStatus } from '../dna-writing-style/dna-writing-style-job-stream';
-import { type StreamSessionBinding, StreamSessionTenantBindingService } from '../../common';
+import { type StreamSessionBinding, StreamSessionTenantBindingService, streamSessionLookupFailure } from '../../common';
 import { Authorize, Public, ForbidApiKey } from '../../decorators';
 import {
   LoginRequest,
@@ -1134,6 +1134,11 @@ export class AuthController {
   })
   @ApiResponse({ status: 200, description: 'Ticket issued', type: IssueStreamTicketResponse })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({
+    status: 503,
+    description:
+      'The session or ticket store is unavailable (an `stt_session:` scope reads the session store first), so no ticket was issued. Retry after `Retry-After`.',
+  })
   async issueStreamTicket(@Body() body: IssueStreamTicketRequest): Promise<IssueStreamTicketResponse> {
     const user = this.clsService.get('user');
     if (!user?.id) {
@@ -1291,8 +1296,9 @@ export class AuthController {
       binding = await this.streamSessionTenantBinding.lookupBinding(sessionId);
     } catch (error) {
       // `lookupBinding` answers a miss with null; a throw is a cache outage, not a 404.
+      // TASK-1184 W8 E6 — a store outage is a retryable 503 (+ Retry-After), never a mint.
       this.logger.error({ message: 'Stream-ticket session binding lookup failed', error, sessionId });
-      throw error;
+      throw streamSessionLookupFailure(error);
     }
     if (binding === null || binding.tenantId !== activeTenantId) {
       throw new NotFoundException('Session not found');

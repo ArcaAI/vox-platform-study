@@ -244,6 +244,9 @@ def _install_worker_stubs(monkeypatch, mod: Any, api_client: Any) -> None:
         request_bytes: int | None = None
         response_bytes: int | None = None
         byte_source: str | None = None
+        # TASK-1188 P3-OD-2 — a remote engine's measured decode time, forwarded the same way.
+        engine_ms: float | None = None
+        engine_device: str | None = None
         metadata: dict[str, Any] = {}
 
         def to_dict(self) -> dict[str, Any]:

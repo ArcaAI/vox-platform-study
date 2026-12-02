@@ -105,9 +105,17 @@ async def input_exceeds_window_handler(request: Request, exc: Exception) -> JSON
 async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     if isinstance(exc, HTTPException):
         logger.error(f"HTTP {exc.status_code}: {exc.detail}")
+        content: dict[str, object] = {"error": exc.detail, "status_code": exc.status_code}
+        if isinstance(exc.detail, dict) and "code" in exc.detail:
+            # Structured refusal (e.g. MODEL_REQUIRED): stable `code` + readable `error`.
+            content = {
+                "code": exc.detail["code"],
+                "error": exc.detail.get("message", ""),
+                "status_code": exc.status_code,
+            }
         return JSONResponse(
             status_code=exc.status_code,
-            content={"error": exc.detail, "status_code": exc.status_code},
+            content=content,
             # Headers the raiser set are part of the contract, not decoration:
             # a shed 503 without its `Retry-After` tells the caller nothing
             # about whether to back off or give up.

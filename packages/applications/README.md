@@ -6,6 +6,8 @@ blob storage, secrets, observability) for the HOPE platform. Depends on `@arcaai
 (repositories, factories, enums) and never imports Prisma runtime code directly. Sole workspace
 consumer: `apps/api`, which composes its controllers exclusively from modules exported here.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ```
 packages/database  ->  packages/domains  ->  packages/applications  ->  apps/api
 ```
@@ -18,7 +20,7 @@ packages/database  ->  packages/domains  ->  packages/applications  ->  apps/api
 | `src/interfaces/` | `IActiveUserContext` (CLS shape), `IBaseService`, `IClsContext`, `IServiceAccountPrincipal` |
 | `src/decorators/` | `@InjectActiveUser`, swagger/transform/validation helpers |
 | `src/authorization/` | `PolicyEngine` (CASL), `AuthorizationGuard`, `UnifiedAuthGuard`, `@Public`/`@Authorize`/`@Can*` decorators |
-| `src/services/` | One folder per service domain (84 domains as of this pass; see below) |
+| `src/services/` | One folder per service domain (110 folders as counted 2026-11-30; see below) |
 | `src/services/baseServices/` | `CommonServiceModule`: config, secrets, Redis/BullMQ, S3/blob storage, health checks, logging, metrics, MQTT, observability, rate limiting, units of work |
 
 `src/services/` covers CRUD services (`department`, `tenant`, `user`, `globalSetting`, ...),
@@ -171,6 +173,10 @@ controllers/guards — never inside service business logic.
 - New constructor dependencies are appended LAST and marked `@Optional()` (append-only DI) so
   existing positional test constructors keep compiling — see `department.service.ts` for the
   pattern repeated across several optional, later-added repositories.
+
+## Used by
+
+`apps/api` (the sole consumer).
 
 ## Related
 

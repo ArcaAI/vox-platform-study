@@ -33,6 +33,10 @@ class FakeRunStreamRedis:
         self.calls: list[tuple[list[str], list[str]]] = []
         self._ids = 0
 
+    async def exists(self, key: str) -> int:
+        """TASK-1184 W5b — the producer probes a run's key layout (``resolve_run_stream_layout``)."""
+        return int(key in self.counters or key in self.streams)
+
     def register_script(self, script: str) -> Any:
         assert script == RUN_APPEND_LUA, "only the frozen sequencer may append run events"
         return self._run
@@ -79,7 +83,7 @@ class FakeRunStreamRedis:
         """Every stored event of every run, in append order per run (one run per test, usually)."""
         out: list[dict[str, Any]] = []
         for key in self.streams:
-            out.extend(self.events(key.split(":")[2]))
+            out.extend(self.events(key.split(":")[2].strip("{}")))  # W5b hash tag
         return out
 
     def terminal(self) -> dict[str, Any]:

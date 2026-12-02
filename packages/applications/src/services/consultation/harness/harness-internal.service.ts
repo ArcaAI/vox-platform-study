@@ -63,6 +63,10 @@ import { PROVIDER_SERVICES, isCloudByoProvider, type ProviderService } from '../
 export const HARNESS_RESOLVABLE_SERVICES: readonly ProviderService[] = ['llm', 'embeddings', 'vector'];
 import { derivedLocalPath } from '../../ai-model/constants';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
+import { ProviderCredentialResolver } from '../../ai-provider-connection/provider-credential-resolver';
+import { openModelGate, type ModelGateSource } from '../../agent/inference-chain';
+import { MODEL_UNAVAILABLE_CODES, MODEL_UNAVAILABLE_WHY } from '../../ai-model/model-availability';
+import { platformTaskServiceOf } from '../../ai-model/platform-task-gate';
 import type { AiTaskKey } from '../../ai-routing-policy/constants';
 import { NLP_NER_TASK_KEY, readClinicalTaxonomy, resolveSystemTaskModel } from '../shared/resolveNerModelSelection';
 import { SecretsService } from '../../baseServices/_meta/secrets';
@@ -86,6 +90,7 @@ import {
   contextItemDecryptor,
 } from '../context/client-clinical-context';
 import { NoteCitationPolicyService } from '../note-composition/note-citation-policy.service';
+import { FactLedgerPolicyService } from '../fact-ledger/fact-ledger-policy';
 import { stripNoteCitations } from '../note-composition/note-switches';
 import { loadOpenVitals, loadRecordedFactsEncounters, renderRecordedFacts, withRecordedFacts } from './recorded-facts';
 import {
@@ -543,6 +548,13 @@ export class HarnessInternalService extends BaseService {
     // TASK-1183 (issue #104) — whether the stored note keeps its inline citations. Optional +
     // trailing; unwired ⇒ the note is stored with them, as before.
     @Optional() @Inject(NoteCitationPolicyService) private readonly citationPolicy?: Pick<NoteCitationPolicyService, 'resolve'>,
+    // TASK-1188 Phase 2 follow-up — opens the TENANT model gate `resolveRegistryModel` passes every row
+    // through. Optional + trailing so every positional fixture keeps its arity; absent ⇒ the resolve
+    // FAILS CLOSED (503 `ELIGIBILITY_GATE_UNAVAILABLE`), never an unchecked model.
+    @Optional() @Inject(ProviderCredentialResolver) private readonly modelGates?: ModelGateSource,
+    // TASK-1183 OD-8 — the fact-ledger policy: off ⇒ no "Today's Recorded Facts" block, even when a
+    // ledger exists (an on-demand rescue ledger is internal). Optional + trailing; unwired ⇒ as before.
+    @Optional() @Inject(FactLedgerPolicyService) private readonly ledgerPolicy?: Pick<FactLedgerPolicyService, 'resolve'>,
   ) {
     super(eventEmitter as EventEmitter2, cls, ResourceType.Consultation);
   }
@@ -579,6 +591,11 @@ export class HarnessInternalService extends BaseService {
    * Fails CLOSED throughout: an unresolvable slug, a task mismatch and an
    * unwired catalogue are all a 404. Nothing is ever substituted for a
    * selection that did not resolve.
+   *
+   * TASK-1188 C-5 — the resolved row then passes the FULL tenant model gate (plan,
+   * opt-outs, suspended connection, engine registration and health): a model the
+   * tenant may not use is a 409 whose `code` is the refusal, and an unwired gate is
+   * a 503 `ELIGIBILITY_GATE_UNAVAILABLE`.
    */
   async resolveRegistryModel(slug: string, tenantId: string, taskType?: string): Promise<HarnessResolvedModelResponse> {
     if (!slug || !slug.trim()) {
@@ -605,17 +622,30 @@ export class HarnessInternalService extends BaseService {
     const row = await this.cls.run(async () => {
       this.cls.set('tenantId', tenantId);
       const own = tenantId === SYSTEM_TENANT_ID ? null : await repository.findBySlug(tenantId, slug).catch(() => null);
-      if (own) return own;
-      return repository.findBySlug(SYSTEM_TENANT_ID, slug).catch(() => null);
+      const found = own ?? (await repository.findBySlug(SYSTEM_TENANT_ID, slug).catch(() => null));
+      if (!found) {
+        throw new NotFoundException(`Model '${slug}' is not visible to this tenant.`);
+      }
+      const rowTask = String(found.taskType);
+      if (taskType && rowTask !== taskType) {
+        throw new NotFoundException(`Model '${slug}' is ${rowTask}, not ${taskType}.`);
+      }
+      // TASK-1188 Phase 2 follow-up — the FULL tenant gate: a node runs tenant work on the tenant's
+      // behalf, on the tenant's own row or a catalogue row its plan may hold. Opened in this
+      // tenant scope (the gate's reads are tenant-scoped). Unwired fails closed (503).
+      const gate = await openModelGate(this.modelGates, tenantId);
+      const verdict = await gate.check(found, platformTaskServiceOf(found));
+      if (!verdict.available) {
+        this.logger.warn({ message: 'Harness registry model refused by the tenant model gate', tenantId, modelSlug: slug, reason: verdict.reason });
+        throw new ConflictException({
+          code: MODEL_UNAVAILABLE_CODES[verdict.reason],
+          reason: verdict.reason,
+          modelSlug: slug,
+          message: `Model '${slug}' ${MODEL_UNAVAILABLE_WHY[verdict.reason]} (tenant '${tenantId}'), so the harness node cannot run on it.`,
+        });
+      }
+      return found;
     });
-
-    if (!row) {
-      throw new NotFoundException(`Model '${slug}' is not visible to this tenant.`);
-    }
-    const rowTask = String(row.taskType);
-    if (taskType && rowTask !== taskType) {
-      throw new NotFoundException(`Model '${slug}' is ${rowTask}, not ${taskType}.`);
-    }
 
     return toResolvedModelResponse(row);
   }
@@ -2457,9 +2487,11 @@ export class HarnessInternalService extends BaseService {
         }
         // TASK-1092 w6d — the block is a per-workflow ADD-ON (`graph.settings.noteAddons.recordedFacts`,
         // absent = on). Off: none is appended and a copy the model wrote is not kept (`null` strips it).
+        // TASK-1183 OD-8 — and only while the fact ledger is on: off, the clinician sees nothing a ledger produced.
+        const showFacts = templated.recordedFacts && (await this.ledgerShown(consultationId, tenantId));
         const withFacts = withRecordedFacts(
           templated.content,
-          templated.recordedFacts ? await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq, consultation?.tenantId) : null,
+          showFacts ? await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq, consultation?.tenantId) : null,
         );
         // TASK-1183 (OD-3) — citations off: the labels leave the STORED note only, after the block
         // (which carries its own) is in place. The harness's checks ran on the cited draft, and the
@@ -3950,13 +3982,32 @@ export class HarnessInternalService extends BaseService {
    * note regardless of whether it can be validated. `citedSegmentIds` degrades to
    * empty in that case (best-effort, non-destructive to the content strip).
    */
+  /** TASK-1183 OD-8 — whether the fact ledger is on for this consultation (its facts may be shown); unwired or failing ⇒ yes. */
+  private async ledgerShown(consultationId: string, tenantId: string): Promise<boolean> {
+    if (!this.ledgerPolicy) return true;
+    try {
+      return (await this.ledgerPolicy.resolve({ tenantId, consultationId })).enabled;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Fact-ledger policy unresolved — the recorded-facts block is kept',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return true;
+    }
+  }
+
   /** TASK-1183 — whether this consultation's stored note keeps its inline citations; unwired or failing ⇒ yes. */
   private async keepsCitations(consultationId: string, tenantId: string): Promise<boolean> {
     if (!this.citationPolicy) return true;
     try {
       return (await this.citationPolicy.resolve({ tenantId, consultationId })).enabled;
     } catch (error) {
-      this.logger.warn({ message: 'Note-citation policy unresolved — the note keeps its citations', consultationId, error: error instanceof Error ? error.message : String(error) });
+      this.logger.warn({
+        message: 'Note-citation policy unresolved — the note keeps its citations',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
       return true;
     }
   }

@@ -11,6 +11,7 @@ import { VisitTypeServiceModule } from '../consultation/visit-type/visit-type.se
 import { ConfigResolver } from '../config-resolver/config-resolver.service';
 import { TenantLockModule } from '../tenant-checkpoint/lock/tenant-lock.module';
 import { IEvalGateCurationSink, NoopEvalGateCurationSink } from '../consultation/feedback/IEvalGateCurationSink';
+import { queueRegistration } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * GateEditMiningService DI module.
@@ -50,7 +51,7 @@ import { IEvalGateCurationSink, NoopEvalGateCurationSink } from '../consultation
     // `GateEditMiningQueue`. Without this registration the provider cannot be
     // constructed and the module fails to initialise — loudly, which is the
     // right failure mode for a half-wired learning loop.
-    BullModule.registerQueue({ name: JobQueue.MineGateEditExemplar }),
+    BullModule.registerQueue(queueRegistration(JobQueue.MineGateEditExemplar)),
   ],
   providers: [
     // TASK-972 Lane 2 (OD-4) — the training-capture gate (tenant setting AND the clinician's own

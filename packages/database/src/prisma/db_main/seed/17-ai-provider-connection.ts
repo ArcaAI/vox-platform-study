@@ -185,8 +185,13 @@ export const isPlatformSelfHostConnection = (c: { service: string; provider: str
  * `tts.{kokoro,parler,indicf5}.enabled` used to hold in the settings registry, and which the
  * three-state `enabled` says natively. That makes turning an engine on a super-admin write with
  * an audit trail instead of a ConfigMap edit in another repository.
+ *
+ * TASK-1188 P3-OD-4/5 — `stt:hope-stt` and `nlp:hope-nlp` are the same class for `apps/stt` and
+ * `apps/nlp`: keyless, endpoint-less rows whose one job is to be OWNED by the inference engine
+ * (`17a-inference-engine.ts`) that the `built-in` models those services load are declared on, so the
+ * engine gate covers them. Nothing at run time resolves them by name.
  */
-export const PLATFORM_INPROCESS_ENGINE_CONNECTIONS = ['tts:kokoro', 'tts:indic_parler', 'tts:indic_f5'] as const;
+export const PLATFORM_INPROCESS_ENGINE_CONNECTIONS = ['tts:kokoro', 'tts:indic_parler', 'tts:indic_f5', 'stt:hope-stt', 'nlp:hope-nlp'] as const;
 
 /** Whether `(service, provider)` names an engine that runs inside a HOPE service process. */
 export const isPlatformInProcessEngineConnection = (c: { service: string; provider: string }): boolean =>
@@ -240,8 +245,11 @@ export const needsSelfHostKeyBackfill = (
  *
  * `deployment` (TASK-1165 lane T) is the eighth: the deployment repo the gateway's vLLM placement
  * service commits to, and the GitLab token it commits with.
+ *
+ * `nlp` (TASK-1188 P3-OD-5) is the ninth: `apps/nlp`'s one SYSTEM row, `nlp:hope-nlp`, owned by its
+ * inference engine.
  */
-export const SEEDABLE_PROVIDER_SERVICES = ['llm', 'stt', 'tts', 'embeddings', 'rerank', 'vector', 'model-registry', 'deployment'] as const;
+export const SEEDABLE_PROVIDER_SERVICES = ['llm', 'stt', 'tts', 'embeddings', 'rerank', 'vector', 'model-registry', 'deployment', 'nlp'] as const;
 
 /** The capability a seeded connection row serves. */
 export type SeedableProviderService = (typeof SEEDABLE_PROVIDER_SERVICES)[number];
@@ -425,7 +433,11 @@ export const SYSTEM_AI_PROVIDER_CONNECTIONS: AiProviderConnectionSeed[] = [
     metaData: null,
   },
   {
-    // vLLM production self-host engine.
+    // vLLM self-host LLM engine — RETIRED (TASK-1188 P1-OD-1, owner 2026-11-23). The generic
+    // `hope-vllm` Service it points at is no longer deployed, so the row seeds DISABLED (a SYSTEM veto:
+    // no tier serves it) instead of resolving to a dead endpoint. Kept, not dropped, so its id stays
+    // reserved and an admin still sees it. LLM-on-vLLM returns through C-1 engine registration. The
+    // pooled ASR vLLM (`stt/vllm`, `hope-vllm-asr`, below) is a different service and stays enabled.
     id: '87000000-0000-0000-0000-000000000007',
     tenantId: SYSTEM_TENANT_ID,
     service: 'llm',
@@ -437,8 +449,10 @@ export const SYSTEM_AI_PROVIDER_CONNECTIONS: AiProviderConnectionSeed[] = [
     encryptedApiKey: null,
     keyVersion: null,
     apiKeyPlaintext: SELF_HOST_PLACEHOLDER_API_KEY,
-    enabled: true,
-    metaData: { note: 'vLLM k3s Service; admin-tunable on this row (db-config tier — there is no env var behind it).' },
+    enabled: false,
+    metaData: {
+      note: 'Retired generic vLLM (TASK-1188 P1-OD-1); the hope-vllm Service is not deployed. Admin-tunable on this row (db-config tier).',
+    },
   },
   {
     // llama.cpp production self-host engine.
@@ -592,6 +606,45 @@ export const SYSTEM_AI_PROVIDER_CONNECTIONS: AiProviderConnectionSeed[] = [
     // In-flight decodes `apps/stt` may keep open against the pool (its engines batch them).
     maxConcurrent: 32,
     metaData: { note: 'Platform vLLM ASR pool (apps/vllm); admin-tunable on this row (db-config tier).' },
+  },
+  {
+    // TASK-1188 P3-OD-4 — `apps/stt` itself, the in-process engine behind every `built-in` stt model
+    // (ASR, VAD, denoise, speaker embedding, punctuation). Keyless and endpoint-less like the TTS
+    // in-process rows below: nothing is folded or injected, the health sweep (which probes rows with
+    // a `baseUrl`) never probes it, and the models keep `provider: 'built-in'`. Its one job is to be
+    // owned by the `hope-stt` engine, so the engine gate reaches the models declared on it.
+    id: '87000000-0000-0000-0000-0000000000c6',
+    tenantId: SYSTEM_TENANT_ID,
+    service: 'stt',
+    provider: 'hope-stt',
+    baseUrl: null,
+    region: null,
+    apiVersion: null,
+    deploymentName: null,
+    encryptedApiKey: null,
+    keyVersion: null,
+    apiKeyPlaintext: null,
+    enabled: true,
+    metaData: { note: 'HOPE speech-to-text service (apps/stt), in-process models; owned by the hope-stt inference engine.' },
+  },
+
+  // ── NLP: the platform's own model server ───────────────────────────────────
+  {
+    // TASK-1188 P3-OD-5 — `apps/nlp`, the in-process engine behind the `built-in` NER, classifier and
+    // guard models. Same shape and reasons as `stt:hope-stt` above.
+    id: '87000000-0000-0000-0000-0000000000b1',
+    tenantId: SYSTEM_TENANT_ID,
+    service: 'nlp',
+    provider: 'hope-nlp',
+    baseUrl: null,
+    region: null,
+    apiVersion: null,
+    deploymentName: null,
+    encryptedApiKey: null,
+    keyVersion: null,
+    apiKeyPlaintext: null,
+    enabled: true,
+    metaData: { note: 'HOPE NLP service (apps/nlp), in-process models; owned by the hope-nlp inference engine.' },
   },
 
   // ── TTS cloud providers (unified from TenantTtsProviderCredential) ─────────
@@ -846,7 +899,9 @@ export const SYSTEM_AI_PROVIDER_CONNECTIONS: AiProviderConnectionSeed[] = [
     apiKeyPlaintext: null,
     enabled: false,
     extraJson: null,
-    metaData: { note: 'Deployment repo for the vLLM placement service. Empty and disabled until a platform super admin enters the GitLab server, project, environment and token from the console.' },
+    metaData: {
+      note: 'Deployment repo for the vLLM placement service. Empty and disabled until a platform super admin enters the GitLab server, project, environment and token from the console.',
+    },
   },
 ];
 

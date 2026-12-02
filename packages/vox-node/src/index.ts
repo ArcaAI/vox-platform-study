@@ -103,6 +103,13 @@ export type { StreamCloseReason, StreamHandle, StreamHandlers, StreamHandlersBas
  * ticket it is handed is consumed at the first handshake.
  */
 export { MAX_STT_METADATA_BYTES, RealtimeSttSocket } from './core/realtime-stt-socket';
+/** TASK-1184 W8 E1 — the close code (4504) and reason (`ACK_STALL`) on a socket the client closed because acks stalled. */
+export { STT_ACK_STALL_CLOSE_CODE, STT_ACK_STALL_CLOSE_REASON } from '@arcaai/types';
+/**
+ * TASK-1184 W8 E2 — the close code (4408) and reason (`CONNECT_TIMEOUT`) on a connect attempt the client
+ * abandoned for want of `ready`, and the paced resume-replay window (128 KiB).
+ */
+export { REPLAY_WINDOW_BYTES, STT_CONNECT_TIMEOUT_CLOSE_CODE, STT_CONNECT_TIMEOUT_CLOSE_REASON } from '@arcaai/types';
 export type {
   RealtimeSttCloseEvent,
   RealtimeSttEventName,
@@ -366,6 +373,7 @@ export type {
   StopRecordingRequest,
   UpdateConsultationLanguageRequest,
   StreamSessionResponse,
+  StreamReconnectPolicy,
   AsrSessionWarning,
   AsrRuntimeDegradedReason,
   SttDegradedStatusMessage,
@@ -383,6 +391,7 @@ export type {
   SttStatusMessage,
   // TASK-985 M-22/M-43 — the readiness signal and the discarded-results signal.
   SttReadyMessage,
+  SttAudioAckMessage,
   SttGapMessage,
   SttStopMessage,
   SttTranscriptResult,

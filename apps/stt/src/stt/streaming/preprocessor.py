@@ -972,6 +972,19 @@ class StreamingPreprocessor:
         self._conditioned_out.append(frame_f32)
         self._processed_samples.append(frame_f32.copy())
 
+    def resume_at(self, *, elapsed_s: float, utterance_count: int) -> None:
+        """Continue a session another worker started (TASK-1184 W8, #53).
+
+        A worker taking a session over builds a fresh preprocessor. Without this its clock and its
+        utterance counter start at 0, so every final it publishes is stamped over the session's
+        first seconds and reuses an utterance index the gateway already holds. Call before the
+        first ``feed``.
+        """
+        state = self._state
+        state.total_samples_fed = max(0, int(round(elapsed_s * self._target_sr)))
+        state.utterance_count = max(0, int(utterance_count))
+        state.utterance_start_time = state.total_samples_fed / self._target_sr
+
     async def flush(self) -> AudioUtterance | None:
         """Flush any remaining audio as a final utterance.
 

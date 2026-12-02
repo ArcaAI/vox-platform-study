@@ -2,9 +2,11 @@ import { Controller, Get, Inject, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ClsService } from 'nestjs-cls';
 import {
+  ByoActivityPageResponse,
   CostPerEncounterResponse,
   IActiveUserContext,
   IUsageAnalyticsService,
+  ProviderLatencyResponse,
   TopTenantsResponse,
   UsageSummaryResponse,
   UsageTimeseriesResponse,
@@ -12,7 +14,14 @@ import {
 } from '@arcaai/applications';
 import { CanManage, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
 import { resolveScopedTenantId } from '../../shared/tenant-scope';
-import { CostPerEncounterQuery, TopTenantsQuery, UsageSummaryQuery, UsageTimeseriesQuery as UsageTimeseriesQueryDto } from './dto';
+import {
+  ByoActivityQuery,
+  CostPerEncounterQuery,
+  ProviderLatencyQuery,
+  TopTenantsQuery,
+  UsageSummaryQuery,
+  UsageTimeseriesQuery as UsageTimeseriesQueryDto,
+} from './dto';
 
 /**
  * Admin/global usage-analytics surface, mounted at
@@ -88,6 +97,33 @@ export class AdminUsageController {
   @ApiResponse({ status: 200, type: TopTenantsResponse })
   topTenants(@Query() query: TopTenantsQuery): Promise<TopTenantsResponse> {
     return this.usageAnalytics.getTopTenants(query.period ?? periodOf(new Date()).label, { limit: query.limit ?? 10, capability: query.capability });
+  }
+
+  @Get('provider-latency')
+  @ApiOperation({
+    summary:
+      'Per-tenant table of latency (p50/p95, total and first token) and error rate per provider. Without `tenantId` it reads every tenant (SUPER_ADMIN only).',
+    description:
+      'TASK-1188 G3 (P3-OD-6). From the per-call inference attempt record over `[from, to)`: the last 7 days by default, at most 31 (400 beyond). One row per (tenant, provider), busiest first, offset-paginated (`limit` ≤ 100, `hasMore`). One grouped query per page.',
+  })
+  @ApiResponse({ status: 200, type: ProviderLatencyResponse })
+  providerLatency(@Query() query: ProviderLatencyQuery): Promise<ProviderLatencyResponse> {
+    const { tenantId, ...page } = query;
+    // A named tenant goes through the usual scoping (a pinned caller naming a foreign one is 403);
+    // no tenant is the cross-tenant table, which the service gates to a super admin.
+    return this.usageAnalytics.getProviderLatency(tenantId ? this.scopedTenantId(tenantId) : undefined, page);
+  }
+
+  @Get('byo-activity')
+  @ApiOperation({
+    summary: "A tenant's BYO calls with the guardrail verdicts of each request (the platform admin's view of `tenants/me/byo-activity`).",
+    description:
+      'TASK-1188 H6. Newest first, keyset-paginated, over `[from, to)` (default the last 7 days, at most 31). Scoped like `summary`: a super admin names `tenantId`; a tenant-bound caller is pinned to its own.',
+  })
+  @ApiResponse({ status: 200, type: ByoActivityPageResponse })
+  byoActivity(@Query() query: ByoActivityQuery): Promise<ByoActivityPageResponse> {
+    const { tenantId, ...page } = query;
+    return this.usageAnalytics.listByoActivity(this.scopedTenantId(tenantId), page);
   }
 
   private scopedTenantId(queryTenantId?: string): string {

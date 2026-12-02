@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { OptimisticConcurrencyException } from '@arcaai/exceptions';
 import { assertExpectedVersion } from '../../common/assertExpectedVersion';
+import { platformTaskVerdict } from '../ai-model/platform-task-gate';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -158,6 +159,15 @@ export function textPhaseSelectorTags(task: TextRoutingTask): string[] {
  * the SYSTEM tier (`systemOnly`) regardless of tenant.
  */
 const JUDGE_TASK_KEY = 'harness.judge';
+
+/** The `harness.judge` election as the harness consumes it; all-null = no usable election. */
+interface JudgeSelection {
+  judgeProvider: string | null;
+  judgeModel: string | null;
+  /** TASK-1188 J2 — the elected model's deployment kind; the harness derives judge locality from it. */
+  judgeDeploymentKind: string | null;
+}
+const NO_JUDGE: JudgeSelection = { judgeProvider: null, judgeModel: null, judgeDeploymentKind: null };
 
 /**
  * map an `AiModel.provider` to a harness `JudgeProvider` value.
@@ -590,6 +600,7 @@ export class HarnessPolicyService {
       }
       resp.judgeProvider = judge.judgeProvider;
       resp.judgeModel = judge.judgeModel;
+      resp.judgeDeploymentKind = judge.judgeDeploymentKind;
       resp.mcpServers = mcpServers;
       resp.tokenBudgetPerRun = tokenBudgetPerRun;
       return applyTaskSelection(applyCompletionTimeout(resp));
@@ -600,6 +611,7 @@ export class HarnessPolicyService {
       const resp = toResponse(sys, 'system-default');
       resp.judgeProvider = judge.judgeProvider;
       resp.judgeModel = judge.judgeModel;
+      resp.judgeDeploymentKind = judge.judgeDeploymentKind;
       resp.mcpServers = mcpServers;
       resp.tokenBudgetPerRun = tokenBudgetPerRun;
       return applyTaskSelection(applyCompletionTimeout(resp));
@@ -608,6 +620,7 @@ export class HarnessPolicyService {
     const resp = codeDefaultResponse(tid);
     resp.judgeProvider = judge.judgeProvider;
     resp.judgeModel = judge.judgeModel;
+    resp.judgeDeploymentKind = judge.judgeDeploymentKind;
     resp.mcpServers = mcpServers;
     resp.tokenBudgetPerRun = tokenBudgetPerRun;
     return applyTaskSelection(applyCompletionTimeout(resp));
@@ -624,13 +637,29 @@ export class HarnessPolicyService {
    * `resolveTextSelection`). `systemOnly`: `harness.*` is platform-only, so a
    * tenant row never wins and never vetoes.
    */
-  private async resolveJudgeSelection(tenantId?: string): Promise<{ judgeProvider: string | null; judgeModel: string | null }> {
-    if (!this.routingPolicies) return { judgeProvider: null, judgeModel: null };
+  private async resolveJudgeSelection(tenantId?: string): Promise<JudgeSelection> {
+    if (!this.routingPolicies) return NO_JUDGE;
     try {
       const resolved = await this.routingPolicies.resolveDefault(tenantId ?? SYSTEM_TENANT_ID, JUDGE_TASK_KEY, { systemOnly: true });
       const model = resolved.model;
       if (model?.provider && model.sourceUri) {
-        return { judgeProvider: toJudgeProvider(model.provider), judgeModel: model.sourceUri };
+        // TASK-1188 C-5 — platform-task gate: a judge on an engine that is not registered or not
+        // healthy is SKIPPED, exactly like an absent election (the harness then applies its own
+        // judge default; C-6 removes that default by handing the harness the resolved chain).
+        const verdict = await platformTaskVerdict(this.routingPolicies, model);
+        if (!verdict.available) {
+          this.logger.warn({
+            message: `Routing election '${JUDGE_TASK_KEY}' skipped by the platform-task gate`,
+            modelSlug: model.slug,
+            reason: verdict.reason,
+          });
+          return NO_JUDGE;
+        }
+        return {
+          judgeProvider: toJudgeProvider(model.provider),
+          judgeModel: model.sourceUri,
+          judgeDeploymentKind: model.deploymentKind ?? null,
+        };
       }
     } catch (error) {
       // A VETO is not a lookup failure. The tenant switched its own selection
@@ -642,7 +671,7 @@ export class HarnessPolicyService {
         error: error instanceof Error ? error.message : String(error),
       });
     }
-    return { judgeProvider: null, judgeModel: null };
+    return NO_JUDGE;
   }
 
   /**
@@ -1068,6 +1097,7 @@ function toResponse(e: HarnessPolicyEntity, source: HarnessPolicySource): Harnes
     // SYSTEM `harness.judge` routing election; null here (not a policy-row field).
     judgeProvider: null,
     judgeModel: null,
+    judgeDeploymentKind: null,
     // text selection is overlaid by `getEffectivePolicy` from the assigned TEXT_GENERATION
     // agent (TASK-876); the policy row carries no text columns since TASK-881.
     textProvider: null,
@@ -1099,6 +1129,7 @@ function codeDefaultResponse(tenantId: string): HarnessPolicyResponse {
     textModel: null,
     judgeProvider: null,
     judgeModel: null,
+    judgeDeploymentKind: null,
     mcpServers: [],
     tokenBudgetPerRun: null,
     gateMaxEscalations: null,

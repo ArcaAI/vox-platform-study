@@ -20,8 +20,8 @@ const DEFAULT_POLICY: NoteCitationPolicy = Object.freeze({ enabled: true, source
 /**
  * TASK-1183 (issue #104, OD-3/OD-4) — whether a consultation's stored note keeps its inline citations.
  *
- * Order: the governing workflow (`graph.settings.citations.mode`) → its note-writing agent
- * (`parameters.note.citations`) → `consultation.note.citations.enabled` for the tenant → SYSTEM → on.
+ * Order: the governing workflow (`graph.settings.citations.mode`) → its agents
+ * (`parameters.note.citations`; OD-6 every agent, any off wins) → `consultation.note.citations.enabled` for the tenant → SYSTEM → on.
  * Off never changes what the model writes or what the checks read: the note is stripped only when
  * it is stored (`stripNoteCitations`).
  *
@@ -40,33 +40,37 @@ export class NoteCitationPolicyService {
   ) {}
 
   async resolve(input: { tenantId: string; consultationId: string }): Promise<NoteCitationPolicy> {
-    const { mode, noteAgent } = await this.workflowOpinion(input.consultationId);
+    const { mode, noteAgents } = await this.workflowOpinion(input.consultationId);
     if (mode !== 'inherit') return { enabled: mode === 'on', source: 'workflow' };
-    const agentSwitch = await this.agentOpinion(input.tenantId, noteAgent);
+    const agentSwitch = await this.agentOpinion(input.tenantId, noteAgents);
     if (agentSwitch !== 'inherit') return { enabled: agentSwitch === 'on', source: 'agent' };
     return this.cascade(input.tenantId);
   }
 
-  private async workflowOpinion(consultationId: string): Promise<{ mode: AgentNoteSwitch; noteAgent: NoteAgentRef | null }> {
-    const none = { mode: 'inherit' as const, noteAgent: null };
+  private async workflowOpinion(consultationId: string): Promise<{ mode: AgentNoteSwitch; noteAgents: NoteAgentRef[] }> {
+    const none = { mode: 'inherit' as const, noteAgents: [] as NoteAgentRef[] };
     if (!this.consultations || !this.workflows) return none;
     try {
       const consultation = await this.consultations.findById(consultationId);
       if (!consultation) return none;
-      const { mode, noteAgent } = await this.workflows.citationsForConsultation(consultation);
-      return { mode, noteAgent };
+      const { mode, noteAgents } = await this.workflows.citationsForConsultation(consultation);
+      return { mode, noteAgents: noteAgents ?? [] };
     } catch (error) {
       this.logger.warn({ message: 'Note-citation workflow opinion unresolved — the next layer decides', consultationId, error: errorText(error) });
       return none;
     }
   }
 
-  private async agentOpinion(tenantId: string, noteAgent: NoteAgentRef | null): Promise<AgentNoteSwitch> {
-    if (!noteAgent || !this.noteAgents) return 'inherit';
+  private async agentOpinion(tenantId: string, noteAgents: readonly NoteAgentRef[]): Promise<AgentNoteSwitch> {
+    if (noteAgents.length === 0 || !this.noteAgents) return 'inherit';
     try {
-      return (await this.noteAgents.read(tenantId, noteAgent)).citations;
+      return (await this.noteAgents.read(tenantId, noteAgents)).citations;
     } catch (error) {
-      this.logger.warn({ message: 'Note-citation agent opinion unresolved — the next layer decides', agentSlug: noteAgent.slug, error: errorText(error) });
+      this.logger.warn({
+        message: 'Note-citation agent opinion unresolved — the next layer decides',
+        agentSlugs: noteAgents.map((ref) => ref.slug),
+        error: errorText(error),
+      });
       return 'inherit';
     }
   }

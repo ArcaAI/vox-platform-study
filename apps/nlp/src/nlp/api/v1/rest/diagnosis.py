@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from nlp.api.model_selection import model_required
 from nlp.api.tenant import TENANT_HEADER, assert_tenant_matches_header
 from nlp.core.concurrency import ResizableSemaphore
 from nlp.core.inference_attempts import metered_route
@@ -25,13 +26,11 @@ async def get_diagnosis_suggestions(
     # BOTH selections are gateway-injected (AiModel.sourceUri) and BOTH are
     # required: this route runs a disease classifier over the symptoms an NER
     # extracted. `ner_model_name` used to be absent, so that half ran a
-    # hardcoded default. Missing/unloadable → 503, never a substituted literal.
+    # hardcoded default. Missing → 400 MODEL_REQUIRED, unloadable → 503, never a substituted literal.
     if not request.model_name:
-        raise HTTPException(
-            status_code=503, detail="Diagnosis classification model selection is unresolved"
-        )
+        raise model_required("diagnosis classification")
     if not request.ner_model_name:
-        raise HTTPException(status_code=503, detail="Diagnosis NER model selection is unresolved")
+        raise model_required("diagnosis NER")
 
     try:
         async with pinned_medical_suggester(

@@ -10,12 +10,14 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
+import { Readable } from 'stream';
 import { StorageProvider } from '@arcaai/types';
 
 const h = vi.hoisted(() => {
   const blockBlob = {
     url: 'https://acct.blob.core.windows.net/c/b',
     uploadData: vi.fn(),
+    uploadStream: vi.fn(),
     downloadToBuffer: vi.fn(),
     download: vi.fn(),
     deleteIfExists: vi.fn(),
@@ -76,6 +78,7 @@ describe('AzureBlobProvider', () => {
     h.container.deleteIfExists.mockReset();
     h.container.exists.mockReset();
     h.blockBlob.uploadData.mockReset();
+    h.blockBlob.uploadStream.mockReset();
     h.blockBlob.downloadToBuffer.mockReset();
     h.blockBlob.download.mockReset();
     h.blockBlob.deleteIfExists.mockReset();
@@ -126,6 +129,23 @@ describe('AzureBlobProvider', () => {
         blobHTTPHeaders: { blobContentType: 'text/plain' },
         metadata: { owner: 'tenant-1' },
       });
+      expect(h.blockBlob.uploadStream).not.toHaveBeenCalled();
+    });
+
+    // TASK-1184 F-T2R-2 — a spooled upload is streamed: `uploadStream` with a bounded block size
+    // and concurrency, so the gateway holds a few MiB per upload rather than the whole recording.
+    it('uploads a STREAM body via uploadStream with bounded buffers, never uploadData', async () => {
+      h.blockBlob.uploadStream.mockResolvedValue({});
+      const body = Readable.from([Buffer.from('hello')]);
+
+      await makeProvider().putObject({ bucket: 'c', key: 'b', body, contentLength: 5, contentType: 'audio/wav', metadata: { owner: 't' } });
+
+      expect(h.blockBlob.uploadData).not.toHaveBeenCalled();
+      expect(h.blockBlob.uploadStream).toHaveBeenCalledTimes(1);
+      const [stream, bufferSize, maxConcurrency, options] = h.blockBlob.uploadStream.mock.calls[0];
+      expect(stream).toBe(body);
+      expect(bufferSize * maxConcurrency).toBeLessThanOrEqual(8 * 1024 * 1024);
+      expect(options).toEqual({ blobHTTPHeaders: { blobContentType: 'audio/wav' }, metadata: { owner: 't' } });
     });
   });
 

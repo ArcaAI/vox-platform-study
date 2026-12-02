@@ -160,6 +160,12 @@ class RawTranscription:
     #: `wire` (a real HTTP request/response) or `app` (an application-level proxy,
     #: for the Azure Speech SDK whose socket traffic is opaque to us).
     byte_source: str | None = None
+    #: TASK-1188 P3-OD-2 — a REMOTE engine's own measured decode time, in milliseconds, and the
+    #: device it ran on: today only the `vllm` pool (`x_hope.decode_ms`, on its GPU). `None` on
+    #: every engine that reports none; this service's own wall clock is still
+    #: `processing_time_seconds` on `device`.
+    engine_ms: float | None = None
+    engine_device: str | None = None
 
 
 @dataclass
@@ -250,6 +256,9 @@ class TranscriptionResult:
     request_bytes: int | None = None
     response_bytes: int | None = None
     byte_source: str | None = None
+    #: TASK-1188 P3-OD-2 — carried up from `RawTranscription`; see there.
+    engine_ms: float | None = None
+    engine_device: str | None = None
 
     def build_transcript_segments(self) -> list[dict[str, Any]]:
         """Build consumer-shaped transcript segments for the gateway.

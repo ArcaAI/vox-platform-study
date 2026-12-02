@@ -3,6 +3,7 @@ import { HttpModule } from '@nestjs/axios';
 import { ConfigModule } from '@nestjs/config';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { CommonServiceModule } from '../baseServices';
+import { UsageLedgerServiceModule } from '../usageLedger/usage-ledger.service.module';
 import { ContextMedicalJudgeService } from './context-medical-judge.service';
 import { IContextMedicalJudgeService } from './IContextMedicalJudgeService';
 
@@ -15,7 +16,9 @@ import { IContextMedicalJudgeService } from './IContextMedicalJudgeService';
  * repository), so any importer can take it without closing a module cycle.
  */
 @Module({
-  imports: [CommonServiceModule, CoreDatabaseModule, ConfigModule, HttpModule],
+  // TASK-1188 — `UsageLedgerServiceModule` meters the judge call (`IUsageLedgerService`, `IComputeDeviceResolver`).
+  // A leaf for this purpose: it imports no consultation / agent / notice module, so no cycle.
+  imports: [CommonServiceModule, CoreDatabaseModule, ConfigModule, HttpModule, UsageLedgerServiceModule],
   providers: [ContextMedicalJudgeService, { provide: IContextMedicalJudgeService, useExisting: ContextMedicalJudgeService }],
   exports: [IContextMedicalJudgeService, ContextMedicalJudgeService],
 })

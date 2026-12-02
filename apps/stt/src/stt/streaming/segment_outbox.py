@@ -39,6 +39,9 @@ from stt.streaming.schemas import SegmentResult
 
 logger = structlog.get_logger(__name__)
 
+#: TASK-1184 W8 A3 (I1) — session-hash field: the highest utterance index whose batch is settled.
+SEG_POSTED_THROUGH = "seg_posted_through"
+
 #: Shared Redis hash of segment batches whose inline POST failed transiently.
 SEGMENT_OUTBOX_KEY = "stt:segment_outbox"
 
@@ -53,6 +56,18 @@ LEASE_TTL_S = 90.0
 _RETRYABLE_4XX = frozenset({408, 425, 429})
 
 PostSegments = Callable[[dict[str, Any]], Awaitable[Any]]
+
+
+class EpochRefusedError(Exception):
+    """TASK-1184 W8 A2 (F4) — a batch sent with this worker's lease epoch was answered 409.
+
+    Every final in an outbox was PUBLISHED under a held lease (the result XADD is fenced before
+    the final reaches the outbox), and the worker taking the session over resumes after the
+    published watermark: it never re-decodes these. A 409 to the epoch is therefore not a reason
+    to drop them — the batch is parked (this error is transient), and the shared re-drive, which
+    any worker runs without an epoch, delivers it. (The 409 may also be a closed consultation;
+    the re-drive then meets it again and drops the batch, one POST later.)
+    """
 
 
 def is_permanent_gateway_error(exc: BaseException) -> bool:
@@ -81,8 +96,13 @@ class SegmentOutbox:
         max_batch: int = MAX_BATCH,
         flush_interval_s: float = FLUSH_INTERVAL_S,
         inline_attempts: int = 1,
+        on_settled: Callable[[int], Awaitable[None]] | None = None,
     ) -> None:
         self._redis = redis
+        #: TASK-1184 W8 A3 (I1) — told the highest utterance index of each batch that is SETTLED:
+        #: posted (2xx), parked durably in the shared outbox, or permanently refused. What a
+        #: worker taking the session over must re-post starts after it.
+        self._on_settled = on_settled
         self._session_id = session_id
         self._tenant_id = tenant_id
         self._consultation_id = consultation_id
@@ -208,6 +228,7 @@ class SegmentOutbox:
         for _ in range(self._inline_attempts):
             try:
                 await self._post(body)
+                await self._settled(segments)
                 return
             except Exception as exc:  # noqa: BLE001 — classified below
                 last_error = exc
@@ -219,10 +240,24 @@ class SegmentOutbox:
                         segment_count=len(segments),
                         error_type=type(exc).__name__,
                     )
+                    await self._settled(segments)
                     return
-        await self._park(body, last_error)
+        if await self._park(body, last_error):
+            await self._settled(segments)
 
-    async def _park(self, body: dict[str, Any], last_error: BaseException | None) -> None:
+    async def _settled(self, segments: list[dict[str, Any]]) -> None:
+        if self._on_settled is None or not segments:
+            return
+        try:
+            await self._on_settled(max(int(s["utteranceIndex"]) for s in segments))
+        except Exception as exc:  # noqa: BLE001 — a lost mark only re-posts (deduped) finals
+            logger.debug(
+                "stt.segments.settled_mark_failed",
+                session=redact_id(self._session_id),
+                error_type=type(exc).__name__,
+            )
+
+    async def _park(self, body: dict[str, Any], last_error: BaseException | None) -> bool:
         indices = [s["utteranceIndex"] for s in body["segments"]]
         field = f"{self._session_id}:{min(indices)}-{max(indices)}"
         entry = {"body": body, "attempts": 0, "lease_expiry": 0, "processing_by": None}
@@ -235,6 +270,7 @@ class SegmentOutbox:
                 segment_count=len(indices),
                 error_type=type(last_error).__name__ if last_error else None,
             )
+            return True
         except Exception as exc:  # noqa: BLE001 — never fail the live session
             logger.error(
                 "stt.segments.outbox_enqueue_failed",
@@ -242,6 +278,7 @@ class SegmentOutbox:
                 segment_count=len(indices),
                 error_type=type(exc).__name__,
             )
+            return False
 
     async def close(self) -> None:
         """Flush what is pending, re-drive this session's parked batches once, stop."""

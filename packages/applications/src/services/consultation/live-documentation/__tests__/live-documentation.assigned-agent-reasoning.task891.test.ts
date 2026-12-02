@@ -45,6 +45,7 @@ import { TextRequestEnrichmentService } from '../../../text-request/text-request
 import { CONSULTATION_REALTIME_GRAPH_EXECUTOR_KEY } from '../../consultation-gates.constants';
 import { DEFAULT_LIVE_TOOL_PLAN, type FrozenLiveAgentSnapshot } from '../live-agent.port';
 import type { ResolvedWorkflowAssignment } from '../../../workflow-assignment/IWorkflowAssignmentService';
+import { gateOnlyCredentials, permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
 const CID = 'consultation-891-assigned';
@@ -228,14 +229,14 @@ function buildService(rows: Row[], lane: () => unknown = legacyLane) {
     aiModelRepository as never,
     assignments as never,
   );
-  const textAgents = new TextAgentResolverService(agents, assignments as never);
+  const textAgents = new TextAgentResolverService(agents, assignments as never, gateOnlyCredentials() as never);
   const harnessPolicyService = new HarnessPolicyService(
     { findForExactTenant: vi.fn(async () => null), findSystemDefault: vi.fn(async () => null) } as never,
     { create: vi.fn() } as never,
     { baseClient: { $transaction: vi.fn() } } as never,
     { get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : undefined)) } as never,
     undefined,
-    { resolveDefault: vi.fn() } as never,
+    { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn() } as never,
     undefined,
     undefined,
     textAgents,

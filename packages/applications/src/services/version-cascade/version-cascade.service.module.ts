@@ -9,6 +9,7 @@ import { WorkflowDefinitionServiceModule } from '../workflow-definition/workflow
 import { VersionCascadeProcessor } from './version-cascade.processor';
 import { VersionCascadeService } from './version-cascade.service';
 import { VersionCascadeActorAuthorizer } from './version-cascade-actor.authorizer';
+import { queueRegistration } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * TASK-1182 Phase C — the version cascade WORKER: the executor and its BullMQ processor. Imported once
@@ -26,7 +27,7 @@ import { VersionCascadeActorAuthorizer } from './version-cascade-actor.authorize
     NotificationServiceModule,
     // Postpones a job while a restore holds the tenant's CONFIG_CONTENT lock.
     TenantLockModule,
-    BullModule.registerQueue({ name: JobQueue.VersionCascade }),
+    BullModule.registerQueue(queueRegistration(JobQueue.VersionCascade)),
   ],
   // OD-12 — `VersionCascadeActorAuthorizer` re-resolves the actor (PolicyEngine is @Global via AuthorizationModule).
   providers: [VersionCascadeService, VersionCascadeProcessor, VersionCascadeActorAuthorizer],

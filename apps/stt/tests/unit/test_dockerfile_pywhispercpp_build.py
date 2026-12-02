@@ -41,7 +41,9 @@ def test_pywhispercpp_verification_checks_native_dependencies_in_driverless_buil
     verification_start = dockerfile.index("# Build-time gate")
     verification = dockerfile[verification_start:]
 
-    extension_lookup = verification.index("find /opt/venv/lib/python3.11/site-packages")
+    # TASK-1190: the extension is built as a wheel in the whisper-wheel stage and
+    # checked unpacked there, before ml-builder installs it.
+    extension_lookup = verification.index("find /tmp/whl")
     native_check = verification.index('ldd "$ext"')
 
     assert extension_lookup < native_check
@@ -77,3 +79,16 @@ def test_the_source_build_cannot_be_served_from_uvs_cache() -> None:
     # The RUN directive itself must carry no uv cache mount.
     run_start = dockerfile.rindex("RUN ", 0, install_start)
     assert "/root/.cache/uv" not in dockerfile[run_start:install_start]
+
+
+def test_the_image_resolves_cuda_from_the_nvidia_wheels() -> None:
+    """TASK-1190: no CUDA toolkit in the runtime image; libcudart/libcublas come
+    from hope-torch-cu128's nvidia wheels via LD_LIBRARY_PATH. ml-builder must
+    prove the installed extension resolves them there, or whisper.cpp would
+    silently decode on the CPU."""
+    dockerfile = _dockerfile_text()
+    builder = dockerfile[dockerfile.index("AS ml-builder") : dockerfile.index("AS ml-runtime")]
+
+    assert "COPY --from=whisper-wheel /wheels /wheels" in builder
+    assert "ldd \"$ext\" | grep -E 'libcudart|libcublas'" in builder
+    assert "not found" in builder

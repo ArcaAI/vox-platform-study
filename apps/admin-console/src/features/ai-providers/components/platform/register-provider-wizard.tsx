@@ -2,7 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   AlertDialog,
@@ -16,6 +16,7 @@ import {
 } from '@arcaai/ui/components/shadcn/alert-dialog';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
+import { registeredSelfHostedTypes, useInferenceEngines } from '@/shared/ai-platform/inference-engines';
 import { SYSTEM_TENANT_ID } from '@/shared/catalog';
 import { MODEL_CATALOGUE_QUERY_KEY } from '@/shared/catalog/hooks';
 import { PageHeader } from '@/shared/page/page-header';
@@ -58,6 +59,8 @@ function suggestedSlugOf(error: unknown): string | null {
 /** Register provider (boards `AIProviders-Register*`): Type · Connect · Test and discover · Register models. */
 export function RegisterProviderWizard() {
   const queryClient = useQueryClient();
+  const engines = useInferenceEngines();
+  const engineTypes = useMemo(() => (engines.data ? registeredSelfHostedTypes(engines.data) : undefined), [engines.data]);
   const [step, setStep] = useState<Step>(0);
   const [choice, setChoice] = useState<ProviderChoice | null>(null);
   const [form, setForm] = useState<ConnectForm>(emptyConnectForm(['llm']));
@@ -272,7 +275,7 @@ export function RegisterProviderWizard() {
           <DoneStep name={displayName} slug={slugOf(choice, form)} choice={choice} registered={done.registered} failures={done.failures} />
         ) : (
           <>
-            {step === 0 ? <TypeStep choice={choice} onChoose={choose} /> : null}
+            {step === 0 ? <TypeStep choice={choice} onChoose={choose} selfHostedTypes={engineTypes} enginesError={engines.isError} /> : null}
             {step === 1 && choice ? (
               <ConnectStep
                 choice={choice}

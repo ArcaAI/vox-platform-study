@@ -15,7 +15,10 @@ import { FakeRedisServer } from './fake-redis-streams';
 
 const TENANT = '22222222-2222-2222-2222-222222222222';
 const TS = '2026-10-04T10:00:00.000Z';
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 
 function status(value: string) {
   return { runId: 'R', slug: 'flow', workflowVersionNumber: 1, status: value, stages: [], startedAt: TS, endedAt: null };
@@ -156,18 +159,29 @@ describe('v2 on the PUBLIC plane', () => {
         data: { durationMs: 1, error: { code: 'MODEL_ERROR', message: 'The model returned an error.', detail: 'upstream said: patient X' } },
       }),
     );
-    server.appendV2(ev({ type: 'run.cancelled', data: { status: 'CANCELED', durationMs: 2, reason: 'Dr Smith pressed stop' }, retentionSeconds: 60 }));
+    server.appendV2(
+      ev({ type: 'run.cancelled', data: { status: 'CANCELED', durationMs: 2, reason: 'Dr Smith pressed stop' }, retentionSeconds: 60 }),
+    );
     const pub = build(server);
     const res = makeRes();
     await pub.service.stream('flow', 'R', res as never, undefined, { protocol: '2' });
     const [failed, cancelled] = v2Events(res);
-    expect((failed.data as unknown as { error: Record<string, unknown> }).error).toEqual({ code: 'MODEL_ERROR', message: 'The model returned an error.' });
+    expect((failed.data as unknown as { error: Record<string, unknown> }).error).toEqual({
+      code: 'MODEL_ERROR',
+      message: 'The model returned an error.',
+    });
     expect((cancelled.data as { reason: string }).reason).toBe('The run was cancelled.');
     await pub.hub.onModuleDestroy();
 
     const admin = build(server);
     const resAdmin = makeRes();
-    await admin.service.streamRun({ runId: 'R', res: resAdmin as never, plane: 'admin', protocol: '2', readStatus: async () => status('RUNNING') as never });
+    await admin.service.streamRun({
+      runId: 'R',
+      res: resAdmin as never,
+      plane: 'admin',
+      protocol: '2',
+      readStatus: async () => status('RUNNING') as never,
+    });
     const [failedAdmin, cancelledAdmin] = v2Events(resAdmin);
     expect((failedAdmin.data as unknown as { error: { detail: string } }).error.detail).toBe('upstream said: patient X');
     expect((cancelledAdmin.data as { reason: string }).reason).toBe('Dr Smith pressed stop');
@@ -202,7 +216,10 @@ describe('v2 on the PUBLIC plane', () => {
     const frames = v2Events(res);
     expect(frames[0].type).toBe('run.resync');
     expect(frames[0].seq).toBe(8);
-    const data = frames[0].data as { reason: string; snapshot: { lastSeq: number; outputs: Record<string, Record<string, unknown>>; status: string } };
+    const data = frames[0].data as {
+      reason: string;
+      snapshot: { lastSeq: number; outputs: Record<string, Record<string, unknown>>; status: string };
+    };
     expect(data.reason).toBe('gap');
     expect(data.snapshot.lastSeq).toBe(8);
     expect(data.snapshot.status).toBe('RUNNING');
@@ -312,9 +329,18 @@ describe('v2 keep-alive and the terminal backstop', () => {
     const last = v2Frames(res).at(-1)!;
     expect(last.type).toBe('run.resync');
     expect(last.data).toMatchObject({ reason: 'gap', snapshot: { status: 'FAILED', lastSeq: 1, nodes: { n: { status: 'running' } } } });
-    for (const key of [RUN_SEQ_KEY('R'), RUN_EVENTS_KEY('R'), RUN_DEDUPE_KEY('R')]) expect(server.ttls.has(key) || key === RUN_DEDUPE_KEY('R')).toBe(true);
+    for (const key of [RUN_SEQ_KEY('R'), RUN_EVENTS_KEY('R'), RUN_DEDUPE_KEY('R')])
+      expect(server.ttls.has(key) || key === RUN_DEDUPE_KEY('R')).toBe(true);
     // A terminal event arriving now is refused by the sequencer (the stream is closed).
-    expect(() => server.appendV2(ev({ type: 'run.failed', data: { status: 'FAILED', durationMs: 1, error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred.' } }, retentionSeconds: 5 }))).toThrow('RUN_STREAM_CLOSED');
+    expect(() =>
+      server.appendV2(
+        ev({
+          type: 'run.failed',
+          data: { status: 'FAILED', durationMs: 1, error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred.' } },
+          retentionSeconds: 5,
+        }),
+      ),
+    ).toThrow('RUN_STREAM_CLOSED');
     expect(res.end).toHaveBeenCalled();
     await hub.onModuleDestroy();
   });

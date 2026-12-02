@@ -145,7 +145,14 @@ describe('getPrismaClientWithVault (Phase 5 Task 5.5)', () => {
     const cfg = prismaPgMock.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(cfg.max).toBe(5);
     expect(cfg.connectionTimeoutMillis).toBe(5_000);
-    expect(cfg.idleTimeoutMillis).toBe(300_000);
+    // TASK-1184 W11a (F-E14-1): 300 s → 30 s, plus keepalive and a client-side query timeout, so a
+    // Vault-credentialed pool drops sockets to a lost primary like the static pools do.
+    expect(cfg.idleTimeoutMillis).toBe(30_000);
+    expect(cfg.keepAlive).toBe(true);
+    expect(cfg.keepAliveInitialDelayMillis).toBe(10_000);
+    expect(cfg.query_timeout).toBe(30_000);
+    const { DeadPeerAwareClient } = await import('../pool-resilience.js');
+    expect(cfg.Client).toBe(DeadPeerAwareClient);
   });
 
   it('honors PRISMA_PG_MAX env var when set', async () => {

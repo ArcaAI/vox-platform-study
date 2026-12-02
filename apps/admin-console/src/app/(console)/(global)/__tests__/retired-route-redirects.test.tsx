@@ -69,7 +69,8 @@ const RETIRED_ROUTES: ReadonlyArray<readonly [route: string, modulePath: string,
   ['/ai-services/lm-studio', '../ai-services/lm-studio/page', '/ai-providers/lm-studio'],
   ['/ai-services/vllm', '../ai-services/vllm/page', '/ai-providers/vllm'],
   ['/ai-services/ollama', '../ai-services/ollama/page', '/ai-providers/ollama'],
-  ['/ai-services/llama-cpp', '../ai-services/llama-cpp/page', '/ai-providers/llama-cpp'],
+  // `/ai-services/llama-cpp` is no longer a plain redirect (TASK-1188 OD-7): it forwards only while a
+  // llama-cpp engine is registered. Covered by `llama-cpp-page.task1188.test.tsx`.
 ];
 
 describe('retired route redirects', () => {

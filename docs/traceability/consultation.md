@@ -6,6 +6,8 @@ versions), the consultation timeline, highlights, aggregate named-entity reads, 
 recording + media persistence, and live documentation (the running SOAP note streamed
 during recording). Migrates legacy matrix rows **9**, **12**, and **16**.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f
+
 Route paths are relative to the global prefix `/api/v1`. Test shorthand is defined in
 [`index.md`](./index.md#test-location-shorthand). `—` means verified-absent.
 
@@ -89,11 +91,11 @@ itself lives in the medical-NLP domain / TEXT-driven `extract-entities` in
 | Field | Value |
 |---|---|
 | App / service | `apps/api` (+ TEXT generation, NLP entities) |
-| Key modules | `packages/applications/src/services/consultation/live-documentation` (`live-documentation.service.ts`, `soap-parser.ts`) |
+| Key modules | `packages/applications/src/services/consultation/live-documentation` (`live-documentation.service.ts`, `document-shape-parser.ts`, `degrade-codes.ts`, `live-tool-registry.ts`) |
 | Prisma models | `ContextItem` — the running note is a `PRE_SUMMARY` snapshot tagged `metadata.subType = LIVE_SOAP_SNAPSHOT` |
-| Key API endpoints | SSE `GET /consultations/:id/live-summary/stream` (`@Sse()` on `consultation.controller.ts`) |
+| Key API endpoints | SSE `GET /consultations/:id/live-summary/stream` and `GET /consultations/:id/live-assist/stream` (`@Sse()` on `consultation.controller.ts`) |
 | Console | consumed by the playground live-transcription surface (running note panel) |
-| Tests | unit(app): `consultation/live-documentation/__tests__/{live-documentation.service,soap-parser,live-documentation.windowed,live-documentation.groundedness,live-documentation.repair,live-documentation.prompt-cache,live-documentation.agentic-context,live-documentation.repoint-grounding,live-documentation.trajectory}.test.ts`. The `agentic-context`, `repoint-grounding`, and `trajectory` suites cover the agentic-loop wiring (post-2026-07-06) |
+| Tests | unit(app): `consultation/live-documentation/__tests__/{live-documentation.service,document-shape-parser,live-documentation.windowed,live-documentation.groundedness,live-documentation.repair,live-documentation.prompt-cache,live-documentation.agentic-context,live-documentation.repoint-grounding,live-documentation.trajectory}.test.ts`. The `agentic-context`, `repoint-grounding`, and `trajectory` suites cover the agentic-loop wiring |
 
 ### C8 — Async consultation jobs (generation job tracking)
 
@@ -108,11 +110,20 @@ documentation generation. The jobs themselves are enqueued by the summarization 
 | Key API endpoints | `@Controller('consultations/jobs')`: `GET /consultations/jobs/:jobId`, `PATCH /consultations/jobs/:jobId/cancel`, SSE `GET /consultations/jobs/:jobId/stream` |
 | Tests | unit(app): `consultation/jobs/__tests__/*`; unit(api): `consultation/__tests__/consultation-job.controller.test.ts`; e2e: `consultation-jobs.spec.ts`, `consultation-job-cross-user.spec.ts`, `consultation-job-cross-tenant.spec.ts` |
 
+### C9 — Consultation history, note coverage gaps & admin activity read
+
+| Field | Value |
+|---|---|
+| App / service | `apps/api` |
+| Key modules | `apps/api/src/modules/consultation-history` (`consultation-history.controller.ts`, `admin-consultation-history.controller.ts`); `packages/applications/src/services/consultation/history/consultation-history.service.ts` |
+| Prisma models | `ContextItem`, `ContextItemVersion`, `ConsultationAttachment`, `AudioRecording` (`db_main/consultation*.prisma`) |
+| Key API endpoints | Clinician: `GET consultations/{id}/history`, `GET …/encounters/{seq}/recap`, `GET …/notes/{noteId}/coverage-gaps`, `GET …/notes/{noteId}/critical-term-flags`. Admin (`read:Consultation`): `GET admin/consultations/{id}/{activity,transcript,recording,attachments[/{attachmentId}]}`, `GET …/encounters/{seq}/recap`, `GET …/items/{itemId}/{runs,versions[/{n}[/diff]]}`, `GET …/notes/{noteId}/{coverage-gaps,provenance}` |
+| Console | `features/consultations` activity inspector (tier 30–49) |
+| Tests | unit(api): `consultation-history/__tests__/{consultation-history.controllers.task1045,note-coverage-gaps.controllers.task1066,note-critical-term-flags.controller.task1124,admin-consultation-history.session-detail.task1143}.test.ts`; unit(app): `consultation/history/__tests__/{consultation-history.service.task1045,consultation-history.versions.task1079,note-coverage-gaps.task1066}.test.ts`; e2e: `consultation-history-cross-tenant.spec.ts`, `task-1103-consultation-history-machine.spec.ts` |
+
 ## Honest notes / gaps
 
 - **No dedicated context/timeline/highlight/named-entity e2e.** C2–C5 are covered at the unit(app)/unit(api) layers; the only consultation e2e specs are the job suites (C8) and the admin fetch-all cross-tenant spec (C1). Recording round-trips (C6) have unit coverage but no live-DB + MinIO e2e.
 - **Named-entity extraction is not in this domain.** C5 only *reads* aggregated `NamedEntity` rows; population happens via the NLP service and the TEXT-driven `POST /consultations/:id/summary/:contextItemId/extract-entities` route ([`summarization.md`](./summarization.md), and legacy row 17 for the NLP capability service).
 - **Summary / harness / trajectory routes on `ConsultationController` are documented elsewhere** — `:id/summary*` in [`summarization.md`](./summarization.md); `:id/harness-progress/stream`, `:id/harness-assurance/stream`, `:id/trajectory/stream`, and `:id/summary/:contextItemId/approve` in [`harness.md`](./harness.md). This file does not restate them.
 - `TranscriptSegment` (`db_main/consultation.prisma`) is populated by the transcription pipeline, not the consultation service; it is recorded in [`transcription.md`](./transcription.md).
-
-Last verified: 2026-07-22

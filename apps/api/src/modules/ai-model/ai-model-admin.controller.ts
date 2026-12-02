@@ -10,6 +10,8 @@ import {
   ModelInventoryReport,
   ModelAvailabilityAdminService,
   ModelAvailabilityChangeResponse,
+  ConnectionAvailabilityChangeResponse,
+  SetConnectionAvailabilityRequest,
   ModelInventoryService,
   ModelRegistryOperationsService,
   ModelResponse,
@@ -369,18 +371,25 @@ export class AiModelAdminController {
   @Patch(':id/availability')
   @RequiresIfMatch()
   @ApiOperation({
-    summary: 'Limit a built-in model to plans (with a dry run of the impact)',
+    summary: 'Limit a built-in model to plans and publish it to tenants (with a dry run of the impact)',
     description:
       'Sets `limitedToPlans` on a built-in model: an empty list makes it available to every tenant; otherwise only tenants on the ' +
       'listed plans (`STARTER`, `PRO`, `ENTERPRISE`) may use it, and every other tenant sees it as `notInPlan` in the catalogue and is ' +
       'never served it at any inference tier. The response states the impact: the plans that lose the model, the tenants on them, and ' +
-      'the agents in those tenants bound to it. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform ' +
+      'the agents in those tenants bound to it. TASK-1188: `limitedToTenants` publishes it to a list of tenants (empty = every tenant; ' +
+      'a tenant outside the list never sees it and is never served it, `NOT_PUBLISHED`); either list may be omitted (unchanged), and the ' +
+      'impact also lists the workflows bound to it. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform ' +
       'administrators only, with no working tenant selected.',
   })
   @ApiHeader({ name: 'If-Match', description: 'RFC 7232 strong validator carrying the row version the client read.', required: true, example: '"7"' })
   @ApiParam({ name: 'id', description: 'Model ID', type: String })
   @ApiResponse({ status: 200, type: ModelAvailabilityChangeResponse })
-  @ApiResponse({ status: 400, description: 'A plan outside STARTER / PRO / ENTERPRISE (`PLAN_NOT_OFFERED`), or a malformed body.' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'A plan outside STARTER / PRO / ENTERPRISE (`PLAN_NOT_OFFERED`), the SYSTEM tenant on the list (`TENANT_NOT_PUBLISHABLE`), an id that is ' +
+      'no tenant (`TENANT_NOT_FOUND`), or a malformed body.',
+  })
   @ApiResponse({ status: 403, description: 'Not a platform administrator, or a working tenant is selected.' })
   @ApiResponse({ status: 404, description: 'No built-in model with this id.' })
   @ApiResponse({ status: 412, description: 'The row changed since it was read — re-fetch and try again.' })
@@ -391,6 +400,43 @@ export class AiModelAdminController {
     @ExpectedVersion() expectedFromHeader: number | undefined,
   ): Promise<ModelAvailabilityChangeResponse> {
     return this.availability.setAvailability(id, request, expectedFromHeader ?? request.expectedVersion);
+  }
+
+  /**
+   * TASK-1188 C-3 — publish a SYSTEM connection (and so every built-in model served on it) to a list of
+   * tenants. `dryRun` returns the impact and writes nothing.
+   */
+  @Patch('connections/:connectionId/availability')
+  @RequiresIfMatch()
+  @ApiOperation({
+    summary: 'Publish a platform connection to a list of tenants (with a dry run of the impact)',
+    description:
+      'Sets `limitedToTenants` on a SYSTEM provider connection: an empty list publishes it to every tenant; otherwise a tenant outside ' +
+      'the list never sees a model served on it in its catalogue or pickers and is never served one at any inference tier ' +
+      '(`NOT_PUBLISHED`). The response lists the built-in models the change applies to and the impact: the tenants that lose them and ' +
+      'the agents and workflows in those tenants bound to them. With `dryRun: true` nothing is written. `If-Match` is required (412 on ' +
+      'drift). Platform administrators only, with no working tenant selected.',
+  })
+  @ApiHeader({ name: 'If-Match', description: 'RFC 7232 strong validator carrying the row version the client read.', required: true, example: '"7"' })
+  @ApiParam({ name: 'connectionId', description: 'The SYSTEM provider connection id.', type: String })
+  @ApiResponse({ status: 200, type: ConnectionAvailabilityChangeResponse })
+  @ApiResponse({
+    status: 400,
+    description: 'The SYSTEM tenant on the list (`TENANT_NOT_PUBLISHABLE`), an id that is no tenant (`TENANT_NOT_FOUND`), or a malformed body.',
+  })
+  @ApiResponse({ status: 403, description: 'Not a platform administrator, or a working tenant is selected.' })
+  @ApiResponse({ status: 404, description: 'No SYSTEM connection with this id (a tenant’s own connection is never published).' })
+  @ApiResponse({ status: 412, description: 'The row changed since it was read — re-fetch and try again.' })
+  @ApiResponse({ status: 428, description: 'The `If-Match` header is missing.' })
+  async setConnectionAvailability(
+    @Param('connectionId') connectionId: string,
+    @Body() request: SetConnectionAvailabilityRequest,
+    @ExpectedVersion() expectedFromHeader: number | undefined,
+  ): Promise<ConnectionAvailabilityChangeResponse> {
+    // AUTH-NOTE: platform administrators with NO working tenant only, enforced imperatively in
+    // `ModelAvailabilityAdminService.setConnectionAvailability` (`assertPlatformRegistryAdmin` → 403) beyond
+    // the class's `manage:all`; the check is row-independent and runs before the read, so it is no existence oracle.
+    return this.availability.setConnectionAvailability(connectionId, request, expectedFromHeader ?? request.expectedVersion);
   }
 
   @ApiEndpoint({

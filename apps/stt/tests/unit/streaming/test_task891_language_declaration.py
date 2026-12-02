@@ -181,7 +181,7 @@ async def test_a2_recovery_restores_the_declared_language_mode() -> None:
     )
 
     mgr._redis = MagicMock()
-    mgr._redis.scan = AsyncMock(return_value=(0, ["stt:session:s1"]))
+    mgr._redis.scan = AsyncMock(return_value=(0, ["stt:{s1}:session"]))
     mgr._redis.hgetall = AsyncMock(return_value=dict(meta.to_redis_dict()))
     mgr._redis.exists = AsyncMock(return_value=0)
     mgr._worker_id = "w1"
@@ -227,7 +227,7 @@ async def test_a2_recovery_falls_back_to_the_agents_mode_when_nothing_declared()
     )
 
     mgr._redis = MagicMock()
-    mgr._redis.scan = AsyncMock(return_value=(0, ["stt:session:s1"]))
+    mgr._redis.scan = AsyncMock(return_value=(0, ["stt:{s1}:session"]))
     mgr._redis.hgetall = AsyncMock(return_value=dict(meta.to_redis_dict()))
     mgr._redis.exists = AsyncMock(return_value=0)
     mgr._worker_id = "w1"

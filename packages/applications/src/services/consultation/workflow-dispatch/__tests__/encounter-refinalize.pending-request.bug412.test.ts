@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { EncounterRefinalizeService } from '../encounter-refinalize.service';
 import { pendingNoteRequestKey } from '../encounter-refinalize';
+import { keyHashSlot } from '../../../baseServices/redis/connection/redis-slot';
 import { CONSULTATION_NOTE_REQUEST_FINAL_WAIT_KEY } from '../../../settings-registry/descriptors/consultation-note-request.descriptors';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
@@ -318,5 +319,35 @@ describe('BUG-412 — harness-doc lane, auto-summary off', () => {
     await h.service.sweepPendingNoteRequests(Date.now() + 21_000);
 
     expect(h.harnessGateway.start).not.toHaveBeenCalled();
+  });
+});
+
+// TASK-1184 W5b (OD-6) — RECORD and TAKE are atomic over the request, its joined job ids AND the
+// shared due set, so all three keys carry one hash tag (one Cluster slot). Requests recorded under
+// the pre-W5b keys just before the deploy still run, exactly once (W5B-LEGACY-KEYS).
+describe('BUG-412 keys on a Redis Cluster (TASK-1184 W5b)', () => {
+  it('every RECORD / TAKE / DUE script names keys of one slot', async () => {
+    const h = build({ consultation: row(), item: null, waitSeconds: 30 });
+    await h.service.onExplicitRequest(explicit);
+    await h.service.sweepPendingNoteRequests(Date.now() + 31_000);
+
+    const calls = h.redis!.eval.mock.calls as unknown as Array<[string, number, ...unknown[]]>;
+    const multi = calls.filter(([, n]) => n > 1);
+    expect(multi.length).toBeGreaterThanOrEqual(2);
+    for (const [, n, ...args] of calls) {
+      const keys = args.slice(0, n).map(String);
+      expect(new Set(keys.map((k) => keyHashSlot(k))).size).toBe(1);
+    }
+  });
+
+  it('a request left under the pre-W5b keys is swept and run once', async () => {
+    const h = build({ consultation: row(), item: null, waitSeconds: 30 });
+    const legacyRequest = { consultationId: CID, tenantId: TENANT, userId: 'doctor-1', jobId: 'legacy-job', deadlineAt: Date.now() - 1 };
+    h.redis!.store.set(`consultation:note-refinalize:pending-request:${CID}`, JSON.stringify(legacyRequest));
+    h.redis!.zsets.set('consultation:note-refinalize:pending-request:due', new Map([[CID, legacyRequest.deadlineAt]]));
+
+    expect(await h.service.sweepPendingNoteRequests(Date.now())).toBe(1);
+    expect(await h.service.sweepPendingNoteRequests(Date.now() + 60_000)).toBe(0);
+    expect(h.dispatch.supersedeGoverningRun).toHaveBeenCalledTimes(1);
   });
 });

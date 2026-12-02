@@ -104,6 +104,7 @@ class SessionAttemptLedger:
                 live.leg,
                 counters.processing_seconds - live.counters.processing_seconds,
                 segment_device(live.leg.deployment, self._local_device),
+                engine_seconds=_engine_seconds(live.counters, counters),
             ),
             **live.leg.fields(),
         )
@@ -116,3 +117,9 @@ def _byte_fields(start: EngineUsageCounters, end: EngineUsageCounters) -> dict[s
     if end.byte_source is None or (request <= 0 and response <= 0):
         return {}
     return {"request_bytes": max(0, request), "response_bytes": max(0, response)}
+
+
+def _engine_seconds(start: EngineUsageCounters, end: EngineUsageCounters) -> float | None:
+    """This leg's measured engine time (TASK-1188 P3-OD-2). None when its engine measured none."""
+    delta = end.engine_seconds - start.engine_seconds
+    return delta if delta > 0 else None

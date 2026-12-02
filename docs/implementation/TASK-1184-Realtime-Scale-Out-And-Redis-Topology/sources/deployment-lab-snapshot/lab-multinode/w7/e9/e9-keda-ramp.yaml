@@ -1,0 +1,67 @@
+# TASK-1184 E-9 ramp variant: e9-keda-shipped.yaml minus the memory trigger (the gateway's idle memory is above 80 % of its 512Mi request,
+# so that trigger alone pins maxReplicaCount; measured in phase 0).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+    scaling.hope/gpu: "false"
+  labels:
+    hope.arcaai/profile: m
+    scaling.hope/managed: "true"
+  name: hope-api
+  namespace: hope-v2
+spec:
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          policies:
+            - periodSeconds: 600
+              type: Pods
+              value: 1
+          selectPolicy: Min
+          stabilizationWindowSeconds: 1800
+        scaleUp:
+          policies:
+            - periodSeconds: 60
+              type: Pods
+              value: 2
+          selectPolicy: Max
+          stabilizationWindowSeconds: 0
+    restoreToOriginalReplicaCount: false
+  cooldownPeriod: 300
+  fallback:
+    behavior: currentReplicasIfHigher
+    failureThreshold: 3
+    replicas: 2
+  maxReplicaCount: 4
+  minReplicaCount: 2
+  pollingInterval: 15
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: hope-api
+  triggers:
+    - metadata:
+        ignoreNullValues: "false"
+        query: sum(hope:inference_replica_active:sum{service="hope-api",namespace="hope-v2"})
+        serverAddress: http://prometheus.hope-v2.svc:9090
+        threshold: "20"
+        timeout: 5s
+      metricType: AverageValue
+      name: gateway-sessions
+      type: prometheus
+    - metadata:
+        ignoreNullValues: "false"
+        query: max(hope:inference_replica_latency_p95:seconds{service="hope-api",namespace="hope-v2"})
+        serverAddress: http://prometheus.hope-v2.svc:9090
+        threshold: "0.1"
+        timeout: 5s
+      metricType: Value
+      name: gateway-write-latency
+      type: prometheus
+    - metadata:
+        value: "75"
+      metricType: Utilization
+      type: cpu

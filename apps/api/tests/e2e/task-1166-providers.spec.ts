@@ -389,16 +389,39 @@ test.describe('TASK-1166 — platform self-hosted providers', () => {
       expect(withLength.status(), await withLength.text()).toBe(201);
     });
 
-    test('an engine row is not registrable here', async ({ request }) => {
+    // F-3 (owner, 2026-11-09, 78822c9da): the built-in engines ARE registrable — "From a provider" lists
+    // every SYSTEM self-hosted provider. This case used to assert the opposite and was not updated with
+    // that change. The refusal now belongs to a cloud vendor row, whose models are registered with
+    // POST admin/ai-models instead.
+    test('a cloud vendor row is not registrable here', async ({ request }) => {
+      const list = (await (await request.get(`${PROVIDERS}/llm${system}`, { headers: auth(superAdmin) })).json()) as ConnectionBody[];
+      const vendor = list.find((r) => ['openai', 'anthropic', 'azure', 'bedrock', 'vertex'].includes(r.provider) && r.id);
+      test.skip(!vendor, 'no SYSTEM cloud vendor row is seeded in this environment');
+      const res = await request.post(`${MODELS}/register-from-provider`, {
+        headers: auth(superAdmin),
+        data: { connectionId: vendor!.id, models: [{ wireModelId: `e2e-1166-vendor-model-${RUN}`, contextLength: 4096 }] },
+      });
+      expect(res.status(), await res.text()).toBe(400);
+      expect(await res.text()).toContain('PROVIDER_NOT_REGISTRABLE');
+    });
+
+    test('F-3: a built-in engine row is registrable, and the model names that engine', async ({ request }) => {
       const list = (await (await request.get(`${PROVIDERS}/llm${system}`, { headers: auth(superAdmin) })).json()) as ConnectionBody[];
       const engine = list.find((r) => ['vllm', 'lm-studio', 'lmstudio', 'ollama', 'llama-cpp'].includes(r.provider) && r.id);
       test.skip(!engine, 'no SYSTEM engine row is seeded in this environment');
       const res = await request.post(`${MODELS}/register-from-provider`, {
         headers: auth(superAdmin),
-        data: { connectionId: engine!.id, models: [{ wireModelId: 'e2e-1166-engine-model', contextLength: 4096 }] },
+        data: { connectionId: engine!.id, models: [{ wireModelId: `e2e-1166-engine-model-${RUN}`, contextLength: 4096 }] },
       });
-      expect(res.status(), await res.text()).toBe(400);
-      expect(await res.text()).toContain('PROVIDER_NOT_REGISTRABLE');
+      const body = (await res.json()) as { connectionId: string; models: Array<{ id: string }> };
+      try {
+        expect(res.status(), JSON.stringify(body)).toBe(201);
+        expect(body.connectionId).toBe(engine!.id);
+        expect(body.models).toHaveLength(1);
+      } finally {
+        // The engine row is seed data: remove what this case registered on it.
+        for (const model of body.models ?? []) await request.delete(`${MODELS}/${model.id}`, { headers: auth(superAdmin) });
+      }
     });
 
     test('AC-B5: discovery/register stays 410', async ({ request }) => {

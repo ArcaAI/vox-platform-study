@@ -22,6 +22,7 @@ vi.mock('ioredis', () => {
 });
 
 import Redis from 'ioredis';
+import { standaloneRedisSpec } from '../connection/redis-connection-spec';
 
 describe('RedisCacheService', () => {
   let service: RedisCacheService;
@@ -35,11 +36,13 @@ describe('RedisCacheService', () => {
   const createMockConfigService = (configured: boolean = true): IConfigService =>
     ({
       isRedisConfigured: vi.fn().mockReturnValue(configured),
-      getRedisConfig: vi.fn().mockReturnValue({
-        host: 'localhost',
-        port: 6379,
-        password: 'testpass',
-      }),
+      getRedisConnectionSpec: vi.fn().mockReturnValue(
+        standaloneRedisSpec({
+          host: 'localhost',
+          port: 6379,
+          password: 'testpass',
+        }),
+      ),
       getConfiguration: vi.fn().mockReturnValue({}),
     }) as unknown as IConfigService;
 

@@ -51,6 +51,7 @@ import {
   IconRoute,
   IconSchema,
   IconServer2,
+  IconServerCog,
   IconServerBolt,
   IconSettings,
   IconShieldBolt,
@@ -697,6 +698,19 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     required: [['manage', 'all']],
     implemented: true,
     order: 2,
+  },
+  // TASK-1188 Phase 2 lane 2c (OD-7): the registered inference engines, read-only, platform admin
+  // only. The console shows what is registered; an engine type with none registered is not offered.
+  {
+    route: '/inference-engines',
+    domain: 'ai-platform',
+    group: 'configure',
+    label: 'Inference engines',
+    tier: '10-19',
+    icon: IconServerCog,
+    required: [['manage', 'all']],
+    implemented: true,
+    order: 3,
   },
 
   // ---------------------------------------------------------------------

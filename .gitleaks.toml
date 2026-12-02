@@ -196,6 +196,9 @@ paths = [
   '''pnpm-lock\.yaml$''',
   '''package-lock\.json$''',
   '''yarn\.lock$''',
+  # TASK-1184 lab evidence: image-digest lists ("<image> sha256:<64 hex>") recorded per run.
+  # A public OCI digest is not a secret, but generic-api-key flags the bare hex.
+  '''docs/implementation/TASK-1184-[^/]+/results/[^/]+-raw/(.+/)?digests\.txt$''',
   # Build artefact dirs
   '''(^|/)node_modules/''',
   '''(^|/)dist/''',

@@ -254,7 +254,7 @@ scan-python-base:
     # `IMAGE=` into build.env — it publishes no dotenv, and $IMAGE would expand
     # to empty. With allow_failure removed that is a hard failure,
     # not a silent skip. Reference matches what its script actually pushes.
-    SCAN_IMAGE: $REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA
+    SCAN_IMAGE: $REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA
   # No .rules-python-base fragment exists — build-python-base is gated by
   # .build-common-rules alone, so this mirrors it exactly. A scan gated
   # differently from its build either never runs or waits on a job that

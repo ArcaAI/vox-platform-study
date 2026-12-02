@@ -295,6 +295,17 @@ export interface IProviderConnectionService {
    *   non-tenant-managed provider, or any TENANT-tier `embeddings` write
    * @throws ConflictException `CONNECTION_PROVIDER_IMMUTABLE`
    * @throws QuotaExceededException `maxAiProviderConnections`, on CREATE only
+   *
+   * `lane` (TASK-1188) — an OUTER transaction client the write joins, so a caller that creates a
+   * connection together with the row that owns it (an engine registration) commits or rolls back
+   * both at once. Omitted, the write uses its own lane exactly as before. A create that would move
+   * the provider's default opens a nested transaction of its own; the engine registration never
+   * asks for one.
+   *
+   * `afterCommit` (TASK-1188 Phase 2 follow-up) — with a `lane`, the caller's post-commit queue: every
+   * sys-event the write raises is pushed there instead of emitted, and the caller runs the queue
+   * only after its transaction commits (a rollback discards it, so a write that never landed is
+   * never announced). Omitted, events are emitted at once, as before.
    */
   upsertRow(
     service: ProviderService,
@@ -302,6 +313,8 @@ export interface IProviderConnectionService {
     dto: UpsertAiProviderConnectionRequest,
     tenantId?: string,
     expectedVersion?: number,
+    lane?: unknown,
+    afterCommit?: Array<() => void>,
   ): Promise<AiProviderConnectionResponse>;
 
   /**

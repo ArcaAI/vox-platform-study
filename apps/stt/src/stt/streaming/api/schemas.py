@@ -99,6 +99,16 @@ class CreateStreamingSessionRequest(BaseModel):
             "coded error entry; without it every outcome is unchanged."
         ),
     )
+    tenant_max_streams: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "TASK-1184 W4 — this tenant's live-session cap across the whole STT fleet, "
+            "resolved by the gateway from `stt.capacity.perTenantMaxStreams` (tenant, then "
+            "the platform value). Absent or 0 = no per-tenant cap. Over it, create answers "
+            "429 `{code: STT_CAPACITY_EXCEEDED, scope: tenant}`."
+        ),
+    )
     auto_switch_enabled: bool | None = Field(
         default=None,
         description=(

@@ -4,6 +4,8 @@ Data-access foundation for the HOPE platform: the multi-file Prisma 7 schema (Po
 generated Prisma client, client extensions for soft-delete filtering and tenant scoping,
 migrations, and phased seed scripts. First link in the DDD layer chain:
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ```
 packages/database  ->  packages/domains  ->  packages/applications  ->  apps/api
 (Prisma schema)         (entities/repos)      (application services)    (controllers)
@@ -30,7 +32,7 @@ package; they talk to the API gateway.
 | `src/prisma/db_main/manual/` | Manual SQL (e.g. `vault-admin-bootstrap.sql`) |
 | `src/__tests__/` | Unit tests (client, env, seeds, extensions) |
 | `src/integration/` | Integration tests (require a live Postgres) |
-| `scripts/` | Operational CLIs: `decrypt-row.ts`, `dna-phi-scan.ts`, `regen-workflow-seeds.ts` |
+| `scripts/` | Operational CLIs with package scripts: `decrypt-row.ts`, `dna-phi-scan.ts`, `regen-workflow-seeds.ts`; plus one-off backfill / migration / report scripts run directly with `tsx` |
 | `tests/pgbouncer-validation/` | PgBouncer validation rig (root `pnpm pgbv:*` scripts) |
 | `Dockerfile`, `migrate.sh` | Migration/seed container image for deployments |
 
@@ -201,6 +203,10 @@ point itself so the gate holds even when invoked another way).
   `.claude/rules/02-database-prisma.md` for the replacements.
 - Never stage a not-yet-applied migration under `migrations/` — Prisma applies every subdirectory
   containing a `migration.sql` regardless of name; a `PENDING_`/`DRAFT_` prefix protects nothing.
+
+## Used by
+
+`@arcaai/domains`, `@arcaai/applications`, `apps/api`.
 
 ## Related
 

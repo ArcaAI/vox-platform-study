@@ -1,0 +1,26 @@
+# TASK-1184 OD-W7-41 lab prototype (2026-11-23). Replaces the hope-api Ingress. Traefik 3.6.9 rejects an ACTIVE
+# healthCheck on a non-ExternalName Service ("healthCheck allowed only for ExternalName services"), and drops the whole
+# route, so this uses the PASSIVE health check: a server whose request fails is taken out of the load balancer for the
+# failure window. The retry middleware and the 3 s dial transport carry over from the Ingress/Service annotations.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: hope-api
+  namespace: hope-v2
+  labels:
+    app.kubernetes.io/name: hope-api
+    app.kubernetes.io/part-of: project-hope
+spec:
+  entryPoints: [web, websecure]
+  routes:
+    - match: Host(`api.hope.invalid`)
+      kind: Rule
+      middlewares:
+        - name: hope-api-retry
+      services:
+        - name: hope-api
+          port: 8868
+          serversTransport: hope-api-dial
+          passiveHealthCheck:
+            failureWindow: 10s
+            maxFailedAttempts: 1

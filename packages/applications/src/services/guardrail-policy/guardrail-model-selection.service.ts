@@ -16,6 +16,7 @@ import {
 import type { AiModelEntity, GuardrailPolicyRevisionEntity } from '@arcaai/domains';
 import { GUARDRAIL_JUDGE_TASK_KEYS, GUARDRAIL_MEDICAL_JUDGE_TASK_KEY } from '@arcaai/types';
 import { BaseService } from '../../common/base.service';
+import { PlatformTaskModelRefusedException, platformTaskVerdicts } from '../ai-model/platform-task-gate';
 import type { IActiveUserContext } from '../../interfaces';
 import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { IRedisCacheService } from '../baseServices/redis/redis-cache.service';
@@ -195,6 +196,7 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
     }
     const [catalogue, rows] = await Promise.all([this.catalogue(), this.taskRows()]);
     const plan = this.plan(request.selections, catalogue, rows);
+    await this.assertEnginesServe(plan);
     await this.ensureResident(plan, request.confirmLoad === true);
 
     const states = await this.readResidency();
@@ -351,6 +353,24 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
   }
 
   // ── validation ───────────────────────────────────────────────────────────
+
+  /**
+   * TASK-1188 C-5 — the platform-task gate (engine registration and health only): a guard model served
+   * by an engine that is not registered, retired or degraded cannot be tested or elected (409, the
+   * reason as the code). An NLP classifier is served by `apps/nlp`, not an engine, and is admitted.
+   */
+  private async assertEnginesServe(steps: ReadonlyArray<{ readonly taskKey: string; readonly model: AiModelEntity }>): Promise<void> {
+    if (steps.length === 0) return;
+    const verdicts = await platformTaskVerdicts(
+      this.routing,
+      steps.map((step) => step.model),
+    );
+    verdicts.forEach((verdict, index) => {
+      if (verdict.available) return;
+      const { taskKey, model } = steps[index]!;
+      throw new PlatformTaskModelRefusedException(verdict.reason, model.slug, taskKey);
+    });
+  }
 
   /** Every selection is checked before anything is loaded or written, so one bad task leaves nothing half done. */
   private plan(
@@ -520,6 +540,13 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
     if (changes.length === 0) return;
     const applyId = randomUUID();
     const modelOf = (side: SelectionSide): AiModelEntity | null => catalogue.find((model) => model.id === side.modelId) ?? null;
+    // TASK-1188 C-5 — every model this commit elects anew passes the platform-task gate BEFORE any write.
+    await this.assertEnginesServe(
+      changes.flatMap(({ taskKey, previous, next }) => {
+        const model = previous.modelId === next.modelId ? null : modelOf(next);
+        return model ? [{ taskKey, model }] : [];
+      }),
+    );
     const undo: Array<() => Promise<unknown>> = [];
     try {
       const written = new Set<string>();

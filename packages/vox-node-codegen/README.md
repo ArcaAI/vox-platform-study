@@ -1,11 +1,13 @@
 # @arcaai/vox-node-codegen — admin-surface generator
 
-`packages/vox-node-codegen`, npm package `@arcaai/vox-node-codegen` (version 4.0.0 — versioned in lockstep with the SDK family). **Private**
+`packages/vox-node-codegen`, npm package `@arcaai/vox-node-codegen` (version 5.2.0, versioned in lockstep with the SDK family). **Private**
 (`"private": true`) — never published, never a runtime dependency of `@arcaai/vox-node`, and never
 imported by application code. It is a `devDependency` of `@arcaai/vox-node` only, wired in
 because a generator that reads the filesystem, parses OpenAPI and calls prettier does not belong
 in a package that ships zero runtime dependencies. It generates
-`packages/vox-node/src/resources/admin/**` — currently 49 areas, 425 machine-reachable routes.
+`packages/vox-node/src/resources/admin/**` — currently 49 areas.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
 
 Beside `@arcaai/vox-node`, not inside it, following `packages/vox-codegen`'s precedent for a
 Node-only build-time CLI attached to a published SDK.
@@ -59,15 +61,15 @@ from an accidental one.
 
 | Thing | Rule | Example |
 |---|---|---|
-| Area | The `svc:` scope minus its `svc:`/`admin:` prefixes and trailing action | `svc:admin:tenant-tts-config:manage` -> `tenant-tts-config` |
-| Property | camelCase of the area | `hope.admin.tenantTtsConfig` |
-| Class / file | `Admin<Pascal>Resource` / `<area>.ts` | `AdminTenantTtsConfigResource` |
+| Area | The `svc:` scope minus its `svc:`/`admin:` prefixes and trailing action | `svc:admin:model-residency:manage` -> `model-residency` |
+| Property | camelCase of the area | `hope.admin.modelResidency` |
+| Class / file | `Admin<Pascal>Resource` / `<area>.ts` | `AdminModelResidencyResource` |
 | Method | The controller's handler name | `TenantController.fetchAll` -> `fetchAll` |
 | Method (collision) | Controller-qualified, for every member of the collision | `AiProviderCatalogController.list` -> `aiProviderCatalogList` |
 | Paginated iterator | Method name + `Iterate` | `fetchAllIterate` |
 
 Grouping by scope rather than by URL is deliberate: the scope is what an integrator must actually
-hold, so `hope.admin.tenantTtsConfig` and `svc:admin:tenant-tts-config:manage` are one
+hold, so `hope.admin.modelResidency` and `svc:admin:model-residency:manage` are one
 substitution apart. Several controllers sharing one scope share one resource.
 
 ### What is generated, and what is not
@@ -101,6 +103,10 @@ than hashing, which catches a stale generated file as well as a hand-edited one.
   `admin-resource.ts` — `gen:admin:check` fails CI on any drift.
 - A generation failure from a route/OpenAPI disagreement is a signal to fix the gateway's Swagger
   decorators, not to work around the generator.
+
+## Used by
+
+`@arcaai/vox-node` (devDependency, via `gen:admin`).
 
 ## Related
 

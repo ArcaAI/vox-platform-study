@@ -56,6 +56,8 @@ export type WorkerSessionKind =
   | 'webhook-delivery'
   // Usage-outbox drain tick: rates each claimed row and appends the
   // AiUsageEvent + rollups. One context PER ROW — the batch spans tenants.
+  // TASK-1188 H2 — the 80 % / 100 % provider spend-cap notice check, run after a usage drain.
+  | 'provider-spend-cap-notice'
   | 'usage-outbox-drain'
   // Session-timeout sweep tick: transitions
   // stale sweep-eligible consultations to CLOSED_INCOMPLETE. One context PER
@@ -77,7 +79,9 @@ export type WorkerSessionKind =
   | 'tenant-storage-purge'
   // TASK-1104: daily inbox retention sweep (soft delete + ResourceDeleted per row).
   // One context PER TENANT — the tenant query spans all.
-  | 'notification-retention';
+  | 'notification-retention'
+  // TASK-1188 G1: an Alertmanager delivery written into the platform-admin inbox (SYSTEM tier).
+  | 'platform-alert';
 
 /**
  * Init shape for `createWorkerSession`.

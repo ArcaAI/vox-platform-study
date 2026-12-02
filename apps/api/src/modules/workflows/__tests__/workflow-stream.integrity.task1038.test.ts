@@ -13,7 +13,10 @@ import { FakeRedisServer } from './fake-redis-streams';
 
 const TENANT = '22222222-2222-2222-2222-222222222222';
 const KEY = runEventStreamKey('run-1');
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 
 function envelope(type: string, payload: Record<string, unknown> = {}) {
   return {

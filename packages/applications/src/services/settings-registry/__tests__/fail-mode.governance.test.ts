@@ -190,6 +190,8 @@ describe('env/vault-kv descriptor keys resolve to the real variable names', () =
     'azureStorage.connectionString': 'AZURE_STORAGE_CONNECTION_STRING',
     'azureStorage.accountKey': 'AZURE_STORAGE_ACCOUNT_KEY',
     'redis.pass': 'REDIS_PASS',
+    // TASK-1184 W1 (OD-7) — the Sentinel password, on the same secret path.
+    'redis.sentinelPass': 'REDIS_SENTINEL_PASS',
     'mqtt.pass': 'MQTT_PASS',
     'minio.accessKey': 'MINIO_ACCESS_KEY',
     'minio.secretKey': 'MINIO_SECRET_KEY',
@@ -223,9 +225,18 @@ describe('env/vault-kv descriptor keys resolve to the real variable names', () =
     databaseUrl: 'DATABASE_URL',
     directUrl: 'DIRECT_URL',
     'prisma.pgMax': 'PRISMA_PG_MAX',
+    // TASK-1184 W11a (F-E14-1) — the client-side query timeout every pg pool carries (`pool-resilience.ts`).
+    'prisma.pgQueryTimeoutMs': 'PRISMA_PG_QUERY_TIMEOUT_MS',
     'redis.host': 'REDIS_HOST',
     'redis.port': 'REDIS_PORT',
     'redis.url': 'REDIS_URL',
+    // TASK-1184 W1 (OD-7) — the structured connection spec (unset mode = standalone).
+    'redis.mode': 'REDIS_MODE',
+    'redis.endpoints': 'REDIS_ENDPOINTS',
+    'redis.sentinelName': 'REDIS_SENTINEL_NAME',
+    'redis.sentinelUsername': 'REDIS_SENTINEL_USERNAME',
+    'redis.tls': 'REDIS_TLS',
+    'redis.natMap': 'REDIS_NAT_MAP',
     'vault.addr': 'VAULT_ADDR',
     'vault.roleId': 'VAULT_ROLE_ID',
     'vault.secretId': 'VAULT_SECRET_ID',

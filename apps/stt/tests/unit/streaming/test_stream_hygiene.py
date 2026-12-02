@@ -123,7 +123,7 @@ class TestIngestionConsumerOnBatch:
             if call_count == 1:
                 return [
                     [
-                        b"stt:audio:s1",
+                        b"stt:{s1}:audio",
                         [(b"1-0", _frame_fields()), (b"2-0", _frame_fields())],
                     ]
                 ]
@@ -164,7 +164,7 @@ class TestIngestionConsumerOnBatch:
             nonlocal call_count
             call_count += 1
             if call_count <= 2:
-                return [[b"stt:audio:s1", [(f"{call_count}-0".encode(), _frame_fields())]]]
+                return [[b"stt:{s1}:audio", [(f"{call_count}-0".encode(), _frame_fields())]]]
             await asyncio.sleep(0.05)
             return []
 
@@ -205,7 +205,7 @@ class TestIngestionConsumerOnBatch:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
-                return [[b"stt:audio:s1", [(b"1-0", _frame_fields())]]]
+                return [[b"stt:{s1}:audio", [(b"1-0", _frame_fields())]]]
             await asyncio.sleep(0.05)
             return []
 
@@ -261,7 +261,7 @@ class TestBlockingReadTimeoutTolerance:
                 # socket_timeout < BLOCK surfaces here on a silent stream.
                 raise redis_exc.TimeoutError("Timeout reading from localhost:6380")
             if call_count == 2:
-                return [[b"stt:audio:s1", [(b"5-0", _frame_fields())]]]
+                return [[b"stt:{s1}:audio", [(b"5-0", _frame_fields())]]]
             await asyncio.sleep(0.05)
             return []
 
@@ -302,7 +302,7 @@ class TestBlockingReadTimeoutTolerance:
             if call_count == 1:
                 raise redis_exc.TimeoutError("Timeout reading from localhost:6380")
             if call_count == 2:
-                return [[b"stt:control:s1", [(b"7-0", {b"action": b"finalize"})]]]
+                return [[b"stt:{s1}:control", [(b"7-0", {b"action": b"finalize"})]]]
             await asyncio.sleep(0.05)
             return []
 
@@ -359,9 +359,15 @@ class TestBatchHandler:
         # persist left behind, and every redelivered entry between the two is
         # re-counted — which is billed audio. Asserting the mapping shape is what
         # keeps the two fields from drifting back apart.
+        # TASK-1184 W8 (#53) — and the audio clock + utterance count a takeover resumes at.
         mgr._redis.hset.assert_any_await(
-            "stt:session:s1",
-            mapping={"last_stream_id": "5-0", "last_seq": str(session.last_seq)},
+            "stt:{s1}:session",
+            mapping={
+                "last_stream_id": "5-0",
+                "last_seq": str(session.last_seq),
+                "total_duration_seconds": str(round(session.total_duration_seconds, 4)),
+                "utterance_count": str(session.utterance_count),
+            },
         )
 
     @pytest.mark.asyncio
@@ -374,7 +380,7 @@ class TestBatchHandler:
 
         await handler("7-0")
 
-        mgr._redis.xtrim.assert_awaited_once_with("stt:audio:s1", minid="7-0", approximate=True)
+        mgr._redis.xtrim.assert_awaited_once_with("stt:{s1}:audio", minid="7-0", approximate=True)
 
     @pytest.mark.asyncio
     async def test_trim_throttled_by_interval(self):
@@ -428,7 +434,9 @@ class TestBatchHandler:
 class TestRecoveryResumeFromStoredId:
     def _arm_recovery(self, mgr, meta: SessionMetadata):
         redis_data = meta.to_redis_dict()
-        mgr._redis.scan = AsyncMock(return_value=(0, [f"stt:session:{meta.session_id}".encode()]))
+        mgr._redis.scan = AsyncMock(
+            return_value=(0, [f"stt:{{{meta.session_id}}}:session".encode()])
+        )
         mgr._redis.hgetall = AsyncMock(return_value=redis_data)
         mgr._redis.exists = AsyncMock(return_value=False)
         mgr._load_pipeline_config = AsyncMock(return_value=None)

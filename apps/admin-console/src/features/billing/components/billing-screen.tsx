@@ -19,7 +19,7 @@ import { EmptyState } from '@/shared/state/empty-state';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 
 import { useComputeDraft, useInvoices, useRateCard, useSpendStatus } from '../api/hooks';
-import type { BillingInvoiceStatus, SellRate, SpendStatus } from '../api/types';
+import type { BillingInvoice, BillingInvoiceStatus, SellRate, SpendStatus } from '../api/types';
 import { InvoiceDetailDrawer } from './invoice-detail-drawer';
 import { SupersedeRateDialog } from './supersede-rate-dialog';
 
@@ -63,6 +63,8 @@ function BillingBody() {
   const [period, setPeriod] = useState(months[0]);
   const [tab, setTab] = useState('invoices');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // TASK-1188 OD-19 — the compute-draft response's notional overhead (a re-read of the invoice reports none).
+  const [computed, setComputed] = useState<BillingInvoice | null>(null);
 
   const invoices = useInvoices(tab === 'invoices');
   const spend = useSpendStatus(true, period);
@@ -79,6 +81,7 @@ function BillingBody() {
       {
         onSuccess: (invoice) => {
           toast.success(`Draft computed for ${monthLabel(invoice.period)}`);
+          setComputed(invoice);
           setSelectedId(invoice.id);
         },
         onError: (err) => toast.error(err instanceof GatewayError ? err.message : 'Could not compute the draft.'),
@@ -131,7 +134,11 @@ function BillingBody() {
         </TabsContent>
       </ScreenTemplate>
 
-      <InvoiceDetailDrawer invoiceId={selectedId} onClose={() => setSelectedId(null)} />
+      <InvoiceDetailDrawer
+        invoiceId={selectedId}
+        onClose={() => setSelectedId(null)}
+        computedNotionalOverhead={computed && computed.id === selectedId ? computed.notionalOverhead : undefined}
+      />
     </Tabs>
   );
 }

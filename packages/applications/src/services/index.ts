@@ -14,6 +14,8 @@ export * from './globalSetting';
 export * from './media';
 export * from './media-upload';
 export * from './notification';
+// TASK-1188 G1 — Alertmanager webhook → platform-admin inbox.
+export * from './platform-alert';
 export * from './resourceSubscription';
 export * from './security';
 export * from './tag';
@@ -113,6 +115,8 @@ export * from './usageLedger';
 // Effective-dated COST/SELL rate resolution behind the ledger and the
 // (later) invoice engine.
 export * from './priceBook';
+// TASK-1188 C-4 — provider spend caps (CRUD, meter, notices).
+export * from './provider-spend-cap';
 // TASK-1083 — server-measured latency / ttft / tokens / cost estimate for test runs.
 export * from './run-metrics';
 export * from './agent-run-history';

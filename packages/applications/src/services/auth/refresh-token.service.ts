@@ -82,20 +82,52 @@ const REFRESH_FAMILY_RAW_BYTES = 16;
 const DEFAULT_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
 /**
+ * TASK-1184 W5b (OD-6) — the key layout. Every key of one token carries the token hash as its
+ * Cluster hash tag (`{<sha256>}`), so the consume script's three keys — active row, consumed marker,
+ * family member — live in ONE slot and can all be declared in `KEYS`. The family member keeps the
+ * family id in its name, so `revokeFamily` still finds a family with one SCAN.
+ *
+ * W5B-LEGACY-KEYS: tokens issued before W5b live under the untagged layout until they expire
+ * (at most the longest `refreshToken.ttlSeconds`). `consume` falls back to it and `revokeFamily`
+ * removes both; delete {@link LEGACY_REFRESH_TOKEN_KEYS} and its two call sites one release after
+ * W5b has been deployed for longer than that TTL.
+ */
+interface RefreshTokenKeyLayout {
+  active(hash: string): string;
+  consumed(hash: string): string;
+  member(family: string, hash: string): string;
+}
+
+export const REFRESH_TOKEN_KEYS: RefreshTokenKeyLayout = {
+  active: (hash) => `${REFRESH_TOKEN_KEY_PREFIX}{${hash}}`,
+  consumed: (hash) => `${REFRESH_TOKEN_CONSUMED_KEY_PREFIX}{${hash}}`,
+  member: (family, hash) => `${REFRESH_TOKEN_FAMILY_KEY_PREFIX}${family}:{${hash}}`,
+};
+
+/** W5B-LEGACY-KEYS — the pre-W5b untagged layout; read and revoked only, never written. */
+export const LEGACY_REFRESH_TOKEN_KEYS: RefreshTokenKeyLayout = {
+  active: (hash) => `${REFRESH_TOKEN_KEY_PREFIX}${hash}`,
+  consumed: (hash) => `${REFRESH_TOKEN_CONSUMED_KEY_PREFIX}${hash}`,
+  member: (family, hash) => `${REFRESH_TOKEN_FAMILY_KEY_PREFIX}${family}:${hash}`,
+};
+
+/**
  * Atomic consume Lua script.
  *
- * Inputs:
- *   KEYS[1] = active-token key   (e.g. `refresh-token:<sha256>`)
- *   KEYS[2] = consumed-marker key (e.g. `refresh-token-consumed:<sha256>`)
- *   ARGV[1] = family-member key prefix (`refresh-token-family:`)
- *   ARGV[2] = `:<sha256>` suffix used to compose the family-member key
- *   ARGV[3] = current epoch seconds (for remaining-TTL calculation)
+ * Inputs (every key declared — TASK-1184 W5b; the family member used to be built inside the
+ * script from an ARGV prefix, which a Cluster cannot route):
+ *   KEYS[1] = active-token key    (`refresh-token:{<sha256>}`)
+ *   KEYS[2] = consumed-marker key (`refresh-token-consumed:{<sha256>}`)
+ *   KEYS[3] = family-member key   (`refresh-token-family:<family>:{<sha256>}`)
+ *   ARGV[1] = the family the caller read from the active row before the call
+ *   ARGV[2] = current epoch seconds (for remaining-TTL calculation)
  *
  * Returns:
  *   - the persisted JSON record (string) when the active row existed and
  *     was consumed by this call.
  *   - `false` when the active row was missing (Redis returns false → ioredis
- *     surfaces it as `null` to the JS caller).
+ *     surfaces it as `null` to the JS caller), or no longer names the family
+ *     KEYS[3] was built from.
  *
  * Behaviour:
  *   - Decodes the record via `cjson.decode`. If the JSON is missing
@@ -107,10 +139,14 @@ const DEFAULT_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
  *   - DELs the active row + the family-member marker, then SETEXes the
  *     consumed-marker key to the family id so reuse-detection still works.
  *
+ * The family is read before the call (a plain GET) so KEYS[3] can be named. A record's family
+ * never changes, and the script re-reads the row, so a concurrent consume between the GET and the
+ * EVAL simply finds the row gone: exactly one caller still wins.
+ *
  * The script is sent verbatim per call (no SCRIPT LOAD / EVALSHA). The
  * call frequency for refresh-token consumes is low and the script body
- * is small (~25 lines including blank lines), so the EVALSHA cache hit
- * is not worth the extra `NOSCRIPT` fallback complexity.
+ * is small, so the EVALSHA cache hit is not worth the extra `NOSCRIPT`
+ * fallback complexity.
  */
 export const REFRESH_TOKEN_CONSUME_LUA = `
 local raw = redis.call('GET', KEYS[1])
@@ -122,14 +158,15 @@ if not ok or type(record) ~= 'table' or type(record.family) ~= 'string' or type(
   redis.call('DEL', KEYS[1])
   return false
 end
-local memberKey = ARGV[1] .. record.family .. ARGV[2]
-local now = tonumber(ARGV[3])
-local remainingTtl = record.expiresAt - now
+if record.family ~= ARGV[1] then
+  return false
+end
+local remainingTtl = record.expiresAt - tonumber(ARGV[2])
 if remainingTtl < 1 then
   remainingTtl = 1
 end
 redis.call('DEL', KEYS[1])
-redis.call('DEL', memberKey)
+redis.call('DEL', KEYS[3])
 redis.call('SETEX', KEYS[2], remainingTtl, record.family)
 return raw
 `.trim();
@@ -220,8 +257,8 @@ export class RefreshTokenService implements IRefreshTokenService {
       expiresAt,
     };
 
-    await this.cache.setex(this.key(hash), ttlSeconds, JSON.stringify(record));
-    await this.cache.setex(this.familyMemberKey(family, hash), ttlSeconds, '1');
+    await this.cache.setex(REFRESH_TOKEN_KEYS.active(hash), ttlSeconds, JSON.stringify(record));
+    await this.cache.setex(REFRESH_TOKEN_KEYS.member(family, hash), ttlSeconds, '1');
 
     return { rawToken, family, expiresAt };
   }
@@ -238,22 +275,19 @@ export class RefreshTokenService implements IRefreshTokenService {
     // race-replay deterministically: exactly one observes the active row
     // and wins, the other sees null and falls through to the reuse-
     // detection branch below.
-    const raw = (await this.cache.eval(
-      REFRESH_TOKEN_CONSUME_LUA,
-      2,
-      this.key(hash),
-      this.consumedKey(hash),
-      REFRESH_TOKEN_FAMILY_KEY_PREFIX,
-      `:${hash}`,
-      String(Math.floor(Date.now() / 1000)),
-    )) as string | null;
+    const now = String(Math.floor(Date.now() / 1000));
+    // W5B-LEGACY-KEYS: a token issued before W5b is still under the untagged layout.
+    const raw = (await this.consumeIn(REFRESH_TOKEN_KEYS, hash, now)) ?? (await this.consumeIn(LEGACY_REFRESH_TOKEN_KEYS, hash, now));
 
     if (raw === null) {
       // Either the token is unknown/expired, OR it was consumed earlier
       // (by this call's loser sibling, by a previous flip, or by an
       // attacker replay). The consumed-marker pins the family we need
       // to revoke.
-      const reusedFamily = await this.cache.get(this.consumedKey(hash));
+      const reusedFamily =
+        (await this.cache.get(REFRESH_TOKEN_KEYS.consumed(hash))) ??
+        // W5B-LEGACY-KEYS
+        (await this.cache.get(LEGACY_REFRESH_TOKEN_KEYS.consumed(hash)));
       if (reusedFamily) {
         this.logger.warn({
           message: 'Refresh token reuse detected — revoking entire family (RFC 6749 §10.4)',
@@ -293,27 +327,47 @@ export class RefreshTokenService implements IRefreshTokenService {
     const memberKeys = await this.cache.scan(`${memberPrefix}*`);
     if (memberKeys.length === 0) return;
 
+    // The member suffix is `{<sha>}` (W5b) or a bare `<sha>` (W5B-LEGACY-KEYS); both layouts'
+    // active rows go. `delMany` deletes per Cluster slot.
     const tokenKeys: string[] = [];
     for (const memberKey of memberKeys) {
-      const hash = memberKey.substring(memberPrefix.length);
-      tokenKeys.push(this.key(hash));
+      const hash = memberKey.substring(memberPrefix.length).replace(/^\{(.*)\}$/, '$1');
+      tokenKeys.push(REFRESH_TOKEN_KEYS.active(hash), LEGACY_REFRESH_TOKEN_KEYS.active(hash));
     }
     await this.cache.delMany([...memberKeys, ...tokenKeys]);
+  }
+
+  /**
+   * Run the consume script against one key layout. The family is read first so the member key can
+   * be declared in KEYS (a Cluster routes a script by its declared keys). `null` = no active row.
+   */
+  private async consumeIn(layout: RefreshTokenKeyLayout, hash: string, now: string): Promise<string | null> {
+    const pre = await this.cache.get(layout.active(hash));
+    if (pre === null) return null;
+    const family = familyOf(pre);
+    return (await this.cache.eval(
+      REFRESH_TOKEN_CONSUME_LUA,
+      3,
+      layout.active(hash),
+      layout.consumed(hash),
+      layout.member(family, hash),
+      family,
+      now,
+    )) as string | null;
   }
 
   private hash(rawToken: string): string {
     return crypto.createHash('sha256').update(rawToken).digest('hex');
   }
 
-  private key(hash: string): string {
-    return `${REFRESH_TOKEN_KEY_PREFIX}${hash}`;
-  }
+}
 
-  private familyMemberKey(family: string, hash: string): string {
-    return `${REFRESH_TOKEN_FAMILY_KEY_PREFIX}${family}:${hash}`;
-  }
-
-  private consumedKey(hash: string): string {
-    return `${REFRESH_TOKEN_CONSUMED_KEY_PREFIX}${hash}`;
+/** The family named by a persisted record, or `''` when it is unreadable (the script then drops it as corrupt). */
+function familyOf(raw: string): string {
+  try {
+    const record = JSON.parse(raw) as { family?: unknown };
+    return typeof record.family === 'string' ? record.family : '';
+  } catch {
+    return '';
   }
 }

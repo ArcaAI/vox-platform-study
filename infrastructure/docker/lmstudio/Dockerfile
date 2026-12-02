@@ -44,7 +44,12 @@
 # Base and artifact travel together. Defaults are the production pair.
 # The arm64 pair exists ONLY so the CLI semantics can be exercised on a
 # developer machine (see ../image-llmster/README.md); it is never deployed.
-ARG BASE_IMAGE=nvidia/cuda:12.8.1-runtime-ubuntu24.04
+# CUDA *base*, not -runtime (TASK-1190): the +cuda12 bundle vendors its own
+# libcudart.so.12 / libcublas.so.12 / libcublasLt.so.12 under
+# .bundle/bin/extensions/backends/vendor/linux-llama-cuda12-vendor-v1/, so the
+# 2 GB of CUDA libraries in -runtime were a second, unused copy. -base keeps the
+# NVIDIA_* env vars the container runtime reads to inject the driver.
+ARG BASE_IMAGE=nvidia/cuda:12.8.1-base-ubuntu24.04@sha256:133c78a0575303be34164d0b90137a042172bdf60696af01a3c424ab402d86e2
 FROM ${BASE_IMAGE}
 
 ARG LLMSTER_VERSION=0.0.27-1

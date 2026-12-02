@@ -38,6 +38,8 @@ import {
 import { AiModelService } from '../aiModel.service';
 import { ModelLifecycleService } from '../lifecycle/model-lifecycle.service';
 import { IVllmPoolsService } from '../../model-residency/IVllmPoolsService';
+import { InferenceEngineRegistrationGuard } from '../../inference-engine/inference-engine-registration.guard';
+import { ProviderSpendMeter } from '../../provider-spend-cap/provider-spend-meter';
 
 /** The runtime values a `design:paramtypes` guard can resolve to; anything else (an interface, `Pick`) is `Object`. */
 const RUNTIME_CLASSES: Record<string, unknown> = {
@@ -50,6 +52,8 @@ const RUNTIME_CLASSES: Record<string, unknown> = {
   TenantRepository,
   ModelLifecycleService,
   AiProviderConnectionRepository,
+  InferenceEngineRegistrationGuard,
+  ProviderSpendMeter,
 };
 
 /** The constructor `design:paramtypes` that `tsc` (emitDecoratorMetadata) emits for AiModelService. */
@@ -97,10 +101,14 @@ describe('AiModelService — Nest DI wiring of the trailing @Optional collaborat
     // TASK-1166 — a tenth, trailing `@Optional()` AiProviderConnectionRepository (register-from-provider), resolved by class.
     // TASK-1166 (W2) — an eleventh, trailing `@Optional()` TenantAiOptOutRepository (catalogue `optedOut`).
     // TASK-1166 (W2, OD-7) — a twelfth, trailing `@Optional()` AiRoutingPolicyRepository (platform-default election).
-    expect(paramTypes).toHaveLength(12);
+    // TASK-1188 (B1/B2) — a thirteenth, trailing `@Optional()` InferenceEngineRegistrationGuard (engineSlug + format check).
+    // TASK-1188 (C-4) — a fourteenth, trailing `@Optional()` ProviderSpendMeter (catalogue greys a capped model).
+    expect(paramTypes).toHaveLength(14);
     expect(paramTypes[9]).toBe(AiProviderConnectionRepository);
     expect(paramTypes[10]).toBe(TenantAiOptOutRepository);
     expect(paramTypes[11]).toBe(AiRoutingPolicyRepository);
+    expect(paramTypes[12]).toBe(InferenceEngineRegistrationGuard);
+    expect(paramTypes[13]).toBe(ProviderSpendMeter);
     Reflect.defineMetadata('design:paramtypes', paramTypes, AiModelService);
 
     const forRows = vi.fn(async (rows: Array<{ id: string }>) => new Map(rows.map((r) => [r.id, { status: 'SERVING', services: [] }])));
@@ -110,6 +118,7 @@ describe('AiModelService — Nest DI wiring of the trailing @Optional collaborat
     const optOutRepository = { findAll: vi.fn() };
     // TASK-1166 OD-16 — a list read derives `isPlatformDefaultFor` from the routing rows (`findAll`).
     const routingRepository = { findCandidates: vi.fn(), findAll: vi.fn().mockResolvedValue([]) };
+    const spendMeter = { reachedFor: vi.fn() };
     const moduleRef = await Test.createTestingModule({
       providers: [
         AiModelService,
@@ -129,6 +138,7 @@ describe('AiModelService — Nest DI wiring of the trailing @Optional collaborat
         { provide: AiProviderConnectionRepository, useValue: connectionRepository },
         { provide: TenantAiOptOutRepository, useValue: optOutRepository },
         { provide: AiRoutingPolicyRepository, useValue: routingRepository },
+        { provide: ProviderSpendMeter, useValue: spendMeter },
       ],
     }).compile();
 
@@ -140,6 +150,7 @@ describe('AiModelService — Nest DI wiring of the trailing @Optional collaborat
     expect(internals.connectionRepository, 'provider connection repository was not injected').toBe(connectionRepository);
     expect((svc as unknown as { optOutRepository?: unknown }).optOutRepository, 'opt-out repository was not injected').toBe(optOutRepository);
     expect((svc as unknown as { routingRepository?: unknown }).routingRepository, 'routing repository was not injected').toBe(routingRepository);
+    expect((svc as unknown as { spendMeter?: unknown }).spendMeter, 'spend meter was not injected').toBe(spendMeter);
 
     const page = await svc.list({ page: 1, limit: 10 });
     expect(forRows).toHaveBeenCalledTimes(1);

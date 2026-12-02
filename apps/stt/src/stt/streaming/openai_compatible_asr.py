@@ -52,9 +52,12 @@ from stt.models.cloud_asr import (
 from stt.models.openai_compatible_loader import OpenAICompatibleAsrConfig
 from stt.streaming.vllm_asr import (
     _DEFAULT_RETRY_AFTER_S,
+    MAX_CONNECT_RETRIES,
     _first_leaf,
     _retry_after_s,
     _slot,
+    is_connect_failure,
+    split_timeout,
     split_windows,
 )
 
@@ -108,6 +111,8 @@ def _http_client(config: OpenAICompatibleAsrConfig) -> httpx.AsyncClient:
                 provider=PROVIDER,
                 wire_header_allow_list=True,
             )
+        # TASK-1184 W8 D2: a short connect timeout apart from the read timeout (a lost node).
+        client.timeout = split_timeout(config.timeout_s)
         per_loop[key] = client
     per_loop.move_to_end(key)
     while len(per_loop) > MAX_CACHED_CLIENTS:
@@ -123,6 +128,7 @@ def _limiter(config: OpenAICompatibleAsrConfig) -> Any:
     scope = SimpleNamespace(
         base_url=f"{PROVIDER}:{config.connection_id or config.base_url}",
         max_concurrent=config.max_concurrent,
+        per_process_cap=False,
     )
     return _slot(scope)  # type: ignore[arg-type]
 
@@ -188,9 +194,11 @@ async def openai_compatible_recognize_utterance(
     max_retries, budget_s = retry if retry is not None else (_MAX_RETRIES, None)
     started = time.monotonic() if started_at is None else started_at
     attempt = 0
+    connect_retries = 0
     while True:
         response: httpx.Response | None = None
         timed_out: str | None = None
+        connect_failed = False
         async with _limiter(config):
             try:
                 with tenant_egress.egress_refusals(PROVIDER):
@@ -200,12 +208,23 @@ async def openai_compatible_recognize_utterance(
                         files={"file": ("audio.wav", wav, "audio/wav")},
                         headers=headers,
                     )
-            except httpx.TimeoutException as exc:
-                timed_out = type(exc).__name__
             except httpx.RequestError as exc:
-                raise_for_cloud_transport(PROVIDER, type(exc).__name__)
+                # A timeout, or a connect/reset/read failure (a pod died): the window is
+                # idempotent, so both are retried within the budget (TASK-1184 W8).
+                timed_out = type(exc).__name__
+                connect_failed = is_connect_failure(exc)
             except ResponseTooLarge:
                 raise_for_cloud_transport(PROVIDER, "ResponseTooLarge")
+        if connect_failed and connect_retries < MAX_CONNECT_RETRIES:
+            # TASK-1184 W8 D2 + OD-W7-33: the request never reached the server (a lost node): an
+            # immediate retry, with or without a budget and separate from the budget's attempts.
+            connect_retries += 1
+            logger.info(
+                "stt.openai_compatible.connect_retry",
+                model=config.model_name,
+                retry=connect_retries,
+            )
+            continue
         status = response.status_code if response is not None else None
         retryable = timed_out is not None or status == 429 or (status or 0) >= 500
         if attempt < max_retries and retryable:

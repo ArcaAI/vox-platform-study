@@ -19,6 +19,7 @@ import { CHECKPOINT_RESTORE_DB, PgRestoreDb } from './restore-row';
 import { CheckpointRestoreProcessor } from './restore.processor';
 import { CheckpointRestoreRunner } from './restore.runner';
 import { CheckpointRestoreSweeper } from './restore-sweeper';
+import { queueRegistration } from '../../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * The checkpoint worker's restore side: runner, queue processor and stale-restore sweeper.
@@ -42,7 +43,7 @@ const metadata: ModuleMetadata = {
     HttpModule,
     // KnowledgeVectorCleanupClient reads @nestjs/config's ConfigService (HARNESS_URL).
     ConfigModule,
-    BullModule.registerQueue({ name: JobQueue.TenantCheckpointRestore }, { name: JobQueue.IngestKnowledgeDocument }),
+    BullModule.registerQueue(queueRegistration(JobQueue.TenantCheckpointRestore), queueRegistration(JobQueue.IngestKnowledgeDocument)),
   ],
   providers: [
     { provide: ICheckpointSealing, useClass: CheckpointSealing },

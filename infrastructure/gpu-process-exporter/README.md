@@ -2,11 +2,14 @@
 
 Per-**process** GPU memory as Prometheus metrics. Built for TASK-996 Phase 4 (R-5).
 
-> **Not deployed, and deliberately the SECOND thing to try.** Read §1 first: upgrading the
-> dcgm-exporter this cluster already runs gets correctly-attributed per-**pod** VRAM with no new
-> component, and may be all that is needed. This exporter exists for the per-**PID** granularity
-> that dcgm-exporter can never provide. Either way, TASK-996 is still `Pending` on owner
-> decisions D-1 … D-7.
+> **Deployed** (TASK-1005 D-9) as the `hope-gpu-process-exporter` DaemonSet in
+> `arca/hope-v2-deployment` -> `deployment/k8s/base/gpu-process-exporter.yaml`; the image is built
+> by CI job `build-gpu-process-exporter` (`.gitlab/ci/build.yml`) and promoted like every other
+> service. §5b below is the design that manifest implements. It exists for the per-**PID**
+> granularity dcgm-exporter can never provide (§1).
+>
+> Last verified: 2026-11-30 against hope-v2@9454ba2 and hope-v2-deployment@96ba0be (deployment
+> status and pointers only; the §1 measurements were not re-run).
 
 ---
 

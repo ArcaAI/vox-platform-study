@@ -17,7 +17,10 @@ import { WorkflowStreamService } from '../workflow-stream.service';
 import { runEventStreamKey } from '../workflow-run-event';
 import { FakeRedisServer } from './fake-redis-streams';
 
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 
 function completedEnvelope(runId: string) {
   return {

@@ -27,6 +27,16 @@ index and runs on through the next files until `--duration-s` is filled.
 Reports go to `results/<timestamp>/report.{json,md}` (gitignored), rewritten after every step, so an interrupted run
 keeps what it measured. They hold counts and timings, never transcript text.
 
+## Against the CPU-only lab (synthetic ASR)
+
+The multi-node lab has no GPU in its first phase. Its STT pods run the test-only synthetic engine
+(`STT_SYNTHETIC_ASR`, see `apps/stt/README.md` §"Test-only synthetic ASR engine"), selected on the pod, not by
+the driver. Run the driver exactly as above against the lab gateway's `HOPE_API_URL`; the sessions are
+real (create, WebSocket, Redis audio, relay), only the decode is simulated. Any audio works: the
+transcript is a deterministic function of the samples. EOU→final then measures the gateway and Redis path
+plus the configured `realtime_factor`, not a model. Do not publish those numbers as ASR latency (AC-11 needs
+a real engine, E-1).
+
 ## What counts as what
 
 | Term | Meaning |

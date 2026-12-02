@@ -1,5 +1,7 @@
 # Research Report: AI Streaming Timeout Audit (HTTP, SSE, WebSocket)
 
+> Status: historical audit dated 2026-03-09; re-verify timeouts against current code before acting. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-03-09  
 **Topic**: Timeout reliability for AI capabilities over HTTP, SSE, and WebSocket  
 **Scope**: `apps/api`, `apps/text`, `apps/stt`, `apps/nlp`, deployment guidance, and stream client behavior

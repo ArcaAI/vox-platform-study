@@ -29,6 +29,8 @@ export const INFERENCE_HEALTH_KEYS = {
   windowMinutes: 'inference.health.windowMinutes',
   degradedErrorRate: 'inference.health.degradedErrorRate',
   degradedMinAttempts: 'inference.health.degradedMinAttempts',
+  // TASK-1188 P2-OD-3 — consecutive probe failures before a registered engine is DEGRADED.
+  engineDegradedAfterFailures: 'inference.health.engineDegradedAfterFailures',
 } as const;
 
 /**
@@ -42,6 +44,8 @@ export const INFERENCE_HEALTH_KEYS = {
  *  - concurrency 4: a sweep over a few dozen rows ends in seconds without opening a burst of sockets.
  *  - windowMinutes 15 and degradedErrorRate 0.2: one in five attempts failing over a quarter hour.
  *  - degradedMinAttempts 5: one failed attempt out of one is a rate of 100% and no evidence.
+ *  - engineDegradedAfterFailures 3 (TASK-1188 P2-OD-3, owner decision): one failed probe is a blip;
+ *    three in a row marks the engine DEGRADED, and one success makes it HEALTHY again.
  */
 export const INFERENCE_HEALTH_DEFAULTS = {
   enabled: true,
@@ -51,6 +55,7 @@ export const INFERENCE_HEALTH_DEFAULTS = {
   windowMinutes: 15,
   degradedErrorRate: 0.2,
   degradedMinAttempts: 5,
+  engineDegradedAfterFailures: 3,
 } as const;
 
 /** `AiInferenceAttempt.status` values that say something about the provider (`cancelled` does not). */

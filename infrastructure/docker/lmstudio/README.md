@@ -4,6 +4,9 @@ CI-built Docker image that wraps the proprietary LM Studio (`llmster`) CLI as a 
 CUDA-accelerated model server. Engine choice (LM Studio + vLLM, not llama.cpp) is an owner
 decision and is not open for re-litigation here.
 
+Last verified: 2026-11-30 against hope-v2@9454ba2 (file inventory, Dockerfile pins, CI job names)
+and hope-v2-deployment@96ba0be (`deployment/k8s/base/lmstudio.yaml`). Runtime behaviour was not re-run.
+
 > **CI IS THE ONLY BUILDER.** Owner directive, 2026-08-30. Do not run `docker build` for this
 > image on a workstation — see How it works for why that is a correctness rule here, not a
 > policy preference. Built by `.gitlab/ci/build.yml` -> `build-lmstudio`, gated by
@@ -16,7 +19,7 @@ decision and is not open for re-litigation here.
 
 | File | What |
 |---|---|
-| `Dockerfile` | Single-stage. Pinned + SHA-512-verified `llmster` bundle on a CUDA runtime base (`nvidia/cuda:12.8.1-runtime-ubuntu24.04`), plus a pinned + SHA-256-verified Node runtime for the A-6 loader; build-time gates assert both a CPU and a CUDA engine are baked in, and that the loader's own unit tests pass inside the image |
+| `Dockerfile` | Single-stage. Pinned + SHA-512-verified `llmster` bundle on the small CUDA base (`nvidia/cuda:12.8.1-base-ubuntu24.04`, digest-pinned; the bundle vendors its own CUDA libraries, TASK-1190), plus a pinned + SHA-256-verified Node runtime for the A-6 loader; build-time gates assert both a CPU and a CUDA engine are baked in, and that the loader's own unit tests pass inside the image |
 | `entrypoint.sh` | The boot contract: seven ordered assertions (A-0, A-1, A-2, A-3, A-5, A-6, A-7 — there is no A-4), each fail-closed with exit 78, plus A-6b (start and supervise the residency agent) and `CUDA_DEVICE_ORDER=PCI_BUS_ID` before the daemon starts |
 | `loader/` | The A-6 preloader. `kvconfig.mjs` (pure: env/plan -> kvConfig, key resolution, read-back diff) + `kvconfig.test.mjs`, `sdk-channel.mjs` (the `loadModel` channel + `getLoadConfig`, shared with the agent) + `sdk-channel.test.mjs`, `load.mjs` (boot I/O), and a lockfile-pinned `@lmstudio/sdk`. Replaces `lms load`, which cannot reach flash attention, KV-cache quantization or GPU placement |
 | `agent/` | The residency agent (TASK-1055): `server.mjs` (entry, :8869), `http.mjs` (routes, auth, strict bodies), `residency.mjs` (report/load/unload/policy), `loadspec.mjs` (load_spec -> kvConfig via the loader's rules), `daemon.mjs` (REST + SDK adapter), `gpus.mjs` (nvidia-smi), `metrics.mjs` (Prometheus text, `/metrics`), `plan.mjs` (periodic gateway plan refresh — the per-model serving profiles `ensure` loads with), `fixtures.mjs` + one `*.test.mjs` per module. No dependencies of its own |
@@ -275,9 +278,8 @@ production bundle behaves the same way.
   file is not in the build context.
 - **A directory name for an embedding model must not already carry the `text-embedding-` prefix**
   — LM Studio prepends it itself, so a pre-prefixed directory doubles it.
-- Deployment manifests for this image, and the fuller investigation ticket, are tracked outside
-  this repository's active documentation (the originating ticket has since moved to the
-  historical archive).
+- The deployment manifest for this image is `deployment/k8s/base/lmstudio.yaml` in
+  `arca/hope-v2-deployment` (in-cluster, `replicas: 1`, `nvidia.com/gpu: "4"`).
 
 ## Related
 

@@ -21,6 +21,7 @@ import {
   ConsultationEntity,
   ConsultationProcessing,
 } from '@arcaai/domains';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 /**
  * `approveSummary` runs the REAL session approve (the lifecycle matrix on
@@ -129,7 +130,7 @@ const createMockClsService = () => ({
  * NLP hop must wire a resolvable row, exactly as production does.
  */
 const createMockRoutingPolicyService = () => ({
-  resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }),
+  openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }),
 });
 
 const createMockEventEmitter = () => ({
@@ -893,7 +894,7 @@ describe('SummaryService', () => {
 
     it('injects the effective nlp.ner model_name when the routing-policy service resolves one', async () => {
       const routingPolicies = {
-        resolveDefault: vi.fn().mockResolvedValue({
+        openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({
           model: { sourceUri: 'blaze999/Medical-NER' },
         }),
       };
@@ -945,7 +946,7 @@ describe('SummaryService', () => {
 
     it('refuses with a 503 naming nlp.ner (fail-closed) when routing-election resolution fails', async () => {
       const routingPolicies = {
-        resolveDefault: vi.fn().mockRejectedValue(new Error('registry unavailable')),
+        openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockRejectedValue(new Error('registry unavailable')),
       };
       const serviceWithResolver = new SummaryService(
         mockContextItemRepository as any,
@@ -2813,7 +2814,7 @@ describe('SummaryService', () => {
 
     it('emits TEXT_UNIT + REQUEST keyed to a freshly generated requestId, with consultationId as attribution', async () => {
       const usageLedger = createMockUsageLedger();
-      const routingPolicies = { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) };
+      const routingPolicies = { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) };
       const svc = buildServiceWithLedger(usageLedger, routingPolicies);
       const content = 'y'.repeat(300); // 300 chars -> 3 TEXT_UNIT
       mockContextItemRepository.findById.mockResolvedValue(createMockContextItem({ content, consultationId: 'consult-sync-1' }));
@@ -2838,10 +2839,13 @@ describe('SummaryService', () => {
         deployment: 'SELF_HOSTED',
         consultationId: 'consult-sync-1',
       });
-      expect(call.units).toEqual([
+      // TASK-1188 H1 — updated deliberately: the gateway ↔ nlp hop bytes follow the two rows below
+      // (pinned in `summary.service.ner-deployment.task1188.test.ts`).
+      expect(call.units.slice(0, 2)).toEqual([
         { unit: 'TEXT_UNIT', quantity: 3 },
         { unit: 'REQUEST', quantity: 1 },
       ]);
+      expect(call.units.slice(2).map((line: { unit: string }) => line.unit)).toEqual(['EGRESS_BYTE', 'INGRESS_BYTE']);
     });
 
     it('meters nothing when the routing election refuses — the NER call never happened', async () => {

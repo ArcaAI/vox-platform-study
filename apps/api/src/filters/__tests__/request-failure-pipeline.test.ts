@@ -68,6 +68,16 @@ class BodyDto {
   child!: ChildDto;
 }
 
+/** Mimics the Redis-backed rate limiter failing while Valkey is down (TASK-1184 E-17 Q3). */
+@Injectable()
+class StoreDownGuard implements CanActivate {
+  canActivate(): boolean {
+    const err = new Error('Reached the max retries per request limit (which is 3).');
+    err.name = 'MaxRetriesPerRequestError';
+    throw err;
+  }
+}
+
 @Injectable()
 class DenyGuard implements CanActivate {
   canActivate(): boolean {
@@ -129,6 +139,27 @@ class PipelineController {
   @Get('guarded')
   @UseGuards(DenyGuard)
   guarded() {
+    return { ok: true };
+  }
+
+  @Get('store-timeout')
+  storeTimeout() {
+    throw new Error('Command timed out');
+  }
+
+  @Get('db-pool-timeout')
+  dbPoolTimeout() {
+    throw new Error('timeout exceeded when trying to connect');
+  }
+
+  @Get('db-query-timeout')
+  dbQueryTimeout() {
+    throw new Error('Query read timeout');
+  }
+
+  @Get('store-guard')
+  @UseGuards(StoreDownGuard)
+  storeGuard() {
     return { ok: true };
   }
 
@@ -234,6 +265,7 @@ describe('gateway request failure pipeline', () => {
       controllers: [PipelineController],
       providers: [
         DenyGuard,
+        StoreDownGuard,
         ConsentGuard,
         IdentityGuard,
         ...GLOBAL_EXCEPTION_FILTERS.map((useClass) => ({ provide: APP_FILTER, useClass })),
@@ -297,6 +329,47 @@ describe('gateway request failure pipeline', () => {
       expect(line.fields.error.stack).toContain('x is not a function');
       expect(typeof line.fields.durationMs).toBe('number');
       expect(alarmingCallCount()).toBe(1);
+    });
+  });
+
+  // TASK-1184 E-17 Q3: a Valkey outage reached clients as 500 INTERNAL.UNEXPECTED from both a
+  // handler (ioredis `Command timed out`) and the rate-limiter guard (`MaxRetriesPerRequestError`).
+  describe('A3b — store outage is a retryable 503', () => {
+    it('handler: ioredis command timeout → 503 + Retry-After, downstream code', async () => {
+      const res = await request(app.getHttpServer()).get('/t/store-timeout').set('x-request-id', 'rid-a3b1').expect(503);
+      expect(res.headers['retry-after']).toBe('5');
+      expect(res.body.code).toBe('GATEWAY.DOWNSTREAM_UNAVAILABLE');
+      expect(res.body.correlationId).toBe('rid-a3b1');
+      const line = failureLine();
+      expect(line.fields.status).toBe(503);
+    });
+
+    // TASK-1184 E-2b p4-300: pg-pool connect timeout under gateway overload reached clients as 500.
+    it('handler: Postgres pool connect timeout → 503 + Retry-After, no driver text', async () => {
+      const res = await request(app.getHttpServer()).get('/t/db-pool-timeout').set('x-request-id', 'rid-a3b3').expect(503);
+      expect(res.headers['retry-after']).toBe('5');
+      expect(res.body).toMatchObject({ statusCode: 503, code: 'GATEWAY.DOWNSTREAM_UNAVAILABLE', correlationId: 'rid-a3b3' });
+      expect(JSON.stringify(res.body)).not.toContain('timeout exceeded');
+      expect(failureLine().fields.status).toBe(503);
+    });
+
+    // TASK-1184 W12 (F-E14-9, lab E-14 r3): pg `query_timeout` on a socket to a stopped primary was 500 INTERNAL.UNEXPECTED.
+    it('handler: Postgres query_timeout → 503 + Retry-After, no driver text', async () => {
+      const res = await request(app.getHttpServer()).get('/t/db-query-timeout').set('x-request-id', 'rid-w12a').expect(503);
+      expect(res.headers['retry-after']).toBe('5');
+      expect(res.body).toMatchObject({ statusCode: 503, code: 'GATEWAY.DOWNSTREAM_UNAVAILABLE', correlationId: 'rid-w12a' });
+      expect(JSON.stringify(res.body)).not.toContain('Query read timeout');
+      expect(failureLine().fields.status).toBe(503);
+    });
+
+    it('guard: MaxRetriesPerRequestError → 503 + Retry-After, one failure line', async () => {
+      const res = await request(app.getHttpServer()).get('/t/store-guard').set('x-request-id', 'rid-a3b2').expect(503);
+      expect(res.headers['retry-after']).toBe('5');
+      expect(res.body).toMatchObject({ statusCode: 503, code: 'GATEWAY.DOWNSTREAM_UNAVAILABLE', correlationId: 'rid-a3b2' });
+      expect(JSON.stringify(res.body)).not.toContain('max retries');
+      const line = failureLine();
+      expect(line.fields.status).toBe(503);
+      expect(line.fields.errorName).toBe('MaxRetriesPerRequestError');
     });
   });
 

@@ -10,7 +10,12 @@ import { ConflictException } from '@nestjs/common';
 import { SysEventType } from '@arcaai/domains';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY } from '../../settings-registry/descriptors/guardrail-judge.descriptors';
-import { GUARD_TEST_LEASE_PREFIX, GuardModelTestLeaseService, type GuardTestTarget } from '../guard-model-test-lease.service';
+import {
+  GUARD_TEST_LEASE_INDEX_KEY,
+  GUARD_TEST_LEASE_PREFIX,
+  GuardModelTestLeaseService,
+  type GuardTestTarget,
+} from '../guard-model-test-lease.service';
 
 const T0 = Date.parse('2026-11-06T10:00:00Z');
 /** OD-4's minute, the setting's default. */
@@ -20,6 +25,7 @@ const OTHER: GuardTestTarget = { aiModelId: 'model-other', slug: 'other', servic
 
 function fakeRedis() {
   const data = new Map<string, string>();
+  const sets = new Map<string, Set<string>>();
   return {
     data,
     get: vi.fn(async (key: string) => data.get(key) ?? null),
@@ -27,6 +33,15 @@ function fakeRedis() {
     del: vi.fn(async (key: string) => void data.delete(key)),
     exists: vi.fn(async (key: string) => data.has(key)),
     scan: vi.fn(async (pattern: string) => [...data.keys()].filter((key) => key.startsWith(pattern.replace('*', '')))),
+    sets,
+    sadd: vi.fn(async (key: string, member: string) => {
+      const set = sets.get(key) ?? new Set<string>();
+      const added = set.has(member) ? 0 : 1;
+      sets.set(key, set.add(member));
+      return added;
+    }),
+    srem: vi.fn(async (key: string, member: string) => Number(sets.get(key)?.delete(member) ?? false)),
+    smembers: vi.fn(async (key: string) => [...(sets.get(key) ?? [])]),
   };
 }
 
@@ -370,6 +385,36 @@ describe('TASK-1161 test lease', () => {
       await h.service.sweep();
       expect(h.residency.unload).not.toHaveBeenCalled();
       expect(h.redis.data.size).toBe(1);
+    });
+  });
+  describe('TASK-1184 (lab F-A7-2) — the sweep reads an index, not the keyspace', () => {
+    // Every gateway pod swept every 5 s by SCAN MATCH guardrail:model-test-lease:* — a full walk of the
+    // keyspace (DBSIZE/200 calls, ~23 SCAN/s at 21.7k keys in the lab) that almost always found nothing.
+    it('a periodic sweep never SCANs: it reads the lease index', async () => {
+      const h = harness();
+      await h.service.load(DRAFT);
+      h.redis.scan.mockClear();
+      h.advance(IDLE_MS);
+      await h.service.sweep();
+      expect(h.redis.scan).not.toHaveBeenCalled();
+      expect(h.residency.unload).toHaveBeenCalledTimes(1);
+      expect(h.redis.data.size).toBe(0);
+      expect(await h.redis.smembers(GUARD_TEST_LEASE_INDEX_KEY)).toEqual([]);
+    });
+
+    it('a lease written before the index existed is adopted by the boot sweep and still ends', async () => {
+      const redis = fakeRedis();
+      const lease = { ...DRAFT, actor: { id: 'admin-1', roles: ['SUPER_ADMIN'] }, expiresAt: T0 };
+      await redis.set(`${GUARD_TEST_LEASE_PREFIX}${DRAFT.aiModelId}`, JSON.stringify(lease));
+      const h = harness({ redis });
+      h.service.onModuleInit();
+      await vi.waitFor(() => expect(h.residency.unload).toHaveBeenCalledTimes(1));
+      await h.service.onModuleDestroy();
+      expect(redis.data.size).toBe(0);
+    });
+
+    it('the index key is outside the lease prefix, so a lease SCAN never returns it', () => {
+      expect(GUARD_TEST_LEASE_INDEX_KEY.startsWith(GUARD_TEST_LEASE_PREFIX)).toBe(false);
     });
   });
 });

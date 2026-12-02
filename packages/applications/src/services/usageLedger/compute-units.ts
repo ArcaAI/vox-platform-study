@@ -137,6 +137,17 @@ export interface ComputeAndByteMeasurements {
    * dropped rather than stamped.
    */
   byteSource?: ByteSource | string | null;
+  /**
+   * TASK-1188 P3-OD-2 — a REMOTE engine's own MEASURED busy time for this call, in milliseconds
+   * (NOT {@link engineMs}, which is the CALLER's engine reading of its own occupancy)
+   * (the vLLM ASR pool's `x_hope.decode_ms`), and the device it ran on. It is a SECOND compute
+   * reading beside the caller's own occupancy (`seconds` / `totalMs` on `device`, which is the
+   * calling service's time): the engine's GPU, not this service's CPU. Only on a SELF_HOSTED call
+   * (a vendor's hardware is never ours, rule 2); an unrecognised device or a non-positive reading
+   * records nothing (rule 1).
+   */
+  remoteEngineMs?: number | null;
+  remoteEngineDevice?: ComputeDevice | string | null;
 }
 
 /** Occupancy seconds are recorded to the millisecond — three decimals, no more. */
@@ -157,6 +168,8 @@ export function appendComputeAndByteUnits(batch: UsageEventBatchInput, measureme
 
   const units: UsageUnitInput[] = [...batch.units];
   if (computeUnit && !splitsBasis) units.push(computeUnit);
+  const engineUnit = buildMeasuredEngineUnit(batch.common.deployment, measurements);
+  if (engineUnit) mergeComputeUnit(units, engineUnit);
   units.push(...byteUnits);
 
   const result: ComputeAugmentedBatch = { batch: { ...batch, units } };
@@ -190,6 +203,31 @@ export function buildComputeUnit(deployment: AiDeploymentKind, measurements: Com
     quantity,
     attributesJson: { device },
   };
+}
+
+/**
+ * TASK-1188 P3-OD-2 — the remote engine's measured time as its own compute row, or `null`. Only a
+ * SELF_HOSTED engine's device is ours to bill, and only a recognised device decides a unit.
+ */
+function buildMeasuredEngineUnit(deployment: AiDeploymentKind, measurements: ComputeAndByteMeasurements): UsageUnitInput | null {
+  if (deployment !== AiDeploymentKind.SELF_HOSTED) return null;
+  const device = measurements.remoteEngineDevice;
+  if (typeof device !== 'string' || !(COMPUTE_DEVICES as readonly string[]).includes(device)) return null;
+  return buildComputeUnit(AiDeploymentKind.SELF_HOSTED, { device, engineMs: measurements.remoteEngineMs });
+}
+
+/**
+ * Add a compute row, summing into an existing row of the SAME unit: the ledger keys a row per
+ * unit (`<base>:<UNIT>`), so two rows of one unit in a batch would collide and drop one.
+ */
+function mergeComputeUnit(units: UsageUnitInput[], extra: UsageUnitInput): void {
+  const index = units.findIndex((line) => line.unit === extra.unit);
+  if (index < 0) {
+    units.push(extra);
+    return;
+  }
+  const existing = units[index]!;
+  units[index] = { ...existing, quantity: new Decimal(String(existing.quantity)).plus(new Decimal(String(extra.quantity))).toFixed(SECOND_DECIMALS) };
 }
 
 /**

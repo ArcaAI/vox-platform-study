@@ -1,5 +1,7 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy, Inject, Optional } from '@nestjs/common';
 import Redis from 'ioredis';
+import { createRedisClient } from '../../baseServices/redis/connection/redis-client.factory';
+import { describeRedisTarget } from '../../baseServices/redis/connection/redis-connection-spec';
 import { Observable, Subject, finalize } from 'rxjs';
 import { IConfigService } from '../../baseServices/_meta/config';
 
@@ -69,7 +71,7 @@ export class RedisSubscriberService implements OnModuleInit, OnModuleDestroy {
    * Connect the subscriber Redis client.
    *
    * Uses the same Redis connection config as RedisCacheService
-   * (via IConfigService.getRedisConfig()) but creates a separate
+   * (via IConfigService.getRedisConnectionSpec(), `pubsub` role) but creates a separate
    * connection dedicated to SUBSCRIBE mode.
    */
   private async connect(): Promise<void> {
@@ -88,26 +90,25 @@ export class RedisSubscriberService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      const config = this.configService.getRedisConfig();
-
-      this.subscriber = new Redis({
-        host: config.host,
-        port: config.port,
-        password: config.password,
-        retryStrategy: (times) => {
-          const delayMs = Math.min(times * 200, MAX_RECONNECT_DELAY_MS);
-          this.logger.warn({
-            message: 'Redis subscriber reconnecting',
-            attempt: times,
-            delayMs,
-            channels: this.channels.size,
-          });
-          return delayMs;
+      // TASK-1184 W1 — the `pubsub` role from the one connection spec.
+      const spec = this.configService.getRedisConnectionSpec();
+      this.subscriber = createRedisClient(spec, 'pubsub', {
+        connectionName: 'hope-stt-transcription-subscriber',
+        overrides: {
+          retryStrategy: (times) => {
+            const delayMs = Math.min(times * 200, MAX_RECONNECT_DELAY_MS);
+            this.logger.warn({
+              message: 'Redis subscriber reconnecting',
+              attempt: times,
+              delayMs,
+              channels: this.channels.size,
+            });
+            return delayMs;
+          },
+          autoResubscribe: false, // resubscribeChannels() does it, from the channels that still have observers
+          enableReadyCheck: true,
+          lazyConnect: false,
         },
-        maxRetriesPerRequest: null, // Required for subscriber mode
-        autoResubscribe: false, // resubscribeChannels() does it, from the channels that still have observers
-        enableReadyCheck: true,
-        lazyConnect: false,
       });
 
       this.initialConnection = new Promise<void>((resolve) => {
@@ -123,8 +124,7 @@ export class RedisSubscriberService implements OnModuleInit, OnModuleDestroy {
         this.settleInitialConnection?.();
         this.logger.log({
           message: 'Redis subscriber connected',
-          host: config.host,
-          port: config.port,
+          ...describeRedisTarget(spec),
         });
       });
 

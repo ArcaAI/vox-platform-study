@@ -35,6 +35,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from stt.core.exceptions import StreamingCapacityExceededError
 from stt.streaming.api.schemas import (
     StreamingAvailabilityResponse,
     StreamingSessionResponse,
@@ -129,13 +130,19 @@ def _make_mock_session_manager(
         *,
         resolved_spec: dict,
         **_request_fields: object,
-    ) -> _FakeStreamSession | None:
+    ) -> _FakeStreamSession:
         # TASK-1006 — the spec is the only selector; the rest of the request is
         # forwarded verbatim and irrelevant to slot accounting.
         assert resolved_spec, "the route must forward the resolved spec"
         acquired = await guard.try_acquire(session_id)
         if not acquired:
-            return None  # at capacity — routes.py raises 503
+            # TASK-1184 W4 — at capacity is a typed refusal; routes.py answers 429.
+            raise StreamingCapacityExceededError(
+                scope="worker",
+                used=guard.active_count,
+                limit=guard.max_streams,
+                retry_after_s=5,
+            )
         session = _FakeStreamSession(
             session_id=session_id,
             status=SessionStatus.ACTIVE,
@@ -164,6 +171,8 @@ def _make_mock_session_manager(
     # already gone or `end_session` returns none. Nothing is ever stashed here, so the
     # route answers 204 (an unset MagicMock would be splatted into the 200 response model).
     mock_mgr.claim_teardown_summary = MagicMock(return_value=None)
+    # TASK-1184 W8 (decision c) — the DELETE claims through the Redis-shared stash.
+    mock_mgr.claim_teardown_summary_shared = AsyncMock(return_value=None)
 
     return mock_mgr, guard, sessions
 
@@ -805,8 +814,8 @@ class TestStreamingSessionAtCapacityE2E:
         ):
             yield configured_app
 
-    async def test_at_capacity_returns_503(self, small_capacity_app):
-        """When all slots are taken, new sessions get 503."""
+    async def test_at_capacity_returns_429(self, small_capacity_app):
+        """When all slots are taken, new sessions get 429 (TASK-1184 W4, OD-5)."""
         client = small_capacity_app
 
         # Fill capacity (2 slots)
@@ -821,8 +830,8 @@ class TestStreamingSessionAtCapacityE2E:
         # Third session should be rejected
         payload = _build_create_payload()
         resp = await client.post("/internal/streaming/sessions", json=payload)
-        assert resp.status_code == 503
-        assert "capacity" in resp.json()["detail"].lower()
+        assert resp.status_code == 429
+        assert resp.json()["detail"]["code"] == "STT_CAPACITY_EXCEEDED"
 
     async def test_at_capacity_availability_shows_at_capacity(self, small_capacity_app):
         """When at capacity, availability endpoint should report correctly."""
@@ -859,7 +868,7 @@ class TestStreamingSessionAtCapacityE2E:
             "/internal/streaming/sessions",
             json=_build_create_payload(),
         )
-        assert resp.status_code == 503
+        assert resp.status_code == 429
 
         # Delete one session
         await client.delete(f"/internal/streaming/sessions/{ids[0]}")
@@ -876,11 +885,11 @@ class TestStreamingSessionAtCapacityE2E:
         assert avail.json()["available_slots"] == 0  # 2 filled again
 
     async def test_at_capacity_includes_retry_after_header(self, small_capacity_app):
-        """503 at capacity should include Retry-After header.
+        """429 at capacity should include Retry-After header.
 
-        The route handler sets ``headers={"Retry-After": "5"}`` when
-        ``create_session`` returns None. This is important for the API
-        Gateway's retry logic.
+        TASK-1184 W4 — the route sets ``Retry-After`` from the refusal's
+        ``retry_after_s`` (the worker heartbeat interval in production). This is
+        important for the API Gateway's retry logic.
         """
         client = small_capacity_app
 
@@ -889,19 +898,19 @@ class TestStreamingSessionAtCapacityE2E:
             payload = _build_create_payload()
             await client.post("/internal/streaming/sessions", json=payload)
 
-        # Third should get 503 with Retry-After
+        # Third should get 429 with Retry-After
         resp = await client.post(
             "/internal/streaming/sessions",
             json=_build_create_payload(),
         )
-        assert resp.status_code == 503
+        assert resp.status_code == 429
         # httpx normalizes header names to lowercase
         retry_after = resp.headers.get("retry-after")
-        assert retry_after is not None, "Missing Retry-After header on 503"
+        assert retry_after is not None, "Missing Retry-After header on 429"
         assert retry_after == "5"
 
     async def test_at_capacity_error_body_structure(self, small_capacity_app):
-        """At-capacity 503 should have proper error body, not not-initialized."""
+        """At-capacity 429 carries the typed detail, not the not-initialized one."""
         client = small_capacity_app
 
         # Fill capacity
@@ -909,12 +918,14 @@ class TestStreamingSessionAtCapacityE2E:
             payload = _build_create_payload()
             await client.post("/internal/streaming/sessions", json=payload)
 
-        # 503 should say "capacity", not "not initialized"
+        # 429 with the typed capacity detail, not the "not started" one
         resp = await client.post(
             "/internal/streaming/sessions",
             json=_build_create_payload(),
         )
-        assert resp.status_code == 503
-        detail = resp.json()["detail"].lower()
-        assert "capacity" in detail
-        assert "not initialized" not in detail
+        assert resp.status_code == 429
+        detail = resp.json()["detail"]
+        assert detail["code"] == "STT_CAPACITY_EXCEEDED"
+        assert (detail["scope"], detail["used"], detail["limit"]) == ("worker", 2, 2)
+        assert detail["retryAfterSeconds"] == 5
+        assert "capacity" in detail["message"].lower()

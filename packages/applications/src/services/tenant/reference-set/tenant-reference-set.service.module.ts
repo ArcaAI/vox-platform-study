@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { CommonServiceModule } from '../../baseServices';
 import { ITenantReferenceSetService } from './ITenantReferenceSetService';
+import { ReferenceSetModelCheck } from './reference-set-model-check';
 import { TenantReferenceSetService } from './tenant-reference-set.service';
 
 /**
@@ -24,7 +25,8 @@ import { TenantReferenceSetService } from './tenant-reference-set.service';
  */
 @Module({
   imports: [CommonServiceModule, CoreDatabaseModule],
-  providers: [TenantReferenceSetService, { provide: ITenantReferenceSetService, useExisting: TenantReferenceSetService }],
+  // TASK-1188 J4 — `ReferenceSetModelCheck` reads CoreDatabaseModule repositories; the inbox is resolved at call time.
+  providers: [TenantReferenceSetService, ReferenceSetModelCheck, { provide: ITenantReferenceSetService, useExisting: TenantReferenceSetService }],
   exports: [ITenantReferenceSetService, TenantReferenceSetService],
 })
 export class TenantReferenceSetServiceModule {}

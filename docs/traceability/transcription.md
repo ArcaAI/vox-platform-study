@@ -1,16 +1,12 @@
-# Traceability — Transcription (live, batch, recordings, voice profiles, pipelines)
+# Traceability — Transcription (live, batch, recordings, voice profiles, ASR selection)
 
 Speech-to-text across all its shapes: live streaming transcription (WS bridge → Redis →
 STT), batch transcription jobs (Dramatiq worker), speaker voice-profile enrollment +
-diarization. Migrates legacy matrix rows **10**, **11**, **13**, and the
-**ASR-pipeline half of row 26** (the `AiModel` registry half is in
-[`ai-models-providers.md`](./ai-models-providers.md)) — that ASR-pipeline half (R4-R6
-below) was itself RETIRED by TASK-1006 (2026-09-25): the pipeline registry, its
-template-clone/resync governance, and the per-tenant STT fallback/BYOK config all moved
-onto the agent/workflow plane. `agentSlug` selects a published `SPEECH_TO_TEXT` `Agent`
-(department → tenant → SYSTEM cascade when omitted), whose own `AgentModelFallback` chain
-is what a session or batch job now falls back to — see
-[model-and-config-plane.md §8](../architecture/model-and-config-plane.md#8-asr-selection--fallback--removed-the-pipeline-template-plane-task-1006).
+diarization, and agent-driven ASR selection with fallback (R4). ASR is configured only through a
+published `SPEECH_TO_TEXT` `Agent` and its own `AgentModelFallback` chain; the model registry is in
+[`ai-models-providers.md`](./ai-models-providers.md).
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f
 
 Route paths are relative to the global prefix `/api/v1`. Test shorthand is defined in
 [`index.md`](./index.md#test-location-shorthand). `—` means verified-absent.
@@ -40,7 +36,7 @@ back to the gateway on internal service-token callbacks.
 | App / service | `apps/api` + `apps/stt` (Dramatiq worker `worker.py`) |
 | Key modules | `apps/api/src/modules/streaming` (`transcription-job.controller.ts`, `admin-transcription-job.controller.ts`); `apps/api/src/modules/internal` (`stt-internal.controller.ts` — job callbacks); `packages/applications/src/services/stt/job`; `apps/stt/src/stt/transcription` |
 | Prisma models | `TranscriptionJob` (`db_main/stt.prisma`), `Media` (`db_main/media.prisma`) |
-| Key API endpoints | `@Controller('audio/transcription-jobs')`: `POST ''`, `POST /batch`, `POST /streaming`, `POST /transcribe`, `GET /stats`, `GET /status/:status`, `GET /consultation/:consultationId`, `GET :id`, SSE `GET :id/stream`, `POST :id/cancel`, `POST :id/retry`, `GET ''` (list). `@Controller('admin/audio/transcription-jobs')`: `GET ''`, `GET /stats`, `GET /status/:status`. Internal callbacks `@Controller('internal/stt')` → `POST /internal/stt/transcripts`, `PATCH /internal/stt/jobs/:id/{start,progress,complete,fail}`, `GET /internal/stt/jobs/:id/status`. (STT's own `POST /api/v1/transcribe` and `POST /api/v1/pipelines/validate` were removed by TASK-1006 along with the optional STT database layer.) |
+| Key API endpoints | `@Controller('audio/transcription-jobs')`: `POST ''`, `POST /batch`, `POST /streaming`, `POST /transcribe`, `GET /stats`, `GET /status/:status`, `GET /consultation/:consultationId`, `GET :id`, SSE `GET :id/stream`, `POST :id/cancel`, `POST :id/retry`, `GET ''` (list). `@Controller('admin/audio/transcription-jobs')`: `GET ''`, `GET /stats`, `GET /status/:status`. Internal callbacks `@Controller('internal/stt')` → `POST /internal/stt/transcripts`, `PATCH /internal/stt/jobs/:id/{start,progress,complete,fail}`, `GET /internal/stt/jobs/:id/status`. (STT's own `POST /api/v1/transcribe` and `POST /api/v1/pipelines/validate` were removed by [TASK-1006](../archive/TASK-1006-Legacy-And-Compat-Removal-Agents-Workflows-Only/README.md) along with the optional STT database layer.) |
 | Console | `apps/admin-console` feature `transcription-jobs` (`transcription-jobs-screen`); route `/audio/transcription-jobs` (tier 30–49, tenant-scoped) |
 | Tests | unit(app): `stt/job/__tests__/{transcriptionJob.service,transcriptionJob.service.encryption}.test.ts`; unit(console): `transcription-jobs/components/__tests__/transcription-jobs-screen.test.tsx`, `transcription-jobs/api/__tests__/transcription-jobs-api.test.ts`; py(stt): `unit/test_batch_service.py`, `unit/test_broker.py`, `unit/test_job_concurrency.py`, `integration/*` |
 
@@ -49,56 +45,27 @@ back to the gateway on internal service-token callbacks.
 | Field | Value |
 |---|---|
 | App / service | `apps/api` + `apps/stt` + Qdrant (embedding store) |
-| Key modules | `apps/api/src/modules/voice-profile` (`voice-profile.controller.ts`); `apps/stt/src/stt/voice_profile`, `apps/stt/src/stt/diarization`, `apps/stt/src/stt/embedding` |
+| Key modules | `apps/api/src/modules/voice-profile` (`voice-profile.controller.ts`); `apps/stt/src/stt/voice_profile`, `apps/stt/src/stt/diarization` (`embedding_service.py`, `pyannote_embedding.py`, `speechbrain_embedding.py`) |
 | Prisma models | `UserVoiceProfile` (`db_main/user.prisma`) |
-| Key API endpoints | `@Controller('voice-profile')`: `POST /voice-profile/enroll`, `GET /voice-profile`, `PATCH /voice-profile/:id/activate`, `PATCH /voice-profile/:id/deactivate`, `DELETE /voice-profile/:id`; STT internal (`voice_profile/api/routes.py`, `APIRouter(prefix="/internal/voice-profile")`) → `POST /internal/voice-profile/extract` |
+| Key API endpoints | `@Controller('voice-profiles')`: `POST /voice-profiles/enroll`, `GET /voice-profiles`, `GET /voice-profiles/enrollment-target`, `PATCH /voice-profiles/:id/activate`, `PATCH /voice-profiles/:id/deactivate`, `DELETE /voice-profiles/:id`; STT internal (`voice_profile/api/routes.py`, `APIRouter(prefix="/internal/voice-profile")`) → `POST /internal/voice-profile/extract` |
 | Console | `apps/admin-console` feature `playground-voice-profiles` (`voice-profiles-screen`); route `/playground/voice-profiles` (tier 50–59 playground) |
 | Tests | unit(api): `voice-profile/__tests__/voice-profile.controller.test.ts`; unit(console): `playground-voice-profiles/components/__tests__/voice-profiles-screen.test.tsx`, `playground-voice-profiles/api/__tests__/voice-profiles-api.test.ts`; e2e: `voice-profile-cross-tenant.spec.ts`; py(stt): `unit/test_diarization.py`, `unit/diarization/*` |
 
-### R4/R5/R6 — ASR pipeline registry, template governance, tenant STT fallback/BYOK — RETIRED (TASK-1006)
+### R4 — ASR agent selection, fallback & BYO credentials
 
-These three capabilities — the `AsrPipeline` public/admin registry (legacy row 26 ASR
-half), its SYSTEM-template clone/resync governance, and per-tenant STT fallback +
-BYOK/in-session provider switch via `TenantSttConfig` — were removed outright on
-2026-09-25. Gone: `apps/api/src/modules/pipeline/**`, `apps/api/src/modules/tenant/
-tenant-pipeline-resync.controller.ts`, `apps/api/src/modules/tenant-stt-config/**`, the
-`audio/pipelines` + `admin/audio/pipelines` + `admin/stt-config` + `admin/tenants/:id/
-pipelines/resync` routes, and the console's `audio-pipelines`/`tenant-stt-config`
-features (the latter never shipped past its `⚠️ DESIGN GATE OPEN` state). STT's own
-`pipeline_id`/`fallback_pipeline_id` readers and its optional read-only Postgres
-connection are gone too (`apps/stt` reads no database).
+| Field | Value |
+|---|---|
+| App / service | `apps/api` → `apps/stt` |
+| Key modules | `packages/applications/src/services/stt/agent-resolver` (`AsrAgentResolverService` — resolves the assigned `SPEECH_TO_TEXT` `Agent` through `AgentAssignment` department → tenant, plus its `AgentModelFallback` chain, into a `ResolvedAsrSpec` handed to `apps/stt` at session-create / batch-dispatch); `apps/stt/src/stt/streaming` (engine switch) |
+| Prisma models | `Agent`, `AgentModelFallback`, `AgentAssignment`, `AiProviderConnection` (`service='stt'`, BYO credential) |
+| Key API endpoints | `POST audio/transcription-jobs/stream/session/{sessionId}/switch-to-fallback` (409 when the session has no fallback); internal `GET internal/stt/provider-overrides` (batch-worker credential pull) |
+| Console | `features/agents` (task `SPEECH_TO_TEXT`), `features/ai-providers` |
+| Tests | unit(app): `stt/agent-resolver/__tests__/{asr-agent-resolver.chain.task1150,asr-agent-resolver.availability.task1166,asr-agent-resolver.degrade.task1048}.test.ts`; py(stt): `unit/streaming/{test_engine_switch,test_engine_switch_exhausted_task1169}.py` |
 
-**Replacement:** a published `SPEECH_TO_TEXT` `Agent` (+ its own `AgentModelFallback`
-chain) is the only unit of ASR configuration now — content, not a per-tenant config row.
-`agentSlug` is the sole client-facing selector (omit it and `AgentAssignment` resolves
-department → tenant → SYSTEM); `AsrAgentResolverService` resolves the winning agent into
-a `ResolvedAsrSpec` the gateway hands `apps/stt` at session-create/batch-dispatch time.
-The `switch-to-fallback` mechanism (`SessionManager`'s `EngineSwitchController`, one-way
-auto / bidirectional manual) still exists and still publishes `status`/`provider_switched`
-over `stt:result:{sessionId}` — it just now switches to the resolved agent's own fallback
-engine instead of a client- or config-row-supplied pipeline id, and
-`POST audio/transcription-jobs/stream/session/:sessionId/switch-to-fallback` trusts the
-runtime (409 when the session has none) rather than pre-checking a `TenantSttConfig` row.
-BYOK is unchanged in kind, moved store: `AiProviderConnection` (`service='stt'`) instead
-of `TenantSttProviderCredential`; `GET /internal/stt/provider-overrides` is still the
-batch-worker credential pull, just resolved from the new store.
-
-`AsrPipeline`/`AsrPipelineVersion` and `TenantSttConfig` (with `TranscriptionJob.pipelineId` and the
-`maxAsrPipelines` entitlement) were dropped by migration
-`20260925043212_task_1006_drop_asr_pipeline_and_stt_config`; see
-[model-and-config-plane.md §8](../architecture/model-and-config-plane.md#8-asr-selection--fallback--removed-the-pipeline-template-plane-task-1006).
-Every test file this section used to cite for R4/R5/R6 (`pipeline/__tests__/**`,
-`tenant-stt-config/__tests__/**`, `stt/pipeline/__tests__/**`, the console
-`audio-pipelines`/`tenant-stt-config` suites, `stt-fallback-cross-tenant.spec.ts`) was
-deleted with its subject; the `apps/stt` fallback-engine unit suites
-(`test_engine_switch.py`, `test_transcribe_file_fallback_task567.py`) survive, now
-exercising the agent-resolved fallback chain instead of a client-supplied pipeline id.
+Design background: [`docs/architecture/model-and-config-plane.md`](../architecture/model-and-config-plane.md).
 
 ## Honest notes / gaps
 
-- **The `AiModel` half of legacy row 26 is NOT here.** The model registry / discovery / routing policy live in [`ai-models-providers.md`](./ai-models-providers.md); the `AsrPipeline`/`AsrPipelineVersion`/`modules/pipeline` half that used to be recorded in this domain retired with R4/R5/R6 above (TASK-1006).
+- **The `AiModel` registry is not here.** The model registry / discovery / routing policy live in [`ai-models-providers.md`](./ai-models-providers.md).
 - **`TranscriptSegment` (`db_main/consultation.prisma`) is a transcription-owned model on the consultation schema file.** It is populated by the streaming/batch path here, not by the consultation service.
 - **No dedicated live-DB streaming e2e for the WS bridge.** R1 has unit + contract + cross-tenant-job coverage; the full browser-WS live-transcription round-trip is env-gated (playground manual pass), not an `apps/api/tests/e2e` spec.
-- **R6 discovered a real drift, not yet fixed here (Phase H is docs-only)**: a seed change added `openai` to `packages/database/src/prisma/db_main/seed/ai-models/shared.ts`'s `AI_MODEL_PROVIDERS` without the matching addition to the DTO allow-list `AI_MODEL_PROVIDERS` in `packages/applications/src/services/stt/model/dto/create-model.request.ts` — `tests/contracts/ai-model-providers.contract.test.ts` fails as a result (`@IsIn` on the admin `AiModel` create/update routes would reject `provider: 'openai'` today). Confirmed via `git stash` bisection that this is caused by that seed change (the contract test passes on the tree before it), not pre-existing drift.
-
-Last verified: 2026-07-22 (R4/R5/R6 updated 2026-09-25 for TASK-1006's removal of the pipeline stack — the rest of this file was not re-verified in that pass)

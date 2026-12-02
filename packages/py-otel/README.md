@@ -3,6 +3,8 @@
 W3C trace-context propagation across the Redis-Stream boundaries FastAPI's own auto-instrumentation
 cannot see, for the HOPE Python services.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
@@ -24,10 +26,8 @@ pnpm py-otel:test      # conda run -n arcaenv pytest packages/py-otel/tests
 STT and TEXT each cross a non-HTTP boundary — a Redis Stream — that `FastAPIInstrumentor` cannot
 trace through: STT's audio/control/result frames, and TEXT's generation chunks relayed over a
 separate SSE request. Both services originally carried a byte-for-byte duplicate copy of this
-module (`apps/stt/src/stt/core/trace_propagation.py`, `apps/text/src/text/core/trace_propagation.py`)
-— a deliberate, time-boxed tradeoff to avoid a shared-package edit contending on the single root
-`uv.lock` while multiple agents instrumented different services concurrently. Both duplicate files
-are gone now; the module lives here once.
+module, kept as per-service copies to avoid contending on the single root `uv.lock`. The copies are
+gone; the module lives here once.
 
 This is a separate package from `hope-env` rather than folded into it: `hope-env`'s contract
 (env-file resolution, secrets-dir precedence) is a distinct concern from tracing, and its own
@@ -68,6 +68,10 @@ disagreement between any two would silently sever cross-service traces.
 A `uv` workspace member (root `pyproject.toml`) and an editable install in the shared conda env
 `arcaenv` (`scripts/setup-python-env.sh`). Consumers declare it as
 `hope-otel = { workspace = true }`.
+
+## Used by
+
+`apps/stt` and `apps/text` (`pyproject.toml` dependency `hope-otel`).
 
 ## Related
 

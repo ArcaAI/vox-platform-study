@@ -29,8 +29,8 @@ export interface FactLedgerPolicy {
  * TASK-1177 — whether a consultation's encounters get a fact ledger, and which agent extracts it.
  *
  * Order (owner decisions OD-1, OD-2, 2026-11-11): the consultation's governing workflow
- * (`graph.settings.factLedger.mode`: `on` / `off`; `inherit` defers) → the workflow's note-writing
- * agent (`parameters.note.factLedger`, TASK-1183 OD-1, issue #104) → the
+ * (`graph.settings.factLedger.mode`: `on` / `off`; `inherit` defers) → the workflow's agents
+ * (`parameters.note.factLedger`, TASK-1183 OD-1, issue #104; OD-6 every agent, any off wins) → the
  * `consultation.factLedger.enabled` setting for the consultation's tenant → the SYSTEM row → on.
  * Department control is the workflow assigned to the department. The workflow is tenant-owned
  * content, so its opinion is the most specific one the tenant holds; SYSTEM is only ever the
@@ -52,27 +52,27 @@ export class FactLedgerPolicyService {
   ) {}
 
   async resolve(input: { tenantId: string; consultationId: string }): Promise<FactLedgerPolicy> {
-    const { opinion, workflowDefinitionSlug, noteAgent } = await this.workflowOpinion(input.consultationId);
+    const { opinion, workflowDefinitionSlug, noteAgents } = await this.workflowOpinion(input.consultationId);
     const extractorAgentSlug = opinion.extractorAgentSlug ?? FACT_LEDGER_AGENT_SLUG;
     if (opinion.mode !== 'inherit') {
       return { enabled: opinion.mode === 'on', source: 'workflow', extractorAgentSlug, workflowDefinitionSlug };
     }
-    const agentSwitch = await this.agentOpinion(input.tenantId, noteAgent);
+    const agentSwitch = await this.agentOpinion(input.tenantId, noteAgents);
     if (agentSwitch !== 'inherit') {
       return { enabled: agentSwitch === 'on', source: 'agent', extractorAgentSlug, workflowDefinitionSlug };
     }
     return { ...(await this.cascade(input.tenantId)), extractorAgentSlug, workflowDefinitionSlug };
   }
 
-  /** TASK-1183 — the note agent's `parameters.note.factLedger`; no agent, no reader or a failed read ⇒ `inherit`. */
-  private async agentOpinion(tenantId: string, noteAgent: NoteAgentRef | null): Promise<'on' | 'off' | 'inherit'> {
-    if (!noteAgent || !this.noteAgents) return 'inherit';
+  /** TASK-1183 — the workflow agents' `parameters.note.factLedger` (OD-6: any off wins); none, no reader or a failed read ⇒ `inherit`. */
+  private async agentOpinion(tenantId: string, noteAgents: readonly NoteAgentRef[]): Promise<'on' | 'off' | 'inherit'> {
+    if (noteAgents.length === 0 || !this.noteAgents) return 'inherit';
     try {
-      return (await this.noteAgents.read(tenantId, noteAgent)).factLedger;
+      return (await this.noteAgents.read(tenantId, noteAgents)).factLedger;
     } catch (error) {
       this.logger.warn({
         message: "Fact-ledger agent opinion unresolved — the tenant's setting decides",
-        agentSlug: noteAgent.slug,
+        agentSlugs: noteAgents.map((ref) => ref.slug),
         error: error instanceof Error ? error.message : String(error),
       });
       return 'inherit';
@@ -81,14 +81,14 @@ export class FactLedgerPolicyService {
 
   private async workflowOpinion(
     consultationId: string,
-  ): Promise<{ opinion: FactLedgerOpinion; workflowDefinitionSlug: string | null; noteAgent: NoteAgentRef | null }> {
-    const none = { opinion: { ...INHERIT_FACT_LEDGER }, workflowDefinitionSlug: null, noteAgent: null };
+  ): Promise<{ opinion: FactLedgerOpinion; workflowDefinitionSlug: string | null; noteAgents: NoteAgentRef[] }> {
+    const none = { opinion: { ...INHERIT_FACT_LEDGER }, workflowDefinitionSlug: null, noteAgents: [] };
     if (!this.consultations || !this.workflows) return none;
     try {
       const consultation = await this.consultations.findById(consultationId);
       if (!consultation) return none;
       const read = await this.workflows.factLedgerForConsultation(consultation);
-      return { ...read, noteAgent: read.noteAgent ?? null };
+      return { ...read, noteAgents: read.noteAgents ?? [] };
     } catch (error) {
       this.logger.warn({
         message: "Fact-ledger workflow opinion unresolved — the tenant's setting decides",

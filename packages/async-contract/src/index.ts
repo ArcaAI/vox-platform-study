@@ -4,7 +4,7 @@
  * the normative async task/event envelope, plus the idempotency-key
  * and resume-token conventions, plus a reusable conformance suite. Zero
  * runtime dependencies. Full prose contract:
- * docs/programs/agentic-workflow-platform/async-contract.md.
+ * docs/architecture/agentic-workflow-platform/async-contract.md.
  */
 export { ASYNC_ENVELOPE_SCHEMA_VERSION, asyncEnvelopeProblems, parseAsyncEnvelope } from './envelope';
 export type { AsyncEnvelope } from './envelope';
@@ -53,6 +53,10 @@ export {
   RUN_SEQ_KEY,
   RUN_EVENTS_KEY,
   RUN_DEDUPE_KEY,
+  LEGACY_RUN_STREAM_KEYS,
+  runStreamKeys,
+  resolveRunStreamLayout,
+  runIdOfEventsKey,
   RUN_STREAM_MAX_LEN,
   RUN_STREAM_FIELDS,
   RUN_STREAM_CLOSED_ERROR,
@@ -95,6 +99,8 @@ export type {
   RunEventValidationOptions,
   RunAppendInput,
   RunAppendCommand,
+  RunStreamKeys,
+  RunStreamLayout,
   ParsedStoredRunEvent,
   RunResumePlan,
   ModelResponseData,

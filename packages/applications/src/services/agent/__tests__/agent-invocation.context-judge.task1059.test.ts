@@ -12,6 +12,7 @@ import type { ResolvedAgent } from '@arcaai/types';
 import { AGENT_IO_DEFAULTS } from '@arcaai/workflow-contract';
 import { AgentInvocationService } from '../agent-invocation.service';
 import { ContextJudgeUnavailableError, type ContextJudgeRequest, type ContextJudgeResult } from '../../guardrail-context-judge/IContextMedicalJudgeService';
+import { admittingTextResolver } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
 const post = vi.fn();
@@ -32,7 +33,7 @@ function judgeOf(offScope: (text: string) => boolean) {
   };
 }
 
-const service = (judge: unknown) => new AgentInvocationService(httpService, configService, enrichment, undefined, undefined, undefined, judge as never);
+const service = (judge: unknown) => new AgentInvocationService(httpService, configService, enrichment, undefined, undefined, undefined, judge as never, undefined, admittingTextResolver() as never);
 
 const SYSTEM = 'Summarise for {{age}}. History: {{history}}';
 function agent(): ResolvedAgent {

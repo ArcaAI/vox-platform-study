@@ -137,6 +137,7 @@ class TestTelemetryPhiGuardConfig:
 class TestSettings:
     def test_defaults(self, monkeypatch):
         _clear_text_env(monkeypatch)
+        monkeypatch.delenv("LOG_LEVEL", raising=False)  # CI exports LOG_LEVEL=error
         s = Settings()
         assert s.port == 8862
         assert s.log_level == "info"

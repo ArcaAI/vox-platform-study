@@ -1,0 +1,23 @@
+# Deployments not run in the lab's CPU phase (see kustomization.yaml). OD-W7-11/12 (2026-11-21) brought
+# text, nlp and tts back (x2, scale.yaml); lmstudio runs on GPU (OD-W7-11a, lmstudio-gpu.yaml).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hope-vllm
+spec:
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+spec:
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hope-stt-worker
+spec:
+  replicas: 0

@@ -7,6 +7,8 @@ import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { ClsService } from 'nestjs-cls';
 import {
+  AiActivityKind,
+  AiDeploymentKind,
   JobQueue,
   ContextItemRepository,
   ContextItemVersionRepository,
@@ -70,6 +72,23 @@ import {
   IContextMedicalJudgeService,
   type ContextJudgeItem,
 } from '../../../guardrail-context-judge/IContextMedicalJudgeService';
+import { bullmqQueuePrefix } from '../../../baseServices/redis/connection/bullmq-prefix';
+import {
+  buildGuardrailUsageBatches,
+  buildLlmUsageBatches,
+  buildTextActivityRun,
+  parseTextUsageDetail,
+  resolveDeployment,
+  toLedgerProvider,
+  type TextUsageDetail,
+} from '../../summary/text-usage';
+import { IUsageLedgerService } from '../../../usageLedger/IUsageLedgerService';
+import { IAiActivityRunService, IAiActivityRunServiceToken } from '../../../ai-activity-run/IAiActivityRunService';
+import { IComputeDeviceResolver } from '../../../usageLedger/compute-device.resolver';
+import type { ComputeAugmentedBatch } from '../../../usageLedger/compute-units';
+import type { UsageEventBatchInput } from '../../../usageLedger/dto';
+import { withUsageAttributes, type ComputeDevice, type UsageAttributes } from '../../../usageLedger/usage-attributes';
+import { usageLegAttribute } from '../../../agent/inference-policy';
 
 /** TASK-1059 — the judge id of the clinic's stated previous visits (the same id the note composer uses). */
 const PREVIOUS_VISITS_JUDGE_ID = 'background:previous_visits';
@@ -84,7 +103,10 @@ const PREVIOUS_VISITS_JUDGE_ID = 'background:previous_visits';
 // TASK-993 lane D — concurrency is DECLARED, not inherited. Every processor
 // ran at bullmq's default of 1 because no `@Processor` passed options; the
 // number, and the Prisma-pool budget it fits inside, live in one table.
-@Processor(JobQueue.GeneratePreSummary, { concurrency: QUEUE_CONCURRENCY[JobQueue.GeneratePreSummary] })
+@Processor(JobQueue.GeneratePreSummary, {
+  prefix: bullmqQueuePrefix(JobQueue.GeneratePreSummary),
+  concurrency: QUEUE_CONCURRENCY[JobQueue.GeneratePreSummary],
+})
 export class PreSummaryProcessor extends WorkerHost {
   private readonly logger = new Logger(PreSummaryProcessor.name);
   private readonly textServiceUrl: string;
@@ -145,6 +167,15 @@ export class PreSummaryProcessor extends WorkerHost {
     @Optional()
     @Inject(IWritingStyleResolutionService)
     private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
+    // TASK-1188 J6 — meters the served call (`presummarize` + `guardrail.validate`), the rows the direct
+    // path (`SummaryService.generatePreSummary`) writes. Optional + trailing so positional fixtures keep
+    // their arity; unwired ⇒ unmetered, never a failed job.
+    @Optional() @Inject(IUsageLedgerService) private readonly usageLedger?: IUsageLedgerService,
+    // TASK-1188 J6 — which device a SELF-HOSTED engine ran on, for the compute row (TASK-959 §3.1).
+    @Optional() @Inject(IComputeDeviceResolver) private readonly computeDevice?: IComputeDeviceResolver,
+    // TASK-1188 H6 — the PRE_SUMMARY activity run the direct path records beside its ledger rows.
+    // Optional + trailing so positional fixtures keep their arity; unwired ⇒ no run, never a failed job.
+    @Optional() @Inject(IAiActivityRunServiceToken) private readonly activityRuns?: IAiActivityRunService,
   ) {
     super();
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -360,6 +391,14 @@ export class PreSummaryProcessor extends WorkerHost {
           outputLanguageTag,
         );
 
+        // TASK-1188 J6 — the model already ran: meter it before anything below can fail the job.
+        await this.recordPreSummaryUsage(textResponse, {
+          tenantId,
+          consultationId,
+          doctorId: consultation.doctorId ?? null,
+          departmentId: consultation.departmentId ?? null,
+        });
+
         // Step 3: Saving results (70%)
         await this.jobService.notifyProgress(jobId, 70, 'Saving results');
 
@@ -401,6 +440,13 @@ export class PreSummaryProcessor extends WorkerHost {
           },
           { contextItemId: savedContext.id, tenantId, content: preSummaryText, changedBy: userId ?? 'system' },
         );
+        // TASK-1188 H6 — the run record of the served call, naming the version it produced (v1).
+        await this.recordPreSummaryRun(textResponse.usage, {
+          tenantId,
+          consultationId,
+          encounterSeq: contextItem.encounterSeq ?? null,
+          contextItemId: savedContext.id,
+        });
         // TASK-1050 — the PRE_SUMMARY did not exist when its generation was screened: mark it from the
         // notices TEXT answered with (an outbound warning → WARNED). Best-effort — the note is stored.
         try {
@@ -541,6 +587,10 @@ export class PreSummaryProcessor extends WorkerHost {
     guardrailNotices: GuardrailNotice[];
     /** TASK-1181 — TEXT's output-language guard verdict (`stats.output_language.status`), when it answered one. */
     outputLanguageStatus: OutputLanguageGuardStatus | null;
+    /** TASK-1188 J6 — TEXT's `usage_detail` / `guardrail_usage` for the call that served, and which candidate it was. */
+    usage: TextUsageDetail | null;
+    guardrailUsage: TextUsageDetail | null;
+    candidateKind?: string;
   }> {
     try {
       const textStart = Date.now();
@@ -598,10 +648,14 @@ export class PreSummaryProcessor extends WorkerHost {
           }),
         });
         this.jobMetrics.recordTextCallDuration(JobQueue.GeneratePreSummary, 'text', (Date.now() - textStart) / 1000);
+        const data = response.data as { usage_detail?: unknown; guardrail_usage?: unknown } | null;
         return {
           ...mapTextGenerateResponse(response.data),
           guardrailNotices: textGenerationNotices(response.data),
           outputLanguageStatus: textOutputLanguageStatus(response.data),
+          usage: parseTextUsageDetail(data?.usage_detail),
+          guardrailUsage: parseTextUsageDetail(data?.guardrail_usage),
+          ...(selection?.candidateKind ? { candidateKind: selection.candidateKind } : {}),
         };
       };
 
@@ -629,6 +683,99 @@ export class PreSummaryProcessor extends WorkerHost {
       if (error instanceof PlatformDefaultsOffException) throw error;
       // Attach, do not log (TASK-1180 TS-7): the cause rides the thrown error to the one failure line.
       throw Object.assign(new Error('Failed to generate pre-summary from AI service'), { cause: error });
+    }
+  }
+
+  /**
+   * TASK-1188 J6 — record what the served TEXT call consumed: the SAME `presummarize` +
+   * `guardrail.validate` rows, built by the same builders, as `SummaryService.persistSummaryMetaWithUsage`
+   * writes for the direct pre-summary. Keyed on TEXT's task id, so a retried job converges on one event.
+   * Only the attempt that SERVED reaches here — a failed candidate returned no usage block — so a walked
+   * chain writes one set, marked with its `leg`. No usage block ⇒ nothing. Best-effort: the model
+   * already ran, and a ledger outage must never fail the pre-summary.
+   */
+  private async recordPreSummaryUsage(
+    textResponse: { usage: TextUsageDetail | null; guardrailUsage: TextUsageDetail | null; candidateKind?: string },
+    attribution: { tenantId: string; consultationId: string; doctorId: string | null; departmentId: string | null },
+  ): Promise<void> {
+    if (!this.usageLedger || (!textResponse.usage && !textResponse.guardrailUsage)) return;
+    try {
+      // Every call through the egress enrichment is screened; with none wired, nothing is stamped.
+      const guardrail = this.textRequestEnrichment ? ('screened' as const) : undefined;
+      const llmPair = textResponse.usage
+        ? buildLlmUsageBatches({
+            usage: textResponse.usage,
+            operation: 'presummarize',
+            ...attribution,
+            device: await this.llmDevice(attribution.tenantId, textResponse.usage),
+          })
+        : null;
+      const guardrailPair = textResponse.guardrailUsage
+        ? buildGuardrailUsageBatches({
+            usage: textResponse.guardrailUsage,
+            ...attribution,
+            fallbackRequestId: textResponse.usage?.taskId ?? null,
+            device: await this.llmDevice(attribution.tenantId, textResponse.guardrailUsage),
+          })
+        : null;
+      const inputs = [
+        ...stampedBatches(llmPair, {
+          trigger: 'CONSULTATION',
+          ...(guardrail ? { guardrail } : {}),
+          ...usageLegAttribute(textResponse.candidateKind),
+        }),
+        ...stampedBatches(guardrailPair, { trigger: 'CONSULTATION' }),
+      ];
+      for (const input of inputs) await this.usageLedger.recordUsage(input);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Usage metering failed for a generated pre-summary; the pre-summary is stored unmetered',
+        consultationId: attribution.consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * TASK-1188 H6 — the PRE_SUMMARY `AiActivityRun` of the served call, built by the same
+   * `buildTextActivityRun` the direct path uses, from the same usage block as the ledger rows, so the
+   * run and the bill agree on provider, model, deployment and cost basis. Keyed on TEXT's task id (a
+   * retried job converges on one run). No usage block ⇒ nothing to key it on ⇒ no run. Best-effort.
+   */
+  private async recordPreSummaryRun(
+    usage: TextUsageDetail | null,
+    target: { tenantId: string; consultationId: string; encounterSeq: number | null; contextItemId: string },
+  ): Promise<void> {
+    if (!this.activityRuns || !usage) return;
+    const run = buildTextActivityRun({
+      usage,
+      tenantId: target.tenantId,
+      activityKind: AiActivityKind.PRE_SUMMARY,
+      consultationId: target.consultationId,
+      encounterSeq: target.encounterSeq,
+      contextItemId: target.contextItemId,
+      outputVersionNumber: 1,
+    });
+    if (!run) return;
+    try {
+      await this.activityRuns.record(run);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Activity run record failed for a generated pre-summary; the pre-summary is stored without it',
+        consultationId: target.consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /** The device a SELF-HOSTED engine ran on (TASK-959 §3.1); `null` for cloud/BYOK, an unwired or failing resolver. */
+  private async llmDevice(tenantId: string, usage: TextUsageDetail): Promise<ComputeDevice | null> {
+    const provider = toLedgerProvider(usage.textProvider);
+    if (resolveDeployment(provider, usage.byok) !== AiDeploymentKind.SELF_HOSTED) return null;
+    try {
+      return (await this.computeDevice?.resolve(tenantId, provider)) ?? null;
+    } catch {
+      return null;
     }
   }
 
@@ -711,4 +858,11 @@ export class PreSummaryProcessor extends WorkerHost {
       isFollowUp: Boolean(consultation.parentConsultationId),
     });
   }
+}
+
+/** Both halves of an augmented pair, each stamped with the same dimensions (as `summary.service.ts`). */
+function stampedBatches(pair: ComputeAugmentedBatch | null, attributes: UsageAttributes): UsageEventBatchInput[] {
+  if (!pair) return [];
+  const halves = pair.platformBatch ? [pair.batch, pair.platformBatch] : [pair.batch];
+  return halves.map((batch) => withUsageAttributes(batch, attributes) ?? batch);
 }

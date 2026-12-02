@@ -11,6 +11,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
+import { publishScopeOfRows } from '@/shared/ai-platform/publish-scope';
 import { SYSTEM_TENANT_ID } from '@/shared/catalog';
 import { formatNumber, formatRelativeTime } from '@/shared/format';
 import { PageHeader } from '@/shared/page/page-header';
@@ -158,7 +159,9 @@ export function BuiltInProviderDetail({ id, initialTab }: { id: string; initialT
             }
             meta={
               <span>
-                {group.typeLabel} · {group.kind === 'cloud' ? 'Cloud' : 'Self-hosted'} · Built-in for all tenants
+                {group.typeLabel} · {group.kind === 'cloud' ? 'Cloud' : 'Self-hosted'}
+                {/* TASK-1188 C-3 — who it is published to, from the platform admin's SYSTEM read. */}
+                {publishScopeOfRows(group.rows) ? ` · ${publishScopeOfRows(group.rows)}` : ''}
                 {host ? (
                   <>
                     {' · '}

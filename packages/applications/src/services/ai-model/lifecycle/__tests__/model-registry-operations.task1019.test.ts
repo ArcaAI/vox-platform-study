@@ -399,7 +399,8 @@ describe('R4 — MODEL_IN_USE lists every referrer kind, across tenants', () => 
     const routing = { findAll: vi.fn().mockResolvedValue([{ id: 'rp-1', tenantId: SYSTEM_TENANT_ID, displayName: null, taskKey: 'nlp.ner' }]) };
     const residencyPolicies = { findAll: vi.fn().mockResolvedValue([{ id: 'res-1', tenantId: SYSTEM_TENANT_ID, service: 'nlp', class: 'PINNED' }]) };
     const voiceProfiles = { findAll: vi.fn().mockResolvedValue([{ id: 'vp-1', tenantId: TENANT_A, label: 'Dr A', userId: 'u-9' }]) };
-    const reader = new ModelUsageReader(agents as never, fallbacks as never, routing as never, residencyPolicies as never, voiceProfiles as never);
+    const workflows = { findAll: vi.fn().mockResolvedValue([]) };
+    const reader = new ModelUsageReader(agents as never, fallbacks as never, routing as never, residencyPolicies as never, voiceProfiles as never, workflows as never);
     return { reader, agents, fallbacks, routing, residencyPolicies, voiceProfiles };
   }
 

@@ -12,6 +12,7 @@ import { UsageOutboxDrainer } from './usage-outbox.drainer';
 import { UsageOutboxProcessor, UsageOutboxScheduler } from './usage-outbox.processor';
 import { UsageOutboxPrunerService } from './usage-outbox-pruner.service';
 import { USAGE_OUTBOX_QUEUE } from './usage-ledger.constants';
+import { queueRegistration } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * The usage-metering plane: emission port + outbox drainer.
@@ -45,7 +46,7 @@ import { USAGE_OUTBOX_QUEUE } from './usage-ledger.constants';
  * `IAppSettingsService` — already exported by `CommonServiceModule` above.
  */
 @Module({
-  imports: [CommonServiceModule, CoreDatabaseModule, PriceBookServiceModule, BullModule.registerQueue({ name: USAGE_OUTBOX_QUEUE })],
+  imports: [CommonServiceModule, CoreDatabaseModule, PriceBookServiceModule, BullModule.registerQueue(queueRegistration(USAGE_OUTBOX_QUEUE))],
   providers: [
     {
       provide: IUsageLedgerService,

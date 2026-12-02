@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpStatus, Logger } from '@nestjs/common';
 
+import { DOWNSTREAM_RETRY_AFTER_SECONDS, buildDownstreamErrorBody, capabilityForPath, classifyDownstreamFailure } from './downstream-error';
 import { logRequestFailure, requestIdOf, writeErrorBody } from './failure-log';
 
 /** `code` for an error nothing upstream mapped. */
@@ -42,6 +43,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     // body-parser rejects an oversize body with an error that is not an HttpException; answer it
     // with the 413 it is, so a client (and a retrying outbox) can tell "too big" from "broken".
+    // A store or transport outage raised before the interceptors run (the Redis-backed rate
+    // limiter guard is the live case, TASK-1184 E-17 Q3) is the same retryable 503 the
+    // ExceptionInterceptor gives a handler, not an opaque 500.
+    if (classifyDownstreamFailure(exception) === 'transport') {
+      const status = HttpStatus.SERVICE_UNAVAILABLE;
+      const correlationId = requestIdOf(request);
+      const body = buildDownstreamErrorBody({ status, capability: capabilityForPath(request?.path), correlationId });
+      logRequestFailure(this.logger, { request, status, code: body.code, exception });
+      if (typeof response?.status !== 'function') return;
+      if (typeof response.setHeader === 'function' && !response.headersSent) {
+        response.setHeader('Retry-After', String(DOWNSTREAM_RETRY_AFTER_SECONDS));
+      }
+      writeErrorBody(response, status, { ...body });
+      return;
+    }
+
     const tooLarge = isPayloadTooLarge(exception);
     const status = tooLarge ? HttpStatus.PAYLOAD_TOO_LARGE : HttpStatus.INTERNAL_SERVER_ERROR;
     const code = tooLarge ? PAYLOAD_TOO_LARGE_CODE : UNEXPECTED_ERROR_CODE;

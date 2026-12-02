@@ -1,5 +1,7 @@
 # Encryption At Rest — LUKS, MinIO SSE & Backup Cipher Runbook
 
+> Status: historical, unverified spec/playbook; current data-tier guidance is in `hope-v2-deployment` `docs/data-tier-ha-s-to-m-minio.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: UNVERIFIED — this document describes encryption-at-rest procedures as operator actions on host systems. LUKS disk encryption is not confirmed as enabled in live-state audits (2026-08-07); MinIO SSE and pgBackRest AES-256-CBC are specified in the design but no evidence of live deployment has been found. Treat as a specification/playbook, not as a record of current state.
 
 **Audience**: SRE / operators with host/VM root access

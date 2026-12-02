@@ -91,6 +91,10 @@ _EXTERNAL_SECRET_KEYS=(
   AZURE_STORAGE_CONNECTION_STRING AZURE_STORAGE_ACCOUNT_KEY
   # TASK-1005 D-6: optional; only when LM Studio API auth is enabled on the engine.
   LM_STUDIO_API_TOKEN
+  # TASK-1184 W1: only with REDIS_MODE=sentinel, supplied by that deployment's secret store.
+  REDIS_SENTINEL_PASS
+  # TASK-1186: optional; only when apps/mcp serves MCP_TRANSPORT=http. The operator generates it per deployment, at least 32 characters.
+  MCP_HTTP_TOKEN
 )
 
 # TASK-941 R3 — `_SUPERSEDED_KEYS` is now EMPTY, and that is the correct state
@@ -116,6 +120,7 @@ _SUPERSEDED_KEYS=(
 _MINTED_LATER_KEYS=(
   VAULT_SECRET_ID
   HARNESS_VAULT_SECRET_ID
+  STT_VAULT_SECRET_ID
 )
 
 # Prod-only keys that must be EMPTY in the two files this script builds. The
@@ -131,6 +136,8 @@ _PROD_ONLY_BLANK_KEYS=(
   VAULT_WRAPPED_SECRET_ID
   # TASK-1108 — the harness AppRole's production wrapped secret_id; same truthiness trap.
   HARNESS_VAULT_WRAPPED_SECRET_ID
+  # TASK-1184 W5 — the batch-STT AppRole's production wrapped secret_id; same trap.
+  STT_VAULT_WRAPPED_SECRET_ID
 )
 
 # Independent local secrets: HMAC signing keys, hash peppers, the Vault DB
@@ -384,6 +391,7 @@ _CARRY_FORWARD_KEYS=(
   STORAGE_PLATFORM_DEFAULT_CREDENTIALS
   VAULT_ROLE_ID VAULT_SECRET_ID VAULT_WRAPPED_SECRET_ID
   HARNESS_VAULT_ROLE_ID HARNESS_VAULT_SECRET_ID
+  STT_VAULT_ROLE_ID STT_VAULT_SECRET_ID
   "${_EXTERNAL_SECRET_KEYS[@]}"
 )
 

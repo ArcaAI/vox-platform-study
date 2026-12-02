@@ -36,6 +36,7 @@ import io
 import json
 import logging
 import warnings
+from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import patch
@@ -374,7 +375,37 @@ class TestPhiHookWiring:
 # ---------------------------------------------------------------------------
 
 
+@contextmanager
+def _hope_log_level(level: int) -> Iterator[None]:
+    """Pin `hope_obs`'s root level for the block, then put the previous level back.
+
+    `configure_logging` reads LOG_LEVEL only on the first call in a process and every later
+    call re-applies that stored level, so setting the env var alone is not enough. Only the
+    level is touched: resetting structlog would strand other tests' cached loggers.
+    """
+    import hope_obs.logging as _hope_logging
+
+    levels = _hope_logging._LEVELS
+    saved = (levels.bootstrap, levels.root)
+    levels.bootstrap = levels.root = level
+    _hope_logging._apply_levels()
+    try:
+        yield
+    finally:
+        levels.bootstrap, levels.root = saved
+        _hope_logging._apply_levels()
+
+
 class TestRequestContextAndAccessLog:
+    @pytest.fixture(autouse=True)
+    def _isolated_logging(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+        # These tests assert on INFO `http.request` lines. CI sets LOG_LEVEL=error globally
+        # (.gitlab-ci.yml), which dropped every one of them there while the suite stayed
+        # green locally, so pin the level they test (as apps/stt's observability tests do).
+        monkeypatch.setenv("LOG_LEVEL", "info")
+        with _hope_log_level(logging.INFO):
+            yield
+
     async def test_request_id_is_echoed_exactly_once(self) -> None:
         from tts.main import create_app
 

@@ -15,9 +15,9 @@ All I/O uses ``redis.asyncio`` for non-blocking operation.
 from __future__ import annotations
 
 import asyncio
-import time
 import uuid
-from collections.abc import Callable, Coroutine
+from collections import deque
+from collections.abc import Callable, Coroutine, Mapping
 from typing import Any
 
 import structlog
@@ -27,6 +27,8 @@ from hope_otel.trace_propagation import (
     inject_trace_carrier,
 )
 from opentelemetry import context as context_api
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import ReadOnlyError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from stt.core.config.settings import get_settings
@@ -51,14 +53,14 @@ logger = structlog.get_logger(__name__)
 #: consumer's in-flight (unacked) entries via ``XAUTOCLAIM``.
 AUDIO_CONSUMER_GROUP = "stt-ingest"
 
-#: Minimum idle time (ms) before a periodic ``XAUTOCLAIM`` steals another
-#: consumer's pending entry. Large enough that a live consumer (which acks in
-#: milliseconds) never has its own in-flight reclaimed; small enough that a
-#: dead consumer's audio is handed off promptly.
-_DEFAULT_CLAIM_MIN_IDLE_MS = 30_000
+#: TASK-1184 W8 — there is no PERIODIC ``XAUTOCLAIM`` any more. It stole a live but slow
+#: consumer's in-flight frames after 30 s idle, so two workers decoded one session. Ownership is
+#: the fenced lease now (``worker_lease``): only the lease holder consumes, and a new holder takes
+#: the previous one's pending entries on its FIRST pass (min-idle 0), in order.
 
-#: Throttle (s) between periodic ``XAUTOCLAIM`` scans for dead-consumer handoff.
-_DEFAULT_CLAIM_INTERVAL_S = 15.0
+#: Longest wait between GET checks while the local lease deadline has passed but the lease is
+#: still ours (the heartbeat is late, not lost).
+_LEASE_RECHECK_S = 0.25
 
 
 def _err_has(exc: Exception, token: str) -> bool:
@@ -71,24 +73,74 @@ def _err_has(exc: Exception, token: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+# TASK-1184 W5b (OD-6, Q-3) — every key of a session carries the session id as its Redis Cluster
+# hash tag (``stt:{<sid>}:<kind>``): one slot per session, sessions spread over all slots. The
+# gateway's ``stt-stream-keys.ts`` builds the same names; ``tests/contracts/redis-wire-keys.fixture
+# .json`` pins both. W5B-LEGACY-KEYS: a session that was live across the deploy keeps its pre-W5b
+# names (``stt:<kind>:<sid>``) until it ends — recovery finds its hash under the legacy name and
+# registers it here. Delete the registry one release after W5b has been deployed for longer than
+# ``streaming_session_metadata_expire_s``.
+
+#: Sessions this process serves under the pre-W5b names (W5B-LEGACY-KEYS).
+_LEGACY_KEY_SESSIONS: set[str] = set()
+
+#: The SCAN patterns of every session hash, W5b first: the hash tag, then the legacy name.
+SESSION_META_SCAN_PATTERNS: tuple[str, str] = ("stt:{*}:session", "stt:session:*")
+
+
+def use_legacy_session_keys(session_id: str) -> None:
+    """Serve ``session_id`` under the pre-W5b key names (W5B-LEGACY-KEYS)."""
+    _LEGACY_KEY_SESSIONS.add(session_id)
+
+
+def forget_session_keys(session_id: str) -> None:
+    """The session ended: drop its legacy registration (no-op for a W5b session)."""
+    _LEGACY_KEY_SESSIONS.discard(session_id)
+
+
+def _session_key(kind: str, session_id: str) -> str:
+    if session_id in _LEGACY_KEY_SESSIONS:
+        return f"stt:{kind}:{session_id}"
+    return f"stt:{{{session_id}}}:{kind}"
+
+
+def parse_session_meta_key(key: str) -> tuple[str, bool] | None:
+    """``(session_id, is_legacy)`` for a session hash key in either layout, else ``None``."""
+    if key.startswith("stt:{") and key.endswith("}:session"):
+        session_id = key[len("stt:{") : -len("}:session")]
+        return (session_id, False) if session_id and "}" not in session_id else None
+    if key.startswith("stt:session:"):
+        session_id = key[len("stt:session:") :]
+        return (session_id, True) if session_id and ":" not in session_id else None
+    return None
+
+
 def audio_stream_key(session_id: str) -> str:
     """Redis key for the audio input stream."""
-    return f"stt:audio:{session_id}"
+    return _session_key("audio", session_id)
 
 
 def result_stream_key(session_id: str) -> str:
     """Redis key for the result output stream."""
-    return f"stt:result:{session_id}"
+    return _session_key("result", session_id)
 
 
 def control_stream_key(session_id: str) -> str:
     """Redis key for the session control stream."""
-    return f"stt:control:{session_id}"
+    return _session_key("control", session_id)
 
 
 def session_meta_key(session_id: str) -> str:
     """Redis key for the session metadata hash."""
-    return f"stt:session:{session_id}"
+    return _session_key("session", session_id)
+
+
+def teardown_stash_key(session_id: str) -> str:
+    """TASK-1184 W8 (decision c) — the unclaimed teardown summary, readable by any pod.
+
+    Always the W5b hash-tag form: a stash is written at teardown, after W5b, by STT alone.
+    """
+    return f"stt:{{{session_id}}}:teardown"
 
 
 def worker_key(worker_id: str) -> str:
@@ -99,6 +151,100 @@ def worker_key(worker_id: str) -> str:
 # ---------------------------------------------------------------------------
 # IngestionConsumer
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# TASK-1184 W8 A2 (F4/F5) — the published watermark
+# ---------------------------------------------------------------------------
+
+#: Hash fields of the resume position, written ONLY with the final they describe (one script).
+PUB_STREAM_ID = "pub_stream_id"
+PUB_SEQ = "pub_seq"
+PUB_AUDIO_S = "pub_audio_s"
+PUB_UTTERANCE_COUNT = "pub_utterance_count"
+
+#: Frames remembered between two finals (minutes of audio at 20-80 ms a frame).
+_WATERMARK_FRAMES = 20_000
+
+
+def _stream_id_key(entry_id: str) -> tuple[int, int]:
+    ms, _sep, seq = entry_id.partition("-")
+    try:
+        return int(ms), int(seq or 0)
+    except ValueError:
+        return 0, 0
+
+
+def stream_id_min(a: str, b: str) -> str:
+    """The earlier of two stream entry ids."""
+    return a if _stream_id_key(a) <= _stream_id_key(b) else b
+
+
+class AudioWatermark:
+    """How far a session's audio is decoded AND published: the takeover resume point.
+
+    The ingestion consumer acknowledges a frame when it DISPATCHES it, long before the utterance
+    it belongs to is decoded. A worker taking the session over therefore cannot rely on the
+    consumer group's pending list: it re-reads the audio stream after this watermark instead.
+
+    ``note`` records each dispatched frame (the session clock at its end, its seq, its entry id).
+    ``advance`` is called for every published final: the watermark becomes the last frame that
+    ends at or before the final's end (all audio up to there is in a published final — finals are
+    published in order), never moving backwards. Its fields go into the session hash in the SAME
+    script as the final's XADD.
+    """
+
+    def __init__(self, *, stream_id: str, seq: int, audio_s: float, utterance_count: int) -> None:
+        self.stream_id = stream_id or "0-0"
+        self.seq = int(seq)
+        self.audio_s = float(audio_s)
+        self.utterance_count = max(0, int(utterance_count))
+        self._frames: deque[tuple[float, int, str]] = deque(maxlen=_WATERMARK_FRAMES)
+
+    def note(self, end_s: float, seq: int, entry_id: str) -> None:
+        self._frames.append((float(end_s), int(seq), entry_id))
+
+    def advance(self, end_s: float, *, utterance_count: int | None) -> dict[str, str]:
+        while self._frames and self._frames[0][0] <= end_s + 1e-6:
+            frame_end, seq, entry_id = self._frames.popleft()
+            if frame_end >= self.audio_s:
+                self.audio_s, self.seq, self.stream_id = frame_end, seq, entry_id
+        if utterance_count is not None:
+            self.utterance_count = max(self.utterance_count, int(utterance_count))
+        return self.fields()
+
+    def fields(self) -> dict[str, str]:
+        return {
+            PUB_STREAM_ID: self.stream_id,
+            PUB_SEQ: str(self.seq),
+            PUB_AUDIO_S: str(round(self.audio_s, 4)),
+            PUB_UTTERANCE_COUNT: str(self.utterance_count),
+        }
+
+
+def published_position(data: Any) -> AudioWatermark | None:
+    """The watermark persisted in a session hash, or ``None`` (a hash from before W8 A2)."""
+
+    def _get(name: str) -> str | None:
+        raw = data.get(name)
+        if raw is None and isinstance(data, dict):
+            raw = data.get(name.encode())
+        if isinstance(raw, bytes):
+            raw = raw.decode()
+        return raw if isinstance(raw, str) and raw != "" else None
+
+    stream_id, seq, audio_s = _get(PUB_STREAM_ID), _get(PUB_SEQ), _get(PUB_AUDIO_S)
+    if stream_id is None or seq is None or audio_s is None:
+        return None
+    try:
+        return AudioWatermark(
+            stream_id=stream_id,
+            seq=int(seq),
+            audio_s=float(audio_s),
+            utterance_count=int(_get(PUB_UTTERANCE_COUNT) or "0"),
+        )
+    except ValueError:
+        return None
 
 
 class IngestionConsumer:
@@ -139,6 +285,20 @@ class IngestionConsumer:
         Unique consumer name within the group (default: generated). The
         session manager passes the worker id so a different worker recovering
         the session reclaims the dead worker's pending via ``XAUTOCLAIM``.
+    lease:
+        TASK-1184 W8 — the session's :class:`~stt.streaming.worker_lease.SessionLease`.
+        Past its local validity deadline nothing fetched is dispatched (the BLOCK is clamped
+        to the deadline, then a GET check decides); a lost lease stops the consumer without
+        acknowledging anything it did not dispatch, so the new owner's first pass takes it.
+        ``None`` = unfenced (no lease could be claimed).
+    replay_from:
+        TASK-1184 W8 A2 (F4) — a takeover's resume point (:class:`AudioWatermark`). The first
+        pass re-reads the stream AFTER this entry, up to what the group already delivered, and
+        dispatches it again: those frames were acknowledged at dispatch by the previous owner, but
+        their finals were never published. ``None`` = no replay (a fresh session, or a hash from
+        before the watermark existed).
+    on_dispatched:
+        Called with ``(entry_id, frame)`` after each frame is dispatched (the watermark's ``note``).
     """
 
     def __init__(
@@ -151,8 +311,9 @@ class IngestionConsumer:
         on_batch: Callable[[str], Coroutine[Any, Any, None]] | None = None,
         group_name: str = AUDIO_CONSUMER_GROUP,
         consumer_name: str | None = None,
-        claim_min_idle_ms: int | None = None,
-        claim_interval_s: float | None = None,
+        lease: Any | None = None,
+        replay_from: str | None = None,
+        on_dispatched: Callable[[str, AudioFrame], None] | None = None,
     ) -> None:
         self._redis = redis
         self._session_id = session_id
@@ -167,13 +328,14 @@ class IngestionConsumer:
         # Group-create seed: "0" means "deliver every entry"; a persisted
         # resume cursor (non-"0-0") recreates the group at that point.
         self._group_start_id = last_id if last_id and last_id != "0-0" else "0"
-        self._claim_min_idle_ms = (
-            claim_min_idle_ms if claim_min_idle_ms is not None else _DEFAULT_CLAIM_MIN_IDLE_MS
-        )
-        self._claim_interval_s = (
-            claim_interval_s if claim_interval_s is not None else _DEFAULT_CLAIM_INTERVAL_S
-        )
-        self._last_claim_at = 0.0
+        self._lease = lease
+        self._replay_from = replay_from
+        self._on_dispatched = on_dispatched
+        #: The last entry the replay dispatched: the pending pass only acknowledges up to it.
+        self._replayed_through: str | None = None
+        # TASK-1184 W3 (G-4) — a drain hand-off: stop at the first utterance boundary.
+        self._boundary: Callable[[], bool] | None = None
+        self._on_boundary_stop: Callable[[str], Coroutine[Any, Any, None]] | None = None
         self._group_ready = False
         #: W3C trace context the API Gateway stamped on this session's audio
         #: Captured ONCE — see :attr:`trace_context`.
@@ -208,6 +370,48 @@ class IngestionConsumer:
         self._running = True
         self._task = asyncio.create_task(self._run(), name=f"ingestion-{self._session_id}")
         logger.info("IngestionConsumer started", session_id=self._session_id)
+
+    def stop_at_boundary(
+        self,
+        is_boundary: Callable[[], bool],
+        on_stopped: Callable[[str], Coroutine[Any, Any, None]],
+    ) -> None:
+        """TASK-1184 W3 (G-4) — stop consuming at the first point ``is_boundary()`` holds.
+
+        Checked between batches (so an idle stream stops within one BLOCK) and after every frame.
+        At a stop, only the frames already processed are acknowledged: the rest of the batch stays
+        PENDING under this consumer, and the worker that takes the session over claims it on its
+        first pass (``XAUTOCLAIM``). ``on_stopped(last_id)`` runs as its own task, so it may stop
+        this consumer (and remove the session) without awaiting itself.
+        """
+        self._boundary = is_boundary
+        self._on_boundary_stop = on_stopped
+
+    def _boundary_reached(self) -> bool:
+        if self._boundary is None:
+            return False
+        try:
+            return bool(self._boundary())
+        except Exception as exc:  # noqa: BLE001 — a broken check must not end the stream
+            logger.warning(
+                "Boundary check failed (ignored)", session_id=self._session_id, error=str(exc)
+            )
+            return False
+
+    def _stop_at_boundary(self) -> None:
+        self._running = False
+        callback = self._on_boundary_stop
+        self._boundary = None
+        self._on_boundary_stop = None
+        if callback is not None:
+            asyncio.get_running_loop().create_task(
+                callback(self._last_id), name=f"handoff-{self._session_id}"
+            )
+        logger.info(
+            "IngestionConsumer stopped at an utterance boundary (hand-off)",
+            session_id=self._session_id,
+            last_id=self._last_id,
+        )
 
     async def stop(self) -> None:
         """Gracefully stop the consumer."""
@@ -286,6 +490,8 @@ class IngestionConsumer:
                     await self._on_frame(frame)
                 finally:
                     context_api.detach(token)
+            if self._on_dispatched is not None:
+                self._on_dispatched(entry_id, frame)
         except Exception as exc:
             logger.warning(
                 "Failed to process audio frame, skipping",
@@ -307,27 +513,59 @@ class IngestionConsumer:
                 error=str(exc),
             )
 
-    async def _reclaim_pending(
-        self, stream_key: str, min_idle_ms: int, force: bool = False
-    ) -> None:
-        """Reclaim + process another consumer's idle pending entries via XAUTOCLAIM.
+    # ------------------------------------------------------------------
+    # TASK-1184 W8 — the lease gate
+    # ------------------------------------------------------------------
 
-        On the first pass (``force``, ``min_idle_ms=0``) this also drains this
-        consumer's OWN pending (unacked-before-restart) for immediate recovery.
-        Thereafter it hands off only entries idle beyond ``min_idle_ms`` — a
-        dead consumer's in-flight audio — without stealing a live consumer's
-        just-delivered frames. Throttled and always non-fatal.
+    def _may_dispatch(self) -> bool:
+        return self._lease is None or bool(self._lease.valid())
+
+    def _lease_lost(self) -> bool:
+        return self._lease is not None and bool(self._lease.lost)
+
+    def _block_for_read(self) -> int:
+        """The XREADGROUP BLOCK, clamped so a read never returns after the lease deadline."""
+        if self._lease is None:
+            return self._block_ms
+        remaining_ms = max(1, int(self._lease.remaining_s() * 1000))
+        return remaining_ms if self._block_ms <= 0 else min(self._block_ms, remaining_ms)
+
+    async def _recheck_lease(self) -> bool:
+        """Past the local deadline: the GET check. ``False`` = the lease is lost (stop).
+
+        Still ours but not long enough to dispatch (the heartbeat is late) → wait a moment and
+        let the caller look again; nothing is read meanwhile, so nothing is taken from the
+        stream that a new owner would have to find.
         """
-        now = time.monotonic()
-        if not force and (now - self._last_claim_at) < self._claim_interval_s:
-            return
-        self._last_claim_at = now
+        lease = self._lease
+        if lease is None:
+            return True
+        try:
+            if await lease.confirm(self._redis):
+                return True
+        except Exception as exc:  # noqa: BLE001 — unknown is not lost; look again shortly
+            logger.debug(
+                "stt.stream.lease_recheck_failed", session_id=self._session_id, error=str(exc)
+            )
+        if lease.lost:
+            return False
+        await asyncio.sleep(min(_LEASE_RECHECK_S, max(0.01, self._block_ms / 1000.0)))
+        return True
+
+    async def _reclaim_pending(self, stream_key: str) -> None:
+        """The FIRST pass: take every pending entry of the group (min-idle 0), in order.
+
+        That is this consumer's own unacked entries from before a restart, and the previous
+        owner's after a takeover: the lease makes this worker the only consumer, so nothing a
+        live owner is still processing can be here. Never repeated (TASK-1184 W8) and never
+        fatal.
+        """
         try:
             result = await self._redis.xautoclaim(
                 stream_key,
                 self._group_name,
                 self._consumer_name,
-                min_idle_time=min_idle_ms,
+                min_idle_time=0,
                 start_id="0-0",
                 count=100,
             )
@@ -347,10 +585,18 @@ class IngestionConsumer:
         if not claimed:
             return
         ack_ids: list[str] = []
+        replayed = self._replayed_through
         for entry_id, fields in claimed:
             eid = entry_id.decode() if isinstance(entry_id, bytes) else entry_id
+            if not self._may_dispatch():
+                break
+            if replayed is not None and stream_id_min(eid, replayed) == eid:
+                ack_ids.append(eid)  # W8 A2 — the replay already dispatched it, in order
+                continue
             if fields:  # None/empty ⇒ tombstone surfaced by autoclaim; just ack it
                 await self._dispatch_frame(eid, fields)
+                if self._lease_lost():
+                    break
                 self._last_id = eid
             ack_ids.append(eid)
         await self._ack(stream_key, ack_ids)
@@ -360,8 +606,66 @@ class IngestionConsumer:
             group=self._group_name,
             consumer=self._consumer_name,
             claimed=len(ack_ids),
-            min_idle_ms=min_idle_ms,
         )
+
+    async def _delivered_through(self, stream_key: str) -> str:
+        """The group's last-delivered id: where the replay stops (``+`` when Redis cannot say)."""
+        try:
+            for group in await self._redis.xinfo_groups(stream_key):
+                name = group.get("name")
+                name = name.decode() if isinstance(name, bytes) else name
+                if name == self._group_name:
+                    last = group.get("last-delivered-id")
+                    return last.decode() if isinstance(last, bytes) else str(last)
+        except Exception as exc:  # noqa: BLE001 — replay to the end; the seq guard dedups
+            logger.debug(
+                "stt.stream.replay_bound_unknown", session_id=self._session_id, error=str(exc)
+            )
+        return "+"
+
+    async def _replay(self, stream_key: str) -> bool:
+        """TASK-1184 W8 A2 (F4) — re-dispatch what the previous owner acknowledged but never
+        published: every entry after ``replay_from`` up to what the group delivered, in order.
+
+        Nothing is acknowledged here (those entries are acknowledged already, or pending and
+        acknowledged by the pending pass). ``False`` = the lease was lost meanwhile (stop).
+        """
+        start = self._replay_from
+        if not start:
+            return True
+        upper = await self._delivered_through(stream_key)
+        replayed = 0
+        cursor = f"({start}"
+        while self._running:
+            try:
+                entries = await self._redis.xrange(stream_key, min=cursor, max=upper, count=100)
+            except Exception as exc:  # noqa: BLE001 — never fatal: the live stream continues
+                logger.warning(
+                    "stt.stream.replay_failed", session_id=self._session_id, error=str(exc)
+                )
+                break
+            for entry_id, fields in entries or []:
+                eid = entry_id.decode() if isinstance(entry_id, bytes) else entry_id
+                while not self._may_dispatch():
+                    if not await self._recheck_lease():
+                        return False
+                await self._dispatch_frame(eid, fields)
+                if self._lease_lost():
+                    return False
+                self._last_id = eid
+                self._replayed_through = eid
+                replayed += 1
+                cursor = f"({eid}"
+            if not entries or len(entries) < 100:
+                break
+        if replayed:
+            logger.info(
+                "stt.stream.audio_replayed",
+                session_id=self._session_id,
+                replay_from=start,
+                replayed=replayed,
+            )
+        return True
 
     async def _run(self) -> None:
         """Main read loop — consumer-group semantics (XREADGROUP + XACK)."""
@@ -370,15 +674,26 @@ class IngestionConsumer:
         first_pass = True
         try:
             while self._running:
-                # Hand off in-flight from a dead consumer (and, on the first
-                # pass with min_idle=0, our own unacked pending) so a worker
-                # crash never strands clinical audio.
-                await self._reclaim_pending(
-                    stream_key,
-                    min_idle_ms=0 if first_pass else self._claim_min_idle_ms,
-                    force=first_pass,
-                )
-                first_pass = False
+                # TASK-1184 W3 (G-4) — an idle stream reaches its boundary between batches.
+                if self._boundary_reached():
+                    self._stop_at_boundary()
+                    break
+                # TASK-1184 W8 — past the lease deadline nothing is read or dispatched.
+                if not self._may_dispatch():
+                    if not await self._recheck_lease():
+                        break
+                    continue
+                if first_pass:
+                    # W8 A2 (F4) — a takeover first re-decodes what was acknowledged but never
+                    # published (after the watermark), then takes the pending entries.
+                    if not await self._replay(stream_key):
+                        break
+                    # Our own unacked pending, or the previous owner's: so a worker crash
+                    # never strands clinical audio. Once only.
+                    await self._reclaim_pending(stream_key)
+                    first_pass = False
+                    if self._lease_lost():
+                        break
 
                 try:
                     entries = await self._redis.xreadgroup(
@@ -386,7 +701,7 @@ class IngestionConsumer:
                         self._consumer_name,
                         {stream_key: ">"},
                         count=100,
-                        block=self._block_ms,
+                        block=self._block_for_read(),
                     )
                 except RedisTimeoutError:
                     # A redis-py socket_timeout shorter than BLOCK surfaces here
@@ -419,23 +734,40 @@ class IngestionConsumer:
 
                 # entries format: [[stream_name, [(entry_id, fields), ...]]]
                 processed_any = False
+                stop_batch = False
+                at_boundary = False
                 ack_ids: list[str] = []
                 for _stream_name, messages in entries:
                     for entry_id, fields in messages:
                         eid = entry_id.decode() if isinstance(entry_id, bytes) else entry_id
+                        # TASK-1184 W8 — past the deadline the rest of the batch stays PENDING
+                        # (unacked): the next owner's first pass takes it, in order.
+                        if not self._may_dispatch():
+                            stop_batch = True
+                            break
                         await self._dispatch_frame(eid, fields)
+                        if self._lease_lost():
+                            # Its writes were fenced: not acked, the new owner redoes it.
+                            stop_batch = True
+                            break
                         # Advance + ack unconditionally: a permanently bad frame
                         # is skipped (logged) but still acked so it never poisons
                         # the group's pending list.
                         self._last_id = eid
                         ack_ids.append(eid)
                         processed_any = True
+                        # TASK-1184 W3 (G-4) — stop mid-batch at a boundary; the rest stays pending.
+                        if self._boundary_reached():
+                            at_boundary = True
+                            break
+                    if at_boundary or stop_batch:
+                        break
 
                 await self._ack(stream_key, ack_ids)
 
                 # Report the batch position for resume
                 # tracking and audio stream trimming. Never fatal.
-                if processed_any and self._on_batch is not None:
+                if processed_any and self._on_batch is not None and not self._lease_lost():
                     try:
                         await self._on_batch(self._last_id)
                     except Exception as exc:
@@ -445,6 +777,11 @@ class IngestionConsumer:
                             last_id=self._last_id,
                             error=str(exc),
                         )
+                if at_boundary:
+                    self._stop_at_boundary()
+                    break
+                if self._lease_lost():
+                    break
         except asyncio.CancelledError:
             logger.debug("IngestionConsumer cancelled", session_id=self._session_id)
         finally:
@@ -454,6 +791,57 @@ class IngestionConsumer:
 # ---------------------------------------------------------------------------
 # ResultPublisher
 # ---------------------------------------------------------------------------
+
+#: TASK-1184 W8 F2 — the wait between attempts at a final the store did not take: (first, cap),
+#: doubling. Not tuning: it only paces reconnects to a Redis that is down or loading its AOF.
+_RESULT_RETRY_BACKOFF_S: tuple[float, float] = (0.1, 2.0)
+
+#: TASK-1184 W8 F2 — finals remembered for the AOF-tail check. A kill -9 under ``appendfsync
+#: everysec`` loses a SUFFIX of about a second of writes; 16 finals is about a minute of speech.
+_RECENT_FINALS = 16
+
+
+def _is_transient_store_error(exc: BaseException) -> bool:
+    """A write the store may take on the next attempt: the connection is gone (reset, refused,
+    timed out), Redis is replaying its AOF (``LOADING`` is a ``BusyLoadingError``, a
+    ``ConnectionError``), or a just-demoted primary refuses writes. A refused fenced write
+    (:class:`~stt.streaming.worker_lease.SessionFencedError`) and every other error are not."""
+    return isinstance(exc, RedisConnectionError | RedisTimeoutError | ReadOnlyError | OSError)
+
+
+class _WrittenFinal:
+    """A final on the result stream, kept to re-send it if the store loses it (see
+    :meth:`ResultPublisher._restore_lost_finals`). ``fields`` and ``marks`` are the ones first
+    written, so a re-send is byte-identical and moves the watermark to the same place."""
+
+    __slots__ = ("entry_id", "fields", "marks")
+
+    def __init__(
+        self, entry_id: str, fields: dict[str, str], marks: Mapping[str, str] | None
+    ) -> None:
+        self.entry_id = entry_id
+        self.fields = fields
+        self.marks = marks
+
+
+async def _xadd_with_marks(
+    redis: Any,
+    key: str,
+    fields: Mapping[str, Any],
+    *,
+    maxlen: int,
+    hash_key: str,
+    marks: Mapping[str, str],
+) -> Any:
+    """The final's XADD and its watermark HSET together: one fenced script on a session client
+    (``FencedSessionRedis.xadd_with_marks``), else two plain writes."""
+    if getattr(type(redis), "xadd_with_marks", None) is not None:
+        return await redis.xadd_with_marks(
+            key, fields, maxlen=maxlen, hash_key=hash_key, marks=marks, guard_field=PUB_AUDIO_S
+        )
+    entry_id = await redis.xadd(key, dict(fields), maxlen=maxlen, approximate=True)
+    await redis.hset(hash_key, mapping=dict(marks))
+    return entry_id
 
 
 class ResultPublisher:
@@ -477,12 +865,43 @@ class ResultPublisher:
         ``settings.streaming_result_stream_maxlen``.
     """
 
-    def __init__(self, redis: Any, session_id: str, maxlen: int | None = None) -> None:
+    def __init__(
+        self,
+        redis: Any,
+        session_id: str,
+        maxlen: int | None = None,
+        watermark: Callable[[SegmentResult], Mapping[str, str] | None] | None = None,
+    ) -> None:
         self._redis = redis
         self._session_id = session_id
         self._maxlen = maxlen
+        #: TASK-1184 W8 A2 (F5) — the resume position a final carries into the session hash,
+        #: written in the same script as its XADD (see :class:`AudioWatermark`).
+        self._watermark = watermark
         # TASK-1048 — reasons already reported on this session (see publish_degraded_once).
         self._degraded_reasons: set[str] = set()
+        # TASK-1184 W8 (#53) — the tail guard: the end of the last `segment` final published, and
+        # whether the session's tail flush has started (see `begin_tail`).
+        self._last_final_end: float | None = None
+        self._tail_started = False
+        # TASK-1184 W8 F2 — a final is written at least once, in order (see `publish`).
+        self._recent_finals: deque[_WrittenFinal] = deque(maxlen=_RECENT_FINALS)
+        self._final_lock = asyncio.Lock()
+        #: A final is being retried: partials stay off the stream until it lands.
+        self._holding_final = False
+
+    def begin_tail(self) -> None:
+        """The session's tail flush starts: from now on only the open utterance may be finalized.
+
+        A ``segment`` final whose start lies before the end of the last final already published is
+        dropped (``stt.stream.tail_final_overlap_dropped``): the client already holds that audio.
+        """
+        self._tail_started = True
+
+    def _overlaps_tail(self, result: SegmentResult) -> bool:
+        if not (self._tail_started and result.is_final and result.result_type == "segment"):
+            return False
+        return self._last_final_end is not None and result.start_time < self._last_final_end - 1e-6
 
     def _resolve_maxlen(self) -> int:
         if self._maxlen is not None:
@@ -513,18 +932,51 @@ class ResultPublisher:
     async def publish(self, result: SegmentResult) -> str | None:
         """Write a ``SegmentResult`` to the result stream.
 
-        Returns the Redis Stream entry ID.
+        Returns the Redis Stream entry ID (``None`` when nothing was written).
+
+        TASK-1184 W8 F2 — a ``segment`` final is written AT LEAST ONCE and IN ORDER. E-19 lost 24
+        finals to a Valkey ``kill -9``: each one's XADD failed while Redis was down or loading, the
+        caller logged and dropped it, and the next final moved the watermark past it, so nobody
+        ever re-decoded it. Now:
+
+        * a transient failure holds the final and retries it (backing off) until it lands. A lost
+          lease ends the retry with :class:`SessionFencedError`: the new owner re-decodes the
+          utterance from the watermark, which only a written final advances;
+        * before each final, the finals written just before it are checked on the stream, and
+          any the store lost with its un-fsynced AOF tail are re-sent first, with their marks;
+        * while a final is held, partials are not written (they would overtake it).
+
+        A re-send of a final that did survive is byte-identical; the gateway gives it its first
+        ``seq`` (the re-emission guard), so the client sees it once.
         """
         if not result.text or not result.text.strip():
             return None
+        if self._overlaps_tail(result):
+            logger.warning(
+                "stt.stream.tail_final_overlap_dropped",
+                session_id=self._session_id,
+                start_time=result.start_time,
+                end_time=result.end_time,
+                last_final_end=self._last_final_end,
+            )
+            return None
         key = result_stream_key(self._session_id)
-        entry_id = await self._redis.xadd(
-            key,
-            self._with_trace(result.to_redis_dict()),
-            maxlen=self._resolve_maxlen(),
-            approximate=True,
+        is_segment_final = result.is_final and result.result_type == "segment"
+        if not result.is_final and self._holding_final:
+            logger.debug("stt.stream.partial_held_behind_final", session_id=self._session_id)
+            return None
+        # Computed ONCE: `advance` moves the in-memory watermark, and a retry must carry the
+        # marks of this final, not of a later call.
+        marks = (
+            self._watermark(result) if self._watermark is not None and is_segment_final else None
         )
-        entry_id_str = entry_id.decode() if isinstance(entry_id, bytes) else entry_id
+        fields = self._with_trace(result.to_redis_dict())
+        if is_segment_final:
+            async with self._final_lock:
+                entry_id_str = await self._write_final(key, fields, marks)
+            self._last_final_end = max(self._last_final_end or 0.0, result.end_time)
+        else:
+            entry_id_str = await self._write(key, fields, marks)
         logger.debug(
             "Result published",
             session_id=self._session_id,
@@ -532,6 +984,82 @@ class ResultPublisher:
             **text_log_fields("text", result.text),
         )
         return entry_id_str
+
+    async def _write(
+        self, key: str, fields: dict[str, str], marks: Mapping[str, str] | None
+    ) -> str:
+        if marks:
+            entry_id = await _xadd_with_marks(
+                self._redis,
+                key,
+                fields,
+                maxlen=self._resolve_maxlen(),
+                hash_key=session_meta_key(self._session_id),
+                marks=marks,
+            )
+        else:
+            entry_id = await self._redis.xadd(
+                key, fields, maxlen=self._resolve_maxlen(), approximate=True
+            )
+        return entry_id.decode() if isinstance(entry_id, bytes) else str(entry_id)
+
+    async def _write_final(
+        self, key: str, fields: dict[str, str], marks: Mapping[str, str] | None
+    ) -> str:
+        """Write one final, retrying a transient failure until it lands (caller holds the lock)."""
+        first, cap = _RESULT_RETRY_BACKOFF_S
+        attempts = 0
+        try:
+            while True:
+                try:
+                    await self._restore_lost_finals(key)
+                    entry_id = await self._write(key, fields, marks)
+                    break
+                except Exception as exc:
+                    if not _is_transient_store_error(exc):
+                        raise
+                    attempts += 1
+                    self._holding_final = True
+                    if attempts == 1 or attempts % 10 == 0:
+                        logger.warning(
+                            "stt.stream.final_publish_retrying",
+                            session_id=self._session_id,
+                            attempts=attempts,
+                            error_type=type(exc).__name__,
+                        )
+                    await asyncio.sleep(min(cap, first * (2 ** min(attempts - 1, 16))))
+        finally:
+            self._holding_final = False
+        if attempts:
+            logger.info(
+                "stt.stream.final_published_after_retry",
+                session_id=self._session_id,
+                attempts=attempts,
+            )
+        self._recent_finals.append(_WrittenFinal(entry_id, fields, marks))
+        return entry_id
+
+    async def _restore_lost_finals(self, key: str) -> None:
+        """Re-send, in order, the recent finals the store no longer holds.
+
+        A Redis restart that replays a partial AOF loses a SUFFIX of the writes, so the newest
+        final still on the stream proves every earlier one is there too: the walk stops at the
+        first one found. Nothing lost costs one ``XRANGE`` of one entry.
+        """
+        missing: list[_WrittenFinal] = []
+        for written in reversed(self._recent_finals):
+            if await self._redis.xrange(key, min=written.entry_id, max=written.entry_id, count=1):
+                break
+            missing.append(written)
+        if not missing:
+            return
+        logger.warning(
+            "stt.stream.lost_finals_resent",
+            session_id=self._session_id,
+            count=len(missing),
+        )
+        for written in reversed(missing):
+            written.entry_id = await self._write(key, written.fields, written.marks)
 
     async def publish_error(self, error_message: str, *, code: str | None = None) -> str:
         """Publish an error entry to the result stream.
@@ -563,6 +1091,10 @@ class ResultPublisher:
         fields = {"type": "status", "status": status}
         if audio_offset_ms is not None:
             fields["audioOffsetMs"] = str(int(audio_offset_ms))
+        # TASK-1184 W8 F2 — a final lost with the AOF tail goes out before the status: after a
+        # terminal status the gateway stops reading.
+        async with self._final_lock:
+            await self._restore_lost_finals(key)
         entry_id = await self._redis.xadd(
             key,
             self._with_trace(fields),
@@ -728,6 +1260,10 @@ class ControlListener:
         Redis Stream entry ID to resume from (default ``"0-0"``).
     block_ms:
         ``XREAD BLOCK`` timeout in milliseconds.
+    on_advance:
+        TASK-1184 W8 — called with each entry id once it is handled, so the session persists
+        ``last_control_id`` and a worker taking it over resumes there instead of replaying every
+        command from ``0-0``. Never fatal.
     """
 
     def __init__(
@@ -737,11 +1273,13 @@ class ControlListener:
         on_control: Callable[[SessionControl], Coroutine[Any, Any, None]],
         last_id: str = "0-0",
         block_ms: int = 5000,
+        on_advance: Callable[[str], Coroutine[Any, Any, None]] | None = None,
     ) -> None:
         self._redis = redis
         self._session_id = session_id
         self._on_control = on_control
-        self._last_id = last_id
+        self._on_advance = on_advance
+        self._last_id = last_id or "0-0"
         self._block_ms = block_ms
         self._running = False
         self._task: asyncio.Task[None] | None = None
@@ -847,6 +1385,15 @@ class ControlListener:
                             self._last_id = (
                                 entry_id.decode() if isinstance(entry_id, bytes) else entry_id
                             )
+                        if self._on_advance is not None:
+                            try:
+                                await self._on_advance(self._last_id)
+                            except Exception as exc:  # noqa: BLE001 — a cursor is not a command
+                                logger.debug(
+                                    "Control cursor persist failed (non-fatal)",
+                                    session_id=self._session_id,
+                                    error=str(exc),
+                                )
         except asyncio.CancelledError:
             logger.debug("ControlListener cancelled", session_id=self._session_id)
         finally:

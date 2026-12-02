@@ -98,13 +98,13 @@ export interface InvoiceLineDraft {
   kind: BillingLineKind;
   capability: AiCapability | null;
   unit: AiUsageUnit | null;
-  /** PLAN_FEE: billed day count · OVERAGE: the unit's whole-period billable usage. */
+  /** PLAN_FEE: billed day count · OVERAGE: the unit's whole-period billable usage · OVERHEAD: the billed quantity. */
   quantity: Decimal | null;
   /** OVERAGE: the POOLED capability allowance the usage was measured against. */
   includedAllowance: Decimal | null;
   /** OVERAGE: the portion of the overage this line bills, in `unit`. */
   overageQuantity: Decimal | null;
-  /** PLAN_FEE: the full-period fee · OVERAGE: the SELL rate applied. */
+  /** PLAN_FEE: the full-period fee · OVERAGE / OVERHEAD: the SELL rate applied. */
   unitPriceMicros: bigint | null;
   /** HALF-UP at line level. The ONLY field that reaches the totals. */
   amountMicros: bigint;
@@ -398,11 +398,141 @@ export function computeCapabilityOverage(input: CapabilityOverageInput, resolveR
 }
 
 // ---------------------------------------------------------------------------
+// BYO platform overhead (TASK-1188 H5 / OD-19)
+// ---------------------------------------------------------------------------
+
+/**
+ * The platform-side units of a call a TENANT funds (deployment `BYOK`: its own cloud key or its own
+ * self-hosted endpoint): the CPU the gateway and guardrail spent making and screening the call, and
+ * the bytes that crossed the platform's network. GPU is never one — a BYO call runs on the tenant's
+ * hardware or its vendor's, and `compute-units.ts` meters a non-self-hosted call on `cpu` only.
+ *
+ * The owner decided (OD-19, 2026-11-22) these are INVOICED, as a separate OVERHEAD line: not provider
+ * spend (the tenant's vendor cost stays `BYOK_NOTIONAL`, never a line — H3) and not against any
+ * allowance. None of them is in `BILLABLE_UNITS`, which is what keeps the OVERHEAD and OVERAGE lines
+ * from ever counting the same quantity (pinned by test).
+ *
+ * Disk is not here: storage is a per-tenant STOCK (`STORAGE_GB_DAY`, nightly snapshot), not a
+ * per-call flow, so no row can say which BYO call put the bytes there.
+ */
+export const OVERHEAD_UNITS: readonly AiUsageUnit[] = [AiUsageUnit.CPU_SECOND, AiUsageUnit.EGRESS_BYTE, AiUsageUnit.INGRESS_BYTE];
+
+/** One day-bucket of usage the overhead engine reads — the rollup grain, deployment included. */
+export interface OverheadUsage {
+  day: Date;
+  capability: AiCapability;
+  unit: AiUsageUnit;
+  deployment: AiDeploymentKind;
+  quantity: Decimal;
+}
+
+/**
+ * SELL rate per (capability, unit, UTC day). Provider-agnostic by design: a BYO call bears no
+ * platform vendor cost, so there is no managed premium to recover (the BYOK posture of
+ * `prefetchSellRates`). `null` = no rate on the card → the quantity is NOTIONAL, not an error.
+ */
+export type OverheadRateResolver = (capability: AiCapability, unit: AiUsageUnit, day: Date) => ResolvedSellRate | null;
+
+/** Overhead the card holds no rate for: shown, never billed (OD-19, "until a price-book rate exists"). */
+export interface OverheadNotional {
+  capability: AiCapability;
+  unit: AiUsageUnit;
+  quantity: Decimal;
+}
+
+export interface OverheadResult {
+  lines: InvoiceLineDraft[];
+  notional: OverheadNotional[];
+  bookVersions: string[];
+}
+
+/**
+ * OVERHEAD lines for the BYO rows of a period: one line per (capability, unit, SELL rate row), the
+ * rate taken at each day bucket's UTC midnight (a mid-month reprice gives two lines), HALF-UP once
+ * per line through the same `computeCostMicros` as every other line.
+ *
+ * Unlike OVERAGE this does NOT fail closed on a missing rate: OD-19 says an unpriced unit is shown as
+ * notional until the platform admin sets a rate, so a gap moves the quantity to `notional` instead
+ * of aborting the draft. A rate of ZERO is a rate (a line at 0µ), as everywhere on this card.
+ */
+export function computeOverheadLines(usage: readonly OverheadUsage[], resolveRate: OverheadRateResolver): OverheadResult {
+  const overheadUnits = new Set(OVERHEAD_UNITS);
+  const capabilityOrder = Object.fromEntries(Object.values(AiCapability).map((capability, index) => [capability, index])) as Record<
+    AiCapability,
+    number
+  >;
+
+  interface Group {
+    capability: AiCapability;
+    unit: AiUsageUnit;
+    rate: ResolvedSellRate;
+    quantity: Decimal;
+    firstDay: number;
+  }
+  const groups = new Map<string, Group>();
+  const notional = new Map<string, OverheadNotional>();
+  const currencies = new Set<string>();
+  const bookVersions = new Set<string>();
+
+  for (const bucket of usage) {
+    if (bucket.deployment !== AiDeploymentKind.BYOK || !overheadUnits.has(bucket.unit) || bucket.quantity.lessThanOrEqualTo(0)) continue;
+    const day = truncateToUtcDay(bucket.day);
+    const rate = resolveRate(bucket.capability, bucket.unit, day);
+    if (!rate) {
+      const key = `${bucket.capability}::${bucket.unit}`;
+      const existing = notional.get(key);
+      notional.set(key, { capability: bucket.capability, unit: bucket.unit, quantity: (existing?.quantity ?? new Decimal(0)).plus(bucket.quantity) });
+      continue;
+    }
+    currencies.add(rate.currency);
+    bookVersions.add(rate.bookVersion);
+    const key = `${bucket.capability}::${bucket.unit}::${rate.priceBookId}`;
+    const group = groups.get(key);
+    if (group) {
+      group.quantity = group.quantity.plus(bucket.quantity);
+      group.firstDay = Math.min(group.firstDay, day.getTime());
+    } else {
+      groups.set(key, { capability: bucket.capability, unit: bucket.unit, rate, quantity: bucket.quantity, firstDay: day.getTime() });
+    }
+  }
+
+  if (currencies.size > 1) throw new CurrencyMismatchError([...currencies].sort());
+
+  const lines = [...groups.values()]
+    .sort(
+      (a, b) =>
+        capabilityOrder[a.capability] - capabilityOrder[b.capability] ||
+        UNIT_ORDER[a.unit] - UNIT_ORDER[b.unit] ||
+        a.firstDay - b.firstDay ||
+        (a.rate.priceBookId < b.rate.priceBookId ? -1 : 1),
+    )
+    .map((group): InvoiceLineDraft => ({
+      kind: BillingLineKind.OVERHEAD,
+      capability: group.capability,
+      unit: group.unit,
+      quantity: group.quantity,
+      includedAllowance: null,
+      overageQuantity: null,
+      unitPriceMicros: group.rate.unitPriceMicros,
+      amountMicros: computeCostMicros(group.quantity, group.rate.unitPriceMicros),
+      description: `BYO platform overhead — ${group.capability} ${group.unit} — from ${new Date(group.firstDay).toISOString().slice(0, 10)}`,
+    }));
+
+  return {
+    lines,
+    notional: [...notional.values()].sort(
+      (a, b) => capabilityOrder[a.capability] - capabilityOrder[b.capability] || UNIT_ORDER[a.unit] - UNIT_ORDER[b.unit],
+    ),
+    bookVersions: [...bookVersions].sort(),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Totals (D13)
 // ---------------------------------------------------------------------------
 
 export interface InvoiceTotals {
-  /** Plan fee + overage, BEFORE adjustments. */
+  /** Plan fee + overage + BYO platform overhead, BEFORE adjustments. */
   subtotalMicros: bigint;
   /** Subtotal + Σ adjustment lines (credits negative). */
   totalMicros: bigint;

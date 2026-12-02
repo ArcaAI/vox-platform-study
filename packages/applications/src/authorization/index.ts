@@ -34,6 +34,13 @@ export {
   SUBJECT_INSTANCE_RESOLVER_KEY,
   ResolveSubjectInstance,
 } from './unified-auth.guard';
+// TASK-1184 W11b (F-E14-2) — "could not check the credential" → 503, mirrored from the gateway's downstream shape.
+export {
+  AUTH_UNAVAILABLE_RETRY_AFTER_SECONDS,
+  DOWNSTREAM_UNAVAILABLE_CODE,
+  authenticationUnavailableException,
+  isInfrastructureFault,
+} from './infrastructure-fault';
 export type {
   SubjectInstanceResolver,
   SubjectInstanceResolverOptions,

@@ -90,12 +90,16 @@ services:
       - '6380:6379'
     environment:
       REDIS_PASSWORD: test_redis_pass
+    # AOF ON (everysec) so the gateway's WAITAOF-gated audio acks
+    # (sttStreaming.audioDurabilityLevel=local, the default since TASK-1184 W2d)
+    # can be met; /data is tmpfs, so the AOF stays in RAM. RDB stays off.
     command: >
       redis-server
       --requirepass test_redis_pass
       --maxmemory 32mb
       --maxmemory-policy allkeys-lru
-      --appendonly no
+      --appendonly yes
+      --appendfsync everysec
       --save ""
     healthcheck:
       test: ['CMD', 'sh', '-c', 'redis-cli -a test_redis_pass ping']

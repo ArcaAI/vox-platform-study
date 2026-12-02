@@ -11,4 +11,9 @@ export const TASK_REASON_TEXT: Record<string, string> = {
   'credential-missing': 'Its provider needs a key.',
   'platform-credential-not-entitled': 'Not included in your plan. Add your own key.',
   'connection-resolver-unavailable': 'Providers are unavailable right now.',
+  // TASK-1188 — a reached monthly spend cap (C-4), a suspended connection, and the engine checks (C-5).
+  'spend-cap-reached': 'Your organization reached its monthly spend cap for this provider. It is usable again next month, or when the cap is raised.',
+  'connection-suspended': 'Its provider connection is suspended.',
+  'engine-not-registered': 'The server that runs it is not set up yet.',
+  'engine-unhealthy': 'The server that runs it is down right now.',
 };

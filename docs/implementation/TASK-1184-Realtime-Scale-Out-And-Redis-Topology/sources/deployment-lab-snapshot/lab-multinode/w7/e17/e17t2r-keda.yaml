@@ -1,0 +1,48 @@
+# TASK-1184 E-17 T2-R (plan E-17 §T2-R; user's own word in the L-LAB session 2026-11-29: "Yes, run T2-R (Recommended)").
+# Backlog scaling for the batch-STT Temporal worker through a KEDA `prometheus` trigger on Temporal's OWN backlog gauge
+# (matching service :9090, `approximate_backlog_count`, scraped by the platform Prometheus), replacing the KEDA `temporal`
+# scaler that read 0 on server 1.25 (E-17 §T-R.3 T2). No NetworkPolicy is needed: keda-operator -> prometheus:9090 is
+# already allowed (keda/keda-operator egress + hope-v2/allow-keda-operator-to-prometheus).
+# The per-target Role/RoleBinding is the opt-in the admission policy keda-operator-hpa-targets requires (TASK-1174 AC-15).
+# LAB TEST VALUES (worker at stt.workers.concurrency 1): min 1 / max 3, threshold 2 jobs of activity backlog per replica;
+# the shipped values are the deployment lane's. Applied and deleted by e17t2r-chain.sh.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: keda-scale-hope-stt-batch-temporal, namespace: hope-v2, labels: {scaling.hope/managed: "true", lab.hope/delta: e17-t2r}}
+rules:
+  - {apiGroups: [apps], resources: [deployments/scale], resourceNames: [hope-stt-batch-temporal], verbs: [get, patch, update]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: keda-scale-hope-stt-batch-temporal, namespace: hope-v2, labels: {scaling.hope/managed: "true", lab.hope/delta: e17-t2r}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: keda-scale-hope-stt-batch-temporal}
+subjects:
+  - {kind: ServiceAccount, name: keda-operator, namespace: keda}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: hope-stt-batch-temporal
+  namespace: hope-v2
+  labels: {scaling.hope/managed: "true", lab.hope/delta: e17-t2r}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: hope-stt-batch-temporal}
+  pollingInterval: 10
+  cooldownPeriod: 120
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp: {stabilizationWindowSeconds: 0, policies: [{type: Pods, value: 1, periodSeconds: 60}]}
+        scaleDown: {stabilizationWindowSeconds: 120, policies: [{type: Pods, value: 1, periodSeconds: 120}]}
+  triggers:
+    - type: prometheus
+      name: stt-batch-backlog
+      metadata:
+        serverAddress: http://prometheus.hope-v2.svc:9090
+        # Matching emits one gauge per task-queue partition; the queue name is sanitised (stt-batch-default -> stt_batch_default).
+        query: sum(approximate_backlog_count{taskqueue="stt_batch_default",task_type="Activity"})
+        threshold: "2"
+        activationThreshold: "0"
+        ignoreNullValues: "true"

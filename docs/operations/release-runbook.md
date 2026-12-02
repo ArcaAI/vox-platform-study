@@ -3,8 +3,8 @@
 ## Summary
 
 - Hands-on procedure for cutting a version: npm SDK packages (Changesets, published locally) and service images (git tag).
-- Last verified: 2026-11-19 against `.changeset/config.json`, `package.json` scripts, `.gitlab/ci/publish.yml`, `.gitlab/ci/deploy.yml`, `.gitlab/ci/promote.sh` and `versioning.md` at monorepo `dev-2.3`.
-- Applies to all environments: a tag builds images, it never deploys. Cluster deploy/rollback lives in the deployment repo (`arca/hope-v2-deployment`, `docs/deployment-runbook.md`).
+- Last verified: 2026-11-30 against hope-v2@dev-2.3 (`.changeset/config.json`, root `package.json` scripts, `.gitlab/ci/publish.yml`, `.gitlab/ci/deploy.yml`, `.gitlab/ci/promote.sh`) and `versioning.md`.
+- Applies to all environments: a tag builds images, it never deploys. Cluster deploy/rollback lives in `hope-v2-deployment` → `docs/deployment-runbook.md`.
 - Start at §1, then §3 (SDK) or §4 (service) or §5 (full `ALL-*` train).
 
 | | |
@@ -13,6 +13,9 @@
 | **Audience** | Whoever is cutting the release. |
 
 ---
+
+Contents: [1 Two version systems](#1-the-one-thing-to-understand-first) · [2 Scripts](#2-scripts-and-when-each-is-right) · [3 npm packages](#3-releasing-npm-packages-the-sdk-family) · [4 Services](#4-releasing-a-service) · [5 `ALL-*` train](#5-cutting-a-platform-train-all---the-full-sequence) · [6 Rules](#6-rules-that-will-bite) · [7 Troubleshooting](#7-if-something-goes-wrong)
+See also: [versioning.md](versioning.md) · [vox-sdk-release](vox-sdk-release/README.md) · [deployment/README.md](deployment/README.md)
 
 ## 1. The one thing to understand first
 
@@ -129,10 +132,11 @@ This is the only flow that touches both systems.
    breaking-change commits and is **not publishable as-is** — a global admin edits it into plain
    language in the admin console. Draft it in the repo first, under
    [`docs/operations/release-notes/`](./release-notes/), so it is reviewable in the PR rather
-   than typed into a web form at the last minute. Existing notes: `ALL-2.2.0.md`, `ALL-3.0.0.md`,
-   `ALL-4.0.0.md` (the latest) in the same directory; [`ALL-2.2.0.md`](./release-notes/ALL-2.2.0.md)
-   is the worked example.
-4. **Push the tag.** `git tag ALL-3.1.0 && git push origin ALL-3.1.0`.
+   than typed into a web form at the last minute. [`ALL-2.2.0.md`](./release-notes/ALL-2.2.0.md)
+   is the worked example; [`dev-2.3-changelog.md`](./release-notes/dev-2.3-changelog.md) is a
+   point-in-time branch changelog.
+4. **Push the tag.** `git tag ALL-<M>.<m>.<p> && git push origin ALL-<M>.<m>.<p>`. The grammar accepts any
+   SemVer core; the most recent platform tags (`ALL-26.10.2`, `ALL-26.10.11`) use a `YY.MM.DD` core.
 5. **Let CI run.** Images built and scanned, digests captured, release rows registered, and the
    `changelog-draft` job (`.gitlab/ci/publish.yml`) renders the draft payload as a pipeline artifact.
 
@@ -151,7 +155,7 @@ This is the only flow that touches both systems.
    > command. To post it yourself at any time:
    >
    > ```bash
-   > HOPE_GATEWAY_URL=… HOPE_SVC_CLIENT_ID=… HOPE_SVC_CLIENT_SECRET=… pnpm changelog:draft ALL-3.1.0 --post
+   > HOPE_GATEWAY_URL=… HOPE_SVC_CLIENT_ID=… HOPE_SVC_CLIENT_SECRET=… pnpm changelog:draft ALL-<M>.<m>.<p> --post
    > ```
    >
    > Between `ALL-2.1.0` and `ALL-2.2.0` this job did not exist at all, which is why the

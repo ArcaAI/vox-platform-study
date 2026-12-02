@@ -23,6 +23,7 @@ import { CONSULTATION_REALTIME_GRAPH_EXECUTOR_KEY } from '../../consultation-gat
 import { DEFAULT_LIVE_TOOL_PLAN, type FrozenLiveAgentSnapshot } from '../live-agent.port';
 import type { SectionPatchDto } from '../realtime';
 import { DocumentSectionFactory } from '@arcaai/domains';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const CID = 'consultation-939';
 const TENANT = 'tenant-939';
@@ -114,7 +115,7 @@ function buildService(cache: ReturnType<typeof cacheMock>, turns: string[], sect
     { encrypt: vi.fn(async () => 'cipher'), decrypt: vi.fn(), getSecretOptional: vi.fn().mockResolvedValue('svc-token') } as never,
     undefined,
     effectiveSettings as never,
-    { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
+    { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
     { run: vi.fn((cb: () => unknown) => cb()), set: vi.fn(), get: vi.fn() } as never,
     { resolveForSession: vi.fn().mockResolvedValue(snapshot()) } as never,
     undefined,
@@ -517,7 +518,7 @@ describe('TASK-939 R11 — a superseded flush never strands the transcript it co
       { encrypt: vi.fn(async () => 'cipher'), decrypt: vi.fn(), getSecretOptional: vi.fn().mockResolvedValue('svc-token') } as never,
       undefined,
       effectiveSettings as never,
-      { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
+      { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
       { run: vi.fn((cb: () => unknown) => cb()), set: vi.fn(), get: vi.fn() } as never,
       { resolveForSession: vi.fn().mockResolvedValue(snapshot()) } as never,
       undefined,

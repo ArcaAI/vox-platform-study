@@ -662,8 +662,8 @@ export class AsrAgentResolverService {
     agent: ResolvedAgent,
     fallbackAgent: ResolvedAgent | null,
     tenantId: string,
-    elected: readonly TaskDefaultModel[] = [],
-    gate: TenantModelGate | null = null,
+    elected: readonly TaskDefaultModel[],
+    gate: TenantModelGate,
   ): Promise<{
     providerOverrides?: SttProviderOverrides;
     fundingTier?: ProviderFunding;
@@ -694,12 +694,15 @@ export class AsrAgentResolverService {
       else if (taskDefaults.length > 0) taskDefaults[taskDefaults.length - 1] = { ...taskDefaults[taskDefaults.length - 1], connection: binding };
     };
 
-    await gate?.prefetch(positions.flatMap(({ model, place }) => (model && place !== 'tier' ? [model] : [])));
+    await gate.prefetch(
+      positions.flatMap(({ model, place }) => (model && place !== 'tier' ? [model] : [])),
+      'stt',
+    );
     for (const { model, place, kind } of positions) {
       // TASK-1166 — the selected model and the agent's own fallbacks. (Task defaults are gated where
       // they are elected.) The ASR spec cannot promote a fallback to primary, so a selected model the
       // tenant may not use fails CLOSED whatever autoSwitch says; a fallback is skipped.
-      if (gate && model && place !== 'tier') {
+      if (model && place !== 'tier') {
         const verdict = await gate.check(model, 'stt');
         if (!verdict.available) {
           if (place === 'primary') throw new ModelUnavailableException(verdict.reason, model.slug, tenantId);

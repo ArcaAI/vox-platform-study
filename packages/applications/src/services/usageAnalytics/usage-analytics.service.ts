@@ -1,13 +1,16 @@
-import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import Decimal from 'decimal.js';
-import { DataNotFoundException } from '@arcaai/exceptions';
+import { ArgumentInvalidException, DataNotFoundException } from '@arcaai/exceptions';
 import {
   AiCapability,
   AiUsageRollupDailyRepository,
   AiUsageRollupHourlyRepository,
   AiUsageUnit,
+  ByoActivityRow,
   CoreDatabaseService,
+  InferenceProviderLatencyRow,
+  InferenceQualityReadRepository,
   PlanEntitlementRepository,
   TenantEntitlementRepository,
   TenantRepository,
@@ -15,18 +18,30 @@ import {
 } from '@arcaai/domains';
 
 import { isSuperAdmin } from '../../common';
+import { decodeCursor, encodeCursor } from '../../common/cursorPagination';
 import { IActiveUserContext } from '../../interfaces';
 import { resolveBillingAllowances } from '../billing/allowances';
 import { parseBillingPeriod } from '../billing/billing-period';
 import { CapabilityBurndownLine, TopTenantUsage, UsageSummaryLine, UsageSummaryResponse, UsageSummaryTriggerLine } from './dto';
 import { BudgetBurndownResponse, CostPerEncounterResponse, TopTenantsResponse, UsageTimeseriesResponse } from './dto';
 import { UsageStorageSnapshotSummary } from './dto';
+import { ByoActivityItemResponse, ByoActivityPageResponse, ProviderLatencyResponse, ProviderLatencyRowResponse } from './dto';
 import { STORAGE_CLASSES, type StorageClass, USAGE_TRIGGERS } from '../usageLedger/usage-attributes';
 import { MeasurableRollup, QUANTITY_DECIMAL_PLACES, summariseByOperation, summariseMeasures } from './usage-measures';
-import { IUsageAnalyticsService, TopTenantsQuery, UsageTimeseriesQuery } from './IUsageAnalyticsService';
+import { ByoActivityQuery, IUsageAnalyticsService, ProviderLatencyQuery, TopTenantsQuery, UsageTimeseriesQuery } from './IUsageAnalyticsService';
 import { projectCapabilityBurndown } from './budget-burndown';
 import { computeCostDistribution } from './percentile';
-import { validateTimeseriesRange } from './range-bounds';
+import { resolveQualityWindow, validateTimeseriesRange } from './range-bounds';
+
+/** TASK-1188 G3/H6 page sizes. */
+const LATENCY_DEFAULT_LIMIT = 50;
+const BYO_ACTIVITY_DEFAULT_LIMIT = 25;
+const QUALITY_MAX_LIMIT = 100;
+const LATENCY_MAX_OFFSET = 10_000;
+
+const clampInt = (value: number | undefined, fallback: number, min: number, max: number): number =>
+  value === undefined || !Number.isFinite(value) ? fallback : Math.min(max, Math.max(min, Math.trunc(value)));
+const roundOrNull = (value: number | null): number | null => (value === null ? null : Math.round(value));
 
 /**
  * Read-only usage-analytics surface over the ledger rollups.
@@ -69,6 +84,9 @@ export class UsageAnalyticsService implements IUsageAnalyticsService {
     // this read must not depend on a CLS tenant, and the tenant is passed
     // explicitly instead.
     @Inject('CORE_DATABASE_SERVICE') private readonly databaseService: CoreDatabaseService,
+    // TASK-1188 G3 / H6 — the two bounded attempt-plane reads. Optional + trailing so positional
+    // fixtures keep their arity; the module always provides it.
+    @Optional() private readonly inferenceQuality?: InferenceQualityReadRepository,
   ) {}
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -383,6 +401,64 @@ export class UsageAnalyticsService implements IUsageAnalyticsService {
   }
 
   // ═════════════════════════════════════════════════════════════════════════
+  // TASK-1188 G3 — latency and errors per provider (P3-OD-6: from the attempt record)
+  // ═════════════════════════════════════════════════════════════════════════
+
+  async getProviderLatency(tenantId: string | undefined, query: ProviderLatencyQuery): Promise<ProviderLatencyResponse> {
+    // Row-independent privilege gate, so it runs first: the cross-tenant table reads every tenant.
+    if (tenantId === undefined && !isSuperAdmin(this.cls.get('user'))) {
+      throw new ForbiddenException('The cross-tenant latency table is restricted to super administrators.');
+    }
+    const window = resolveQualityWindow(query.from, query.to);
+    const limit = clampInt(query.limit, LATENCY_DEFAULT_LIMIT, 1, QUALITY_MAX_LIMIT);
+    const offset = clampInt(query.offset, 0, 0, LATENCY_MAX_OFFSET);
+    const rows = await this.quality().latencyByProvider({ ...(tenantId ? { tenantId } : {}), ...window }, { limit, offset });
+
+    const response = new ProviderLatencyResponse();
+    response.from = window.from.toISOString();
+    response.to = window.to.toISOString();
+    response.rows = rows.slice(0, limit).map((row) => toLatencyRow(row));
+    response.limit = limit;
+    response.offset = offset;
+    response.hasMore = rows.length > limit;
+    return response;
+  }
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // TASK-1188 H6 — BYO activity with its guardrail verdicts
+  // ═════════════════════════════════════════════════════════════════════════
+
+  async listByoActivity(tenantId: string, query: ByoActivityQuery): Promise<ByoActivityPageResponse> {
+    const window = resolveQualityWindow(query.from, query.to);
+    const limit = clampInt(query.limit, BYO_ACTIVITY_DEFAULT_LIMIT, 1, QUALITY_MAX_LIMIT);
+    let cursor: { startedAt: Date; id: string } | null = null;
+    if (query.cursor) {
+      const decoded = decodeCursor(query.cursor);
+      const startedAt = decoded ? new Date(decoded.k) : null;
+      if (!decoded || !startedAt || Number.isNaN(startedAt.getTime())) throw new ArgumentInvalidException('Invalid BYO activity cursor.');
+      cursor = { startedAt, id: decoded.id };
+    }
+    const rows = await this.quality().listByoActivity({ tenantId, ...window }, { limit, cursor });
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    const hasMore = rows.length > limit;
+
+    const response = new ByoActivityPageResponse();
+    response.from = window.from.toISOString();
+    response.to = window.to.toISOString();
+    response.data = page.map((row) => toByoActivityItem(row));
+    response.hasMore = hasMore;
+    response.nextCursor = hasMore && last ? encodeCursor({ k: last.startedAt.toISOString(), id: last.id }) : null;
+    response.limit = limit;
+    return response;
+  }
+
+  private quality(): InferenceQualityReadRepository {
+    if (!this.inferenceQuality) throw new ServiceUnavailableException('The inference attempt read is not wired.');
+    return this.inferenceQuality;
+  }
+
+  // ═════════════════════════════════════════════════════════════════════════
   // getBudgetBurndown
   // ═════════════════════════════════════════════════════════════════════════
 
@@ -435,4 +511,52 @@ export class UsageAnalyticsService implements IUsageAnalyticsService {
     response.capabilities = capabilities;
     return response;
   }
+}
+
+/** TASK-1188 G3 — one latency row; error rate one decimal, latencies whole ms. */
+function toLatencyRow(row: InferenceProviderLatencyRow): ProviderLatencyRowResponse {
+  const response = new ProviderLatencyRowResponse();
+  response.tenantId = row.tenantId;
+  response.provider = row.provider;
+  response.attempts = row.attempts;
+  response.errors = row.errors;
+  response.errorRatePct = row.attempts > 0 ? Math.round((row.errors / row.attempts) * 1000) / 10 : null;
+  response.p50LatencyMs = roundOrNull(row.p50TotalMs);
+  response.p95LatencyMs = roundOrNull(row.p95TotalMs);
+  response.p50TtftMs = roundOrNull(row.p50TtftMs);
+  response.p95TtftMs = roundOrNull(row.p95TtftMs);
+  return response;
+}
+
+/** TASK-1188 H6 — one BYO attempt; the request's latest decision per direction, every evaluation id. */
+function toByoActivityItem(row: ByoActivityRow): ByoActivityItemResponse {
+  const latest = (direction: string): string | null => {
+    const decisions = row.verdicts.filter((verdict) => verdict.direction === direction);
+    return decisions.length > 0 ? decisions[decisions.length - 1]!.decision : null;
+  };
+  const response = new ByoActivityItemResponse();
+  response.id = row.id;
+  response.requestId = row.requestId;
+  response.startedAt = row.startedAt.toISOString();
+  response.service = row.service;
+  response.operation = row.operation;
+  response.provider = row.provider;
+  response.connectionId = row.connectionId;
+  response.model = row.model;
+  response.agentSlug = row.agentSlug;
+  response.deployment = row.deployment;
+  response.locality = row.locality;
+  response.status = row.status;
+  response.errorClass = row.errorClass;
+  response.totalMs = row.totalMs;
+  response.ttftMs = row.ttftMs;
+  response.inputTokens = row.inputTokens;
+  response.outputTokens = row.outputTokens;
+  response.requestBytes = row.requestBytes;
+  response.responseBytes = row.responseBytes;
+  response.cpuSeconds = row.cpuSeconds;
+  response.inboundDecision = latest('INBOUND');
+  response.outboundDecision = latest('OUTBOUND');
+  response.evaluationIds = row.verdicts.map((verdict) => verdict.id);
+  return response;
 }

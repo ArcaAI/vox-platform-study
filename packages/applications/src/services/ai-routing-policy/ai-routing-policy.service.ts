@@ -15,6 +15,7 @@ import {
   AiRoutingPolicyStatus,
   CoreDatabaseService,
   CoreUnitOfWorkService,
+  InferenceEngineRepository,
   JsonValue,
   ResourceStatusType,
   ResourceType,
@@ -37,6 +38,7 @@ import {
   isTenantElectableTaskKey,
 } from './constants';
 import { assertRoutingModelServesJudgeLane } from './judge-lane-capability';
+import { EligibilityGateUnavailableException, EngineServingReader, TenantModelGate, type ModelGateCheck } from '../ai-model/model-availability';
 import { IProviderConnectionService, ProviderService } from '../ai-provider-connection/IProviderConnectionService';
 import {
   GenerationCapabilitySelector,
@@ -205,8 +207,37 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
     // TASK-1150 — reads the plan that bounds which SYSTEM models a task default may elect. Optional
     // and TRAILING, as in `AiModelService`, so positional fixtures keep their arity.
     @Optional() private readonly tenantRepository?: TenantRepository,
+    // TASK-1188 C-5 — the engine rows behind a platform-task model's serving connection
+    // (`openPlatformTaskGate`). Optional and TRAILING for the same reason; absent ⇒ the gate fails closed (503).
+    @Optional() private readonly inferenceEngineRepository?: InferenceEngineRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.AiRoutingPolicy);
+  }
+
+  /**
+   * TASK-1188 C-5 — the platform-task gate (engine registration and health only). Its reads run in a
+   * nested CLS scope pinned to SYSTEM: a platform task may resolve in a service-token or event context
+   * with no tenant on the store, and SYSTEM is the tier an engine row and its connection live on. The
+   * nested scope starts from a copy of the caller's, so the caller's tenant is untouched.
+   * TASK-1188 Phase 2 follow-up — an unwired engine repository FAILS CLOSED (503
+   * `ELIGIBILITY_GATE_UNAVAILABLE`); it used to answer `null`, which admitted every model.
+   */
+  async openPlatformTaskGate(): Promise<ModelGateCheck> {
+    if (!this.inferenceEngineRepository) {
+      throw new EligibilityGateUnavailableException('AiRoutingPolicyService.openPlatformTaskGate: the engine repository is not wired');
+    }
+    const cls = this.clsService;
+    return TenantModelGate.forPlatformTask(
+      new EngineServingReader({
+        connections: this.aiProviderConnectionRepository as never,
+        engines: this.inferenceEngineRepository,
+        runInScope: (fn) =>
+          cls.run(async () => {
+            cls.set('tenantId', SYSTEM_TENANT_ID);
+            return fn();
+          }),
+      }),
+    );
   }
 
   // ──────────────────────────────── reads ────────────────────────────────

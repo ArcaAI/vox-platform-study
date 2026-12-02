@@ -14,6 +14,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { LiveDocumentationService } from '../live-documentation.service';
 import { DEFAULT_LIVE_TOOL_PLAN, type FrozenLiveAgentSnapshot, type ILiveAgentResolver, type ResolvedToolPlan } from '../live-agent.port';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 /**
  * A `ResolvedToolPlan` with `overrides` applied over the platform default.
@@ -40,7 +41,7 @@ const NOTE = 'Subjective: patient reports cough and takes aspirin\nObjective:\nA
  * silent post without `model_name`.
  */
 const nerRoutingElectionDouble = () => ({
-  resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }),
+  openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }),
 });
 const nerClsDouble = () => ({ run: vi.fn((callback: () => unknown) => callback()), set: vi.fn(), get: vi.fn() });
 

@@ -41,3 +41,30 @@ export function validateTimeseriesRange(granularity: UsageTimeseriesGranularity,
     throw new ArgumentInvalidException(`Range exceeds the maximum for granularity "${granularity}" (${maxLabel}).`);
   }
 }
+
+/**
+ * TASK-1188 G3 / H6 — the window of an attempt-plane read (latency per provider, BYO activity).
+ *
+ * Attempt rows are per CALL, not rolled up, so the window is bounded tighter than a rollup
+ * timeseries: at most {@link MAX_QUALITY_WINDOW_DAYS} days, the last {@link DEFAULT_QUALITY_WINDOW_DAYS}
+ * when the caller names none (`to` defaults to now, `from` to `to` minus the default). Same posture
+ * as {@link validateTimeseriesRange}: refuse, never clamp.
+ */
+export const MAX_QUALITY_WINDOW_DAYS = 31;
+export const DEFAULT_QUALITY_WINDOW_DAYS = 7;
+
+export function resolveQualityWindow(
+  from: string | Date | undefined,
+  to: string | Date | undefined,
+  now: Date = new Date(),
+): { from: Date; to: Date } {
+  const end = to === undefined ? now : new Date(to);
+  if (Number.isNaN(end.getTime())) throw new ArgumentInvalidException('`to` must be a valid date.');
+  const start = from === undefined ? new Date(end.getTime() - DEFAULT_QUALITY_WINDOW_DAYS * MS_PER_DAY) : new Date(from);
+  if (Number.isNaN(start.getTime())) throw new ArgumentInvalidException('`from` must be a valid date.');
+  if (end.getTime() <= start.getTime()) throw new ArgumentInvalidException('`to` must be after `from`.');
+  if (end.getTime() - start.getTime() > MAX_QUALITY_WINDOW_DAYS * MS_PER_DAY) {
+    throw new ArgumentInvalidException(`Range exceeds the maximum of ${MAX_QUALITY_WINDOW_DAYS} days.`);
+  }
+  return { from: start, to: end };
+}

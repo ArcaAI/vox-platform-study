@@ -188,6 +188,20 @@ describe('TASK-890 AiModelService.getCatalogue', () => {
     expect(result.providers[0].group).toBe('byo');
   });
 
+  // TASK-1188 Phase 0 pin (E4): another tenant's BYO model never reaches this tenant's catalogue,
+  // even if the read widened past `[caller, SYSTEM]` (the service's own guard, not only the extension).
+  it("never lists another tenant's BYO model, even when the repository hands one back", async () => {
+    const foreignByo = row({ id: 'm-foreign', slug: 'other-tenant-private', tenantId: 'tenant-2', provider: 'openai-compatible' });
+    mockModelRepository.findAll.mockResolvedValue([ENGINE_ROW, BYO_ROW, foreignByo]);
+
+    const result = await build().getCatalogue();
+
+    const ids = result.models.map((m) => m.id);
+    expect(ids).toContain('m-byo');
+    expect(ids).not.toContain('m-foreign');
+    expect(JSON.stringify(result)).not.toContain('other-tenant-private');
+  });
+
   it('files the tenant-owned row under its BYO provider and every SYSTEM row under `hope`', async () => {
     const result = await build().getCatalogue();
 

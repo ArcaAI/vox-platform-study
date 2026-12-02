@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { TtsAgentResolverService } from '../tts-agent-resolver.service';
+import { permissiveAvailabilityFor } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 const AZURE_1 = 'conn-azure-primary';
@@ -76,6 +77,7 @@ function harness(byId: Record<string, { slug: string; key: string }>) {
     }),
   };
   const credentials = {
+    availabilityFor: permissiveAvailabilityFor(),
     resolve: vi.fn(async (_s: string, provider: string, _t: string, options?: { connectionId?: string }) => {
       const id = options?.connectionId;
       const row = id ? byId[id] : undefined;

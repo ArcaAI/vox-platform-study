@@ -30,6 +30,8 @@ import {
   resolveDeployment,
   tenantHeaderValue,
   toLedgerProvider,
+  TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_DEFAULT,
+  TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_KEY,
   DEFAULT_VISIT_TYPE_SERVICE,
   VisitTypeService,
   withUsageAttributes,
@@ -1097,6 +1099,15 @@ export class TextProxyController {
     res.flushHeaders();
 
     let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+    // TASK-1184 W8 F6 — the upstream idle watchdog. Re-armed by every upstream byte, never by our
+    // own heartbeat; cleared on every end/error/close path.
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearIdleTimer = (): void => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = null;
+    };
+    // Read once per stream start; never throws (a read failure is the default).
+    const idleTimeoutMs = await this.upstreamIdleTimeoutMs();
 
     // Meter what flows through the pipe.
     //
@@ -1193,7 +1204,28 @@ export class TextProxyController {
         }
       }, SSE_HEARTBEAT_INTERVAL_MS);
 
+      // TASK-1184 W8 F6 (OD-W7-44, lab E-20 node2b) — a text pod whose NODE died leaves this socket
+      // silent (no FIN/RST) until TCP gives up: 69–71 s in the lab, up to the 300 s read timeout. A
+      // live text pod sends a byte at least every 15 s, so after `idleTimeoutMs` of upstream silence
+      // the relay ends the stream with the terminal error frame and drops its OWN subscription. Not a
+      // cancel (same reason as the client-close handler below): the producer may be alive elsewhere,
+      // and the client's resume lands on a live pod whose lease check answers definitively.
+      const armIdleTimer = (): void => {
+        clearIdleTimer();
+        idleTimer = setTimeout(() => {
+          idleTimer = null;
+          if (heartbeatTimer) clearInterval(heartbeatTimer);
+          this.logger.warn({ message: 'TEXT SSE upstream idle; ending the relay so the client resumes', taskId, idleMs: idleTimeoutMs });
+          emitUsageOnce();
+          this.writeSseErrorFrame(res);
+          res.end();
+          stream.destroy();
+        }, idleTimeoutMs);
+      };
+      armIdleTimer();
+
       stream.on('data', (chunk: Buffer) => {
+        armIdleTimer();
         const relayed = relay.push(chunk);
         if (relayed.length > 0) res.write(relayed);
         collector.observe(chunk);
@@ -1201,6 +1233,7 @@ export class TextProxyController {
 
       stream.on('end', () => {
         if (heartbeatTimer) clearInterval(heartbeatTimer);
+        clearIdleTimer();
         emitUsageOnce();
         const rest = relay.end();
         if (rest.length > 0 && !res.writableEnded) res.write(rest);
@@ -1209,6 +1242,7 @@ export class TextProxyController {
 
       stream.on('error', (err: Error) => {
         if (heartbeatTimer) clearInterval(heartbeatTimer);
+        clearIdleTimer();
         // The tokens seen before the socket died were still spent — emit them
         // (: this is where a dropped tail becomes lost revenue).
         emitUsageOnce();
@@ -1225,6 +1259,7 @@ export class TextProxyController {
 
       res.on('close', () => {
         if (heartbeatTimer) clearInterval(heartbeatTimer);
+        clearIdleTimer();
         // The client hung up. Whatever usage already crossed the wire is real
         // and must be recorded.
         emitUsageOnce();
@@ -1238,6 +1273,7 @@ export class TextProxyController {
       });
     } catch (err) {
       if (heartbeatTimer) clearInterval(heartbeatTimer);
+      clearIdleTimer();
       const axiosError = err as AxiosError<UpstreamErrorPayload | string>;
       const upstreamStatus = axiosError.response?.status;
       this.logger.error({
@@ -1262,6 +1298,29 @@ export class TextProxyController {
         res.end();
       }
     }
+  }
+
+  /**
+   * TASK-1184 W8 F6 — the governed upstream idle period for one relayed stream
+   * (`textStreaming.upstreamIdleTimeoutMs`, SYSTEM tier). Fails open to the descriptor default: an
+   * unwired service, a read failure or an unusable value must never leave a relay without a bound.
+   */
+  private async upstreamIdleTimeoutMs(): Promise<number> {
+    if (!this.effectiveSettingsService) return TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_DEFAULT;
+    try {
+      const { value } = await this.effectiveSettingsService.resolveEffective(TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_KEY, {
+        tenantId: this.clsService.get('tenantId') ?? null,
+        departmentId: null,
+        doctorId: null,
+      });
+      if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Text stream idle timeout could not be resolved; using the default',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_DEFAULT;
   }
 
   /** Terminal SSE `error` frame for a relay whose upstream died mid-stream. Generic on purpose. */

@@ -1,0 +1,37 @@
+# TASK-1184 OD-W7-43 lab prototype (2026-11-23): passive health check ONLY on the STT WS upgrade path (orchestrator decision
+# within OD-W7-43: refresh-ticket stays on the plain route, because it returns a retryable 503 when the ticket store is down). Traefik 3.6.9 counts
+# any status >= 500 as a passive-HC failure (pkg/healthcheck/healthcheck.go WrapHandler, caveat #94), so the rest of the
+# API must not share a load balancer that ejects on 5xx. Two routes to the same Service; each route's service gets its own
+# load balancer (and health state) in Traefik — verified in the lab, see W7-lab-plan OD-W7-43.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: hope-api
+  namespace: hope-v2
+  labels:
+    app.kubernetes.io/name: hope-api
+    app.kubernetes.io/part-of: project-hope
+spec:
+  entryPoints: [web, websecure]
+  routes:
+    - kind: Rule
+      match: Host(`api.hope.invalid`) && PathPrefix(`/ws/stt/stream`)
+      priority: 100
+      middlewares:
+        - name: hope-api-retry
+      services:
+        - name: hope-api
+          port: 8868
+          serversTransport: hope-api-dial
+          passiveHealthCheck:
+            failureWindow: 10s
+            maxFailedAttempts: 1
+    - kind: Rule
+      match: Host(`api.hope.invalid`)
+      priority: 10
+      middlewares:
+        - name: hope-api-retry
+      services:
+        - name: hope-api
+          port: 8868
+          serversTransport: hope-api-dial

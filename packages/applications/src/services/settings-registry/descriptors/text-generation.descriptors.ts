@@ -142,3 +142,56 @@ export const TEXT_GENERATION_SETTINGS: SettingDescriptor[] = (Object.keys(TEXT_G
     ...(META[key].validate ? { validate: META[key].validate } : {}),
   }),
 );
+
+// ── TASK-1184 W8 F6 (OD-W7-44) — the gateway's idle-read budget on the text SSE relay ──────────
+//
+// Lab E-20 node2b (lab `bb00a0b08`): when the NODE running a text pod died, the relayed upstream
+// socket went silent (no FIN/RST), and every reader relayed through it heard only the gateway's own
+// heartbeats until TCP broke — 69–71 s in the lab, up to the 300 s read timeout if the node never
+// came back. A live text pod sends a byte at least every 15 s (`_PING_SECONDS`), so silence longer
+// than a few pings means the producer's pod is gone. The relay then writes its terminal
+// `UPSTREAM_STREAM_ERROR` frame and destroys its own subscription (never the cancel route); the
+// client resumes with Last-Event-ID on a live pod, whose lease check answers
+// `GENERATION_PRODUCER_LOST`.
+//
+// Deliberately NOT in `TEXT_GENERATION_SETTINGS`: that family is `consumedBy: ['text']` and rides
+// the pull route to the Python process. This key is read by the GATEWAY about its own inbound hop.
+
+/** The governed idle period (ms) after which the gateway ends a silent text SSE relay. */
+export const TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_KEY = 'textStreaming.upstreamIdleTimeoutMs';
+
+/** Three of text's 15 s keepalive pings: one lost ping never trips it, a dead node does within 45 s. */
+export const TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_DEFAULT = 45_000;
+
+/** Above one ping interval with margin; at most the relay's own 300 s read timeout. */
+const UPSTREAM_IDLE_TIMEOUT_MS_RANGE = { min: 20_000, max: 300_000 } as const;
+
+function upstreamIdleTimeoutProblem(value: unknown): string | void {
+  const { min, max } = UPSTREAM_IDLE_TIMEOUT_MS_RANGE;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    return `Must be a whole number of milliseconds from ${min} to ${max}.`;
+  }
+}
+
+export const TEXT_STREAMING_GATEWAY_SETTINGS: SettingDescriptor[] = [
+  {
+    key: TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    maxScope: 'system',
+    editableBy: 'GlobalSetting',
+    globalOnly: true,
+    // A liveness budget, not a selection: an unwritten or unreadable row keeps the default.
+    failMode: 'open-to-default',
+    validate: upstreamIdleTimeoutProblem,
+    category: 'Service Runtime',
+    label: 'Text stream upstream idle timeout (ms)',
+    description:
+      'How long the gateway relays a text generation stream with NO byte from the text service before it ends the ' +
+      'stream with UPSTREAM_STREAM_ERROR, so the client resumes on a live pod. A live text pod sends a keepalive every ' +
+      '15 s; the default (45 000) is three of them. The gateway`s own heartbeats do not count. Read once per stream ' +
+      'start. 20 000–300 000.',
+    default: TEXT_STREAMING_UPSTREAM_IDLE_TIMEOUT_MS_DEFAULT,
+  },
+];

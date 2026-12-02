@@ -67,6 +67,7 @@ class _FakeExternalTextClient:
         provider: str,
         model: str,
         provider_override: dict[str, Any] | None = None,
+        deployment_kind: str | None = None,  # TASK-1188
     ) -> GeneratedLabel:
         self.calls.append({"tenant_id": tenant_id, "provider": provider, "model": model})
         self.overrides.append(provider_override)

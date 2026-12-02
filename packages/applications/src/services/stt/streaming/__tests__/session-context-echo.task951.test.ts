@@ -20,6 +20,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { firstValueFrom, take } from 'rxjs';
 import { StreamingAudioBridgeService } from '../streamingAudioBridge.service';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 const mockXadd = vi.fn().mockResolvedValue('1234567890-0');
 const mockXreadgroup = vi.fn().mockResolvedValue(null);
@@ -47,7 +48,7 @@ vi.mock('ioredis', () => ({ default: MockRedis }));
 const configService = () =>
   ({
     isRedisConfigured: vi.fn().mockReturnValue(true),
-    getRedisConfig: vi.fn().mockReturnValue({ host: 'localhost', port: 6379, password: undefined }),
+    getRedisConnectionSpec: vi.fn().mockReturnValue(standaloneRedisSpec({ host: 'localhost', port: 6379, password: undefined })),
   }) as any;
 
 /** One `stt:result` entry as the STT worker publishes it: a flat field array. */

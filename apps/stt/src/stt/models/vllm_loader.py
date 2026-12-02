@@ -21,6 +21,7 @@ from typing import Any
 
 import structlog
 
+from ..core.config.settings import get_settings
 from ..core.exceptions import ModelLoadError
 from ..pipeline.dto import AiModelConfig, AiModelFormat
 from .base_loader import BaseModelLoader, CredentialPosture, LoadedModel
@@ -42,12 +43,18 @@ class VllmAsrConfig:
 
     base_url: str  # e.g. http://hope-vllm-asr:8867/v1
     model_slug: str  # the AiModel slug — sent as the OpenAI `model` field
-    max_concurrent: int | None  # per-process in-flight cap for this base_url; None = unbounded
+    # Per-process in-flight cap for this base_url. The loader always sets it (TASK-1184 W4,
+    # :func:`_inflight_bound`); ``None`` survives only for configs built elsewhere.
+    max_concurrent: int | None
     timeout_s: float
     # TASK-1176 — of `max_concurrent`, the slots partials may never take (finals first).
     # Meaningless while `max_concurrent` is None; clamped at use by
     # `effective_reserved_for_finals`. Like the cap, it binds per process and event loop.
     reserved_for_finals: int = 0
+    # TASK-1184 W8 — True when ``max_concurrent`` already counts THIS process only (the session
+    # capacity / worker concurrency fallbacks); a declared (connection) cap is pool-wide and is
+    # divided by the live STT workers at use (``vllm_asr.effective_cap``).
+    per_process_cap: bool = False
 
 
 def effective_reserved_for_finals(max_concurrent: int, reserved_for_finals: int) -> int:
@@ -73,10 +80,11 @@ def _reserved_for_finals(raw: object) -> int:
 
 
 def _max_concurrent(raw: object) -> int | None:
-    """A number whose ``int()`` is >= 1 is kept; anything else is None (unbounded).
+    """A number whose ``int()`` is >= 1 is kept; anything else is None (not declared).
 
     ``int(0.5)`` is 0, and a ``Semaphore(0)`` would make every final wait forever, so a
-    value that truncates below one slot means "no cap", today's default.
+    value that truncates below one slot counts as not declared, and
+    :func:`_inflight_bound` supplies the bound instead.
     """
     if isinstance(raw, (int, float)) and not isinstance(raw, bool) and int(raw) >= 1:
         return int(raw)
@@ -84,9 +92,41 @@ def _max_concurrent(raw: object) -> int | None:
         logger.warning(
             "stt.vllm.max_concurrent_invalid",
             value_type=type(raw).__name__,
-            detail="max_concurrent must be a number of at least 1; treated as unbounded",
+            detail="max_concurrent must be a number of at least 1; the process bound applies",
         )
     return None
+
+
+def get_execution_profile() -> Any:
+    """The streaming runtime's execution profile, or ``None`` outside the streaming runtime.
+
+    Imported at call time: ``stt.streaming._runtime`` imports the session manager, which
+    imports the loaders.
+    """
+    from ..streaming._runtime import get_execution_profile as _profile
+
+    return _profile()
+
+
+def _inflight_bound(declared: int | None) -> tuple[int, str]:
+    """TASK-1184 W4 (F-15) — the in-flight bound, never unbounded, and where it came from.
+
+    1. ``connection`` — the connection's ``max_concurrent``. The platform admin writes it
+       from the serving spec (the pool's ``maxNumSeqs x inflightFactor``, the lease cap
+       ``apps/vllm`` answers 429 beyond).
+    2. ``session_capacity`` — this process's streaming session capacity (execution
+       profile, or the governed ``stt.streaming.maxConcurrent``). A live session keeps
+       at most one final in flight, so this never starves a final it admitted.
+    3. ``worker_concurrency`` — outside the streaming runtime (the batch worker), the
+       governed ``stt.workers.concurrency``.
+    """
+    if declared is not None:
+        return declared, "connection"
+    profile = get_execution_profile()
+    streams = getattr(profile, "max_concurrent_streams", 0) if profile is not None else 0
+    if isinstance(streams, int) and streams >= 1:
+        return streams, "session_capacity"
+    return max(1, int(get_settings().worker_threads)), "worker_concurrency"
 
 
 def is_vllm_served(model_config: Any) -> bool:
@@ -140,7 +180,7 @@ class VllmLoader(BaseModelLoader):
             )
         assert entry is not None  # narrowed by the base_url check above
 
-        max_concurrent = _max_concurrent(entry.get("max_concurrent"))
+        max_concurrent, bound_source = _inflight_bound(_max_concurrent(entry.get("max_concurrent")))
         raw_timeout = entry.get("timeout_s")
         timeout_s = (
             float(raw_timeout)
@@ -155,16 +195,16 @@ class VllmLoader(BaseModelLoader):
             max_concurrent=max_concurrent,
             timeout_s=timeout_s,
             reserved_for_finals=_reserved_for_finals(entry.get("reserved_for_finals")),
+            per_process_cap=bound_source != "connection",
         )
         logger.info(
             "stt.vllm.model_bound",
             model_slug=model_config.slug,
             base_url=config.base_url,
             max_concurrent=max_concurrent,
-            reserved_for_finals=(
-                effective_reserved_for_finals(max_concurrent, config.reserved_for_finals)
-                if max_concurrent is not None
-                else None
+            max_concurrent_source=bound_source,
+            reserved_for_finals=effective_reserved_for_finals(
+                max_concurrent, config.reserved_for_finals
             ),
             timeout_s=timeout_s,
         )

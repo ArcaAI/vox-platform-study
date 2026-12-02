@@ -1,5 +1,7 @@
 # 02 · Medical Knowledge Grounding
 
+> Status: current research reference for the Clinical Documentation Harness (dated 2026-06, engineering research, not legal advice). Status checked 2026-11-30; body is as written at its date.
+
 > Corpora (+ licensing), embedding models, hybrid retrieval, ontology/terminology linking, faithfulness/citation,
 > and benchmarks. **Headline for HOPE:** the *internal + institutional* grounding choice sidesteps the
 > licensing minefield; the provisioned Qdrant `context_items` collection is **1536-dim** → use OpenAI

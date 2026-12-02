@@ -16,7 +16,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AiInferenceController } from '../ai-inference.controller';
 
-function makeController(routingPolicies?: { resolveDefault: ReturnType<typeof vi.fn> }) {
+function makeController(routingPolicies?: { resolveDefault: ReturnType<typeof vi.fn>; openPlatformTaskGate?: ReturnType<typeof vi.fn> }) {
   const client = { analyzeGuardrail: vi.fn(), classifyTokens: vi.fn(), suggestDiagnosis: vi.fn() };
   const controller = new AiInferenceController(client as never, routingPolicies as never);
   return { controller, client };
@@ -50,7 +50,7 @@ const effective = (taskKey: string, sourceUri: string, bucketPrefix?: string | n
 describe('model_path injection (NER)', () => {
   it('injects model_path derived from the registry row bucket identity', async () => {
     const routingPolicies = {
-      resolveDefault: vi.fn().mockResolvedValue(effective('nlp.ner', 'blaze999/Medical-NER', 'medical-ner/1')),
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue(effective('nlp.ner', 'blaze999/Medical-NER', 'medical-ner/1')),
     };
     const { controller, client } = makeController(routingPolicies);
     client.classifyTokens.mockResolvedValue({});
@@ -66,7 +66,7 @@ describe('model_path injection (NER)', () => {
 
   it('omits model_path entirely when the row has none (payload identical to pre-527)', async () => {
     const routingPolicies = {
-      resolveDefault: vi.fn().mockResolvedValue(effective('nlp.ner', 'blaze999/Medical-NER', null)),
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue(effective('nlp.ner', 'blaze999/Medical-NER', null)),
     };
     const { controller, client } = makeController(routingPolicies);
     client.classifyTokens.mockResolvedValue({});
@@ -83,7 +83,7 @@ describe('model_path injection (NER)', () => {
 
   it('omits model_path when the bucket prefix was cleared', async () => {
     const routingPolicies = {
-      resolveDefault: vi.fn().mockResolvedValue(effective('nlp.ner', 'blaze999/Medical-NER', '')),
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue(effective('nlp.ner', 'blaze999/Medical-NER', '')),
     };
     const { controller, client } = makeController(routingPolicies);
     client.classifyTokens.mockResolvedValue({});
@@ -100,7 +100,7 @@ describe('model_path injection (diagnosis)', () => {
     // registry row — a blanket mock would let one row's path satisfy both
     // assertions and hide a crossed pair.
     const routingPolicies = {
-      resolveDefault: vi.fn(async (_tenantId: string, taskKey: string) =>
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn(async (_tenantId: string, taskKey: string) =>
         taskKey === 'nlp.ner'
           ? effective('nlp.ner', 'blaze999/Medical-NER', 'medical-ner/1')
           : effective('nlp.diagnosis', 'some/diagnosis-model', 'diagnosis-model/1'),
@@ -122,7 +122,7 @@ describe('model_path injection (diagnosis)', () => {
 
   it('omits BOTH model_path fields when neither diagnosis row has one', async () => {
     const routingPolicies = {
-      resolveDefault: vi.fn(async (_tenantId: string, taskKey: string) =>
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn(async (_tenantId: string, taskKey: string) =>
         taskKey === 'nlp.ner'
           ? effective('nlp.ner', 'blaze999/Medical-NER', null)
           : effective('nlp.diagnosis', 'some/diagnosis-model', null),

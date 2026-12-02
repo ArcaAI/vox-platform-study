@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { STT_SOCKET_FRAMES, STT_SOCKET_ROUTES, sttRawWebSocketSnippet, sttSessionCurlSnippet } from '../stt-socket-protocol';
+import { STT_SOCKET_CLOSE_CODES, STT_SOCKET_FRAMES, STT_SOCKET_ROUTES, sttRawWebSocketSnippet, sttSessionCurlSnippet } from '../stt-socket-protocol';
 
 /**
  * The manual (no-SDK) socket contract. Every JSON frame example must parse and carry its own
@@ -20,7 +20,7 @@ describe('stt-socket-protocol — the raw contract a developer follows without a
     const client = STT_SOCKET_FRAMES.filter((f) => f.direction === 'client → server').map((f) => f.type);
     const server = STT_SOCKET_FRAMES.filter((f) => f.direction === 'server → client').map((f) => f.type);
     expect(client).toEqual(expect.arrayContaining(['binary', 'audio', 'metadata', 'stop', 'resume', 'close']));
-    expect(server).toEqual(expect.arrayContaining(['ready', 'transcript', 'status', 'error', 'resumed', 'resume_failed']));
+    expect(server).toEqual(expect.arrayContaining(['ready', 'transcript', 'status', 'error', 'resumed', 'resume_failed', 'audio_ack']));
   });
 
   it('the shell walkthrough names the session route, the handshake and the refresh route, and uses websocat for the socket', () => {
@@ -39,14 +39,15 @@ describe('stt-socket-protocol — the raw contract a developer follows without a
     expect(code).not.toContain('@arcaai/');
     expect(code).not.toContain('import ');
     expect(code).toContain(`${STT_SOCKET_ROUTES.createSession}`);
-    expect(code).toContain("agentSlug: \"asr\"");
+    expect(code).toContain('agentSlug: "asr"');
     expect(code).toContain('new WebSocket(');
     expect(code).toContain("binaryType = 'arraybuffer'");
     for (const type of ['ready', 'transcript', 'status', 'error', 'resumed', 'resume_failed']) {
       expect(code, type).toContain(`case '${type}'`);
     }
     expect(code).toContain("{ type: 'stop' }");
-    expect(code).toContain("{ type: 'resume', sessionId, lastSeq }");
+    // TASK-1184 — the resume now also carries the audio cursor (was `{ type: 'resume', sessionId, lastSeq }`).
+    expect(code).toContain("{ type: 'resume', sessionId, lastSeq, audioFromSeq }");
     expect(code).toContain('refresh-ticket');
   });
 });
@@ -65,7 +66,16 @@ describe('stt-socket-protocol — the live corrections', () => {
 
   it('the session example lists the fields the response really carries', () => {
     const code = sttSessionCurlSnippet('asr', 'https://api.example.com');
-    for (const field of ['sessionId', 'wsUrl', 'ticket', 'ticketExpiresAt', 'agentVersionId', 'maxConcurrent', 'currentActive', 'voiceProfileSeeded']) {
+    for (const field of [
+      'sessionId',
+      'wsUrl',
+      'ticket',
+      'ticketExpiresAt',
+      'agentVersionId',
+      'maxConcurrent',
+      'currentActive',
+      'voiceProfileSeeded',
+    ]) {
       expect(code, field).toContain(field);
     }
   });
@@ -113,5 +123,59 @@ describe('stt-socket-protocol — the live corrections', () => {
     const code = sttSessionCurlSnippet('asr', 'https://api.example.com');
     expect(code).toMatch(/install websocat/);
     expect(code).toMatch(/fetch \+ WebSocket/);
+  });
+});
+
+/**
+ * TASK-1184 W2/W3 — zero-loss audio and resumable closes. The contract a raw client must follow
+ * to lose no acknowledged audio: number the frames, keep the unacked ones, replay them after a
+ * reconnect from `audioFromSeq`, and treat 1012/1013 as "resume", never as "the session ended".
+ */
+describe('stt-socket-protocol — TASK-1184 audio acks and close codes', () => {
+  const frame = (type: string) => STT_SOCKET_FRAMES.find((f) => f.type === type)!;
+
+  it('documents audio_ack, and ready / resume carry the audio cursor', () => {
+    expect(JSON.parse(frame('audio_ack').example)).toEqual({ type: 'audio_ack', seq: expect.any(Number) });
+    expect(frame('audio_ack').note).toMatch(/100.250 ms/);
+    expect(JSON.parse(frame('ready').example)).toHaveProperty('audioAckSeq');
+    expect(JSON.parse(frame('resume').example)).toHaveProperty('audioFromSeq');
+  });
+
+  it('binary frames are numbered 1, 2, … and held until acked; the old "no acknowledgement" line is gone', () => {
+    expect(frame('binary').note).not.toMatch(/no per-chunk acknowledgement/);
+    expect(frame('binary').note).toMatch(/numbered/);
+    expect(frame('binary').note).toMatch(/64 KiB/);
+  });
+
+  it('names every close code a client must act on, and which ones are resumable', () => {
+    const byCode = new Map(STT_SOCKET_CLOSE_CODES.map((c) => [c.code, c]));
+    expect(byCode.get(1012)?.resumable).toBe(true);
+    expect(byCode.get(1013)?.resumable).toBe(true);
+    expect(byCode.get(1013)?.meaning).toMatch(/"code"/);
+    expect(byCode.get(1013)?.meaning).toMatch(/retryAfterSeconds/);
+    expect(byCode.get(1012)?.meaning).toMatch(/DRAINING/);
+    // L-W4's over-capacity code is the 1013 reason too (the WS twin of the HTTP 429).
+    expect(byCode.get(1013)?.meaning).toMatch(/STT_CAPACITY_EXCEEDED/);
+    expect(byCode.get(4401)?.resumable).toBe(false);
+    expect(byCode.get(1009)).toBeDefined();
+    expect(byCode.get(4409)).toBeDefined();
+  });
+
+  it('1012 and 1013 both carry retryAfterSeconds, a floor with the client jitter ABOVE it (no reconnect herd)', () => {
+    const byCode = new Map(STT_SOCKET_CLOSE_CODES.map((c) => [c.code, c]));
+    for (const code of [1012, 1013]) {
+      expect(byCode.get(code)?.meaning, String(code)).toMatch(/retryAfterSeconds/);
+      expect(byCode.get(code)?.meaning, String(code)).toMatch(/jitter above/);
+    }
+    const code = sttRawWebSocketSnippet('asr', 'https://api.example.com');
+    expect(code).toMatch(/1012 \/ 1013/);
+    expect(code).toMatch(/retryAfterSeconds[^\n]*jitter above/);
+  });
+
+  it('the raw sample keeps a replay ring, trims it on audio_ack and resumes with audioFromSeq', () => {
+    const code = sttRawWebSocketSnippet('asr', 'https://api.example.com');
+    expect(code).toContain("case 'audio_ack'");
+    expect(code).toContain('audioFromSeq');
+    expect(code).toMatch(/1012|1013/);
   });
 });

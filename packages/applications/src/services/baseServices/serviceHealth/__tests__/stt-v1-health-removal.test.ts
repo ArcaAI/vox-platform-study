@@ -30,13 +30,16 @@ const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
 import { ServiceHealthMonitoringService } from '../serviceHealthMonitoring.service';
+import { standaloneRedisSpec } from '../../redis/connection/redis-connection-spec';
 
 const createMockConfigService = () => ({
-  getRedisConfig: vi.fn().mockReturnValue({
-    host: 'localhost',
-    port: 6379,
-    password: undefined,
-  }),
+  getRedisConnectionSpec: vi.fn().mockReturnValue(
+    standaloneRedisSpec({
+      host: 'localhost',
+      port: 6379,
+      password: undefined,
+    }),
+  ),
   get: vi.fn(),
   getOrThrow: vi.fn(),
 });

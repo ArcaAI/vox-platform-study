@@ -8,8 +8,8 @@
  * authoritative source of the built-in-local connection defaults —
  * NOT env. Concretely —
  *
- *   1. The four built-in-local `llm` rows (`lm-studio`, `built-in`,
- *      `vllm`, `llama-cpp`) seed `enabled: true`, so `resolveConnection('llm', …)`
+ *   1. The built-in-local `llm` rows (`lm-studio`, `built-in`, `llama-cpp`;
+ *      `vllm` is retired and disabled since TASK-1188) seed `enabled: true`, so `resolveConnection('llm', …)`
  *      returns the SYSTEM row Day-1 and env becomes a pure fallback. Ollama was
  * removed entirely — there is no `llm:ollama` row to seed.
  *   2. Every CLOUD-BYO row (all services — e.g. llm `azure`/`bedrock`/`openai`/
@@ -96,7 +96,8 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
     const stt = SYSTEM_AI_PROVIDER_CONNECTIONS.filter((c) => c.service === 'stt')
       .map((c) => c.provider)
       .sort();
-    expect(stt).toEqual(['azure-foundry', 'azure-speech', 'openai', 'sarvam', 'vllm']);
+    // TASK-1188 P3-OD-4 — `hope-stt` is apps/stt's own in-process row, owned by its inference engine.
+    expect(stt).toEqual(['azure-foundry', 'azure-speech', 'hope-stt', 'openai', 'sarvam', 'vllm']);
 
     // TASK-880 — `stt.azureFoundry.enabled` became the SYSTEM row's `enabled` (a PREVIEW veto that
     // must seed OFF), and `stt.sarvam.baseUrl` / `stt.openai.baseUrl` moved onto their rows. A row
@@ -129,9 +130,16 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
    * The other two are off — Parler because its image extra is not installed everywhere, IndicF5
    * because its CC-BY-NC provenance is unresolved and this row is now that gate.
    */
-  it('seeds the three TTS in-process engines keyless and endpoint-less, with only kokoro enabled', () => {
+  it('seeds the in-process engines keyless and endpoint-less: three TTS engines (only kokoro enabled), apps/stt and apps/nlp', () => {
     const engines = SYSTEM_AI_PROVIDER_CONNECTIONS.filter(isInProcessEngine);
-    expect(engines.map((c) => `${c.service}:${c.provider}`).sort()).toEqual(['tts:indic_f5', 'tts:indic_parler', 'tts:kokoro']);
+    // TASK-1188 P3-OD-4/5 added `stt:hope-stt` and `nlp:hope-nlp`: the rows the stt and nlp inference engines own.
+    expect(engines.map((c) => `${c.service}:${c.provider}`).sort()).toEqual([
+      'nlp:hope-nlp',
+      'stt:hope-stt',
+      'tts:indic_f5',
+      'tts:indic_parler',
+      'tts:kokoro',
+    ]);
     engines.forEach((c) => {
       // No endpoint and NO placeholder key: an in-process engine has nothing to authenticate to,
       // and an entry in the `provider_overrides` fold would hand the router an "override" for an
@@ -139,7 +147,10 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
       expect(c.baseUrl, `${c.provider} runs in-process — it has no endpoint`).toBeNull();
       expect(c.apiKeyPlaintext, `${c.provider} must not take the self-host placeholder key`).toBeNull();
     });
-    expect(engines.filter((c) => c.enabled).map((c) => c.provider)).toEqual(['kokoro']);
+    const tts = engines.filter((c) => c.service === 'tts');
+    expect(tts.filter((c) => c.enabled).map((c) => c.provider)).toEqual(['kokoro']);
+    // apps/stt and apps/nlp always serve: their rows exist to be owned by an engine, not to switch them off.
+    expect(engines.filter((c) => c.service !== 'tts').every((c) => c.enabled)).toBe(true);
   });
 
   /**
@@ -200,9 +211,14 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
       'llm:llama-cpp',
       'llm:lm-studio',
       'llm:ollama',
-      'llm:vllm',
+      // `llm:vllm` left this list in TASK-1188 (P1-OD-1): the generic `hope-vllm` it points at is retired,
+      // so it seeds DISABLED (`task-1188-generic-vllm-retired.test.ts`).
       'model-registry:huggingface',
       'model-registry:s3',
+      // TASK-1188 P3-OD-5 — apps/nlp's in-process row (owned by the `hope-nlp` engine).
+      'nlp:hope-nlp',
+      // TASK-1188 P3-OD-4 — apps/stt's in-process row (owned by the `hope-stt` engine).
+      'stt:hope-stt',
       // TASK-1021 — the platform's own vLLM ASR pool: it IS the endpoint every `provider: 'vllm'`
       // registry row is served from, so it is enabled Day-1 like the built-in llm engines.
       'stt:vllm',
@@ -226,9 +242,13 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
   });
 
   it('enables every built-in-local llm engine', () => {
-    SYSTEM_AI_PROVIDER_CONNECTIONS.filter(isBuiltInLocalLlm).forEach((c) => {
-      expect(c.enabled, `built-in-local ${c.provider} must seed enabled`).toBe(true);
-    });
+    // TASK-1188 P1-OD-1 — the generic `llm:vllm` row is the one retired exception: its `hope-vllm`
+    // Service is no longer deployed, so it seeds disabled (pinned in `task-1188-generic-vllm-retired.test.ts`).
+    SYSTEM_AI_PROVIDER_CONNECTIONS.filter(isBuiltInLocalLlm)
+      .filter((c) => !(c.service === 'llm' && c.provider === 'vllm'))
+      .forEach((c) => {
+        expect(c.enabled, `built-in-local ${c.provider} must seed enabled`).toBe(true);
+      });
   });
 
   it('keeps every cloud vendor row disabled (no keyless cloud row serves)', () => {

@@ -31,7 +31,8 @@
 // test suite. It mutates a live Vault instance and a live HOPE API.
 // Run it only against staging.
 import { setTimeout as sleep } from 'node:timers/promises';
-import Redis from 'ioredis';
+import { createRedisClient } from '../src/services/baseServices/redis/connection/redis-client.factory';
+import { parseRedisConnectionSpec } from '../src/services/baseServices/redis/connection/redis-connection-spec';
 import vault from 'node-vault';
 
 interface Args {
@@ -100,11 +101,12 @@ async function main(): Promise<void> {
   console.log(`[smoke] overlap-sec=${args.overlapSec}`);
 
   console.log('[smoke] step 1: subscribe to arca:secrets:invalidate');
-  const subscriber = new Redis({
-    host: process.env.REDIS_HOST ?? 'localhost',
-    port: parseInt(process.env.REDIS_PORT ?? '6379', 10),
-    password: process.env.REDIS_PASS,
-  });
+  // TASK-1184 W1 — the same connection spec as the gateway (any topology).
+  const subscriber = createRedisClient(
+    parseRedisConnectionSpec(process.env, { password: process.env.REDIS_PASS, sentinelPassword: process.env.REDIS_SENTINEL_PASS }),
+    'pubsub',
+    { connectionName: 'hope-rotation-smoke' },
+  );
   let invalidations = 0;
   const observed: string[] = [];
   subscriber.on('message', (_ch, msg) => {

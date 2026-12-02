@@ -13,6 +13,7 @@ import {
   CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_DEFAULT,
   CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_KEY,
 } from '../../../settings-registry/descriptors/consultation-realtime.descriptors';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const CID = 'consultation-stop-ner-timeout';
 const TENANT = 'tenant-stop-ner-timeout';
@@ -61,7 +62,7 @@ function buildService(resolveEffective: ReturnType<typeof vi.fn>) {
     { encrypt: vi.fn(), decrypt: vi.fn(), getSecretOptional: vi.fn().mockResolvedValue('svc-token') } as never,
     undefined,
     { resolveEffective } as never,
-    { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
+    { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as never,
     { run: vi.fn((cb: () => unknown) => cb()), set: vi.fn(), get: vi.fn() } as never,
     { resolveForSession: vi.fn().mockResolvedValue(snapshot()) } as never,
     undefined,

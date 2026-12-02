@@ -188,3 +188,29 @@ describe('createIfAbsent', () => {
     expect(createMany).toHaveBeenCalled();
   });
 });
+
+// TASK-1188 G1 — a producer that later UPDATES its own row (an alert that resolves) finds it by the
+// same `(tenantId, targetUserId, dedupeKey)` triple `createIfAbsent` dedupes on.
+describe('findByDedupeKey', () => {
+  it('scopes to tenant + owner + key and excludes DELETED rows', async () => {
+    const findFirst = vi.fn().mockResolvedValue(row({ id: 'n9', dedupeKey: 'alert:k' }));
+    const found = await make({ findFirst }).findByDedupeKey(T, U, 'alert:k');
+    expect(findFirst.mock.calls[0][0].where).toEqual({
+      tenantId: T,
+      targetUserId: U,
+      dedupeKey: 'alert:k',
+      resourceStatus: { not: ResourceStatusType.DELETED },
+    });
+    expect(found?.id).toBe('n9');
+  });
+
+  it('returns null when no row carries the key', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    expect(await make({ findFirst }).findByDedupeKey(T, U, 'alert:none')).toBeNull();
+  });
+
+  it('refuses an empty key or scope', async () => {
+    await expect(make({ findFirst: vi.fn() }).findByDedupeKey(T, U, '')).rejects.toThrow(/dedupeKey/);
+    await expect(make({ findFirst: vi.fn() }).findByDedupeKey('', U, 'k')).rejects.toThrow(/tenantId/);
+  });
+});

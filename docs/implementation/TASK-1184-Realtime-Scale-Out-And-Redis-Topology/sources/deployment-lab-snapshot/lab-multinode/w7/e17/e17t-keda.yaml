@@ -1,0 +1,31 @@
+# TASK-1184 E-17 T2 (lab-only, orchestrator decision 1; to be lifted into deployment w8c with a check-autoscaling rule):
+# KEDA 2.21 Temporal scaler on the batch-STT task queue stt-batch-default (W5 models.py task_queue_for_pool).
+# LAB TEST VALUES: min 1 / max 3, targetQueueSize 2 (one worker runs `resolve_worker_concurrency` jobs; backlog per replica),
+# scaleDown window 120 s and 1 pod / 120 s (shipped values to be set by the deployment lane), pollingInterval 10.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: hope-stt-batch-temporal
+  namespace: hope-v2
+  labels: {scaling.hope/managed: "true", lab.hope/delta: e17-t}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: hope-stt-batch-temporal}
+  pollingInterval: 10
+  cooldownPeriod: 120
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp: {stabilizationWindowSeconds: 0, policies: [{type: Pods, value: 1, periodSeconds: 60}]}
+        scaleDown: {stabilizationWindowSeconds: 120, policies: [{type: Pods, value: 1, periodSeconds: 120}]}
+  triggers:
+    - type: temporal
+      name: stt-batch-backlog
+      metadata:
+        endpoint: hope-temporal.hope-v2.svc:7233
+        namespace: default
+        taskQueue: stt-batch-default
+        queueTypes: workflow,activity
+        targetQueueSize: "2"
+        activationTargetQueueSize: "0"

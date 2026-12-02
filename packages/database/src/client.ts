@@ -19,6 +19,7 @@ import './env.js';
 import { Prisma, PrismaClient } from './generated/core-prisma-client/client.js';
 import { applyTenantScopeExtension, resolveTenantContext } from './extensions/tenant-scope.js';
 import { createObservedPgAdapter, type PgPoolRole } from './pool-observability.js';
+import { resolvePgPoolResilienceOptions } from './pool-resilience.js';
 
 export * from './generated/core-prisma-client/client.js';
 export { Prisma } from './generated/core-prisma-client/client.js';
@@ -72,11 +73,12 @@ function createPrismaClient(role: PgPoolRole = 'adhoc') {
     throw new Error(`PRISMA_PG_MAX must be a positive integer; got ${JSON.stringify(rawMax)}`);
   }
 
+  // TASK-1184 W11a (F-E14-1): keepalive + connect/idle/client-side query bounds, so a pool drops
+  // sockets to a lost primary and reaches the promoted one within ~30 s (see `pool-resilience.ts`).
   const adapter = createObservedPgAdapter(role, {
     connectionString,
     max,
-    connectionTimeoutMillis: 5_000,
-    idleTimeoutMillis: 300_000,
+    ...resolvePgPoolResilienceOptions(),
   });
 
   // TASK-1180 L-1: no `query` echo in ANY environment (it was ~80% of the

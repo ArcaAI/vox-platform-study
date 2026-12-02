@@ -184,6 +184,8 @@ export const ASR_RUNTIME_DEGRADED_REASONS = [
   'segmentation_unavailable',
   'lexicon_unavailable',
   'gloss_unavailable',
+  // TASK-1184 W8 F1 — a final's decode failed after its bounded re-decode; carries `utterance_index`
+  'utterance_failed',
 ] as const;
 export type AsrRuntimeDegradedReason = (typeof ASR_RUNTIME_DEGRADED_REASONS)[number];
 
@@ -249,6 +251,33 @@ export interface StreamSessionResponse {
   micId?: string;
   /** TASK-1100 — echoed from {@link CreateStreamSessionRequest.speakerRole}, when the request carried one. */
   speakerRole?: SpeakerRole;
+  /** The tenant-resolved reconnect policy (BUG-066, TASK-1184 W8 E1). Absent from a gateway that predates it. */
+  reconnectPolicy?: StreamReconnectPolicy;
+}
+
+/**
+ * TASK-1184 W8 E1 — the reconnect policy the gateway resolves for the caller's tenant (tenant, then
+ * platform default) and serves on stream-session create. Mirrors `StreamReconnectPolicyResponse`.
+ * {@link RealtimeSttSocket} reads `ackStallTimeoutMs`, `connectTimeoutMs` and `idlePingIntervalMs`; it resumes on its own resume budget.
+ */
+export interface StreamReconnectPolicy {
+  maxAttempts: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+  /** How long the gateway keeps a dropped session resumable (ms). */
+  resumeGraceMs: number;
+  /** With audio unacknowledged, how long a client waits for any inbound frame before it resumes (ms). Absent from a gateway that predates it. */
+  ackStallTimeoutMs?: number;
+  /**
+   * TASK-1184 W8 E2 — how long a connect attempt may take from creating the socket to the gateway's
+   * `ready` before the client abandons it (ms). Absent from a gateway that predates it.
+   */
+  connectTimeoutMs?: number;
+  /**
+   * TASK-1184 OD-W7-60 — how long a ready socket may receive nothing before the client sends
+   * `{"type":"ping"}` and arms the ack-stall window (ms). Absent from a gateway that predates it.
+   */
+  idlePingIntervalMs?: number;
 }
 
 /** Response of `POST …/stream/session/:sessionId/refresh-ticket`. */
@@ -299,6 +328,11 @@ export interface SttResumeRequest {
   type: 'resume';
   sessionId: string;
   lastSeq: number;
+  /**
+   * TASK-1184 W2 — the seq of the first audio frame sent after this handshake (the oldest unacked
+   * one, or the next new one). Binary frames carry no seq; this re-aligns the gateway's count.
+   */
+  audioFromSeq?: number;
 }
 
 export type SttClientMessage = SttAudioFrame | SttStopMessage | SttCloseMessage | SttResumeRequest | SttClockFrame;
@@ -500,6 +534,26 @@ export interface SttReadyMessage {
    * (one that never reads the HTTP create response) still sees it.
    */
   languageResolution?: LanguageResolution;
+  /**
+   * TASK-1184 W2 — the highest audio seq the gateway knows is durable (0 for a new session). Its
+   * presence also says the gateway acknowledges audio at all.
+   */
+  audioAckSeq?: number;
+  /**
+   * TASK-1184 W8 F3 — how long, in ms, a finalize may take: wait this long after `stop` for
+   * `status: closed` (the marker that follows the last final). Derived by the gateway from the
+   * platform's governed finalize drain bound; absent from a gateway that predates it.
+   */
+  finalizeTimeoutMs?: number;
+}
+
+/**
+ * TASK-1184 W2 (OD-10) — every audio frame at or below `seq` is durable; sent every 100–250 ms
+ * while something new became durable.
+ */
+export interface SttAudioAckMessage {
+  type: 'audio_ack';
+  seq: number;
 }
 
 /**

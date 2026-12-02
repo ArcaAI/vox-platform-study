@@ -11,7 +11,7 @@ import { seedTenant, seedTenantFrontendConfig } from './05-tenant';
 import { seedTenantBucket } from './05a-tenant-bucket';
 import { provisionTenantBuckets } from './05b-tenant-bucket-provision';
 import { seedPlatformStorageConfig } from './05c-platform-storage-config';
-import { seedAiModelRegistry } from './06-ai-models';
+import { DEFAULT_AI_MODELS, seedAiModelRegistry } from './06-ai-models';
 import { seedStt } from './06-stt';
 import { seedPromptTemplate } from './07-prompt-template';
 import { seedArcaaiClinicalTemplates } from './07b-arcaai-clinical-templates';
@@ -37,6 +37,7 @@ import { seedEntitlements } from './15-entitlements';
 import { seedAiRoutingPolicy } from './16-ai-routing-policy';
 import { seedGuardrailAvailability } from './18-guardrail-availability';
 import { seedAiProviderConnection } from './17-ai-provider-connection';
+import { linkBuiltInModelsToEngines, seedInferenceEngines } from './17a-inference-engine';
 import { seedAiPriceBook } from './20-ai-price-book';
 import { seedConsentGrant } from './22-consent-grant';
 import { seedAgents, seedGlobalPlaygroundOnlyAgents } from './25-agents';
@@ -178,6 +179,14 @@ export const seed = async () => {
     // `resolveConnection('llm', …)` returns the SYSTEM row and env is a pure
     // fallback; cloud-BYO rows stay inert until a tenant brings a key.
     await seedAiProviderConnection(client);
+    console.log('');
+    // TASK-1188 P2-OD-2 — the SYSTEM engine registry: one engine per deployed built-in that owns a
+    // SYSTEM self-hosted connection (seeded just above). CREATE-ONLY.
+    await seedInferenceEngines(client);
+    console.log('');
+    // TASK-1188 P3-OD-4/5 — declare the built-in stt / tts / nlp models on their engines' connections
+    // (needs the catalogue above and the engines just seeded), so the engine gate covers them.
+    await linkBuiltInModelsToEngines(client, DEFAULT_AI_MODELS);
     console.log('');
     // SYSTEM elected task defaults on `AiRoutingPolicy` (TASK-862 — replaces the
     // retired `AiTaskDefault` seed). CREATE-ONLY; needs the AiModel catalog
