@@ -77,6 +77,11 @@ Status values: `current` (still a valid reference) · `historical` (accurate for
 See [clinical-harness/README.md](./clinical-harness/README.md) (documents 00-06: foundations, ambient documentation,
 knowledge grounding, evaluation/governance, interoperability, India regulation, SOTA implementation).
 
+## Competitor research (`heidi/`)
+
+See [heidi/README.md](./heidi/README.md) — Heidi Health benchmark (2026-12-01, `research`): features, UX/UI,
+technology and compliance, market and peers (00-04), and the 12 ideas for HOPE verified against `dev-2.3` (05).
+
 ## Config samples (`configs/`)
 
 Historical homelab samples (`gitlab`, `gitlab-runner`, `langfuse`, `minio`, `redis`, `postgres-ha`).
