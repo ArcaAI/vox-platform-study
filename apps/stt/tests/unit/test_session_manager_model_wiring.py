@@ -818,7 +818,7 @@ class TestRecoverSessionsModelWiring:
         )
         redis_data = meta.to_redis_dict()
 
-        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:recovered-1"]))
+        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{recovered-1}:session"]))
         mgr._redis.hgetall = AsyncMock(return_value=redis_data)
         mgr._redis.exists = AsyncMock(return_value=False)
 
@@ -857,7 +857,7 @@ class TestRecoverSessionsModelWiring:
             status=SessionStatus.CLOSED,
         )
 
-        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:closed-1"]))
+        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{closed-1}:session"]))
         mgr._redis.hgetall = AsyncMock(return_value=meta.to_redis_dict())
 
         await mgr._recover_sessions()
@@ -880,7 +880,7 @@ class TestRecoverSessionsModelWiring:
             sample_rate=16000,
         )
 
-        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:recovered-2"]))
+        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{recovered-2}:session"]))
         mgr._redis.hgetall = AsyncMock(return_value=meta.to_redis_dict())
         mgr._redis.exists = AsyncMock(return_value=False)
 
@@ -1941,7 +1941,7 @@ class TestRecoverSessionsEdgeCases:
             worker_id="other-worker-id",  # Different worker
         )
 
-        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:other-worker-session"]))
+        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{other-worker-session}:session"]))
         mgr._redis.hgetall = AsyncMock(return_value=meta.to_redis_dict())
         # Other worker IS alive
         mgr._redis.exists = AsyncMock(return_value=True)
@@ -1967,7 +1967,7 @@ class TestRecoverSessionsEdgeCases:
             sample_rate=16000,
         )
 
-        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:orphaned-session"]))
+        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{orphaned-session}:session"]))
         mgr._redis.hgetall = AsyncMock(return_value=meta.to_redis_dict())
         # Dead worker — does NOT exist in Redis
         mgr._redis.exists = AsyncMock(return_value=False)
@@ -1993,7 +1993,7 @@ class TestRecoverSessionsEdgeCases:
         """Recovery should skip sessions with corrupt Redis data that cause exceptions."""
         mgr = _make_manager()
 
-        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:corrupt"]))
+        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{corrupt}:session"]))
         # Return data with an invalid status value that SessionStatus() will reject
         mgr._redis.hgetall = AsyncMock(
             return_value={
@@ -2090,7 +2090,7 @@ class TestSessionLeakPrevention:
             worker_id="dead-worker",
             sample_rate=16000,
         )
-        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:s-leak-recover"]))
+        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{s-leak-recover}:session"]))
         mgr._redis.hgetall = AsyncMock(return_value=meta.to_redis_dict())
         mgr._redis.exists = AsyncMock(return_value=False)
 
@@ -2219,7 +2219,7 @@ class TestRecoverSessionsWorkerParity:
             sample_rate=16000,
         )
 
-        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:session:recovered-3"]))
+        mgr._redis.scan = AsyncMock(return_value=(0, [b"stt:{recovered-3}:session"]))
         mgr._redis.hgetall = AsyncMock(return_value=meta.to_redis_dict())
         mgr._redis.exists = AsyncMock(return_value=False)
 

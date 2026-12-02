@@ -49,11 +49,33 @@ export function lifecycleChannel(consultationId: string): string {
   return `consultation:lifecycle:${consultationId}`;
 }
 
-function replayKey(consultationId: string): string {
+/*
+ * TASK-1184 W5b (OD-6) — Cluster key layout. A script may only touch keys of ONE slot, so the
+ * consultation buffer + counter carry `{<consultationId>}` and the tenant buffer + counter carry
+ * `{<tenantId>}`; the two streams are written by two scripts (see `pushFrame`). Channel names are
+ * not keys and stay as they were.
+ *
+ * W5B-LEGACY-KEYS: the pre-W5b consultation keys are read ONLY to carry a live consultation's seq
+ * over the deploy (`nextSeq`) and to replay its buffer (`replay`); delete `legacyReplayKey`,
+ * `legacySeqKey` and their two call sites once W5b has been deployed for longer than
+ * LIFECYCLE_BUFFER_TTL_SECONDS. The tenant stream needs no legacy read: a lower head is already a
+ * `resync` to its clients (F4), the same path a Redis restart takes.
+ */
+export function replayKey(consultationId: string): string {
+  return `consultation:lifecycle:{${consultationId}}:replay`;
+}
+
+export function seqKey(consultationId: string): string {
+  return `consultation:lifecycle:{${consultationId}}:seq`;
+}
+
+/** W5B-LEGACY-KEYS */
+function legacyReplayKey(consultationId: string): string {
   return `${lifecycleChannel(consultationId)}:replay`;
 }
 
-function seqKey(consultationId: string): string {
+/** W5B-LEGACY-KEYS */
+function legacySeqKey(consultationId: string): string {
   return `${lifecycleChannel(consultationId)}:seq`;
 }
 
@@ -61,15 +83,15 @@ export function liveChannel(tenantId: string): string {
   return `consultation:live:${tenantId}`;
 }
 
-function liveReplayKey(tenantId: string): string {
-  return `${liveChannel(tenantId)}:replay`;
+export function liveReplayKey(tenantId: string): string {
+  return `consultation:live:{${tenantId}}:replay`;
 }
 
-function liveSeqKey(tenantId: string): string {
-  return `${liveChannel(tenantId)}:seq`;
+export function liveSeqKey(tenantId: string): string {
+  return `consultation:live:{${tenantId}}:seq`;
 }
 
-function liveActivityKey(consultationId: string): string {
+export function liveActivityKey(consultationId: string): string {
   return `consultation:live:activity:${consultationId}`;
 }
 
@@ -90,11 +112,16 @@ redis.call('PUBLISH', ${slots.channel}, liveFrame)
 }
 
 /**
- * Append + trim + refresh TTLs + publish, atomically, so a subscriber that replays from the
- * buffer and then listens cannot miss a frame between the two, and so the consultation stream and
- * the tenant stream cannot disagree about a change. KEYS: replay list, seq counter, tenant replay
- * list, tenant seq counter. ARGV: frame, -size, ttl, channel, tenant frame (no seq), -tenant size,
- * tenant channel.
+ * The consultation half of a lifecycle publish: append + trim + refresh TTLs + publish,
+ * atomically, so a subscriber that replays from the buffer and then listens cannot miss a frame
+ * between the two. KEYS: replay list, seq counter (one slot, `{consultationId}`). ARGV: frame,
+ * -size, ttl, channel.
+ *
+ * TASK-1184 W5b — this used to write the tenant buffer in the same script (TASK-1143), which a
+ * Cluster refuses: the two halves are keyed by different ids. The tenant half is
+ * {@link LIVE_FRAME_SCRIPT}, run right after; each half is best-effort on its own, as the whole
+ * publish already was. A tenant frame lost between the two is a stale row in a monitor until that
+ * consultation's next frame — the tenant stream carries state only and every row re-reads.
  */
 const PUBLISH_SCRIPT = `
 redis.call('RPUSH', KEYS[1], ARGV[1])
@@ -102,29 +129,30 @@ redis.call('LTRIM', KEYS[1], tonumber(ARGV[2]), -1)
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
 redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))
 redis.call('PUBLISH', ARGV[4], ARGV[1])
-${appendLiveFrameLua({ replay: 'KEYS[3]', seq: 'KEYS[4]', frame: 'ARGV[5]', size: 'ARGV[6]', ttl: 'ARGV[3]', channel: 'ARGV[7]' })}
 return 1
 `;
 
 /**
- * One tenant frame, unless this consultation had one within the throttle window. KEYS: throttle
- * marker, tenant replay list, tenant seq counter. ARGV: throttle ms, tenant frame (no seq), -tenant
- * size, ttl, tenant channel.
+ * The throttle marker of `activity` frames: at most one per consultation per window. KEYS: throttle
+ * marker. ARGV: throttle ms. 'OK' when this call took the window. W5b split it from the tenant frame
+ * it gates (different slots).
  */
-const ACTIVITY_SCRIPT = `
-if not redis.call('SET', KEYS[1], '1', 'NX', 'PX', tonumber(ARGV[1])) then return 0 end
-${appendLiveFrameLua({ replay: 'KEYS[2]', seq: 'KEYS[3]', frame: 'ARGV[2]', size: 'ARGV[3]', ttl: 'ARGV[4]', channel: 'ARGV[5]' })}
-return 1
-`;
+const ACTIVITY_THROTTLE_SCRIPT = `return redis.call('SET', KEYS[1], '1', 'NX', 'PX', tonumber(ARGV[1]))`;
 
 /**
- * One tenant frame, alone. KEYS: tenant replay list, tenant seq counter. ARGV: tenant frame (no seq),
- * -tenant size, ttl, tenant channel.
+ * One tenant frame, alone. KEYS: tenant replay list, tenant seq counter (one slot, `{tenantId}`).
+ * ARGV: tenant frame (no seq), -tenant size, ttl, tenant channel.
  */
 const LIVE_FRAME_SCRIPT = `
 ${appendLiveFrameLua({ replay: 'KEYS[1]', seq: 'KEYS[2]', frame: 'ARGV[1]', size: 'ARGV[2]', ttl: 'ARGV[3]', channel: 'ARGV[4]' })}
 return 1
 `;
+
+/** W5B-LEGACY-KEYS — one key read, so a legacy read never spans two slots. */
+const GET_SCRIPT = `return redis.call('GET', KEYS[1])`;
+
+/** W5B-LEGACY-KEYS — lift a fresh counter to the legacy head + 1. KEYS: counter. ARGV: legacy head. */
+const CARRY_SEQ_SCRIPT = `return redis.call('INCRBY', KEYS[1], tonumber(ARGV[1]))`;
 
 const REPLAY_SCRIPT = `return redis.call('LRANGE', KEYS[1], 0, -1)`;
 
@@ -351,13 +379,14 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
       at: payload.timestamp,
     };
     try {
+      // W5b: the throttle marker (consultation) and the tenant frame are two slots, two scripts.
+      const took = await this.cache.eval(ACTIVITY_THROTTLE_SCRIPT, 1, liveActivityKey(payload.consultationId), CONSULTATION_LIVE_ACTIVITY_THROTTLE_MS);
+      if (took !== 'OK') return;
       await this.cache.eval(
-        ACTIVITY_SCRIPT,
-        3,
-        liveActivityKey(payload.consultationId),
+        LIVE_FRAME_SCRIPT,
+        2,
         liveReplayKey(payload.tenantId),
         liveSeqKey(payload.tenantId),
-        CONSULTATION_LIVE_ACTIVITY_THROTTLE_MS,
         JSON.stringify(frame),
         -CONSULTATION_LIVE_REPLAY_SIZE,
         LIFECYCLE_BUFFER_TTL_SECONDS,
@@ -412,6 +441,8 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
     let raw: unknown;
     try {
       raw = await this.cache.eval(REPLAY_SCRIPT, 1, replayKey(consultationId));
+      // W5B-LEGACY-KEYS: a consultation with no frame since W5b still has its buffer under the old key.
+      if (!Array.isArray(raw) || raw.length === 0) raw = await this.cache.eval(REPLAY_SCRIPT, 1, legacyReplayKey(consultationId));
     } catch (error) {
       this.logger.warn({
         message: 'Lifecycle replay buffer unreadable — replaying nothing',
@@ -600,7 +631,13 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
   private async nextSeq(consultationId: string): Promise<number> {
     if (!this.cache) return 0;
     try {
-      return await this.cache.incr(seqKey(consultationId));
+      const seq = await this.cache.incr(seqKey(consultationId));
+      if (seq !== 1) return seq;
+      // W5B-LEGACY-KEYS: the first frame under the W5b key. A consultation that was live across the
+      // deploy continues its old numbering, so a client resuming `?since=` does not drop new frames
+      // as already seen. Two reads on two slots, never one script.
+      const legacy = Number(await this.cache.eval(GET_SCRIPT, 1, legacySeqKey(consultationId))) || 0;
+      return legacy > 0 ? Number(await this.cache.eval(CARRY_SEQ_SCRIPT, 1, seqKey(consultationId), legacy)) : seq;
     } catch (error) {
       this.logger.warn({
         message: 'Lifecycle seq counter unavailable — frame not buffered or published',
@@ -611,26 +648,41 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
     }
   }
 
+  /** One script per slot (W5b): the consultation stream first, then the tenant stream. Each half is best-effort. */
   private async pushFrame(consultationId: string, tenantId: string, event: LifecycleEvent): Promise<void> {
     try {
       await this.cache!.eval(
         PUBLISH_SCRIPT,
-        4,
+        2,
         replayKey(consultationId),
         seqKey(consultationId),
-        liveReplayKey(tenantId),
-        liveSeqKey(tenantId),
         JSON.stringify(event),
         -LIFECYCLE_REPLAY_SIZE,
         LIFECYCLE_BUFFER_TTL_SECONDS,
         lifecycleChannel(consultationId),
-        JSON.stringify(toLiveFrame(event)),
-        -CONSULTATION_LIVE_REPLAY_SIZE,
-        liveChannel(tenantId),
       );
     } catch (error) {
       this.logger.warn({
         message: 'Lifecycle frame not published (best-effort, the change stands)',
+        consultationId,
+        type: event.type,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    try {
+      await this.cache!.eval(
+        LIVE_FRAME_SCRIPT,
+        2,
+        liveReplayKey(tenantId),
+        liveSeqKey(tenantId),
+        JSON.stringify(toLiveFrame(event)),
+        -CONSULTATION_LIVE_REPLAY_SIZE,
+        LIFECYCLE_BUFFER_TTL_SECONDS,
+        liveChannel(tenantId),
+      );
+    } catch (error) {
+      this.logger.warn({
+        message: 'Live tenant frame not published (best-effort, the change stands)',
         consultationId,
         type: event.type,
         error: error instanceof Error ? error.message : String(error),

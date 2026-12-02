@@ -126,4 +126,17 @@ describe('TASK-1166 TtsAgentResolverService — availability', () => {
     const { spec } = await h.service.resolveFromAgent(agent({ models: [model(), own] }), TENANT);
     expect(spec.fallback.chain.map((c) => c.model.slug)).toEqual(['tenant-default-voice']);
   });
+
+  // TASK-1188 Phase 2 follow-up — an unwired gate used to admit every voice.
+  it.each([
+    ['no availabilityFor on the credential resolver', (c: Record<string, unknown>) => delete c.availabilityFor],
+    ['availabilityFor answers null (repositories unwired)', (c: Record<string, unknown>) => (c.availabilityFor = vi.fn(async () => null))],
+  ])('an unwired gate (%s) fails closed with 503 ELIGIBILITY_GATE_UNAVAILABLE', async (_label, unwire) => {
+    const h = harness({});
+    unwire(h.credentials as unknown as Record<string, unknown>);
+    const error = await h.service.resolveFromAgent(agent(), TENANT).catch((e: unknown) => e);
+    expect((error as { getStatus(): number }).getStatus()).toBe(503);
+    expect((error as { getResponse(): unknown }).getResponse()).toMatchObject({ code: 'ELIGIBILITY_GATE_UNAVAILABLE' });
+    expect(h.credentials.resolve).not.toHaveBeenCalled();
+  });
 });

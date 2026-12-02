@@ -544,6 +544,65 @@ class BlobService:
         )
         return uri
 
+    # ------------------------------------------------------------------
+    # TASK-1184 W5 — per-job decode checkpoints (Temporal batch chunk resume)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _decode_checkpoint_path(job_id: str, name: str) -> str:
+        # Date-free on purpose: a retry on the next day must find the same objects.
+        return f"checkpoints/jobs/{job_id}/decode/{name}.json"
+
+    async def upload_decode_checkpoint(
+        self, tenant_id: str, job_id: str, name: str, data: bytes
+    ) -> None:
+        """Save one decode chunk's raw result in the tenant's audio bucket."""
+        await self._upload_bytes(
+            bucket=self._resolve_bucket(tenant_id, "audio"),
+            path=self._decode_checkpoint_path(job_id, name),
+            data=data,
+            content_type="application/json",
+            tenant_id=tenant_id,
+        )
+
+    async def download_decode_checkpoint(
+        self, tenant_id: str, job_id: str, name: str
+    ) -> bytes | None:
+        """One decode chunk's saved result, or ``None`` when there is none (a miss)."""
+        bucket = self._resolve_bucket(tenant_id, "audio")
+        path = self._decode_checkpoint_path(job_id, name)
+        provider = self._provider_for(tenant_id)
+        exists = (
+            provider.object_exists(bucket, path)
+            if provider is not None
+            else await self.exists(self._resolver.get_full_uri(bucket, path))
+        )
+        if not exists:
+            return None
+        return await self._download_bytes(bucket, path, tenant_id=tenant_id)
+
+    async def delete_decode_checkpoints(self, tenant_id: str, job_id: str) -> int:
+        """Delete EVERY decode checkpoint of a job (by prefix). Default MinIO backend only.
+
+        By prefix, so a chunk a killed attempt saved after its last heartbeat goes too. A
+        tenant with its own storage provider keeps them: the provider interface has no list
+        or delete. Returns how many were deleted.
+        """
+        if self._provider_for(tenant_id) is not None:
+            return 0
+        bucket = self._resolve_bucket(tenant_id, "audio")
+        prefix = f"checkpoints/jobs/{job_id}/decode/"
+        client = get_minio_client()
+
+        def _sync_delete() -> int:
+            count = 0
+            for obj in client.client.list_objects(bucket, prefix=prefix, recursive=True):
+                client.client.remove_object(bucket, obj.object_name)
+                count += 1
+            return count
+
+        return await asyncio.get_running_loop().run_in_executor(None, _sync_delete)
+
     async def download_audio(self, uri: str, tenant_id: str | None = None) -> bytes:
         """
         Download audio file from storage.

@@ -19,13 +19,16 @@ vi.mock('bullmq', () => {
 
 import { QueueEventsService } from '../queue-events.service';
 import { QueueEvents } from 'bullmq';
+import { standaloneRedisSpec } from '../../baseServices/redis/connection/redis-connection-spec';
 
 const mockConfigService = {
-  getRedisConfig: vi.fn().mockReturnValue({
-    host: 'localhost',
-    port: 6379,
-    password: undefined,
-  }),
+  getRedisConnectionSpec: vi.fn().mockReturnValue(
+    standaloneRedisSpec({
+      host: 'localhost',
+      port: 6379,
+      password: undefined,
+    }),
+  ),
 };
 
 describe('QueueEventsService', () => {

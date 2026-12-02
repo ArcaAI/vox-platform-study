@@ -10,7 +10,14 @@
 
 import { AdminResource } from './admin-resource';
 import type { AdminRequestOptions } from './admin-resource';
-import type { CostPerEncounterResponse, TopTenantsResponse, UsageSummaryResponse, UsageTimeseriesResponse } from './schemas';
+import type {
+  ByoActivityPageResponse,
+  CostPerEncounterResponse,
+  ProviderLatencyResponse,
+  TopTenantsResponse,
+  UsageSummaryResponse,
+  UsageTimeseriesResponse,
+} from './schemas';
 
 /**
  * `hope.admin.usage` — the `svc:admin:usage:manage` administration area.
@@ -20,12 +27,31 @@ import type { CostPerEncounterResponse, TopTenantsResponse, UsageSummaryResponse
  * names the scope in that error's message.
  *
  * Backed by controller AdminUsageController
- * (4 routes). Several controllers sharing one scope share one
+ * (6 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
 export class AdminUsageResource extends AdminResource {
   readonly svcScope = 'svc:admin:usage:manage';
+
+  /**
+   * A tenant's BYO calls with the guardrail verdicts of each request (the platform admin's view of `tenants/me/byo-activity`).
+   *
+   * TASK-1188 H6. Newest first, keyset-paginated, over `[from, to)` (default the last 7 days, at most 31). Scoped like `summary`: a super admin names `tenantId`; a tenant-bound caller is pinned to its own.
+   *
+   * `GET /api/v1/admin/usage/byo-activity` — `AdminUsageController.byoActivity`.
+   */
+  byoActivity(
+    options: AdminRequestOptions & { query?: { cursor?: string; from?: string; limit?: number; tenantId?: string; to?: string } } = {},
+  ): Promise<ByoActivityPageResponse> {
+    return this.request<ByoActivityPageResponse>({
+      method: 'GET',
+      path: 'admin/usage/byo-activity',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
 
   /**
    * p50/p90/p99 + count of the Σ INTERNAL-basis cost per consultation over a billing period.
@@ -36,6 +62,25 @@ export class AdminUsageResource extends AdminResource {
     return this.request<CostPerEncounterResponse>({
       method: 'GET',
       path: 'admin/usage/cost-per-encounter',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Per-tenant table of latency (p50/p95, total and first token) and error rate per provider. Without `tenantId` it reads every tenant (SUPER_ADMIN only).
+   *
+   * TASK-1188 G3 (P3-OD-6). From the per-call inference attempt record over `[from, to)`: the last 7 days by default, at most 31 (400 beyond). One row per (tenant, provider), busiest first, offset-paginated (`limit` ≤ 100, `hasMore`). One grouped query per page.
+   *
+   * `GET /api/v1/admin/usage/provider-latency` — `AdminUsageController.providerLatency`.
+   */
+  providerLatency(
+    options: AdminRequestOptions & { query?: { from?: string; limit?: number; offset?: number; tenantId?: string; to?: string } } = {},
+  ): Promise<ProviderLatencyResponse> {
+    return this.request<ProviderLatencyResponse>({
+      method: 'GET',
+      path: 'admin/usage/provider-latency',
       query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,

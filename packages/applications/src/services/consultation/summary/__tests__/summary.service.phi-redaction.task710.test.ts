@@ -17,6 +17,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SummaryService } from '../summary.service';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 vi.mock('@arcaai/domains', async () => {
   const actual = await vi.importActual('@arcaai/domains');
@@ -80,7 +81,7 @@ describe('SummaryService.extractEntities redacts before calling NLP', () => {
       undefined, // configResolver
       undefined, // entitlements
       undefined, // trajectoryService
-      { resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as any, // routingPolicies (fail-closed NER resolver needs an election)
+      { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }) } as any, // routingPolicies (fail-closed NER resolver needs an election)
       undefined, // transcriptSegmentRepository
       undefined, // usageLedger
       undefined, // unitOfWork

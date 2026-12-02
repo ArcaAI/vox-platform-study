@@ -8,6 +8,7 @@ import { ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { JobIdempotencyService } from '@arcaai/applications';
 import { TranscriptionJobController } from '../transcription-job.controller';
+import { spooledUpload } from './wav-fixture';
 
 function memoryCache() {
   const store = new Map<string, string>();
@@ -23,7 +24,8 @@ function memoryCache() {
   };
 }
 
-const file = (bytes: string) => ({ buffer: Buffer.from(bytes), mimetype: 'audio/wav', originalname: 'a.wav', size: bytes.length }) as never;
+// A disk-spooled upload, as the route's interceptor hands it over (TASK-1184 F-T2R-2).
+const file = (bytes: string) => spooledUpload(Buffer.from(bytes), { originalname: 'a.wav' });
 
 function build() {
   const controller = Object.create(TranscriptionJobController.prototype) as TranscriptionJobController;

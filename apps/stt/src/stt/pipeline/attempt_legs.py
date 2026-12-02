@@ -6,8 +6,9 @@ usage ledger reads, so a row and a usage event cannot disagree about who paid.
 
 Compute: `enums.prisma:605-609`. These are OCCUPANCY seconds, not device time (the scheduler batches
 utterances across sessions and the cluster time-slices its cards), so they are labelled
-``apportioned``. A cloud vendor or a tenant endpoint ran the model somewhere this service cannot see:
-``unavailable``, since no such engine reports a figure today. Memory is never known per request.
+``apportioned``. A cloud vendor ran the model somewhere this service cannot see: ``unavailable``. A
+tenant's own endpoint records only this service's CPU (TASK-1188 H5), and the `vllm` pool's own
+measured decode time is its GPU figure (P3-OD-2). Memory is never known per request.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import structlog
-from hope_obs.inference_attempt import agent_slug_token
+from hope_obs.inference_attempt import agent_slug_token, is_byo_self_hosted, platform_cpu_fields
 
 from stt.core.exceptions import JobCancelledError
 from stt.core.inference_attempts import emit_attempt, endpoint_host
@@ -33,6 +34,7 @@ logger = structlog.get_logger(__name__)
 BATCH_OPERATION = "transcribe.batch"
 _SELF_HOSTED = "SELF_HOSTED"
 _APPORTIONED = "apportioned"
+_MEASURED = "measured"
 _TIER_BY_KIND = {"tenant-default": 2, "platform-default": 3}
 _FALLBACK_KIND_BY_SPEC_KIND = {"agent": "fallback-agent", "model": "fallback-model"}
 
@@ -113,10 +115,32 @@ def leg_of(
     )
 
 
-def compute_fields(leg: AttemptLeg, seconds: float | None, device: str | None) -> dict[str, Any]:
-    """The compute figures of one call, each with its source. Empty means all ``unavailable``."""
+def compute_fields(
+    leg: AttemptLeg,
+    seconds: float | None,
+    device: str | None,
+    *,
+    engine_seconds: float | None = None,
+) -> dict[str, Any]:
+    """The compute figures of one call, each with its source. Empty means all ``unavailable``.
+
+    TASK-1188 H5: a tenant's own self-hosted endpoint ran the model on the tenant's hardware, so the
+    call records only this service's CPU while it waited, never a GPU figure, whatever the host has.
+
+    TASK-1188 P3-OD-2: ``engine_seconds`` is a remote engine's OWN measured decode time (vLLM's
+    ``x_hope.decode_ms``), on the pool's GPU. It is the ``measured`` GPU figure; this service's wall
+    clock stays its CPU occupancy, since the decode ran elsewhere. Absent, apportioning is unchanged.
+    """
+    if is_byo_self_hosted(funding_tier=leg.funding_tier, locality=leg.locality):
+        return platform_cpu_fields(None if seconds is None else max(0.0, seconds))
     if leg.deployment != _SELF_HOSTED or seconds is None:
         return {}
+    if engine_seconds is not None and engine_seconds >= 0:
+        return {
+            "gpu_seconds": engine_seconds,
+            "gpu_source": _MEASURED,
+            **platform_cpu_fields(max(0.0, seconds)),
+        }
     if device in (DEVICE_CUDA, DEVICE_MPS):
         return {"gpu_seconds": max(0.0, seconds), "gpu_source": _APPORTIONED}
     if device == DEVICE_CPU:
@@ -191,8 +215,20 @@ def _figures_of(leg: AttemptLeg, result: Any) -> dict[str, Any]:
         "response_chars": len(result.text or ""),
         "request_bytes": result.request_bytes,
         "response_bytes": result.response_bytes,
-        **compute_fields(leg, result.processing_time_seconds, result.device),
+        **compute_fields(
+            leg,
+            result.processing_time_seconds,
+            result.device,
+            engine_seconds=_engine_seconds(getattr(result, "engine_ms", None)),
+        ),
     }
+
+
+def _engine_seconds(engine_ms: object) -> float | None:
+    """A remote engine's measured decode time in seconds, or ``None`` when it measured none."""
+    if isinstance(engine_ms, bool) or not isinstance(engine_ms, int | float) or engine_ms < 0:
+        return None
+    return engine_ms / 1000
 
 
 def _http_status(exc: BaseException | None) -> int | None:

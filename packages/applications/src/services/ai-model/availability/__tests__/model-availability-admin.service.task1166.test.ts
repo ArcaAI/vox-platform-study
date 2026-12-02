@@ -19,7 +19,7 @@ function modelRow(over: Record<string, unknown> = {}) {
 }
 let current = modelRow();
 const models = {
-  findById: vi.fn(async () => current),
+  findByIdOrNull: vi.fn(async () => current),
   updateWithVersion: vi.fn(async (_id: string, entity: Record<string, unknown>) => ({ ...entity, version: 4 })),
 };
 const tenants = {
@@ -39,7 +39,7 @@ const usage = {
   ]),
 };
 
-const make = () => new ModelAvailabilityAdminService(models as never, tenants as never, usage as never, { baseClient: { lane: 'base' } } as never, emitter as never, cls as never);
+const make = () => new ModelAvailabilityAdminService(models as never, tenants as never, usage as never, {} as never, { baseClient: { lane: 'base' } } as never, emitter as never, cls as never);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -89,7 +89,7 @@ describe('TASK-1166 ModelAvailabilityAdminService.setAvailability', () => {
     user = { id: 'root', roles: ['SUPER_ADMIN'] };
     clsTenant = 't-pro';
     await expect(make().setAvailability('m-1', { limitedToPlans: [] }, 3)).rejects.toBeInstanceOf(ForbiddenException);
-    expect(models.findById).not.toHaveBeenCalled();
+    expect(models.findByIdOrNull).not.toHaveBeenCalled();
   });
 
   it('a tenant-owned or unknown model is 404', async () => {

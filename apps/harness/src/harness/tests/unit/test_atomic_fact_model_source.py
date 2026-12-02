@@ -22,7 +22,7 @@ import pytest
 
 from harness.models.source_resolver import (
     ATOMIC_FACT_MODEL_SLUG,
-    ModelSourceConfig,
+    ModelSourceError,
     resolve_atomic_fact_model_path,
 )
 
@@ -50,10 +50,6 @@ class _StubClient:
         return type("Snapshot", (), {"model_weights": staticmethod(lambda: weights)})()
 
 
-def _config(tmp_path: Path) -> ModelSourceConfig:
-    return ModelSourceConfig(cache_dir=str(tmp_path / "cache"))
-
-
 @pytest.mark.asyncio
 async def test_effective_config_path_beats_env(tmp_path: Path) -> None:
     staged = tmp_path / "from-control-plane"
@@ -63,9 +59,7 @@ async def test_effective_config_path_beats_env(tmp_path: Path) -> None:
 
     client = _StubClient({ATOMIC_FACT_MODEL_SLUG: {"localPath": str(staged)}})
 
-    result = await resolve_atomic_fact_model_path(
-        client, env_path=str(env_path), config=_config(tmp_path)
-    )
+    result = await resolve_atomic_fact_model_path(client, env_path=str(env_path))
 
     assert result == str(staged)
 
@@ -76,9 +70,7 @@ async def test_env_fallback_when_key_absent(tmp_path: Path) -> None:
     env_path = tmp_path / "from-env"
     env_path.mkdir()
 
-    result = await resolve_atomic_fact_model_path(
-        _StubClient({}), env_path=str(env_path), config=_config(tmp_path)
-    )
+    result = await resolve_atomic_fact_model_path(_StubClient({}), env_path=str(env_path))
 
     assert result == str(env_path)
 
@@ -89,9 +81,7 @@ async def test_env_fallback_when_client_absent(tmp_path: Path) -> None:
     env_path = tmp_path / "from-env"
     env_path.mkdir()
 
-    result = await resolve_atomic_fact_model_path(
-        None, env_path=str(env_path), config=_config(tmp_path)
-    )
+    result = await resolve_atomic_fact_model_path(None, env_path=str(env_path))
 
     assert result == str(env_path)
 
@@ -102,9 +92,7 @@ async def test_env_fallback_when_control_plane_unreachable(tmp_path: Path) -> No
     env_path = tmp_path / "from-env"
     env_path.mkdir()
 
-    result = await resolve_atomic_fact_model_path(
-        _StubClient(explode=True), env_path=str(env_path), config=_config(tmp_path)
-    )
+    result = await resolve_atomic_fact_model_path(_StubClient(explode=True), env_path=str(env_path))
 
     assert result == str(env_path)
 
@@ -112,43 +100,54 @@ async def test_env_fallback_when_control_plane_unreachable(tmp_path: Path) -> No
 @pytest.mark.asyncio
 async def test_neither_set_returns_none(tmp_path: Path) -> None:
     """Nothing anywhere ⇒ None ⇒ the caller keeps the deterministic entailer."""
-    result = await resolve_atomic_fact_model_path(
-        _StubClient({}), env_path=None, config=_config(tmp_path)
-    )
+    result = await resolve_atomic_fact_model_path(_StubClient({}), env_path=None)
 
     assert result is None
 
 
+@pytest.mark.parametrize(
+    "source_uri",
+    [
+        "hf:nvhf/MiniCheck-Flan-T5-Large-Q6_K-GGUF",
+        "nvhf/MiniCheck-Flan-T5-Large-Q6_K-GGUF",
+        "s3://hope-models/harness/minicheck/",
+        "file:///somewhere/minicheck.gguf",
+    ],
+)
 @pytest.mark.asyncio
-async def test_unresolvable_source_uri_falls_back_to_env(tmp_path: Path) -> None:
-    """An hf:-only entry does not auto-download inside an activity."""
+async def test_an_entry_without_a_published_path_is_never_downloaded(
+    tmp_path: Path, source_uri: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TASK-1188 P2-OD-6 — the harness reads weights from the models bucket only.
+
+    An entry the control plane names but that carries no published `localPath` is refused by
+    name: no HuggingFace pull, no S3 download, and no silent fall-back to the env path.
+    """
+
+    def _no_download(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("the harness must never download weights at runtime")
+
+    monkeypatch.setattr("harness.models.source_resolver._hf_snapshot_download", _no_download)
+    monkeypatch.setattr("harness.models.source_resolver._make_s3_client", _no_download)
     env_path = tmp_path / "from-env"
     env_path.mkdir()
 
-    client = _StubClient(
-        {ATOMIC_FACT_MODEL_SLUG: {"sourceUri": "hf:nvhf/MiniCheck-Flan-T5-Large-Q6_K-GGUF"}}
-    )
+    client = _StubClient({ATOMIC_FACT_MODEL_SLUG: {"sourceUri": source_uri}})
 
-    result = await resolve_atomic_fact_model_path(
-        client, env_path=str(env_path), config=_config(tmp_path)
-    )
-
-    assert result == str(env_path)
+    with pytest.raises(ModelSourceError, match=ATOMIC_FACT_MODEL_SLUG):
+        await resolve_atomic_fact_model_path(client, env_path=str(env_path))
 
 
 @pytest.mark.asyncio
-async def test_missing_local_path_falls_through_to_env(tmp_path: Path) -> None:
-    """Set-but-missing path falls THROUGH (warning), never a hard failure."""
+async def test_a_published_path_missing_from_the_mount_fails_loudly(tmp_path: Path) -> None:
+    """TASK-1188 P2-OD-6 — a published weight that is not on the mount is an error, not env."""
     env_path = tmp_path / "from-env"
     env_path.mkdir()
 
     client = _StubClient({ATOMIC_FACT_MODEL_SLUG: {"localPath": str(tmp_path / "nope")}})
 
-    result = await resolve_atomic_fact_model_path(
-        client, env_path=str(env_path), config=_config(tmp_path)
-    )
-
-    assert result == str(env_path)
+    with pytest.raises(ModelSourceError, match="nope"):
+        await resolve_atomic_fact_model_path(client, env_path=str(env_path))
 
 
 class TestEntailerWiring:

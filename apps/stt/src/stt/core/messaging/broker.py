@@ -5,9 +5,11 @@ import os
 import dramatiq
 import structlog
 from dramatiq.brokers.redis import RedisBroker
+from dramatiq.brokers.stub import StubBroker
 from dramatiq.middleware import AgeLimit, CurrentMessage, Retries, TimeLimit
 from dramatiq.results import Results
 from dramatiq.results.backends import RedisBackend
+from hope_env.redis_connection import create_sync_redis, redis_spec_from_env
 
 from stt.core.config.settings import get_settings
 from stt.core.exceptions import NON_RETRYABLE_EXCEPTIONS
@@ -131,10 +133,14 @@ def configure_broker(redis_url: str) -> RedisBroker:
     # Create broker with custom middleware configuration
     # RedisBroker adds default middleware (AgeLimit, TimeLimit, Retries, etc.)
     # We configure it with middleware=[] to start fresh, then add our own
-    _broker = RedisBroker(url=redis_url, middleware=[])
+    # TASK-1184 W1 — the broker client comes from the shared connection spec (`broker` role:
+    # this URL when REDIS_MODE is unset, Sentinel.master_for with the redis-py#3874
+    # re-resolve when it is `sentinel`). Client construction only; batch dispatch is lane L-W5.
+    redis_client = create_sync_redis(redis_spec_from_env(redis_url), "broker")
+    _broker = RedisBroker(client=redis_client, middleware=[])
 
     # Create Redis result backend for storing actor return values
-    result_backend = RedisBackend(url=redis_url)
+    result_backend = RedisBackend(client=redis_client)
 
     # Add middleware with custom configuration
     _broker.add_middleware(AgeLimit(max_age=86400000))  # 24 hours max job age
@@ -170,7 +176,18 @@ def get_broker() -> RedisBroker:
 
 
 async def initialize_redis() -> None:
-    """Initialize Redis connection for the broker."""
+    """Initialize Redis connection for the broker.
+
+    TASK-1184 E-13 F-E13-1: the web app never enqueues batch work (the gateway does),
+    so here the Redis broker only feeds the queue-depth gauge. Under
+    ``REDIS_MODE=cluster`` the sync broker role is refused (Dramatiq's Lua is not
+    slot-safe), so the app installs an in-memory broker and starts; the Dramatiq worker
+    process (``stt.worker``) still refuses cluster mode, and batch runs on Temporal.
+    """
+    if redis_spec_from_env(settings.redis_url).mode == "cluster":
+        dramatiq.set_broker(StubBroker())
+        logger.info("stt.broker.skipped", reason="redis_mode_cluster")
+        return
     configure_broker(settings.redis_url)
     logger.info("Redis/Dramatiq initialized")
 

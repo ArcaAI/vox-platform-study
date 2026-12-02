@@ -1,10 +1,12 @@
-# Rate Limiting — Operator Guide
+# Rate limiting: operator guide
 
-How a request's rate limit is decided, who can change it, and how to answer
-*"why is this tenant getting 429s?"*.
+Purpose: how a request's rate limit is decided, who can change it, and how to answer "why is this tenant getting 429s?" (TASK-785,
+[README](../archive/TASK-785-Tiered-Rate-Limit-Governance/README.md)).
+Last verified: 2026-11-30 against hope-v2@dev-2.3 ([`rate-limit-resolver.ts`](../../packages/applications/src/services/rate-limit/rate-limit-resolver.ts),
+[`TieredThrottlerGuard`](../../apps/api/src/modules/throttle/tiered-throttler.guard.ts), the admin route manifest, `apps/admin-console/src/features/rate-limits/`).
+See also: [`05-nestjs-api.md`](../../.claude/rules/05-nestjs-api.md) · [`09-infrastructure-devops.md`](../../.claude/rules/09-infrastructure-devops.md#configuration-tiers-task-558--where-a-setting-belongs)
 
-Implemented by TASK-785. Code: `packages/applications/src/services/rate-limit/`,
-`apps/api/src/modules/throttle/`, `apps/admin-console/src/features/rate-limits/`.
+Contents: [1 Precedence](#1-the-precedence-chain) · [2 Bucketing](#2-how-the-counter-is-bucketed) · [3 Explain](#3-answering-why-is-this-tenant-being-throttled) · [4 Admin surface](#4-admin-surface) · [5 Failure posture](#5-failure-posture) · [6 Key grammars](#6-the-two-key-grammars) · [7 Plan caps](#7-plan-caps-vs-what-a-tenant-is-provisioned) · [8 Entitlements](#8-turning-enforcement-on-in-an-existing-database)
 
 ---
 
@@ -27,10 +29,7 @@ Two properties that surprise people, both deliberate:
   `*:/api/v1/*` rule beats a SYSTEM rule naming the exact route. Pattern
   precision only breaks ties *within* one level.
 - **A route's `@Throttle` decorator is rank 5's seed, not an override.** It is
-  the default a route falls back to, and any DB level above it wins. Before
-  TASK-785 the decorator beat both the tenant and the plan, which meant an
-  ENTERPRISE tenant could not be granted more than `auth/login`'s hardcoded
-  5/min without a redeploy.
+  the default a route falls back to, and any DB level above it wins, so a tenant or plan can be granted more than a decorator's value without a redeploy.
 
 **An inactive rule EXEMPTS its scope.** `active: false` is not "no opinion" —
 a matching rule always terminates resolution, so it turns throttling *off* for
@@ -66,9 +65,7 @@ separate decisions and both matter.
 | Tenant, Plan | **tenant** — one bucket across all of that tenant's traffic |
 | Platform route, Platform base | source IP, per route (unchanged from before) |
 
-Before TASK-785 **every** limit was per-IP, so "500/min for tenant A" actually
-meant "500/min per source IP": a tenant behind ten egress IPs got 5000, and two
-different tenants behind one NAT shared a bucket and could throttle each other.
+Tenant-level limits are per tenant, not per source IP, so a tenant behind several egress IPs does not multiply its allowance and tenants behind one NAT do not share a bucket.
 
 Consequences worth knowing:
 
@@ -171,7 +168,7 @@ ability to share a counter must not grant unlimited traffic.
 
 ---
 
-## 6. The two key grammars (historical debt)
+## 6. The two key grammars
 
 Two `GlobalSetting` grammars for related things. Both are live:
 
@@ -197,20 +194,15 @@ Rules tab is the only writer.
 
 A plan's **structural** cap (`maxDepartments`) is sized to what tenant creation
 actually provisions — the 8 golden departments cloned into every new tenant. It is
-NOT a commercial lever. (`maxAsrPipelines` was the second structural cap, sized to
-the 14 SYSTEM ASR pipelines; TASK-1006 removed the pipelines and the cap with them —
-ASR selection is now an Agent, cloned with the rest of the SYSTEM reference set.)
+NOT a commercial lever.
 
 This matters because provisioning writes through the repository and so bypasses
 quota enforcement: a tenant whose structural caps sat below the provisioned
 catalog would be created successfully and then be unable to add anything, showing
-`exceeded` on its own capability snapshot from day one. STARTER was in exactly
-that state (2 departments, 1 pipeline) until TASK-785 raised it (the pipeline half
-later disappeared with the pipelines themselves).
+`exceeded` on its own capability snapshot from day one.
 
 **If you change what provisioning creates, re-check the STARTER row** in
-`seed/15-entitlements.ts` AND `entitlements.constants.ts` (the two are parity-
-guarded). The commercial caps — consultations, users, storage — are independent
+[`15-entitlements.ts`](../../packages/database/src/prisma/db_main/seed/15-entitlements.ts) AND [`entitlements.constants.ts`](../../packages/applications/src/services/entitlements/entitlements.constants.ts) (the two are parity-guarded). The commercial caps — consultations, users, storage — are independent
 and were deliberately left alone.
 
 ---
@@ -237,6 +229,6 @@ SYSTEM and Global tenants are unaffected — they resolve ungated by design.
 
 ## 9. Related
 
-- `.claude/rules/09-infrastructure-devops.md` §Configuration Tiers — where a setting belongs
-- `docs/implementation/TASK-785-Tiered-Rate-Limit-Governance/README.md` — design and decisions
-- `packages/applications/src/services/rate-limit/rate-limit-resolver.ts` — the cascade, as pure code
+- [`09-infrastructure-devops.md`](../../.claude/rules/09-infrastructure-devops.md#configuration-tiers-task-558--where-a-setting-belongs) — where a setting belongs
+- [TASK-785 README](../archive/TASK-785-Tiered-Rate-Limit-Governance/README.md) — design and decisions
+- [`rate-limit-resolver.ts`](../../packages/applications/src/services/rate-limit/rate-limit-resolver.ts) — the cascade, as pure code

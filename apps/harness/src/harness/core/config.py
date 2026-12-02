@@ -814,8 +814,6 @@ class Settings(BaseSettings):
     # `modelWeights` control-plane rollout completes — so behaviour predating that
     # rollout is preserved byte-for-byte.
     atomic_fact_model_path: str | None = None
-    # Cache dir for weights materialised from an `s3://` source_uri.
-    atomic_fact_model_cache_dir: str = "/models/harness-cache"
     atomic_fact_model_id: str = "nvhf/MiniCheck-Flan-T5-Large-Q6_K-GGUF"
     # 512 matches Flan-T5's training context (`n_ctx_train`); MiniCheck windows long
     # documents to ~512-token chunks, so more only wastes the encoder KV alloc and trips
@@ -965,8 +963,8 @@ class Settings(BaseSettings):
     # one — rule 06, "Do not grow a second inference stack".
     #
     # TASK-1035 — and NO `phi` sub-config either: LLM egress redaction is `apps/text`'s job,
-    # the run-effective PHI flags come from `HarnessPolicy` (DB tier), and the direct-judge
-    # local set is code (`harness.core.llm_egress.LOCAL_DIRECT_TRANSPORTS`). The retired
+    # the run-effective PHI flags come from `HarnessPolicy` (DB tier), and the direct judge's
+    # locality is its gateway candidate's (`HarnessPolicy.judge_locality`, TASK-1188). The retired
     # `HARNESS_PHI_ENABLED` / `HARNESS_PHI_FAIL_CLOSED` / `HARNESS_PHI_LOCAL_PROVIDERS` env vars
     # are read by nothing.
     # Institutional RAG: hybrid JIT retriever (flag-gated off).

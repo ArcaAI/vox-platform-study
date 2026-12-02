@@ -22,6 +22,7 @@ import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService } from '../consultation/vi
 import { readRecordedVisitType } from '../consultation/consultation/open-markers';
 import { QUEUE_CONCURRENCY } from '../baseServices/redis/queue-concurrency';
 import { runJobInContext } from '../baseServices/observability/job-context';
+import { bullmqQueuePrefix } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * The enqueue half of the gate-edit learning loop.
@@ -126,7 +127,10 @@ export class GateEditMiningQueue implements IGateEditMiningQueue {
 // TASK-993 lane D — concurrency is DECLARED, not inherited. Every processor
 // ran at bullmq's default of 1 because no `@Processor` passed options; the
 // number, and the Prisma-pool budget it fits inside, live in one table.
-@Processor(JobQueue.MineGateEditExemplar, { concurrency: QUEUE_CONCURRENCY[JobQueue.MineGateEditExemplar] })
+@Processor(JobQueue.MineGateEditExemplar, {
+  prefix: bullmqQueuePrefix(JobQueue.MineGateEditExemplar),
+  concurrency: QUEUE_CONCURRENCY[JobQueue.MineGateEditExemplar],
+})
 export class GateEditMiningProcessor extends WorkerHost {
   private readonly logger = new Logger(GateEditMiningProcessor.name);
 

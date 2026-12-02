@@ -1,5 +1,7 @@
 # Deploy K3s + GPU — VM 200 (10.10.1.10)
 
+> Status: historical homelab record; cluster manifests and runbooks live in `hope-v2-deployment` (`docs/deployment-runbook.md`, `docs/lab-multinode.md`). Status checked 2026-11-30; body is as written at its date.
+
 **Status**: BUILT — k3s cluster is live on this VM, confirmed in live-state discovery 2026-08-07 as the single GPU node hosting the cluster.
 
 **Date**: 2026-03-18

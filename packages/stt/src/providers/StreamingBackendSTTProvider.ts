@@ -300,12 +300,11 @@ export class StreamingBackendSTTProvider extends BaseSTTProvider {
   // -------------------------------------------------------------------------
 
   /**
-   * 30 s of mono 16 kHz Int16 PCM (16000 x 2 x 30). Sized to sit just under the
-   * ws client's own 1 MiB-class bufferedAmount budget so neither dwarfs the
-   * other, and so a reconnect that completes inside the SDK's backoff window
-   * replays everything rather than a prefix.
+   * 120 s of mono 16 kHz Int16 PCM (16000 x 2 x 120), the same replay window as both SDKs'
+   * audio ring (TASK-1184 OD-W7-63, 2026-11-29; 60 s since OD-W7-39, 30 s before), so a
+   * reconnect that completes inside the SDK's backoff window replays everything rather than a prefix.
    */
-  private static readonly RECONNECT_RING_MAX_BYTES = 960_000;
+  private static readonly RECONNECT_RING_MAX_BYTES = 3_840_000;
 
   /** FIFO of already-converted Int16 frames captured while the socket was down. */
   private reconnectRing: Int16Array[] = [];

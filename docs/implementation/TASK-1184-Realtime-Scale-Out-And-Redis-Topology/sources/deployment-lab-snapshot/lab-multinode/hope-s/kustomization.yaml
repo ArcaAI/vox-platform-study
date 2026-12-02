@@ -1,0 +1,24 @@
+# TASK-1184 W7: HOPE Profile S on the lab k3s cluster (OD-W7-4: S first, then E-11 migrates to hope-m).
+# Lab only. Apply by hand on lab-srv-1: kubectl apply --server-side -k hope-s. Never via dev's Argo CD.
+# sttStreaming.audioDurabilityLevel = none (SYSTEM global-kv row, not expressible here): written after the
+# seed by bootstrap/guest/lab-settings.sh s. E-3 decides Profile S's level.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: hope-v2
+
+resources:
+  - ../../profile-s
+
+components:
+  - ../lab-app
+
+patches:
+  # E-11 prerequisite (owner-approved 2026-11-22, lab only): Temporal rebuilt with 512 history shards (W0b procedure by
+  # kubectl exec: rename-aside to temporal_pre512 / temporal_visibility_pre512, empty re-provision, schema by auto-setup).
+  # IMMUTABLE once the database is initialised: never render S without it again. M sets it via data-tier-ha's ConfigMap.
+  - target: { kind: Deployment, name: hope-temporal }
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: NUM_HISTORY_SHARDS, value: "512" }

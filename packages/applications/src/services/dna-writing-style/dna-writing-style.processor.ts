@@ -71,6 +71,7 @@ import type { UsageOrigin } from '../usageLedger/usage-attributes';
 import { IActiveUserContext } from '../../interfaces';
 import { QUEUE_CONCURRENCY } from '../baseServices/redis/queue-concurrency';
 import { runJobInContext } from '../baseServices/observability/job-context';
+import { bullmqQueuePrefix } from '../baseServices/redis/connection/bullmq-prefix';
 
 const CONTEXT_DEFAULTS = {
   maxSamples: 50,
@@ -99,7 +100,10 @@ function stripProvider(override: Record<string, unknown>): Record<string, unknow
 // TASK-993 lane D — concurrency is DECLARED, not inherited. Every processor
 // ran at bullmq's default of 1 because no `@Processor` passed options; the
 // number, and the Prisma-pool budget it fits inside, live in one table.
-@Processor(JobQueue.GenerateDnaReport, { concurrency: QUEUE_CONCURRENCY[JobQueue.GenerateDnaReport] })
+@Processor(JobQueue.GenerateDnaReport, {
+  prefix: bullmqQueuePrefix(JobQueue.GenerateDnaReport),
+  concurrency: QUEUE_CONCURRENCY[JobQueue.GenerateDnaReport],
+})
 export class DnaWritingStyleProcessor extends WorkerHost {
   private readonly logger = new Logger(DnaWritingStyleProcessor.name);
   private readonly textServiceUrl: string;

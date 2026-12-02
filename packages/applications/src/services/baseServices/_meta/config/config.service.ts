@@ -16,6 +16,8 @@ import { ConfigModuleOptions } from './config.module';
 // This file needs one class. Importing it directly keeps the edge off the module graph.
 import { SecretsService } from '../secrets/SecretsService';
 import { loadEnv, getNodeEnv, type LoadEnvResult } from '../../../../common/env';
+// Deep import (not the redis barrel) for the same cycle reason as SecretsService above.
+import { parseRedisConnectionSpec, type RedisConnectionSpec } from '../../redis/connection/redis-connection-spec';
 
 /**
  * Service responsible for managing application configuration.
@@ -160,6 +162,14 @@ export class ConfigService implements IConfigService, OnModuleInit {
       REDIS_HOST: process.env.REDIS_HOST || 'localhost',
       REDIS_PORT: parseInt(process.env.REDIS_PORT || '6379'),
       REDIS_PASS: process.env.REDIS_PASS || '',
+      // TASK-1184 W1 (OD-7) — unset mode = standalone from REDIS_HOST/REDIS_PORT above.
+      REDIS_MODE: process.env.REDIS_MODE || undefined,
+      REDIS_ENDPOINTS: process.env.REDIS_ENDPOINTS || undefined,
+      REDIS_SENTINEL_NAME: process.env.REDIS_SENTINEL_NAME || undefined,
+      REDIS_SENTINEL_USERNAME: process.env.REDIS_SENTINEL_USERNAME || undefined,
+      REDIS_TLS: process.env.REDIS_TLS || undefined,
+      REDIS_NAT_MAP: process.env.REDIS_NAT_MAP || undefined,
+      REDIS_SENTINEL_PASS: process.env.REDIS_SENTINEL_PASS || undefined,
 
       // Apply any initial values from options
       ...this.options.initialValues,
@@ -199,6 +209,7 @@ export class ConfigService implements IConfigService, OnModuleInit {
    * environment-derived base config. Specifically:
    *   - MQTT_PASS (Task 3.10)
    *   - REDIS_PASS (Task 3.11)
+   *   - REDIS_SENTINEL_PASS (TASK-1184 W1)
    *
    * The bulk getSecrets() call resolves both in a single round-trip
    * (already supported by SecretsService); missing keys leave the env
@@ -212,9 +223,10 @@ export class ConfigService implements IConfigService, OnModuleInit {
       this.logger.warn('SecretsService not available; skipping vault secret merge (env-only mode)');
       return;
     }
-    const overrides = await this.secretsService.getSecrets(['MQTT_PASS', 'REDIS_PASS']);
+    const overrides = await this.secretsService.getSecrets(['MQTT_PASS', 'REDIS_PASS', 'REDIS_SENTINEL_PASS']);
     if (overrides.MQTT_PASS) this.config.MQTT_PASS = overrides.MQTT_PASS;
     if (overrides.REDIS_PASS) this.config.REDIS_PASS = overrides.REDIS_PASS;
+    if (overrides.REDIS_SENTINEL_PASS) this.config.REDIS_SENTINEL_PASS = overrides.REDIS_SENTINEL_PASS;
   }
 
   /**
@@ -227,6 +239,16 @@ export class ConfigService implements IConfigService, OnModuleInit {
     if (this.config.REDIS_HOST && this.config.REDIS_PORT) {
       if (this.config.REDIS_PORT < 1 || this.config.REDIS_PORT > 65535) {
         errors.push(`Invalid Redis port: ${this.config.REDIS_PORT}. Port must be between 1 and 65535`);
+      }
+    }
+
+    // TASK-1184 W1 — an explicit sentinel/cluster topology must parse at boot. A broken one
+    // fails the process; it never silently degrades to standalone or to "Redis disabled".
+    if (this.redisMode() !== 'standalone') {
+      try {
+        this.buildRedisConnectionSpec();
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
       }
     }
 
@@ -285,25 +307,50 @@ export class ConfigService implements IConfigService, OnModuleInit {
   }
 
   /**
-   * Checks if Redis configuration is available and valid
+   * Checks if Redis configuration is available and valid.
+   * Standalone: a valid REDIS_HOST/REDIS_PORT (unchanged). Sentinel/cluster: the spec parses.
    */
   public isRedisConfigured(): boolean {
-    return !!(this.config.REDIS_HOST && this.config.REDIS_PORT && this.config.REDIS_PORT > 0 && this.config.REDIS_PORT <= 65535);
+    if (this.redisMode() === 'standalone') {
+      return !!(this.config.REDIS_HOST && this.config.REDIS_PORT && this.config.REDIS_PORT > 0 && this.config.REDIS_PORT <= 65535);
+    }
+    try {
+      this.buildRedisConnectionSpec();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
-   * Gets Redis configuration with validation
+   * TASK-1184 W1 (OD-7) — the ONE Redis connection spec, from env + the secret path.
    * @throws Error if Redis configuration is invalid
    */
-  public getRedisConfig(): { host: string; port: number; password?: string } {
+  public getRedisConnectionSpec(): RedisConnectionSpec {
     if (!this.isRedisConfigured()) {
+      if (this.redisMode() !== 'standalone') this.buildRedisConnectionSpec(); // throws the precise reason
       throw new Error('Redis configuration is not available or invalid. Please check REDIS_HOST and REDIS_PORT environment variables.');
     }
+    return this.buildRedisConnectionSpec();
+  }
 
-    return {
-      host: this.config.REDIS_HOST,
-      port: this.config.REDIS_PORT,
-      password: this.config.REDIS_PASS || undefined,
-    };
+  private redisMode(): string {
+    return (this.config.REDIS_MODE ?? '').trim().toLowerCase() || 'standalone';
+  }
+
+  private buildRedisConnectionSpec(): RedisConnectionSpec {
+    return parseRedisConnectionSpec(
+      {
+        REDIS_MODE: this.config.REDIS_MODE,
+        REDIS_HOST: this.config.REDIS_HOST,
+        REDIS_PORT: String(this.config.REDIS_PORT),
+        REDIS_ENDPOINTS: this.config.REDIS_ENDPOINTS,
+        REDIS_SENTINEL_NAME: this.config.REDIS_SENTINEL_NAME,
+        REDIS_SENTINEL_USERNAME: this.config.REDIS_SENTINEL_USERNAME,
+        REDIS_TLS: this.config.REDIS_TLS,
+        REDIS_NAT_MAP: this.config.REDIS_NAT_MAP,
+      },
+      { password: this.config.REDIS_PASS, sentinelPassword: this.config.REDIS_SENTINEL_PASS },
+    );
   }
 }

@@ -1,4 +1,7 @@
 /**
+ * TASK-1184 W5b: STT session keys are `stt:{<sid>}:audio|result|control` (Cluster hash tag);
+ * the key literals below were updated from the pre-W5b `stt:<kind>:<sid>` names.
+ *
  * StreamingAudioBridgeService Unit Tests
  *
  * Tests the Redis Streams bridge that forwards audio between the API Gateway
@@ -18,6 +21,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { firstValueFrom, toArray, take, lastValueFrom } from 'rxjs';
 import { StreamingAudioBridgeService } from '../streamingAudioBridge.service';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 // ---------------------------------------------------------------------------
 // Mock ioredis
@@ -86,11 +90,13 @@ vi.mock('ioredis', () => {
 function createMockConfigService(configured = true) {
   return {
     isRedisConfigured: vi.fn().mockReturnValue(configured),
-    getRedisConfig: vi.fn().mockReturnValue({
-      host: 'localhost',
-      port: 6379,
-      password: undefined,
-    }),
+    getRedisConnectionSpec: vi.fn().mockReturnValue(
+      standaloneRedisSpec({
+        host: 'localhost',
+        port: 6379,
+        password: undefined,
+      }),
+    ),
   } as any;
 }
 
@@ -141,7 +147,7 @@ describe('StreamingAudioBridgeService', () => {
 
       await svc.connect();
 
-      expect(unconfigured.getRedisConfig).not.toHaveBeenCalled();
+      expect(unconfigured.getRedisConnectionSpec).not.toHaveBeenCalled();
       // Should still be "not connected"
       await expect(svc.writeAudioFrame('s-1', 1, Buffer.from('test'))).rejects.toThrow('Audio bridge not connected');
     });
@@ -155,11 +161,11 @@ describe('StreamingAudioBridgeService', () => {
       await expect(svc.writeAudioFrame('s-1', 1, Buffer.from('test'))).rejects.toThrow('Audio bridge not connected');
     });
 
-    it('should call getRedisConfig when Redis is configured', async () => {
+    it('should read the Redis connection spec when Redis is configured', async () => {
       await service.connect();
 
       expect(configService.isRedisConfigured).toHaveBeenCalled();
-      expect(configService.getRedisConfig).toHaveBeenCalled();
+      expect(configService.getRedisConnectionSpec).toHaveBeenCalled();
     });
   });
 
@@ -223,7 +229,7 @@ describe('StreamingAudioBridgeService', () => {
       await service.writeAudioFrame('session-abc', 1, buffer);
 
       expect(mockXadd).toHaveBeenCalledWith(
-        'stt:audio:session-abc',
+        'stt:{session-abc}:audio',
         'MAXLEN',
         '~',
         '10000',
@@ -456,25 +462,25 @@ describe('StreamingAudioBridgeService', () => {
     it('should XADD finalize command to stt:control:{sessionId}', async () => {
       await service.writeControlCommand('session-xyz', 'finalize');
 
-      expect(mockXadd).toHaveBeenCalledWith('stt:control:session-xyz', '*', 'action', 'finalize');
+      expect(mockXadd).toHaveBeenCalledWith('stt:{session-xyz}:control', '*', 'action', 'finalize');
     });
 
     it('should XADD pause command', async () => {
       await service.writeControlCommand('s-1', 'pause');
 
-      expect(mockXadd).toHaveBeenCalledWith('stt:control:s-1', '*', 'action', 'pause');
+      expect(mockXadd).toHaveBeenCalledWith('stt:{s-1}:control', '*', 'action', 'pause');
     });
 
     it('should XADD resume command', async () => {
       await service.writeControlCommand('s-1', 'resume');
 
-      expect(mockXadd).toHaveBeenCalledWith('stt:control:s-1', '*', 'action', 'resume');
+      expect(mockXadd).toHaveBeenCalledWith('stt:{s-1}:control', '*', 'action', 'resume');
     });
 
     it('should XADD cancel command', async () => {
       await service.writeControlCommand('s-1', 'cancel');
 
-      expect(mockXadd).toHaveBeenCalledWith('stt:control:s-1', '*', 'action', 'cancel');
+      expect(mockXadd).toHaveBeenCalledWith('stt:{s-1}:control', '*', 'action', 'cancel');
     });
 
     it('should throw when not connected', async () => {
@@ -507,7 +513,7 @@ describe('StreamingAudioBridgeService', () => {
     it('should emit parsed transcript segments', async () => {
       // Simulate XREAD returning a transcript entry
       mockXreadgroup
-        .mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['text', 'hello world', 'start_time', '0.5', 'end_time', '1.2', 'is_final', '1']]]]])
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['text', 'hello world', 'start_time', '0.5', 'end_time', '1.2', 'is_final', '1']]]]])
         // Then return null to let the loop continue, then abort
         .mockResolvedValue(null);
 
@@ -526,7 +532,7 @@ describe('StreamingAudioBridgeService', () => {
     it('surfaces the wire `language` as camelCase detectedLanguage (Sarvam/OpenAI)', async () => {
       mockXreadgroup
         .mockResolvedValueOnce([
-          ['stt:result:s-1', [['1-0', ['text', 'ഒരു', 'start_time', '0', 'end_time', '1', 'is_final', '1', 'language', 'ml-IN']]]],
+          ['stt:{s-1}:result', [['1-0', ['text', 'ഒരു', 'start_time', '0', 'end_time', '1', 'is_final', '1', 'language', 'ml-IN']]]],
         ])
         .mockResolvedValue(null);
 
@@ -538,7 +544,7 @@ describe('StreamingAudioBridgeService', () => {
 
     it('omits detectedLanguage when the wire has no language (engine did not detect one)', async () => {
       mockXreadgroup
-        .mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['text', 'hi', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]]])
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['text', 'hi', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]]])
         .mockResolvedValue(null);
 
       const obs = service.subscribeToResults('s-1');
@@ -552,7 +558,7 @@ describe('StreamingAudioBridgeService', () => {
     it('never relays a wire `pipeline_id` (the pipeline stack is retired)', async () => {
       mockXreadgroup
         .mockResolvedValueOnce([
-          ['stt:result:s-1', [['1-0', ['text', 'hi', 'start_time', '0', 'end_time', '1', 'is_final', '1', 'pipeline_id', 'sarvam_transcription']]]],
+          ['stt:{s-1}:result', [['1-0', ['text', 'hi', 'start_time', '0', 'end_time', '1', 'is_final', '1', 'pipeline_id', 'sarvam_transcription']]]],
         ])
         .mockResolvedValue(null);
 
@@ -564,7 +570,7 @@ describe('StreamingAudioBridgeService', () => {
 
     it('omits pipelineId when the wire has no pipeline_id (older stt worker unchanged)', async () => {
       mockXreadgroup
-        .mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['text', 'hi', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]]])
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['text', 'hi', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]]])
         .mockResolvedValue(null);
 
       const obs = service.subscribeToResults('s-1');
@@ -579,7 +585,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               [
                 '1-0',
@@ -616,7 +622,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               [
                 '1-0',
@@ -667,7 +673,7 @@ describe('StreamingAudioBridgeService', () => {
     // `boolean`. Relaying the raw string would be worse than dropping it — '0'
     // is truthy in JS, so the primary direction would still latch as fallback.
     // -------------------------------------------------------------------------
-    const switchEntry = (fields: string[]) => [['stt:result:s-1', [['1-0', ['type', 'status', 'status', 'provider_switched', ...fields]]]]];
+    const switchEntry = (fields: string[]) => [['stt:{s-1}:result', [['1-0', ['type', 'status', 'status', 'provider_switched', ...fields]]]]];
 
     it('relays active + is_fallback for a switch TO the fallback', async () => {
       mockXreadgroup
@@ -761,7 +767,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               [
                 '1-0',
@@ -807,7 +813,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               [
                 '1-0',
@@ -843,7 +849,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               [
                 '1-0',
@@ -884,7 +890,10 @@ describe('StreamingAudioBridgeService', () => {
     it('maps stable_chars to stableChars when present', async () => {
       mockXreadgroup
         .mockResolvedValueOnce([
-          ['stt:result:s-1', [['1-0', ['text', 'hello tentative tail', 'stable_chars', '5', 'start_time', '0', 'end_time', '1.5', 'is_final', '0']]]],
+          [
+            'stt:{s-1}:result',
+            [['1-0', ['text', 'hello tentative tail', 'stable_chars', '5', 'start_time', '0', 'end_time', '1.5', 'is_final', '0']]],
+          ],
         ])
         .mockResolvedValue(null);
 
@@ -897,7 +906,7 @@ describe('StreamingAudioBridgeService', () => {
 
     it('omits stableChars when stable_chars is absent (older stt unchanged)', async () => {
       mockXreadgroup
-        .mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['text', 'plain partial', 'start_time', '0', 'end_time', '1', 'is_final', '0']]]]])
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['text', 'plain partial', 'start_time', '0', 'end_time', '1', 'is_final', '0']]]]])
         .mockResolvedValue(null);
 
       const obs = service.subscribeToResults('s-1');
@@ -909,7 +918,10 @@ describe('StreamingAudioBridgeService', () => {
     it('omits stableChars when stable_chars is not a valid non-negative integer', async () => {
       mockXreadgroup
         .mockResolvedValueOnce([
-          ['stt:result:s-1', [['1-0', ['text', 'junk field', 'stable_chars', 'not-a-number', 'start_time', '0', 'end_time', '1', 'is_final', '0']]]],
+          [
+            'stt:{s-1}:result',
+            [['1-0', ['text', 'junk field', 'stable_chars', 'not-a-number', 'start_time', '0', 'end_time', '1', 'is_final', '0']]],
+          ],
         ])
         .mockResolvedValue(null);
 
@@ -926,7 +938,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               [
                 '1-0',
@@ -971,7 +983,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [['1-0', ['type', 'segment', 'text', 'partial words', 'utterance_index', '0', 'start_time', '0', 'end_time', '0.8', 'is_final', '0']]],
           ],
         ])
@@ -986,7 +998,7 @@ describe('StreamingAudioBridgeService', () => {
 
     it('omits utteranceIndex and resultType when the wire fields are absent (older stt unchanged)', async () => {
       mockXreadgroup
-        .mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['text', 'legacy entry', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]]])
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['text', 'legacy entry', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]]])
         .mockResolvedValue(null);
 
       const obs = service.subscribeToResults('s-1');
@@ -1000,7 +1012,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               [
                 '1-0',
@@ -1033,7 +1045,7 @@ describe('StreamingAudioBridgeService', () => {
 
     it('should handle isFinal=0 as false', async () => {
       mockXreadgroup
-        .mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['text', 'partial', 'start_time', '0', 'end_time', '0.5', 'is_final', '0']]]]])
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['text', 'partial', 'start_time', '0', 'end_time', '0.5', 'is_final', '0']]]]])
         .mockResolvedValue(null);
 
       const obs = service.subscribeToResults('s-1');
@@ -1043,7 +1055,7 @@ describe('StreamingAudioBridgeService', () => {
     });
 
     it('should handle missing fields with defaults', async () => {
-      mockXreadgroup.mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['is_final', '1']]]]]).mockResolvedValue(null);
+      mockXreadgroup.mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['is_final', '1']]]]]).mockResolvedValue(null);
 
       const obs = service.subscribeToResults('s-1');
       const result = await firstValueFrom(obs.pipe(take(1)));
@@ -1054,7 +1066,7 @@ describe('StreamingAudioBridgeService', () => {
     });
 
     it('should complete when status=closed is received', async () => {
-      mockXreadgroup.mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['type', 'status', 'status', 'closed']]]]]);
+      mockXreadgroup.mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['type', 'status', 'status', 'closed']]]]]);
 
       const obs = service.subscribeToResults('s-1');
       const results = await lastValueFrom(obs.pipe(toArray()));
@@ -1072,14 +1084,14 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               ['1-0', ['type', 'status', 'status', 'finalizing']],
               ['2-0', ['text', 'the closing utterance', 'start_time', '5', 'end_time', '7', 'is_final', '1']],
             ],
           ],
         ])
-        .mockResolvedValueOnce([['stt:result:s-1', [['3-0', ['type', 'status', 'status', 'closed']]]]]);
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['3-0', ['type', 'status', 'status', 'closed']]]]]);
 
       const obs = service.subscribeToResults('s-1');
       const results = await lastValueFrom(obs.pipe(toArray()));
@@ -1095,7 +1107,7 @@ describe('StreamingAudioBridgeService', () => {
     });
 
     it('should complete when status=cancelled is received', async () => {
-      mockXreadgroup.mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['type', 'status', 'status', 'cancelled']]]]]);
+      mockXreadgroup.mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['type', 'status', 'status', 'cancelled']]]]]);
 
       const obs = service.subscribeToResults('s-1');
       const results = await lastValueFrom(obs.pipe(toArray()));
@@ -1110,14 +1122,14 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               ['1-0', ['type', 'status', 'status', 'processing']],
               ['2-0', ['text', 'hello', 'start_time', '0', 'end_time', '1', 'is_final', '1']],
             ],
           ],
         ])
-        .mockResolvedValueOnce([['stt:result:s-1', [['3-0', ['type', 'status', 'status', 'closed']]]]]);
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['3-0', ['type', 'status', 'status', 'closed']]]]]);
 
       const obs = service.subscribeToResults('s-1');
       const results = await lastValueFrom(obs.pipe(toArray()));
@@ -1133,7 +1145,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           [
-            'stt:result:s-1',
+            'stt:{s-1}:result',
             [
               ['1-0', ['type', 'status', 'status', '']],
               ['2-0', ['type', 'status']],
@@ -1141,7 +1153,7 @@ describe('StreamingAudioBridgeService', () => {
             ],
           ],
         ])
-        .mockResolvedValueOnce([['stt:result:s-1', [['4-0', ['type', 'status', 'status', 'closed']]]]]);
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['4-0', ['type', 'status', 'status', 'closed']]]]]);
 
       const obs = service.subscribeToResults('s-1');
       const results = await lastValueFrom(obs.pipe(toArray()));
@@ -1156,7 +1168,7 @@ describe('StreamingAudioBridgeService', () => {
     it('does NOT emit terminal statuses — closed/cancelled only complete the stream', async () => {
       for (const terminal of ['closed', 'cancelled']) {
         mockXreadgroup.mockReset();
-        mockXreadgroup.mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['type', 'status', 'status', terminal]]]]]).mockResolvedValue(null);
+        mockXreadgroup.mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['type', 'status', 'status', terminal]]]]]).mockResolvedValue(null);
 
         const results = await lastValueFrom(service.subscribeToResults('s-1').pipe(toArray()));
         expect(results).toHaveLength(0);
@@ -1179,7 +1191,7 @@ describe('StreamingAudioBridgeService', () => {
       });
 
       // Group created (MKSTREAM) at '0' on the per-session result stream.
-      expect(mockXgroup).toHaveBeenCalledWith('CREATE', 'stt:result:s-1', expect.any(String), '0', 'MKSTREAM');
+      expect(mockXgroup).toHaveBeenCalledWith('CREATE', 'stt:{s-1}:result', expect.any(String), '0', 'MKSTREAM');
 
       // First read drains our own pending (PEL, id '0'); COUNT before BLOCK.
       expect(mockXreadgroup).toHaveBeenCalledWith(
@@ -1191,7 +1203,7 @@ describe('StreamingAudioBridgeService', () => {
         'BLOCK',
         500,
         'STREAMS',
-        'stt:result:s-1',
+        'stt:{s-1}:result',
         '0',
       );
       // The bug is gone: no read ever seeds from the legacy '0-0' full re-read.
@@ -1205,17 +1217,17 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce([
           // PEL drain (id '0') delivers one buffered result …
-          ['stt:result:s-1', [['100-1', ['text', 'first', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]],
+          ['stt:{s-1}:result', [['100-1', ['text', 'first', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]],
         ])
         .mockResolvedValueOnce(null) // … PEL now empty → switch to '>'
-        .mockResolvedValueOnce([['stt:result:s-1', [['200-1', ['type', 'status', 'status', 'closed']]]]]);
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['200-1', ['type', 'status', 'status', 'closed']]]]]);
 
       const obs = service.subscribeToResults('s-1');
       await lastValueFrom(obs.pipe(toArray()));
 
       // At-least-once: the processed entry is XACK'd (the group cursor —
       // Redis-owned — is the persisted seed, replacing per-read lastId).
-      expect(mockXack).toHaveBeenCalledWith('stt:result:s-1', expect.any(String), '100-1');
+      expect(mockXack).toHaveBeenCalledWith('stt:{s-1}:result', expect.any(String), '100-1');
       // Subsequent reads are LIVE ('>'), not a per-entry id re-read.
       expect(mockXreadgroup).toHaveBeenCalledWith(
         'GROUP',
@@ -1226,7 +1238,7 @@ describe('StreamingAudioBridgeService', () => {
         'BLOCK',
         500,
         'STREAMS',
-        'stt:result:s-1',
+        'stt:{s-1}:result',
         '>',
       );
     });
@@ -1242,7 +1254,7 @@ describe('StreamingAudioBridgeService', () => {
 
       expect(first.text).toBe('orphaned');
       expect(mockXautoclaim).toHaveBeenCalled();
-      expect(mockXack).toHaveBeenCalledWith('stt:result:s-1', expect.any(String), '50-0');
+      expect(mockXack).toHaveBeenCalledWith('stt:{s-1}:result', expect.any(String), '50-0');
     });
 
     it('resumes from the persisted group cursor when a stable consumerGroup is reused (no 0-0 re-read)', async () => {
@@ -1251,7 +1263,7 @@ describe('StreamingAudioBridgeService', () => {
       // First subscription (captions role) creates the group.
       const sub1 = service.subscribeToResults('s-1', { consumerGroup: 'captions' }).subscribe({ next: () => {} });
       await vi.waitFor(() => expect(mockXgroup).toHaveBeenCalled());
-      expect(mockXgroup).toHaveBeenCalledWith('CREATE', 'stt:result:s-1', 'captions', '0', 'MKSTREAM');
+      expect(mockXgroup).toHaveBeenCalledWith('CREATE', 'stt:{s-1}:result', 'captions', '0', 'MKSTREAM');
       sub1.unsubscribe();
 
       mockXreadgroup.mockClear();
@@ -1484,8 +1496,8 @@ describe('StreamingAudioBridgeService', () => {
     it('should retry XREAD on transient errors', async () => {
       mockXreadgroup
         .mockRejectedValueOnce(new Error('ECONNRESET'))
-        .mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['text', 'recovered', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]]])
-        .mockResolvedValueOnce([['stt:result:s-1', [['2-0', ['type', 'status', 'status', 'closed']]]]]);
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['text', 'recovered', 'start_time', '0', 'end_time', '1', 'is_final', '1']]]]])
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['2-0', ['type', 'status', 'status', 'closed']]]]]);
 
       const obs = service.subscribeToResults('s-1');
       const results = await lastValueFrom(obs.pipe(toArray()));
@@ -1500,7 +1512,7 @@ describe('StreamingAudioBridgeService', () => {
       mockXreadgroup
         .mockResolvedValueOnce(null) // timeout
         .mockResolvedValueOnce(null) // timeout
-        .mockResolvedValueOnce([['stt:result:s-1', [['1-0', ['type', 'status', 'status', 'closed']]]]]);
+        .mockResolvedValueOnce([['stt:{s-1}:result', [['1-0', ['type', 'status', 'status', 'closed']]]]]);
 
       const obs = service.subscribeToResults('s-1');
       const results = await lastValueFrom(obs.pipe(toArray()));

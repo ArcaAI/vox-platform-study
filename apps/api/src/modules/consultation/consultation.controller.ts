@@ -141,7 +141,7 @@ import {
   ExpectedVersion,
   RequiresConsent,
 } from '../../decorators';
-import { StreamSessionTenantBindingService, TenantOwnedResource, type StreamSessionBinding } from '../../common';
+import { StreamSessionTenantBindingService, TenantOwnedResource, streamSessionLookupFailure, type StreamSessionBinding } from '../../common';
 import { StreamScope } from '../auth';
 import { ClsService } from 'nestjs-cls';
 import type { IActiveUserContext } from '@arcaai/applications';
@@ -1231,6 +1231,10 @@ export class ConsultationController {
       '`CONSULTATION_STOP_FINAL` (`consultation.capture.stopIsFinal`) — the consultation is STOPPED with no staged next encounter; `open` it again for a new encounter, or `reopen` it. Nothing is written by either refusal.',
     type: CaptureHeldConflictResponse,
   })
+  @ApiResponse({
+    status: 503,
+    description: 'With `sessionIds`: the stream-session store is unavailable, so the sessions could not be checked. Retry after `Retry-After`.',
+  })
   // AUTH-NOTE: the same gate as `recording/start` — the AI_DOCUMENTATION consent checkpoint and
   // the session write scope; ownership (owner doctor, `manage:Consultation`, or a tenant-bound
   // service account) is imperative in `verifyConsultationOwnership`.
@@ -1632,9 +1636,12 @@ export class ConsultationController {
     const bindings = this.wired(this.streamSessionBinding, 'StreamSessionTenantBindingService');
     const tenantId = this.cls.get('tenantId');
     const owner = this.streamOwnerId();
+    // TASK-1184 W8 E6 — a binding store outage is a retryable 503, never the 404 of a missing session.
     const resolved = await Promise.all(
       sessionIds.map(async (sessionId) => (await bindings.lookupBinding(sessionId)) ?? (await bindings.lookupFinalized(sessionId))),
-    );
+    ).catch((error: unknown) => {
+      throw streamSessionLookupFailure(error);
+    });
     resolved.forEach((binding, index) => {
       if (!this.isOwnStartBinding(binding, consultationId, tenantId, owner)) {
         throw new NotFoundException(`STT streaming session ${sessionIds[index]} not found`);
@@ -1684,7 +1691,12 @@ export class ConsultationController {
 
   /** The group's ACTIVE members bound to this consultation (the member index is tenant-keyed). */
   private async groupMembers(tenantId: string, captureGroupId: string, consultationId: string): Promise<StartCaptureGroup> {
-    const members = await this.wired(this.streamSessionBinding, 'StreamSessionTenantBindingService').listGroupMembers(tenantId, captureGroupId);
+    const members = await this.wired(this.streamSessionBinding, 'StreamSessionTenantBindingService')
+      .listGroupMembers(tenantId, captureGroupId)
+      .catch((error: unknown) => {
+        // TASK-1184 W8 E6 — a binding store outage is a retryable 503.
+        throw streamSessionLookupFailure(error);
+      });
     return {
       captureGroupId,
       members: members

@@ -4,8 +4,9 @@ Characters in and audio bytes out, as counts only: the text is never kept.
 
 Compute: `enums.prisma:605-609`. Generation wall clock is OCCUPANCY, not device time (the cluster
 time-slices its cards), so a platform engine's figure is ``apportioned``, on the device it is
-configured for. A cloud vendor or a tenant endpoint ran the model somewhere this service cannot see,
-and neither reports a figure today: ``unavailable``. Memory is never known per request.
+configured for. A cloud vendor ran the model somewhere this service cannot see and reports no
+figure: ``unavailable``. A tenant's own endpoint records only this service's CPU (TASK-1188 H5).
+Memory is never known per request.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from typing import Any
 from uuid import uuid4
 
 import structlog.contextvars
+from hope_obs.inference_attempt import is_byo_self_hosted, platform_cpu_fields
 
 from tts.core.inference_attempts import emit_attempt, endpoint_host
 from tts.core.logging import get_logger
@@ -34,7 +36,13 @@ _TIER_BY_KIND = {"tenant-default": 2, "platform-default": 3}
 
 
 def compute_fields(funding: str, locality: str, device: str | None, seconds: float) -> dict[str, Any]:
-    """The compute figures of one attempt, each with its source. Empty means all ``unavailable``."""
+    """The compute figures of one attempt, each with its source. Empty means all ``unavailable``.
+
+    TASK-1188 H5: a tenant's own endpoint ran the model on the tenant's hardware, so the attempt
+    records only this service's CPU while it waited, never a GPU figure, whatever ``device`` says.
+    """
+    if is_byo_self_hosted(funding_tier=funding, locality=locality):
+        return platform_cpu_fields(seconds)
     if funding != "platform" or locality != "local" or not device:
         return {}
     if device.startswith(("cuda", "mps")):

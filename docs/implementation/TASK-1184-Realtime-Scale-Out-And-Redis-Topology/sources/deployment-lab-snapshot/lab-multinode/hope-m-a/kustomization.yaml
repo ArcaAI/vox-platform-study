@@ -1,0 +1,45 @@
+# TASK-1184 W7 E-11 COMMIT A (lab): the S→M migration overlay, as docs/data-tier-ha-s-to-m.md §2/§4 define it:
+# the S overlay PLUS data-tier-ha PLUS both migration sub-components, listed LAST, so the CNPG Cluster bootstraps as a
+# replica of the old hope-postgres and hope-minio keeps selecting the old silo. Apply THIS for E-11, never hope-m
+# directly: hope-m is the END state (an empty CNPG Cluster with hope-postgres-rw on it, old Postgres and silo at 0).
+# Postgres cutover = re-apply without postgres-from-statefulset (commit B); MinIO cutover = without minio-side-by-side
+# (commit C); Valkey = add components/redis-ha + redis-ha/clients at the Valkey step; after all of them, hope-m is the
+# declared state. Lab only; apply by hand on lab-srv-1, never via Argo.
+#
+# E-11 run 2026-11-25 (L-LAB): this file used to be `resources: [../hope-m]` + the two migrations. That pulled in
+# profile-m's redis-ha/clients at commit A: REDIS_MODE=sentinel for every client (pointing them at an EMPTY Sentinel
+# set) and a `$patch: delete` of the live hope-redis StatefulSet/Service (Argo prune would delete the Redis in use),
+# four steps before the Valkey window. It also brought the gateway KEDA ScaledObject. Both belong to later steps.
+# So commit A is now built from profile-s (as the plan says) with data-tier-ha added, in hope-m's component order.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: hope-v2
+
+resources:
+  - ../../profile-s
+
+components:
+  - ../../../components/data-tier-ha
+  - ../lab-app
+  - ../../../components/data-tier-ha/migration/postgres-from-statefulset
+  - ../../../components/data-tier-ha/migration/minio-side-by-side
+
+patches:
+  # Same as hope-m (OD-W7-5): the stand-in Transit seal Vault on lab-load, TLS from the lab-only CA.
+  - target: { kind: ConfigMap, name: hope-vault-seal }
+    patch: |
+      - op: replace
+        path: /data/seal.hcl
+        value: |
+          seal "transit" {
+            address         = "https://10.10.1.80:8200"
+            mount_path      = "transit/"
+            key_name        = "hope-vault-autounseal"
+            tls_ca_cert     = "/vault/seal-ca/ca.crt"
+            disable_renewal = "false"
+          }
+  # Same as hope-m (OD-W7-12): the distributed silo on the medisk-backed drives, off local-lvm.
+  - target: { kind: StatefulSet, name: hope-silo-ha }
+    patch: |
+      - { op: replace, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-medisk }

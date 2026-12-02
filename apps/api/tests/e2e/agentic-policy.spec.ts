@@ -34,11 +34,25 @@
  * template (soft-deleted in `afterAll`) and idempotent policy-knob toggles — no
  * seed rows are destroyed.
  */
-import { test, expect, APIRequestContext } from '@playwright/test';
+import { test, expect, APIRequestContext, type APIResponse } from '@playwright/test';
 import { DEFAULT_TENANT_KEY, SEEDED_USERS, loginUser } from '../../../../tests/helpers';
 
 const HARNESS_POLICY = '/api/v1/admin/harness/policy';
 const PROMPT_TEMPLATES = '/api/v1/admin/prompt-templates';
+
+/**
+ * TASK-1047 D2 (506db69a6, 2026-10-06): approval screens the template body — guardrail regions plus
+ * the medical-scope judge — AFTER the privilege gate, and fails closed with 503
+ * PROMPT_SCREENING_UNAVAILABLE when no verdict can be had (the local test stack runs no guardrail,
+ * NLP or LLM). That answer is still the authorization fact these cases exist for: `assertCanApprove`
+ * runs first, so a refused caller would get 403. The APPROVED half needs the screen, so it is skipped,
+ * saying so; wherever the screen runs, every assertion applies.
+ */
+async function skipWhenScreeningUnavailable(resp: APIResponse): Promise<void> {
+  if (resp.status() !== 503) return;
+  expect((await resp.json()).code, 'a 503 here may only be the screen being unavailable').toBe('PROMPT_SCREENING_UNAVAILABLE');
+  test.skip(true, 'prompt screening is unavailable (no guardrail/NLP/LLM) — approval cannot complete; the privilege gate passed');
+}
 const AGENTIC_INSTRUCTIONS = '/api/v1/admin/agentic/instructions';
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -169,12 +183,12 @@ test.describe('agentic policy governance (OCC + SUPER_ADMIN privilege walls)', (
 
     test('C: a tenant admin CAN approve their own tenant-owned template (OD-3 split gate)', async ({ request }) => {
       // Uses its OWN throwaway template rather than the shared `templateId`
-      // from beforeAll: approveTemplate is idempotent once status===APPROVED
-      // (prompt-management.service.ts:462, short-circuits BEFORE any version
-      // check), so mutating the shared template here would silently break
-      // every downstream OCC assertion in this serial block (test D, and the
-      // 428 / 412 / "flips to APPROVED" tests below, which all still need it
-      // in DRAFT).
+      // from beforeAll: approving the shared template would flip it to
+      // APPROVED and bump its version, which silently breaks the downstream
+      // assertions in this serial block (test D, and the 412 / "flips to
+      // APPROVED" tests below, which all still need it in DRAFT at its current
+      // version). Since 2026-11-20 the If-Match check runs before approve's
+      // idempotent APPROVED+pinned short-circuit, so a stale version is 412 there too.
       const create = await request.post(PROMPT_TEMPLATES, {
         headers: bearer(superAdminToken),
         data: {
@@ -196,15 +210,18 @@ test.describe('agentic policy governance (OCC + SUPER_ADMIN privilege walls)', (
       // tenant may approve it. Only SYSTEM/library templates (tenantId =
       // SYSTEM) stay SUPER_ADMIN-only — see test B for that privilege wall,
       // and .claude/rules/05-nestjs-api.md's Imperative Privilege Checks table.
-      const resp = await request.post(`${PROMPT_TEMPLATES}/${tenantOwnedId}/approve`, {
-        headers: { ...bearer(tenantAdminToken), 'If-Match': '"1"' },
-        data: {},
-      });
-      expect(resp.status()).toBe(200);
-      const approved = (await resp.json()) as PromptTemplate;
-      expect(approved.status).toBe('APPROVED');
-
-      await request.delete(`${PROMPT_TEMPLATES}/${tenantOwnedId}`, { headers: bearer(superAdminToken) }).catch(() => undefined);
+      try {
+        const resp = await request.post(`${PROMPT_TEMPLATES}/${tenantOwnedId}/approve`, {
+          headers: { ...bearer(tenantAdminToken), 'If-Match': '"1"' },
+          data: {},
+        });
+        await skipWhenScreeningUnavailable(resp);
+        expect(resp.status()).toBe(200);
+        const approved = (await resp.json()) as PromptTemplate;
+        expect(approved.status).toBe('APPROVED');
+      } finally {
+        await request.delete(`${PROMPT_TEMPLATES}/${tenantOwnedId}`, { headers: bearer(superAdminToken) }).catch(() => undefined);
+      }
     });
 
     test('D: a DRAFT template is NEVER the resolved prompt tier (resolution skips non-APPROVED)', async ({ request }) => {
@@ -242,6 +259,7 @@ test.describe('agentic policy governance (OCC + SUPER_ADMIN privilege walls)', (
         headers: { ...bearer(superAdminToken), 'If-Match': ifMatch },
         data: { reason: 'e2e approval' },
       });
+      await skipWhenScreeningUnavailable(resp);
       expect(resp.status()).toBe(200);
       const approved = (await resp.json()) as PromptTemplate;
       expect(approved.status).toBe('APPROVED');

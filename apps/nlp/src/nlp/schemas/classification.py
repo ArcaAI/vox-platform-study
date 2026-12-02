@@ -16,7 +16,7 @@ class TextClassificationRequest(AgentAttribution):
         default=SupportedLanguage.ENGLISH, description="Language of the text"
     )
     # Optional per-request model override (gateway-injected from the
-    # AiRoutingPolicy registry). None → the startup default instance, unchanged.
+    # AiRoutingPolicy registry). Required in practice: routes refuse None (400 MODEL_REQUIRED).
     model_name: str | None = Field(
         default=None, description="Optional HF model id overriding the default classifier"
     )
@@ -142,7 +142,7 @@ class TokenClassificationRequest(AgentAttribution):
         default=SupportedLanguage.ENGLISH, description="Language of the text"
     )
     # Optional per-request model override (gateway-injected from the
-    # AiRoutingPolicy registry). None → the startup default instance, unchanged.
+    # AiRoutingPolicy registry). Required in practice: routes refuse None (400 MODEL_REQUIRED).
     model_name: str | None = Field(
         default=None, description="Optional HF model id overriding the default NER model"
     )
@@ -277,6 +277,13 @@ class TopicClassificationRequest(BaseModel):
         repr=False,
         description="Gateway-injected connection entry forwarded to text as provider_overrides",
     )
+    # TASK-1188 — the elected row's `AiModel.deploymentKind` (SELF_HOSTED | CLOUD | BYOK),
+    # gateway-injected beside the selection. Forwarded to text as `provider_locality`; absent,
+    # text fails closed to cloud.
+    text_deployment_kind: str | None = Field(
+        default=None,
+        description="Gateway-injected AiModel.deploymentKind of the elected text model",
+    )
 
 
 class TopicClassificationResponse(BaseModel):
@@ -332,6 +339,13 @@ class IntentClassificationRequest(BaseModel):
         default=None,
         repr=False,
         description="Gateway-injected connection entry forwarded to text as provider_overrides",
+    )
+    # TASK-1188 — the elected row's `AiModel.deploymentKind` (SELF_HOSTED | CLOUD | BYOK),
+    # gateway-injected beside the selection. Forwarded to text as `provider_locality`; absent,
+    # text fails closed to cloud.
+    text_deployment_kind: str | None = Field(
+        default=None,
+        description="Gateway-injected AiModel.deploymentKind of the elected text model",
     )
 
 

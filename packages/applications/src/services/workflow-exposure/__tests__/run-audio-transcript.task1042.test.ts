@@ -88,7 +88,8 @@ describe('RunAudioTranscriptService.read — finals and state', () => {
       { text: 'hello there', utteranceIndex: 0, start: 0, end: 0.5, speaker: 'spk_0', language: 'en' },
       { text: 'how are you', utteranceIndex: 1, start: 1, end: 1.5, speaker: null, language: null },
     ]);
-    expect(s.redis.eval).toHaveBeenCalledWith(expect.stringContaining('XRANGE'), 1, `stt:result:${SESSION}`);
+    // Updated by TASK-1184 W5b: the tagged result stream `stt:{<sid>}:result` is read first.
+    expect(s.redis.eval).toHaveBeenCalledWith(expect.stringContaining('XRANGE'), 1, `stt:{${SESSION}}:result`);
   });
 
   it('a second final for the same utterance (or its punctuated republish) replaces the first, in place', async () => {
@@ -145,5 +146,18 @@ describe('RunAudioTranscriptService.read — finals and state', () => {
 
   it('503 when the result stream cannot be read (Redis unavailable) — never a silently empty transcript', async () => {
     expect(await status(read(setup({ snapshot: null })))).toBe(503);
+  });
+});
+
+describe('TASK-1184 W5b — a session from before W5b (W5B-LEGACY-KEYS)', () => {
+  it('falls back to the pre-W5b result stream when the tagged one does not exist', async () => {
+    const legacy = [1, 1, 1, []];
+    const redis = {
+      eval: vi.fn(async (_script: string, _n: number, key: string) => (key === `stt:result:${SESSION}` ? legacy : [0, 0, 0, []])),
+    };
+    const s = setup();
+    s.redis.eval.mockImplementation(redis.eval);
+    await read(s).catch(() => undefined);
+    expect(s.redis.eval.mock.calls.map((c) => (c as unknown[])[2])).toEqual([`stt:{${SESSION}}:result`, `stt:result:${SESSION}`]);
   });
 });

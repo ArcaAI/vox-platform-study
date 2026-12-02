@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { isSuperAdminOnlyTaskKey } from '../../../ai-routing-policy/constants';
 import { HARNESS_RESOLVABLE_TASK_KEYS, HarnessInternalService } from '../harness-internal.service';
+import { permissiveAvailabilityFor, permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '50000000-0000-0000-0000-000000000000';
 
@@ -48,8 +49,9 @@ function makeRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function buildService(aiModelRepository: unknown, cls = makeCls().cls, routingPolicies?: unknown) {
-  return new HarnessInternalService(
+/** The credential resolver that opens the tenant model gate (TASK-1188). Default: a gate that admits. */
+function buildService(aiModelRepository: unknown, cls = makeCls().cls, routingPolicies?: unknown, credentials: unknown = { availabilityFor: permissiveAvailabilityFor() }) {
+  const service = new HarnessInternalService(
     {} as never, // contextItemRepository
     {} as never, // consultationRepository
     {} as never, // namedEntityRepository
@@ -77,6 +79,8 @@ function buildService(aiModelRepository: unknown, cls = makeCls().cls, routingPo
     undefined as never, // eventEmitter
     routingPolicies as never, // routingPolicies
   );
+  // The constructor's LAST optional slot; set by name rather than counting twenty positional slots.
+  return Object.assign(service, { modelGates: credentials }) as HarnessInternalService;
 }
 
 describe('HarnessInternalService.resolveRegistryModel', () => {
@@ -173,6 +177,57 @@ describe('HarnessInternalService.resolveRegistryModel', () => {
     expect(set).toHaveBeenCalledWith('tenantId', TENANT);
   });
 
+  // TASK-1188 Phase 2 follow-up — the by-slug resolve passes the FULL tenant gate (plan, opt-outs,
+  // suspended connection, engine): a harness node runs tenant work on the tenant's behalf.
+  it('a model the tenant may not use is refused (409, the reason as the code), never returned', async () => {
+    const check = vi.fn(async () => ({ available: false, reason: 'NOT_IN_PLAN' }));
+    const availabilityFor = vi.fn(async () => ({ prefetch: vi.fn(), check }));
+    const service = buildService({ findBySlug: vi.fn(async () => makeRow()) }, makeCls().cls, undefined, { availabilityFor });
+
+    const error = await service.resolveRegistryModel('gliner2-guardrails-pii-multi', TENANT).catch((e: unknown) => e);
+
+    expect((error as { getStatus(): number }).getStatus()).toBe(409);
+    expect((error as { getResponse(): unknown }).getResponse()).toMatchObject({ code: 'MODEL_NOT_IN_PLAN', reason: 'NOT_IN_PLAN' });
+    expect(availabilityFor).toHaveBeenCalledWith(TENANT);
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ slug: 'gliner2-guardrails-pii-multi', tenantId: SYSTEM_TENANT_ID }), null);
+  });
+
+  it('an engine that is not serving refuses the model too', async () => {
+    const check = vi.fn(async () => ({ available: false, reason: 'ENGINE_UNHEALTHY' }));
+    const service = buildService({ findBySlug: vi.fn(async () => makeRow()) }, makeCls().cls, undefined, {
+      availabilityFor: vi.fn(async () => ({ prefetch: vi.fn(), check })),
+    });
+
+    await expect(service.resolveRegistryModel('gliner2-guardrails-pii-multi', TENANT)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'ENGINE_UNHEALTHY' },
+    });
+  });
+
+  it('opens the gate inside the request tenant CLS scope (a service-token request carries none)', async () => {
+    const { cls, set } = makeCls();
+    const availabilityFor = vi.fn(async () => {
+      expect(set).toHaveBeenCalledWith('tenantId', TENANT);
+      return { prefetch: vi.fn(), check: vi.fn(async () => ({ available: true })) };
+    });
+    const service = buildService({ findBySlug: vi.fn(async () => makeRow()) }, cls, undefined, { availabilityFor });
+
+    await expect(service.resolveRegistryModel('gliner2-guardrails-pii-multi', TENANT)).resolves.toMatchObject({ slug: 'gliner2-guardrails-pii-multi' });
+    expect(availabilityFor).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['no credential resolver', null],
+    ['availabilityFor answers null', { availabilityFor: vi.fn(async () => null) }],
+  ])('an unwired gate (%s) fails closed: 503 ELIGIBILITY_GATE_UNAVAILABLE', async (_label, credentials) => {
+    const service = buildService({ findBySlug: vi.fn(async () => makeRow()) }, makeCls().cls, undefined, credentials);
+
+    await expect(service.resolveRegistryModel('gliner2-guardrails-pii-multi', TENANT)).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'ELIGIBILITY_GATE_UNAVAILABLE' },
+    });
+  });
+
   it('fails CLOSED with a 404 when the registry plane is unwired — selection is never substituted', async () => {
     const service = buildService(undefined);
 
@@ -195,7 +250,7 @@ describe('HarnessInternalService.resolveTaskModel', () => {
   }
 
   function routingReturning(model: unknown) {
-    return { resolveDefault: vi.fn().mockResolvedValue({ tenantId: SYSTEM_TENANT_ID, taskKey: 'nlp.ner', source: 'system', model }) };
+    return { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ tenantId: SYSTEM_TENANT_ID, taskKey: 'nlp.ner', source: 'system', model }) };
   }
 
   it('resolves nlp.ner from the SYSTEM election and projects the same shape as a slug resolve', async () => {

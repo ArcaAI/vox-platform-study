@@ -1,0 +1,196 @@
+metric,dashboards
+DCGM_FI_DEV_CORRECTABLE_REMAPPED_ROWS,HOPE — GPU (DCGM)
+DCGM_FI_DEV_FB_FREE,HOPE — GPU (DCGM); HOPE — GPU VRAM & Model Residency; HOPE — Model Residency
+DCGM_FI_DEV_FB_RESERVED,HOPE — GPU VRAM & Model Residency
+DCGM_FI_DEV_FB_USED,HOPE — GPU (DCGM); HOPE — GPU VRAM & Model Residency; HOPE — Model Residency
+DCGM_FI_DEV_GPU_TEMP,HOPE — GPU (DCGM); HOPE — GPU VRAM & Model Residency
+DCGM_FI_DEV_GPU_UTIL,HOPE — GPU (DCGM); HOPE — GPU VRAM & Model Residency; HOPE — Infrastructure Overview
+DCGM_FI_DEV_MEMORY_TEMP,HOPE — GPU (DCGM)
+DCGM_FI_DEV_MEM_CLOCK,HOPE — GPU (DCGM)
+DCGM_FI_DEV_MEM_COPY_UTIL,HOPE — GPU VRAM & Model Residency
+DCGM_FI_DEV_PCIE_REPLAY_COUNTER,HOPE — GPU (DCGM)
+DCGM_FI_DEV_POWER_USAGE,HOPE — GPU (DCGM); HOPE — GPU VRAM & Model Residency
+DCGM_FI_DEV_ROW_REMAP_FAILURE,HOPE — GPU (DCGM)
+DCGM_FI_DEV_SM_CLOCK,HOPE — GPU (DCGM)
+DCGM_FI_DEV_UNCORRECTABLE_REMAPPED_ROWS,HOPE — GPU (DCGM)
+DCGM_FI_PROF_DRAM_ACTIVE,HOPE — GPU (DCGM)
+DCGM_FI_PROF_GR_ENGINE_ACTIVE,HOPE — GPU (DCGM)
+DCGM_FI_PROF_PCIE_RX_BYTES,HOPE — GPU (DCGM); HOPE — GPU VRAM & Model Residency
+DCGM_FI_PROF_PCIE_TX_BYTES,HOPE — GPU (DCGM); HOPE — GPU VRAM & Model Residency
+DCGM_FI_PROF_PIPE_TENSOR_ACTIVE,HOPE — GPU (DCGM)
+__timeFilter,Consumption & Cost
+cost_usd,Consumption & Cost
+date_trunc,Consumption & Cost
+detected_level,HOPE — Platform (Application Plane)
+guardrail_circuit_breaker_state,HOPE — Platform (Application Plane)
+guardrail_inflight_requests,HOPE — Platform (Application Plane)
+guardrail_peer_request_seconds_bucket,HOPE — Platform (Application Plane)
+guardrail_queue_depth,HOPE — Platform (Application Plane)
+guardrail_screening_decisions_total,HOPE — Platform (Application Plane)
+harness_gate_decision_total,Agentic Trajectory (Harness) - Overview
+harness_regen_total,Agentic Trajectory (Harness) - Overview
+harness_step_duration_seconds_bucket,Agentic Trajectory (Harness) - Overview
+harness_step_duration_seconds_count,Agentic Trajectory (Harness) - Overview
+hope:inference_replica_latency_p95:seconds,HOPE — vLLM Inference
+hope:inference_replica_saturation:ratio,HOPE — vLLM Inference
+hope:inference_replica_waiting:sum,HOPE — vLLM Inference
+hope:inference_service_replicas:count,HOPE — vLLM Inference
+hope:inference_service_saturation:avg,HOPE — vLLM Inference
+hope_api_active_connections_count,HOPE — Platform (Application Plane)
+hope_api_http_request_duration_seconds_bucket,HOPE — Platform (Application Plane)
+hope_api_http_requests_total,HOPE — Platform (Application Plane)
+hope_api_nodejs_eventloop_lag_p50_seconds,HOPE — Platform (Application Plane)
+hope_api_nodejs_eventloop_lag_p90_seconds,HOPE — Platform (Application Plane)
+hope_api_nodejs_eventloop_lag_p99_seconds,HOPE — Platform (Application Plane)
+hope_api_nodejs_heap_size_total_bytes,HOPE — Platform (Application Plane)
+hope_api_nodejs_heap_size_used_bytes,HOPE — Platform (Application Plane)
+hope_api_process_open_fds,HOPE — Platform (Application Plane)
+hope_gpu_process_memory_bytes,HOPE — GPU VRAM & Model Residency
+hope_job_active_count,HOPE — Platform (Application Plane)
+hope_job_errors_total,HOPE — Platform (Application Plane)
+hope_job_processing_total,HOPE — Platform (Application Plane)
+hope_job_waiting_duration_seconds_bucket,HOPE — Platform (Application Plane)
+hope_lmstudio_model_kv_cache_bytes_estimate,HOPE — GPU VRAM & Model Residency
+hope_lmstudio_model_weights_bytes,HOPE — GPU VRAM & Model Residency
+hope_service_http_requests_total,Optimistic Locking — Config Write Conflicts (Stream D)
+hope_vllm_asr_rtf_bucket,HOPE — vLLM Inference
+hope_vllm_engine_evictions_total,HOPE — vLLM Inference
+hope_vllm_engine_loads_total,HOPE — vLLM Inference
+hope_vllm_inflight,HOPE — vLLM Inference
+hope_vllm_inflight_limit,HOPE — vLLM Inference
+hope_vllm_queue_depth,HOPE — vLLM Inference
+hope_vllm_rejections_total,HOPE — vLLM Inference
+hope_vllm_request_seconds_bucket,HOPE — vLLM Inference
+hope_vllm_requests_total,HOPE — vLLM Inference
+hope_vllm_resident_gib,HOPE — vLLM Inference
+hope_vllm_vram_budget_gib,HOPE — vLLM Inference
+http_request_duration_seconds_bucket,HOPE Platform Metrics (dev); Harness / Temporal
+http_requests_total,HOPE Platform Metrics (dev); HOPE — Platform (Application Plane); Harness / Temporal
+kube_deployment_spec_replicas,HOPE — Kubernetes Workloads & Events
+kube_deployment_status_replicas_available,HOPE — Kubernetes Workloads & Events
+kube_horizontalpodautoscaler_spec_max_replicas,HOPE — vLLM Inference
+kube_horizontalpodautoscaler_status_current_replicas,HOPE — vLLM Inference
+kube_node_spec_unschedulable,HOPE — Kubernetes Workloads & Events
+kube_node_status_allocatable,HOPE — Kubernetes Workloads & Events
+kube_node_status_condition,HOPE — Kubernetes Workloads & Events
+kube_pod_container_resource_limits,HOPE — vLLM Inference
+kube_pod_container_resource_requests,HOPE — Kubernetes Workloads & Events
+kube_pod_container_status_restarts_total,HOPE — Kubernetes Workloads & Events
+kube_pod_container_status_waiting_reason,HOPE — Kubernetes Workloads & Events
+kube_pod_info,HOPE — GPU VRAM & Model Residency
+kube_pod_status_phase,HOPE — Kubernetes Workloads & Events; HOPE — vLLM Inference
+kube_pod_status_reason,HOPE — Kubernetes Workloads & Events
+minio_cluster_bucket_total,HOPE — Data-tier Dependencies
+minio_cluster_capacity_usable_free_bytes,HOPE — Data-tier Dependencies
+minio_cluster_capacity_usable_total_bytes,HOPE — Data-tier Dependencies
+minio_cluster_drive_offline_total,HOPE — Data-tier Dependencies
+minio_cluster_drive_online_total,HOPE — Data-tier Dependencies; HOPE — Infrastructure Overview
+model_cache_evictions_total,HOPE — Model Retention & Lifecycle
+model_cache_loads_total,HOPE — Model Retention & Lifecycle
+model_cache_resident_bytes_estimate,HOPE — Model Retention & Lifecycle
+model_cache_resident_models,HOPE — Model Retention & Lifecycle
+model_evictions_total,HOPE — Model Residency
+model_inference_latency_seconds_bucket,HOPE Platform Metrics (dev)
+model_inference_latency_seconds_count,HOPE Platform Metrics (dev)
+model_inference_latency_seconds_sum,HOPE Platform Metrics (dev)
+model_load_seconds_bucket,HOPE — Model Residency; HOPE — vLLM Inference
+model_resident_bytes,HOPE — Model Residency
+model_running_instances,HOPE Platform Metrics (dev); HOPE — GPU VRAM & Model Residency; HOPE — Model Residency
+nlp_inference_queue_depth,HOPE — Platform (Application Plane)
+nlp_inference_queue_wait_seconds_bucket,HOPE — Platform (Application Plane)
+node_boot_time_seconds,HOPE — Infrastructure Overview; HOPE — Node & System Activity
+node_context_switches_total,HOPE — Node & System Activity
+node_cpu_seconds_total,HOPE — Infrastructure Overview; HOPE — Node & System Activity
+node_disk_io_time_seconds_total,HOPE — Node & System Activity
+node_disk_read_bytes_total,HOPE — Node & System Activity
+node_disk_written_bytes_total,HOPE — Node & System Activity
+node_filefd_allocated,HOPE — Node & System Activity
+node_filefd_maximum,HOPE — Node & System Activity
+node_filesystem_avail_bytes,HOPE — Infrastructure Overview
+node_filesystem_size_bytes,HOPE — Infrastructure Overview
+node_intr_total,HOPE — Node & System Activity
+node_load1,HOPE — Node & System Activity
+node_load15,HOPE — Node & System Activity
+node_load5,HOPE — Node & System Activity
+node_memory_Buffers_bytes,HOPE — Node & System Activity
+node_memory_Cached_bytes,HOPE — Node & System Activity
+node_memory_MemAvailable_bytes,HOPE — Infrastructure Overview; HOPE — Node & System Activity
+node_memory_MemTotal_bytes,HOPE — Infrastructure Overview; HOPE — Node & System Activity
+node_memory_SwapFree_bytes,HOPE — Node & System Activity
+node_memory_SwapTotal_bytes,HOPE — Node & System Activity
+node_netstat_Tcp_CurrEstab,HOPE — Node & System Activity
+node_network_receive_bytes_total,HOPE — Node & System Activity
+node_network_transmit_bytes_total,HOPE — Node & System Activity
+node_pressure_cpu_waiting_seconds_total,HOPE — Node & System Activity
+node_pressure_io_waiting_seconds_total,HOPE — Node & System Activity
+node_pressure_memory_waiting_seconds_total,HOPE — Node & System Activity
+node_sockstat_TCP_alloc,HOPE — Node & System Activity
+node_sockstat_TCP_inuse,HOPE — Node & System Activity
+node_sockstat_TCP_tw,HOPE — Node & System Activity
+node_sockstat_UDP_inuse,HOPE — Node & System Activity
+node_sockstat_sockets_used,HOPE — Node & System Activity
+node_vmstat_oom_kill,HOPE — Node & System Activity
+node_vmstat_pgmajfault,HOPE — Node & System Activity
+optimistic_lock_conflict_total,Optimistic Locking — Config Write Conflicts (Stream D)
+patroni_primary,HOPE — Infrastructure Overview
+pg_database_size_bytes,HOPE — Data-tier Dependencies
+pg_scrape_collector_success,HOPE — Data-tier Dependencies
+pg_settings_max_connections,HOPE — Data-tier Dependencies
+pg_stat_archiver_failed_count,HOPE — Data-tier Dependencies
+pg_stat_archiver_last_archive_age,HOPE — Data-tier Dependencies
+pg_stat_database_blks_hit,HOPE — Data-tier Dependencies
+pg_stat_database_blks_read,HOPE — Data-tier Dependencies
+pg_stat_database_numbackends,HOPE — Data-tier Dependencies
+pg_stat_database_xact_commit,HOPE — Data-tier Dependencies
+pg_stat_database_xact_rollback,HOPE — Data-tier Dependencies
+pg_up,HOPE — Infrastructure Overview
+pgbouncer_pools_client_maxwait_seconds,PgBouncer — HOPE Production
+pgbouncer_pools_client_waiting_connections,PgBouncer — HOPE Production
+pgbouncer_pools_server_active_connections,PgBouncer — HOPE Production
+pgbouncer_pools_server_idle_connections,PgBouncer — HOPE Production
+pgbouncer_stats_total_xact_count,PgBouncer — HOPE Production
+pgbouncer_up,HOPE — Infrastructure Overview
+redis_blocked_clients,HOPE — Data-tier Dependencies
+redis_commands_processed_total,HOPE — Data-tier Dependencies
+redis_connected_clients,HOPE — Data-tier Dependencies
+redis_db_keys,HOPE — Data-tier Dependencies
+redis_memory_max_bytes,HOPE — Data-tier Dependencies
+redis_memory_used_bytes,HOPE — Data-tier Dependencies
+redis_up,HOPE — Infrastructure Overview
+residency_admission_rejections_total,HOPE — Model Residency
+residency_decisions_total,HOPE — Model Residency
+scope_name,HOPE — Platform (Application Plane)
+status_labels,Consumption & Cost
+stt_streaming_audio_duration_seconds_bucket,HOPE — Platform (Application Plane)
+stt_streaming_inference_latency_seconds_bucket,HOPE — Platform (Application Plane)
+stt_streaming_inference_queue_dropped_total,HOPE — Platform (Application Plane)
+stt_streaming_rtf_bucket,HOPE — Platform (Application Plane)
+stt_streaming_script_mismatch_total,HOPE — Platform (Application Plane)
+stt_streaming_sessions_active,HOPE — Platform (Application Plane)
+stt_streaming_sessions_total,HOPE — Platform (Application Plane)
+temporal_workflow_task_execution_failed_total,Harness / Temporal
+text_active_generations,TEXT - Overview
+text_circuit_breaker_state,HOPE — Platform (Application Plane); TEXT - Resilience
+text_concurrent_requests,TEXT - Overview
+text_engine_cache_hit_rate,TEXT - Cache Friendliness
+text_generation_errors_total,TEXT - Overview
+text_generation_latency_seconds_bucket,TEXT - Overview
+text_generation_total,HOPE — Platform (Application Plane); TEXT - Overview; TEXT - Resilience
+text_guardrail_scans_total,TEXT - Security
+text_health_check_latency_seconds_bucket,TEXT - Resilience
+text_output_language_indic_chars_bucket,HOPE — Platform (Application Plane)
+text_provider_health,HOPE — Platform (Application Plane); TEXT - Resilience
+text_queue_size,TEXT - Resilience
+text_queue_wait_seconds_bucket,TEXT - Resilience
+text_rate_limit_rejections_total,TEXT - Resilience
+text_time_to_first_token_seconds_bucket,Agentic Trajectory (Harness) - Overview; HOPE — Platform (Application Plane); TEXT - Cache Friendliness; TEXT - Overview
+text_tokens_per_second_bucket,HOPE — Platform (Application Plane)
+text_tokens_total,Agentic Trajectory (Harness) - Overview; TEXT - Overview
+traces_spanmetrics_calls_total,HOPE — SDK Clients
+traces_spanmetrics_latency_bucket,HOPE — SDK Clients
+vault_core_unsealed,HOPE — Data-tier Dependencies; HOPE — Infrastructure Overview
+vault_expire_num_leases,HOPE — Data-tier Dependencies
+vllm:kv_cache_usage_perc,HOPE — vLLM Inference
+vllm:num_requests_running,HOPE — vLLM Inference
+vllm:num_requests_waiting,HOPE — vLLM Inference
+vram_free_bytes,HOPE — Model Retention & Lifecycle

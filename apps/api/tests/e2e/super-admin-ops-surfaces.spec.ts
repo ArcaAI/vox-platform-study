@@ -270,6 +270,8 @@ test.describe.serial('Queues & Jobs — listing, redis health, failed-job retry'
     // makes it land in `failed` on the first pass; removeOnFail mirrors the
     // platform default so the fixture ages out naturally.
     producer = new Queue(INGEST_QUEUE, {
+      // TASK-1184 W5b — the platform's per-queue prefix (`bullmqQueuePrefix`), or the worker never sees the job.
+      prefix: `bull:{${INGEST_QUEUE}}`,
       connection: {
         host: process.env.REDIS_HOST ?? 'localhost',
         port: Number(process.env.REDIS_PORT ?? 6380),

@@ -412,6 +412,8 @@ test.describe(' route authorization conformance matrix', () => {
     // `@Public()` + InternalServiceTokenGuard + InternalTenantLockGuard). Re-pinned 2026-10-10 (TASK-1057
     // follow-up) after the `assertAll` above returned 401 for all 44 on a live gateway.
     // TASK-1150 added the 45th: POST /internal/inference-attempts, on InternalServiceTokenGuard.
-    expect(casesA5Internal.length, 'inventory of @Public() /internal/* routes').toBe(45);
+    // TASK-1188 G1 added the 46th: POST /internal/alerts/alertmanager (PlatformAlertInternalController,
+    // `@Public()` + AlertmanagerWebhookTokenGuard — a dedicated bearer, not a service token — + InternalTenantLockGuard).
+    expect(casesA5Internal.length, 'inventory of @Public() /internal/* routes').toBe(46);
   });
 });

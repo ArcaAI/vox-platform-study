@@ -215,7 +215,8 @@ class TestConsultationDeclaredReads:
 
 def _run_id(stream: FakeRunStreamRedis) -> str:
     (key,) = stream.streams
-    return key.split(":")[2]
+    # TASK-1184 W5b: the events key is `wf:run:{<runId>}:events` (hash tag); strip the braces.
+    return key.split(":")[2].strip("{}")
 
 
 class TestProtocolV2Emission:

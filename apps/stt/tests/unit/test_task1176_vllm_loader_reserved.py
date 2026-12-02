@@ -70,9 +70,11 @@ async def test_an_invalid_reserved_for_finals_is_zero(raw: Any) -> None:
     assert config.reserved_for_finals == 0
 
 
-async def test_reserved_without_max_concurrent_changes_nothing() -> None:
+async def test_reserved_without_max_concurrent_is_kept_against_the_process_bound() -> None:
+    # TASK-1184 W4 (F-15) — no declared cap is no longer unbounded: the process's governed
+    # capacity bounds the pool, and the reservation applies against it (clamped at use).
     config = await _load(reserved_for_finals=3)
-    assert config.max_concurrent is None  # unbounded: the adapter builds no limiter
+    assert isinstance(config.max_concurrent, int) and config.max_concurrent >= 1
     assert config.reserved_for_finals == 3
 
 
@@ -85,10 +87,13 @@ async def test_reserved_at_or_above_max_concurrent_is_kept_raw_and_clamped_at_us
 
 
 @pytest.mark.parametrize("raw", [0.5, 0, -1, True, False, "4", 0.99])
-async def test_a_max_concurrent_that_would_be_below_one_slot_is_unbounded(raw: Any) -> None:
-    # `int(0.5)` is 0: a Semaphore(0) would make every final wait forever.
+async def test_a_max_concurrent_that_would_be_below_one_slot_falls_to_the_process_bound(
+    raw: Any,
+) -> None:
+    # `int(0.5)` is 0: a Semaphore(0) would make every final wait forever. TASK-1184 W4
+    # (F-15): it counts as undeclared, and the process bound applies, never "unbounded".
     config = await _load(max_concurrent=raw)
-    assert config.max_concurrent is None
+    assert isinstance(config.max_concurrent, int) and config.max_concurrent >= 1
 
 
 @pytest.mark.parametrize(("raw", "expected"), [(4, 4), (4.0, 4), (1, 1), (2.7, 2)])

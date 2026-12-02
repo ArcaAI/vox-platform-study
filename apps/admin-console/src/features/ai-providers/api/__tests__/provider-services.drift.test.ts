@@ -63,13 +63,17 @@ describe('PROVIDER_SERVICES is derived from the gateway contract', () => {
     expect(PROVIDER_SERVICES).toContain('vector');
   });
 
-  it('does not claim `nlp` as a connection capability (owner decision D-4: platform-shared, no tenant BYO)', () => {
-    expect(PROVIDER_SERVICES).not.toContain('nlp');
+  // D-4 (nlp is platform-shared, no tenant BYO) still holds: the gateway refuses a tenant `nlp` row
+  // (`CLOUD_BYO_PROVIDERS.nlp` is empty). TASK-1188 P3-OD-5 (owner, 2026-11-23) adds the plane only
+  // for the SYSTEM row the `hope-nlp` inference engine owns, the `deployment` / `model-registry` shape.
+  it('carries `nlp` as a platform-only plane (P3-OD-5), last in the gateway order', () => {
+    expect(PROVIDER_SERVICES.at(-1)).toBe('nlp');
   });
 
   it('narrows an untrusted string', () => {
     expect(isProviderService('vector')).toBe(true);
-    expect(isProviderService('nlp')).toBe(false);
+    expect(isProviderService('nlp')).toBe(true);
+    expect(isProviderService('guardrail')).toBe(false);
     expect(isProviderService('')).toBe(false);
   });
 });

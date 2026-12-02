@@ -1,0 +1,45 @@
+# kube-prometheus-stack 93.4.1: enough to read etcd WAL fsync p99, node and Longhorn metrics.
+# Release `monitoring`, namespace `monitoring`. Grafana admin comes from the Secret
+# `grafana-admin` (keys admin-user/admin-password), created on the cluster from a random
+# value at install time (docs/lab-multinode.md §5) — never in Git.
+alertmanager:
+  enabled: false
+kubeEtcd:
+  enabled: true
+  endpoints: [10.10.1.61, 10.10.1.62, 10.10.1.63]   # k3s --etcd-expose-metrics serves :2381 over plain HTTP
+  service:
+    port: 2381
+    targetPort: 2381
+kubeControllerManager:
+  enabled: false   # embedded in the k3s binary; no separate endpoint
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+defaultRules:
+  create: false
+grafana:
+  admin:
+    existingSecret: grafana-admin
+  persistence:
+    enabled: false
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    scrapeInterval: 15s
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 200m, memory: 1Gi}
+      limits: {memory: 3Gi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-strict
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 10Gi
+prometheus-node-exporter:
+  tolerations:
+    - operator: Exists   # also on the tainted servers: their disk is the etcd disk (medisk)

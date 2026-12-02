@@ -1,5 +1,7 @@
 # 03 · Medical AI — Evaluation, Guardrails & Governance
 
+> Status: current research reference for the Clinical Documentation Harness (dated 2026-06, engineering research, not legal advice). Status checked 2026-11-30; body is as written at its date.
+
 > How to *prove* a clinical-documentation harness is safe and keep it safe: eval rubrics + tooling, LLM-as-judge,
 > guardrails (PHI/groundedness/schema/safety), human-in-the-loop as an architectural gate, FDA/EU/UK regulation, and
 > audit. **Headline:** safety in clinical AI is overwhelmingly a **harness** property — measured by evals, enforced by

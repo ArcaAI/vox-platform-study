@@ -1177,6 +1177,29 @@
       "apiExcluded": false
     },
     {
+      "controller": "AiModelAdminController",
+      "handler": "setConnectionAvailability",
+      "method": "PATCH",
+      "path": "/api/v1/admin/ai-models/connections/{connectionId}/availability",
+      "routePath": "/admin/ai-models/connections/:connectionId/availability",
+      "svcScopes": [
+        "svc:admin:ai-model:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "all"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
       "controller": "AiModelDiscoveryController",
       "handler": "discover",
       "method": "GET",
@@ -6363,6 +6386,121 @@
         [
           "read",
           "AgentTrajectory"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceEngineRegistryController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/admin/inference-engines",
+      "routePath": "/admin/inference-engines",
+      "svcScopes": [
+        "svc:admin:ai-model:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceEngineRegistryController",
+      "handler": "register",
+      "method": "POST",
+      "path": "/api/v1/admin/inference-engines",
+      "routePath": "/admin/inference-engines",
+      "svcScopes": [
+        "svc:admin:ai-model:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceEngineRegistryController",
+      "handler": "get",
+      "method": "GET",
+      "path": "/api/v1/admin/inference-engines/{id}",
+      "routePath": "/admin/inference-engines/:id",
+      "svcScopes": [
+        "svc:admin:ai-model:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceEngineRegistryController",
+      "handler": "update",
+      "method": "PATCH",
+      "path": "/api/v1/admin/inference-engines/{id}",
+      "routePath": "/admin/inference-engines/:id",
+      "svcScopes": [
+        "svc:admin:ai-model:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceEngineRegistryController",
+      "handler": "retire",
+      "method": "POST",
+      "path": "/api/v1/admin/inference-engines/{id}/retire",
+      "routePath": "/admin/inference-engines/:id/retire",
+      "svcScopes": [
+        "svc:admin:ai-model:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AiModel"
         ]
       ],
       "isPublic": false,
@@ -11708,6 +11846,121 @@
       "apiExcluded": false
     },
     {
+      "controller": "ProviderSpendCapAdminController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/admin/tenants/{tenantId}/spend-caps",
+      "routePath": "/admin/tenants/:tenantId/spend-caps",
+      "svcScopes": [
+        "svc:admin:entitlement:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "ProviderSpendCap"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ProviderSpendCapAdminController",
+      "handler": "create",
+      "method": "POST",
+      "path": "/api/v1/admin/tenants/{tenantId}/spend-caps",
+      "routePath": "/admin/tenants/:tenantId/spend-caps",
+      "svcScopes": [
+        "svc:admin:entitlement:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ProviderSpendCap"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ProviderSpendCapAdminController",
+      "handler": "remove",
+      "method": "DELETE",
+      "path": "/api/v1/admin/tenants/{tenantId}/spend-caps/{capId}",
+      "routePath": "/admin/tenants/:tenantId/spend-caps/:capId",
+      "svcScopes": [
+        "svc:admin:entitlement:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ProviderSpendCap"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ProviderSpendCapAdminController",
+      "handler": "get",
+      "method": "GET",
+      "path": "/api/v1/admin/tenants/{tenantId}/spend-caps/{capId}",
+      "routePath": "/admin/tenants/:tenantId/spend-caps/:capId",
+      "svcScopes": [
+        "svc:admin:entitlement:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "ProviderSpendCap"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ProviderSpendCapAdminController",
+      "handler": "update",
+      "method": "PATCH",
+      "path": "/api/v1/admin/tenants/{tenantId}/spend-caps/{capId}",
+      "routePath": "/admin/tenants/:tenantId/spend-caps/:capId",
+      "svcScopes": [
+        "svc:admin:entitlement:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ProviderSpendCap"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
       "controller": "TenantController",
       "handler": "fetchByCodeName",
       "method": "GET",
@@ -12403,10 +12656,56 @@
     },
     {
       "controller": "AdminUsageController",
+      "handler": "byoActivity",
+      "method": "GET",
+      "path": "/api/v1/admin/usage/byo-activity",
+      "routePath": "/admin/usage/byo-activity",
+      "svcScopes": [
+        "svc:admin:usage:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "UsageAnalytics"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminUsageController",
       "handler": "costPerEncounter",
       "method": "GET",
       "path": "/api/v1/admin/usage/cost-per-encounter",
       "routePath": "/admin/usage/cost-per-encounter",
+      "svcScopes": [
+        "svc:admin:usage:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "UsageAnalytics"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminUsageController",
+      "handler": "providerLatency",
+      "method": "GET",
+      "path": "/api/v1/admin/usage/provider-latency",
+      "routePath": "/admin/usage/provider-latency",
       "svcScopes": [
         "svc:admin:usage:manage"
       ],
@@ -17434,6 +17733,22 @@
       "apiExcluded": true
     },
     {
+      "controller": "PlatformAlertInternalController",
+      "handler": "alertmanager",
+      "method": "POST",
+      "path": "/api/v1/internal/alerts/alertmanager",
+      "routePath": "/internal/alerts/alertmanager",
+      "svcScopes": [],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [],
+      "requiredPermissions": null,
+      "isPublic": true,
+      "permissionMode": null,
+      "requiresIfMatch": false,
+      "apiExcluded": true
+    },
+    {
       "controller": "ComposedPromptInternalController",
       "handler": "record",
       "method": "POST",
@@ -18113,6 +18428,24 @@
       "method": "PATCH",
       "path": "/api/v1/internal/stt/jobs/{id}/complete",
       "routePath": "/internal/stt/jobs/:id/complete",
+      "svcScopes": [],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "internal:stt:worker"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": true
+    },
+    {
+      "controller": "SttInternalController",
+      "handler": "getJobDispatch",
+      "method": "GET",
+      "path": "/api/v1/internal/stt/jobs/{id}/dispatch",
+      "routePath": "/internal/stt/jobs/:id/dispatch",
       "svcScopes": [],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
@@ -18979,6 +19312,29 @@
       "apiExcluded": false
     },
     {
+      "controller": "MyUsageController",
+      "handler": "byoActivity",
+      "method": "GET",
+      "path": "/api/v1/tenants/me/byo-activity",
+      "routePath": "/tenants/me/byo-activity",
+      "svcScopes": [],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "tenant:account:read"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "MyTenantController",
       "handler": "myConfig",
       "method": "GET",
@@ -19172,11 +19528,57 @@
       "apiExcluded": false
     },
     {
+      "controller": "MySpendCapsController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/tenants/me/spend-caps",
+      "routePath": "/tenants/me/spend-caps",
+      "svcScopes": [],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "tenant:account:read"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "MyUsageController",
       "handler": "burndown",
       "method": "GET",
       "path": "/api/v1/tenants/me/usage-burndown",
       "routePath": "/tenants/me/usage-burndown",
+      "svcScopes": [],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "tenant:account:read"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "MyUsageController",
+      "handler": "latency",
+      "method": "GET",
+      "path": "/api/v1/tenants/me/usage-latency",
+      "routePath": "/tenants/me/usage-latency",
       "svcScopes": [],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,

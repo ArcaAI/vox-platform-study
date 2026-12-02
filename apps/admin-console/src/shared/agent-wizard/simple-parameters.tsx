@@ -291,7 +291,7 @@ export function AgentSimpleParameters({ task, modelId, value, onChange, document
           <NoteSwitchField
             id={id('fact-ledger')}
             label="Fact ledger"
-            description="When this agent writes the consultation note: extract each encounter's cited facts and check the note's coverage against them. A workflow's own fact-ledger setting wins."
+            description="For consultations whose workflow uses this agent: extract each encounter's cited facts, check the note's coverage against them and list them in the note. Off on any agent of the workflow turns it off; a workflow's own fact-ledger setting wins."
             value={getPath(value, ['note', 'factLedger'])}
             onChange={(next) => set('note.factLedger', next)}
             disabled={disabled}
@@ -299,7 +299,7 @@ export function AgentSimpleParameters({ task, modelId, value, onChange, document
           <NoteSwitchField
             id={id('citations')}
             label="Source citations in the note"
-            description="Keep references such as [S9 E1] in the stored note. Off removes them when the note is saved; the checks still run on the cited draft. A workflow's own setting wins."
+            description="For consultations whose workflow uses this agent: keep references such as [S9 E1] in the note. Off removes them when the note is saved; the checks still run on the cited draft. Off on any agent of the workflow turns them off; a workflow's own setting wins."
             value={getPath(value, ['note', 'citations'])}
             onChange={(next) => set('note.citations', next)}
             disabled={disabled}

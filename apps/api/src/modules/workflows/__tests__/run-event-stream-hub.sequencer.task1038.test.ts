@@ -14,7 +14,10 @@ import { RUN_DEDUPE_KEY, RUN_EVENTS_KEY, RUN_SEQ_KEY } from '@arcaai/async-contr
 import { RunEventStreamHub } from '../run-event-stream-hub';
 import { FakeRedisServer } from './fake-redis-streams';
 
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 const TS = '2026-10-04T10:00:00.000Z';
 
 function build(server: FakeRedisServer) {
@@ -64,7 +67,14 @@ describe('RunEventStreamHub.append — the sequencer (TASK-1038 B3a deliverable 
   it('a dedupe hit returns the first position and writes nothing', async () => {
     const server = new FakeRedisServer();
     const { hub } = build(server);
-    const input = { runId: 'R', type: 'node.started' as const, ts: TS, nodeId: 'n1', data: { kind: 'core.agent' }, dedupeKey: 'wf:run:R:node:n1:1:started' };
+    const input = {
+      runId: 'R',
+      type: 'node.started' as const,
+      ts: TS,
+      nodeId: 'n1',
+      data: { kind: 'core.agent' },
+      dedupeKey: 'wf:run:R:node:n1:1:started',
+    };
 
     const a = await hub.append(input);
     const b = await hub.append(input);
@@ -97,7 +107,12 @@ describe('RunEventStreamHub.append — the sequencer (TASK-1038 B3a deliverable 
   it('resolves retentionSeconds for a terminal append from workflowRuns.eventRetentionHours when the caller omits it', async () => {
     const server = new FakeRedisServer();
     const { hub } = build(server);
-    await hub.append({ runId: 'R', type: 'run.failed', ts: TS, data: { status: 'FAILED', durationMs: 1, error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred.' } } });
+    await hub.append({
+      runId: 'R',
+      type: 'run.failed',
+      ts: TS,
+      data: { status: 'FAILED', durationMs: 1, error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred.' } },
+    });
     expect(server.ttls.get(RUN_EVENTS_KEY('R'))).toBe(WORKFLOW_RUNS_DEFAULTS.eventRetentionHours * 3600);
     await hub.onModuleDestroy();
   });
@@ -108,7 +123,8 @@ describe('RunEventStreamHub resume helpers', () => {
     const server = new FakeRedisServer();
     const { hub } = build(server);
     const ids: string[] = [];
-    for (let i = 0; i < 450; i++) ids.push(server.appendV2({ runId: 'R', type: 'output.text.delta', ts: TS, nodeId: 'n', data: { field: 'text', text: `${i}` } }).id);
+    for (let i = 0; i < 450; i++)
+      ids.push(server.appendV2({ runId: 'R', type: 'output.text.delta', ts: TS, nodeId: 'n', data: { field: 'text', text: `${i}` } }).id);
     server.trimThrough(RUN_EVENTS_KEY('R'), ids[9]); // seqs 1..10 trimmed
 
     expect(await hub.lastSeq('R')).toBe(450);

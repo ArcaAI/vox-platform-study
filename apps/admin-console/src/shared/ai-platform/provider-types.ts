@@ -5,7 +5,8 @@
  * The self-hosted types and their behaviour come from `@arcaai/types` (`PROVIDER_TYPES`); this module
  * only adds the label a person reads. It is a `Record<ProviderTypeId, …>`, so a type added there fails
  * the typecheck here until it has a label. The cloud vendors are the gateway's `CLOUD_BYO_PROVIDERS`
- * ids for LLM (pinned by `features/ai-providers` tests).
+ * ids for LLM, speech-to-text and text-to-speech (pinned by `features/ai-providers` tests). TASK-1185:
+ * the speech-only vendors belong here too, or no screen can add them.
  */
 import { isProviderTypeId, providerTypeOfLegacyProvider, type ProviderTypeId } from '@arcaai/types';
 
@@ -23,7 +24,7 @@ export const PROVIDER_TYPE_COPY: Readonly<Record<ProviderTypeId, ProviderTypeCop
   custom: { label: 'Custom (OpenAI-compatible)', summary: 'Any server that speaks the OpenAI API. Models are read from /v1/models.' },
 };
 
-export const CLOUD_VENDOR_IDS = ['azure', 'openai', 'anthropic', 'bedrock', 'vertex'] as const;
+export const CLOUD_VENDOR_IDS = ['azure', 'openai', 'anthropic', 'bedrock', 'vertex', 'sarvam', 'azure-speech', 'azure-foundry'] as const;
 export type CloudVendorId = (typeof CLOUD_VENDOR_IDS)[number];
 
 export const CLOUD_VENDOR_COPY: Readonly<Record<CloudVendorId, ProviderTypeCopy>> = {
@@ -32,6 +33,9 @@ export const CLOUD_VENDOR_COPY: Readonly<Record<CloudVendorId, ProviderTypeCopy>
   anthropic: { label: 'Anthropic', summary: 'An Anthropic account for Claude models.' },
   bedrock: { label: 'AWS Bedrock', summary: 'Models in your AWS account, by region.' },
   vertex: { label: 'Google Vertex AI', summary: 'Models in your Google Cloud project, by region.' },
+  sarvam: { label: 'Sarvam', summary: 'A Sarvam account for Indian-language speech recognition and speech.' },
+  'azure-speech': { label: 'Azure Speech', summary: 'Your Azure Speech resource for speech recognition, by region.' },
+  'azure-foundry': { label: 'Azure AI Foundry', summary: 'An Azure AI Foundry resource for speech recognition.' },
 };
 
 /**

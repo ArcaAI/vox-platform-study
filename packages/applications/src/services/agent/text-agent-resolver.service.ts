@@ -24,7 +24,7 @@ import {
   withSupportedGenerationParams,
 } from './inference-chain';
 import type { InferenceNeed, RoutingReader } from './inference-chain';
-import type { TenantModelGate } from '../ai-model/model-availability';
+import type { ModelAvailability, TenantModelGate } from '../ai-model/model-availability';
 import { readFollowPlatformDefaults, readInferenceRetryPolicy } from './inference-policy';
 import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from './platform-defaults-off.exception';
 import {
@@ -244,6 +244,24 @@ export class TextAgentResolverService {
     }
   }
 
+  /**
+   * TASK-1188 Phase 0 finding 7 — the tenant model gate for the PRIMARY alone, for a caller that
+   * calls the primary BEFORE resolving the chain (`AgentInvocationService.walkTextChain`). The same
+   * verdict `resolveFromAgent` reaches: autoSwitch off throws `ModelUnavailableException` (409);
+   * autoSwitch on returns the refusal so the caller skips the primary and walks the chain.
+   */
+  async admitPrimary(agent: ResolvedAgent, tenantId: string): Promise<ModelAvailability> {
+    const primaryModel = primaryModelOf(agent);
+    if (!primaryModel) return { available: true };
+    // TASK-1188 Phase 2 follow-up — an unwired gate fails closed (503), never `available: true`.
+    const gate = await openModelGate(this.credentials, tenantId);
+    const verdict = await gate.check(primaryModel, 'llm');
+    if (verdict.available) return verdict;
+    const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
+    await admitSelectedModel(gate, primaryModel, 'llm', governance.autoSwitch, { tenantId, agentSlug: agent.slug }, this.logger);
+    return verdict;
+  }
+
   /** The chain for an agent the caller already resolved (the internal resolve route, which must not resolve twice). */
   async resolveFromAgent(agent: ResolvedAgent, tenantId: string): Promise<ResolvedTextGenerationSpec> {
     if (agent.task !== AgentTask.TEXT_GENERATION) {
@@ -253,11 +271,11 @@ export class TextAgentResolverService {
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
     // TASK-1166 — plan limits, the tenant's switch-offs and suspended connections, for every tier.
     const gate = await openModelGate(this.credentials, tenantId);
-    await gate?.prefetch([...(primaryModel ? [primaryModel] : []), ...fallbackModelsOf(agent)]);
+    await gate.prefetch([...(primaryModel ? [primaryModel] : []), ...fallbackModelsOf(agent)], 'llm');
     const admitted = primaryModel
       ? await admitSelectedModel(gate, primaryModel, 'llm', governance.autoSwitch, { tenantId, agentSlug: agent.slug }, this.logger)
       : false;
-    const selected = primaryModel && admitted ? await this.candidate(agent, primaryModel, 'primary', tenantId) : null;
+    const selected = primaryModel && admitted ? await this.candidate(agent, primaryModel, 'primary', tenantId, gate) : null;
 
     const chain: ResolvedTextCandidate[] = [];
     const push = (candidate: ResolvedTextCandidate | null): void => {
@@ -289,7 +307,7 @@ export class TextAgentResolverService {
       });
       platformDefaultsOff = elected.platformDefaultsDropped;
       for (const { kind, model } of elected.defaults) {
-        push(await this.candidate(agent, model, kind, tenantId));
+        push(await this.candidate(agent, model, kind, tenantId, gate));
       }
     }
 
@@ -374,7 +392,7 @@ export class TextAgentResolverService {
     model: ResolvedAgentModel,
     kind: TextCandidateKind,
     tenantId: string,
-    gate: TenantModelGate | null = null,
+    gate: TenantModelGate,
   ): Promise<ResolvedTextCandidate | null> {
     // TASK-1166 — an agent fallback the tenant may not use. (The selected model and the task
     // defaults are gated where they are chosen.)

@@ -1,9 +1,11 @@
 import { BuildInfoService } from '@arcaai/applications';
-import { Controller, Get, HttpCode, HttpStatus, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Inject, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { Public, ForbidApiKey } from '../../decorators';
 import { GracefulShutdownService, IGracefulShutdownService } from '../../services';
+import { DatabaseReadinessMonitor } from './database-readiness.monitor';
+import { RedisReadinessMonitor } from './redis-readiness.monitor';
 
 const SERVICE_NAME = 'api';
 
@@ -48,6 +50,10 @@ export class ApiHealthController {
     // detail is operator data and stays behind the admin-gated
     // `/admin/service-releases` surface instead.
     private readonly buildInfoService: BuildInfoService,
+    // TASK-1184 W8 F7 (OD-W7-45) — readiness only; optional so a graph without it keeps the old probe.
+    @Optional() private readonly redisReadiness?: RedisReadinessMonitor,
+    // TASK-1184 W11a (F-E14-1) — readiness only; optional and TRAILING so a graph without it keeps the old probe.
+    @Optional() private readonly databaseReadiness?: DatabaseReadinessMonitor,
   ) {}
 
   // the three KUBELET probes are exempt from the class cap above.
@@ -97,13 +103,31 @@ export class ApiHealthController {
   @Public()
   @ApiOperation({ summary: 'Readiness probe - is the service ready for traffic?' })
   @ApiResponse({ status: 200, description: 'Service is ready' })
-  @ApiResponse({ status: 503, description: 'Service is not ready' })
+  @ApiResponse({
+    status: 503,
+    description: 'Service is not ready (starting, shutting down, Redis unreachable, or the stream ticket store unavailable)',
+  })
   readiness() {
     if (!this.shutdownService.isReady) {
       throw new ServiceUnavailableException({
         status: 'unhealthy',
         message: this.shutdownService.isShuttingDown ? 'Service is shutting down' : 'Service is not ready',
       });
+    }
+    // TASK-1184 W8 F7 (OD-W7-45, lab E-8) — a gateway that cannot reach Redis leaves the Ready set, so
+    // resumes and creates go to a healthy one. Liveness, startup and `/health` do not look at Redis.
+    if (this.redisReadiness && !this.redisReadiness.isRedisReady) {
+      throw new ServiceUnavailableException({ status: 'unhealthy', message: 'Redis is unreachable' });
+    }
+    // TASK-1184 W10b (F-E6-3, lab E-6) — the stream-ticket store is its own connection: a pod whose
+    // ticket client is dead refuses every create and resume, so it leaves the Ready set too.
+    if (this.redisReadiness?.isTicketStoreReady === false) {
+      throw new ServiceUnavailableException({ status: 'unhealthy', message: 'Stream ticket store is unavailable' });
+    }
+    // TASK-1184 W11a (F-E14-1, lab E-14) — a gateway whose pool cannot reach Postgres beyond the
+    // monitor's grace leaves the Ready set; in E-14 it stayed Ready for ~17 minutes on a dead pool.
+    if (this.databaseReadiness?.isDatabaseReady === false) {
+      throw new ServiceUnavailableException({ status: 'unhealthy', message: 'Database is unreachable' });
     }
     return { status: 'healthy' };
   }

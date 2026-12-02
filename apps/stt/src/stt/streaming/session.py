@@ -24,6 +24,12 @@ import structlog
 
 from stt.core.config.settings import get_settings
 from stt.core.metrics import StreamClock
+from stt.streaming.redis_streams import (
+    audio_stream_key,
+    control_stream_key,
+    result_stream_key,
+    session_meta_key,
+)
 from stt.streaming.schemas import (
     SegmentResult,
     SessionMetadata,
@@ -142,6 +148,17 @@ class StreamSession:
         # test).
         self.processed_audio_buffer: bytearray = bytearray()
         self._processed_buffer_warned: bool = False
+
+        # TASK-1184 W9 (#70) — a whole-session buffer is kept only for a side that will be
+        # uploaded; `SessionManager._apply_dual_capture` sets these from the capture flags
+        # before any audio is consumed. True by default, so a session nobody configured
+        # loses no recording audio. Nothing else reads the buffers: decode cuts from
+        # `current_utterance`, and a takeover replays the Redis audio stream. The counts are
+        # what a buffer WOULD hold, so the finalize gate and `metadata.json` do not change.
+        self.retain_raw_audio: bool = True
+        self.retain_processed_audio: bool = True
+        self._raw_bytes_received: int = 0
+        self._processed_bytes_received: int = 0
         self.processed_sample_rate: int | None = None
         self._denoise_active: bool = False  # Deprecated: use len(processed_audio_buffer) > 0
         self._vad_active: bool = False
@@ -269,8 +286,12 @@ class StreamSession:
     # Frame processing
     # ------------------------------------------------------------------
 
-    def record_frame(self, seq: int, data: bytes, sample_rate: int) -> None:
+    def record_frame(self, seq: int, data: bytes, sample_rate: int) -> bool:
         """Record receipt of an audio frame (Tier-2 bookkeeping).
+
+        Returns ``True`` when the frame is NEW audio and ``False`` when it is a duplicate the
+        caller must not process any further (TASK-1184 OD-14: a client replays every frame above
+        its last ``audio_ack`` after a reconnect, so a duplicate is routine, not exceptional).
 
         Updates sequence tracking, sample counts, duration, and
         last-activity timestamp. Does **not** trigger Redis persistence —
@@ -305,7 +326,7 @@ class StreamSession:
                     seq=seq,
                     last_seq=self._metadata.last_seq,
                 )
-            return
+            return False
 
         # A GAP means entries the platform never saw (trimmed, or dropped
         # before XADD). Recorded so coverage is DERIVABLE at teardown rather
@@ -325,9 +346,12 @@ class StreamSession:
         self._metadata.sample_rate = sample_rate
 
         # Append to full-session accumulator (cap enforced)
-        if len(self.audio_buffer) + len(data) <= self._max_audio_buffer_bytes:
-            self.audio_buffer.extend(data)
-        elif not self._audio_buffer_warned:
+        if self.audio_bytes_received + len(data) <= self._max_audio_buffer_bytes:
+            if self.retain_raw_audio:
+                self.audio_buffer.extend(data)
+            else:
+                self._raw_bytes_received += len(data)
+        elif self.retain_raw_audio and not self._audio_buffer_warned:
             self._audio_buffer_warned = True
             logger.warning(
                 "Audio buffer cap reached — new frames will be dropped",
@@ -368,6 +392,7 @@ class StreamSession:
             else:
                 self._overflow_acc_bytes += overflow
                 self._overflow_acc_events += 1
+        return True
 
     def drop_paused_frame(self, seq: int) -> None:
         """Discard a frame received while capture is paused.
@@ -395,10 +420,13 @@ class StreamSession:
         """
         if not pcm:
             return
-        if len(self.processed_audio_buffer) + len(pcm) <= self._max_audio_buffer_bytes:
-            self.processed_audio_buffer.extend(pcm)
+        if self.processed_bytes_received + len(pcm) <= self._max_audio_buffer_bytes:
+            if self.retain_processed_audio:
+                self.processed_audio_buffer.extend(pcm)
+            else:
+                self._processed_bytes_received += len(pcm)
             return
-        if not self._processed_buffer_warned:
+        if self.retain_processed_audio and not self._processed_buffer_warned:
             self._processed_buffer_warned = True
             logger.warning(
                 "Processed audio buffer cap reached — new processed frames will be dropped",
@@ -406,6 +434,38 @@ class StreamSession:
                 buffer_bytes=len(self.processed_audio_buffer),
                 cap_bytes=self._max_audio_buffer_bytes,
             )
+
+    def set_audio_retention(self, *, raw: bool, processed: bool) -> None:
+        """Keep a whole-session buffer only for the sides that will be uploaded (W9 #70).
+
+        A side turned off releases what it already buffered. Its byte count carries on, so
+        :attr:`audio_bytes_received` reads the same as if the audio had been kept.
+        """
+        if not raw and self.retain_raw_audio:
+            self._raw_bytes_received = len(self.audio_buffer)
+            self.audio_buffer = bytearray()
+        if not processed and self.retain_processed_audio:
+            self._processed_bytes_received = len(self.processed_audio_buffer)
+            self.processed_audio_buffer = bytearray()
+        self.retain_raw_audio = raw
+        self.retain_processed_audio = processed
+
+    @property
+    def audio_bytes_received(self) -> int:
+        """Raw PCM bytes accepted under the cap, buffered or not."""
+        return len(self.audio_buffer) if self.retain_raw_audio else self._raw_bytes_received
+
+    @property
+    def processed_bytes_received(self) -> int:
+        """Processed PCM bytes accepted under the cap, buffered or not."""
+        if self.retain_processed_audio:
+            return len(self.processed_audio_buffer)
+        return self._processed_bytes_received
+
+    @property
+    def has_received_audio(self) -> bool:
+        """Whether this session heard any audio (the finalize upload gate)."""
+        return self.audio_bytes_received > 0 or self.processed_bytes_received > 0
 
     def _flush_overflow_summary_if_pending(self) -> None:
         """Emit a final overflow summary if throttled stats are pending."""
@@ -472,7 +532,7 @@ class StreamSession:
 
     def encode_wav(
         self,
-        audio_data: bytes | None = None,
+        audio_data: bytes | bytearray | None = None,
         sample_rate: int | None = None,
     ) -> bytes:
         """Encode PCM s16le samples as a WAV file.
@@ -490,10 +550,12 @@ class StreamSession:
         import io
         import wave
 
-        pcm = audio_data if audio_data is not None else bytes(self.audio_buffer)
+        source = audio_data if audio_data is not None else self.audio_buffer
         sr = sample_rate if sample_rate is not None else self.sample_rate
         buf = io.BytesIO()
-        with wave.open(buf, "wb") as wf:
+        # TASK-1184 W9 — read the buffer through a view: the WAV is the one copy. The view
+        # is released before returning (this is synchronous), so the buffer can grow again.
+        with memoryview(source) as pcm, wave.open(buf, "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)  # 16-bit
             wf.setframerate(sr)
@@ -636,7 +698,8 @@ class StreamSession:
             "utterance_count": self.utterance_count,
             "created_at": self.created_at,
             "last_activity": self.last_activity,
-            "audio_buffer_bytes": len(self.audio_buffer),
+            # W9 — the audio received, as before, whether or not raw audio was buffered.
+            "audio_buffer_bytes": self.audio_bytes_received,
         }
         return json.dumps(metadata, ensure_ascii=False).encode("utf-8")
 
@@ -663,7 +726,7 @@ class StreamSession:
 
     async def _persist(self) -> None:
         """Write the current metadata to the Redis Hash."""
-        key = f"stt:session:{self.session_id}"
+        key = session_meta_key(self.session_id)
         mapping = self._metadata.to_redis_dict()
         await self._redis.hset(key, mapping=mapping)
         logger.debug("Session persisted", session_id=self.session_id, key=key)
@@ -710,18 +773,20 @@ class StreamSession:
         self._metadata.transcript_uri = transcript_uri
         await self.force_persist()
 
-        # Set TTL on stream keys (1 hour default)
+        # Set TTL on stream keys (1 hour default). TASK-1184 W2g (#76): the AUDIO stream keeps the
+        # gateway's short TTL (W2f, ~170 s): it is archived at finalize and never read after close,
+        # so it is only bounded here when it has no TTL at all (NX), never raised to the result TTL.
         stream_ttl = self._result_stream_expire_s
+        await self._redis.expire(audio_stream_key(self.session_id), stream_ttl, nx=True)
         for key in (
-            f"stt:audio:{self.session_id}",
-            f"stt:result:{self.session_id}",
-            f"stt:control:{self.session_id}",
+            result_stream_key(self.session_id),
+            control_stream_key(self.session_id),
         ):
             await self._redis.expire(key, stream_ttl)
 
         # Session metadata key — longer TTL (24 hours default)
         meta_ttl = self._session_metadata_expire_s
-        await self._redis.expire(f"stt:session:{self.session_id}", meta_ttl)
+        await self._redis.expire(session_meta_key(self.session_id), meta_ttl)
 
         logger.info(
             "Session closed",

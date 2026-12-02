@@ -501,3 +501,14 @@ def sample_pipeline_config():
         created_at=datetime.utcnow(),
         updated_at=datetime.utcnow(),
     )
+
+
+@pytest.fixture(autouse=True)
+def _reset_w5b_legacy_session_keys() -> Generator[None, None, None]:
+    """TASK-1184 W5b — the legacy-key registry (W5B-LEGACY-KEYS) is process-wide; a recovery test
+    that registers a pre-W5b session must not leak it into the next test."""
+    from stt.streaming import redis_streams
+
+    redis_streams._LEGACY_KEY_SESSIONS.clear()
+    yield
+    redis_streams._LEGACY_KEY_SESSIONS.clear()

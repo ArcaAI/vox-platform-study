@@ -43,7 +43,15 @@ import { reservedRunIdentityKeysIn } from '../core/run-identity';
 import { type RunGuardrailNotice, isRunGuardrailNotice } from '../core/run-protocol';
 import { runWithAudio, type RunAudio, type RunWithAudioOptions } from '../core/run-with-audio';
 import { parseSseStream } from '../core/sse';
-import { readSocketFrames, resolveSocketUrl, type SocketFrame, type WorkflowRunStreamTicket } from '../core/socket';
+import {
+  TICKET_STORE_RETRY_POLICY,
+  readSocketFrames,
+  resolveSocketUrl,
+  tryAgainLaterDelayMs,
+  tryAgainLaterHint,
+  type SocketFrame,
+  type WorkflowRunStreamTicket,
+} from '../core/socket';
 import type { Transport } from '../core/transport';
 import { encodePathSegment } from '../core/url';
 import { SttResource } from './stt';
@@ -263,6 +271,22 @@ function toRunEvent(data: string, resumeToken: string | undefined): WorkflowRunE
   return { ...(envelope as WorkflowRunEvent), ...(resumeToken === undefined ? {} : { resumeToken }) };
 }
 
+/** Wait `ms`, rejecting with the signal's reason if it aborts first. */
+function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /** Decode one socket frame — the gateway sends `{ event, id?, data }`, where `data` is already the envelope. */
 function socketFrameToRunEvent(frame: SocketFrame): WorkflowRunEvent | null {
   if (typeof frame.data !== 'object' || frame.data === null) return null;
@@ -440,18 +464,36 @@ abstract class WorkflowInvocationBase {
    * be a NEW subscription, not a resumption; SSE is the lane that resumes, and this option's
    * doc says so. A caller who needs to pick up where a socket left off passes the last
    * `resumeToken` back as `lastEventId`, which the gateway reads off the query string.
+   * The one exception (TASK-1184 W8 F8): a gateway "try again later" (1013, or a 503 mint) is
+   * retried in place, because that refusal says the ticket store is down, not that the stream ended.
    */
   protected async *streamRunOverSocket(slug: string, runId: string, options: StreamRunOptions): AsyncGenerator<WorkflowRunEvent, void, void> {
     assertSocketRuntime();
-    const ticket = await this.transport.request<WorkflowRunStreamTicket>({
-      method: 'POST',
-      path: `${runPath(slug, runId)}/stream-ticket`,
-      signal: options.signal,
-    });
-    const url = resolveSocketUrl(this.transport.baseUrl, ticket.url, options.lastEventId);
-    for await (const frame of readSocketFrames(url, { signal: options.signal })) {
-      const event = socketFrameToRunEvent(frame);
-      if (event !== null) yield event;
+    let lastEventId = options.lastEventId;
+    // TASK-1184 W8 F8 (OD-W7-46) — "try again later" (a 1013 handshake close, or a 503 mint while
+    // the ticket store is down) is retried with a FRESH ticket from the last cursor, bounded like the
+    // browser STT client. A delivered frame resets the budget. Anything else ends as before.
+    for (let attempt = 0; ;) {
+      try {
+        const ticket = await this.transport.request<WorkflowRunStreamTicket>({
+          method: 'POST',
+          path: `${runPath(slug, runId)}/stream-ticket`,
+          signal: options.signal,
+        });
+        const url = resolveSocketUrl(this.transport.baseUrl, ticket.url, lastEventId);
+        for await (const frame of readSocketFrames(url, { signal: options.signal })) {
+          attempt = 0;
+          if (typeof frame.id === 'string') lastEventId = frame.id;
+          const event = socketFrameToRunEvent(frame);
+          if (event !== null) yield event;
+        }
+        return;
+      } catch (error) {
+        const retry = tryAgainLaterHint(error);
+        if (!retry || attempt >= TICKET_STORE_RETRY_POLICY.maxAttempts || options.signal?.aborted) throw error;
+        attempt += 1;
+        await abortableDelay(tryAgainLaterDelayMs(attempt, retry.hintMs), options.signal);
+      }
     }
   }
 

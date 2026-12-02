@@ -7,6 +7,7 @@ import { IRedisCacheService } from '../../baseServices/redis/redis-cache.service
 import { StorageDescriptor } from '../../baseServices/storage/providers/IBlobStorageProvider';
 import { IBlobStorageService } from '../../baseServices/storage/IBlobStorageService';
 import type { BatchDispatchEnvelope, TranscriptionJobResponse } from '../job/dto';
+import { SttBatchAdmissionService } from '../job/batch-engine/stt-batch-admission.service';
 import { TranscriptionJobService } from '../job/transcriptionJob.service';
 import { TranscriptionEvent, TranscriptionEventType } from './dto';
 import { ITranscriptionRealtimeService } from './ITranscriptionRealtimeService';
@@ -50,6 +51,11 @@ export class TranscriptionRealtimeService implements ITranscriptionRealtimeServi
     // compiling; absent, a retry that NEEDED one refuses rather than dispatching
     // a job that would look in the wrong backend.
     @Optional() @Inject(IBlobStorageService) private readonly blobStorage?: Pick<IBlobStorageService, 'resolveDescriptor'>,
+    // TASK-1184 W5 — `stt.batch.engine`. Absent, or answering `dramatiq`, leaves every batch dispatch
+    // on the Dramatiq path below, unchanged. Optional + trailing for positional test construction.
+    @Optional()
+    @Inject(SttBatchAdmissionService)
+    private readonly batchAdmission?: Pick<SttBatchAdmissionService, 'engine' | 'hold' | 'releaseOnce'>,
   ) {}
 
   /**
@@ -315,6 +321,11 @@ export class TranscriptionRealtimeService implements ITranscriptionRealtimeServi
      */
     platformDefaultsOff?: true;
   }): Promise<void> {
+    // TASK-1184 W5 — the engine switch. Everything below it is the Dramatiq path, untouched.
+    if (this.batchAdmission?.engine() === 'temporal') {
+      await this.dispatchTemporalJob(params);
+      return;
+    }
     const voiceProfiles = await this.resolveVoiceProfiles(params);
     const messageId = uuidv7();
     const redisMessageId = uuidv7(); // Required by Dramatiq protocol
@@ -425,6 +436,98 @@ export class TranscriptionRealtimeService implements ITranscriptionRealtimeServi
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /**
+   * TASK-1184 W5 — dispatch onto Temporal (`stt.batch.engine = temporal`).
+   *
+   * Claim-check: nothing but ids goes to Temporal. The worker pulls the rest from
+   * {@link getDispatchBundle} when it runs, so the envelope is written FIRST and its failure fails
+   * the dispatch (nothing is queued yet, so the caller's compensation applies). The job is then
+   * held for a fair release (`SttBatchAdmissionService`). A release pass that fails here is not
+   * fatal: the job stays held and the next pass starts it.
+   */
+  private async dispatchTemporalJob(params: Parameters<TranscriptionRealtimeService['dispatchDramatiqJob']>[0]): Promise<void> {
+    const admission = this.batchAdmission!;
+    await this.transcriptionJobService.recordDispatchEnvelope(params.jobId, {
+      audioUri: params.audioUri,
+      ...(params.consultationId ? { consultationId: params.consultationId } : {}),
+      ...(params.mediaId ? { mediaId: params.mediaId } : {}),
+      ...(params.language ? { language: params.language } : {}),
+      ...(params.userId ? { userId: params.userId } : {}),
+      ...(params.audioBucketName ? { audioBucketName: params.audioBucketName } : {}),
+      ...(params.languageMode ? { languageMode: params.languageMode } : {}),
+      ...(params.languageMode && params.languageModeSource ? { languageModeSource: params.languageModeSource } : {}),
+      ...(params.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
+      hadStorageDescriptor: Boolean(params.storage),
+      engine: 'temporal',
+    });
+
+    const trace = buildJobTrace();
+    await admission.hold({
+      jobId: params.jobId,
+      tenantId: params.tenantId,
+      ...(trace?.requestId ? { requestId: trace.requestId } : {}),
+      ...(trace?.traceparent ? { traceparent: trace.traceparent } : {}),
+      ...(trace?.tracestate ? { tracestate: trace.tracestate } : {}),
+    });
+    this.logger.log({ message: 'Batch job held for Temporal release', jobId: params.jobId });
+
+    try {
+      await admission.releaseOnce();
+    } catch (error) {
+      this.logger.warn({
+        message: 'Batch release pass failed after dispatch; the job stays held for the next pass',
+        jobId: params.jobId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * TASK-1184 W5 — the claim-check the Temporal worker pulls (`GET /internal/stt/jobs/:id/dispatch`).
+   *
+   * Exactly what the Dramatiq message carried, keyed by the actor's kwarg names: the row's
+   * `resolvedSpec` snapshot and dispatch envelope, plus the storage descriptor and the voice profiles
+   * RE-RESOLVED NOW. Both carry secrets or biometric PHI, so neither is ever snapshotted or put in
+   * Temporal history. Tenant-scoped: the caller pins CLS to the job's tenant, so another tenant's
+   * job reads as not found.
+   */
+  async getDispatchBundle(jobId: string): Promise<Record<string, unknown>> {
+    const context = await this.transcriptionJobService.getDispatchContext(jobId);
+    const envelope: BatchDispatchEnvelope | null = context.envelope;
+    if (!envelope?.audioUri) {
+      throw new ConflictException({ code: 'DISPATCH_ENVELOPE_MISSING', message: `Job ${jobId} carries no dispatch envelope.` });
+    }
+    const resolvedSpec = context.resolvedSpec as unknown as ResolvedAsrSpec | null | undefined;
+    if (!resolvedSpec) {
+      throw new ConflictException({ code: 'RESOLVED_SPEC_REQUIRED', message: `Job ${jobId} carries no resolved ASR agent.` });
+    }
+    let storage: StorageDescriptor | null = null;
+    if (envelope.hadStorageDescriptor) {
+      storage = envelope.audioBucketName && this.blobStorage ? await this.blobStorage.resolveDescriptor(envelope.audioBucketName) : null;
+      if (!storage) {
+        throw new ServiceUnavailableException({
+          code: 'DISPATCH_STORAGE_UNRESOLVED',
+          message: `Job ${jobId} was dispatched against a tenant-specific storage backend that cannot be resolved right now.`,
+        });
+      }
+    }
+    const voiceProfiles = await this.resolveVoiceProfiles({ tenantId: context.tenantId, userId: envelope.userId, resolvedSpec });
+    return {
+      audio_uri: envelope.audioUri,
+      consultation_id: envelope.consultationId ?? null,
+      media_id: envelope.mediaId ?? null,
+      language: envelope.language ?? null,
+      audio_bucket_name: envelope.audioBucketName ?? 'hope-audio',
+      user_id: envelope.userId ?? null,
+      ...(storage ? { storage } : {}),
+      resolved_spec: resolvedSpec,
+      ...(voiceProfiles.length > 0 ? { voice_profiles: voiceProfiles } : {}),
+      ...(envelope.languageMode ? { language_mode: envelope.languageMode } : {}),
+      ...(envelope.languageMode && envelope.languageModeSource ? { language_mode_source: envelope.languageModeSource } : {}),
+      ...(envelope.platformDefaultsOff ? { platform_defaults_off: true } : {}),
+    };
   }
 
   /**

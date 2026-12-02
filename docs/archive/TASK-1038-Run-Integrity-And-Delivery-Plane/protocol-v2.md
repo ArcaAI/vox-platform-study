@@ -133,9 +133,11 @@ session transcripts, and run-level events of runs the gateway owns). No producer
 
 | Key | Export | Type | Holds |
 |---|---|---|---|
-| `wf:run:<runId>:seq` | `RUN_SEQ_KEY(runId)` | string (counter) | The last `seq` assigned. |
-| `wf:run:<runId>:events` | `RUN_EVENTS_KEY(runId)` | stream | The stored events. This is the same literal as the existing `runEventStreamKey` / `run_event_stream_key`. |
-| `wf:run:<runId>:dedupe` | `RUN_DEDUPE_KEY(runId)` | hash | `dedupeKey → "<seq> <streamId>"` |
+| `wf:run:{<runId>}:seq` | `RUN_SEQ_KEY(runId)` | string (counter) | The last `seq` assigned. |
+| `wf:run:{<runId>}:events` | `RUN_EVENTS_KEY(runId)` | stream | The stored events. `runEventStreamKey` / `run_event_stream_key` name the same key. |
+| `wf:run:{<runId>}:dedupe` | `RUN_DEDUPE_KEY(runId)` | hash | `dedupeKey → "<seq> <streamId>"` |
+
+TASK-1184 W5b (2026-11-20): the `{<runId>}` hash tag keeps a run's three keys in one Redis Cluster slot. A run that already has the pre-W5b `wf:run:<runId>:seq` key keeps that layout until it expires (`resolveRunStreamLayout`, W5B-LEGACY-KEYS).
 
 **Stored entry**, with fields in `RUN_STREAM_FIELDS` order:
 `seq <n>`, `type <t>`, `ts <iso>`, `nodeId <id>` (only when present), `vis public|admin`
@@ -154,7 +156,7 @@ streams of runs that started before the deploy.
 
 ```lua
 -- HOPE run protocol v2: the ONE run-event sequencer (TASK-1038).
--- KEYS: [1] wf:run:<runId>:seq  [2] wf:run:<runId>:events  [3] wf:run:<runId>:dedupe
+-- KEYS: [1] wf:run:{<runId>}:seq  [2] wf:run:{<runId>}:events  [3] wf:run:{<runId>}:dedupe
 -- ARGV: [1] maxLen  [2] retention seconds ('0' = not terminal)  [3] dedupe key ('' = none)
 --       [4..] field/value pairs after seq: type, ts, [nodeId], vis, body
 local dedupe = ARGV[3]
@@ -187,7 +189,7 @@ maxLen? })` validates the event (it throws `RunProtocolError`) and returns `{ ke
 (`stored[0]`):
 
 ```
-keys: wf:run:R:seq  wf:run:R:events  wf:run:R:dedupe
+keys: wf:run:{R}:seq  wf:run:{R}:events  wf:run:{R}:dedupe
 args: "10000" "0" "wf:run:R:node:n_note:1:started"
       "type" "node.started" "ts" "2026-10-04T10:00:00.000Z" "nodeId" "n_note"
       "vis" "public" "body" "{\"kind\":\"core.agent\",\"label\":\"Write the note\",\"attempt\":1}"

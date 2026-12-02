@@ -1,5 +1,9 @@
 import { Injectable, Logger, OnModuleInit, OnApplicationShutdown, Inject, Optional } from '@nestjs/common';
 import Redis from 'ioredis';
+import { createRedisClient, isRedisCommandTimeout } from './connection/redis-client.factory';
+import { describeRedisTarget } from './connection/redis-connection-spec';
+import { scanKeys, type ScanCapable } from './connection/redis-scan';
+import { keyHashSlot } from './connection/redis-slot';
 import { IConfigService } from '../_meta/config';
 
 /**
@@ -12,6 +16,14 @@ export interface IRedisCacheService {
    * @returns Cached value or null if not found
    */
   get(key: string): Promise<string | null>;
+
+  /**
+   * TASK-1184 W8 E6 — a STRICT read, for records an authorization decision rests on (the
+   * stream-session owner binding). `null` means the key was read and is absent; a store outage
+   * (client not connected, a failed command, a `LOADING` reply, retries exhausted) THROWS
+   * {@link CacheStoreUnavailableError} instead of reading as a miss. `get()` stays fail-soft.
+   */
+  getStrict(key: string): Promise<string | null>;
 
   /**
    * Set a value in cache with optional TTL
@@ -44,10 +56,10 @@ export interface IRedisCacheService {
   /**
    * Find keys matching a pattern.
    *
-   * IMPORTANT: backed by Redis `KEYS`, which is O(N) and BLOCKS the
-   * server thread for the entire keyspace scan. Suitable for admin /
-   * dev tooling, NOT for production request paths. For hot paths use
-   * {@link scan} instead.
+   * TASK-1184 W5b (OD-6, OD-29): walks SCAN on every master, exactly like
+   * {@link scan} — it no longer sends `KEYS`, which blocked the server and,
+   * on a Cluster, saw one node only. Kept as an alias so existing callers
+   * stay unchanged.
    *
    * @param pattern - Key pattern (supports * wildcard)
    * @returns Array of matching keys
@@ -194,9 +206,42 @@ export interface IRedisCacheService {
    * Check if Redis is connected and available
    */
   isConnected(): boolean;
+
+  /**
+   * TASK-1184 W8 F7 — one `PING` on the cache connection: `true` on a reply, `false` when not
+   * connected (nothing is sent) or the command failed. Never throws. A timed-out `PING` also
+   * recycles the dead link (see {@link CacheStoreUnavailableError} `command_timeout`). Optional on the
+   * interface only so existing narrow doubles stay valid; {@link RedisCacheService} always has it.
+   */
+  ping?(): Promise<boolean>;
 }
 
 export const IRedisCacheService = Symbol('IRedisCacheService');
+
+/**
+ * TASK-1184 W8 E6 — thrown by {@link IRedisCacheService.getStrict} when the store could not answer.
+ * It carries no key (a key can be a session id) and no upstream message, so it is safe to log or map
+ * straight to a retryable response. Callers map it to 503 + `Retry-After` (HTTP) or 1013 (WS).
+ */
+export class CacheStoreUnavailableError extends Error {
+  override readonly name = 'CacheStoreUnavailableError';
+
+  /** `command_timeout` (TASK-1184 W8 F7): the command's deadline elapsed — a dead link that never closed. */
+  constructor(readonly reason: 'not_connected' | 'command_failed' | 'command_timeout') {
+    super(`Cache store unavailable (${reason})`);
+  }
+}
+
+/** Recognise {@link CacheStoreUnavailableError} by name too, so a second module copy still matches. */
+export function isCacheStoreUnavailableError(error: unknown): error is CacheStoreUnavailableError {
+  return error instanceof CacheStoreUnavailableError || (error instanceof Error && error.name === 'CacheStoreUnavailableError');
+}
+
+/**
+ * TASK-1184 W2e (OD-W7-19) — the cache client's per-attempt connect timeout. A transport bound, not
+ * tuning: ioredis' 10 s default outlived the STT resume grace after a Redis restart (E-4).
+ */
+export const CACHE_CONNECT_TIMEOUT_MS = 2_000;
 
 /**
  * Redis Cache Service
@@ -271,25 +316,25 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     }
 
     try {
-      const config = this.configService.getRedisConfig();
+      // TASK-1184 W1 — built by the `command` role factory from the one connection spec.
+      // TASK-1184 W2d (E-4 §6.2) — with the role's own reconnect: ioredis' capped backoff, which
+      // never gives up. A `retryStrategy` returning `null` (this used to stop after 3 retries) ends
+      // the client for good, and every stream ticket read through it was then "invalid" (4401)
+      // until the pod restarted.
+      const spec = this.configService.getRedisConnectionSpec();
+      const target = describeRedisTarget(spec);
 
-      this.redis = new Redis({
-        host: config.host,
-        port: config.port,
-        password: config.password,
-        retryStrategy: (times) => {
-          if (times > 3) {
-            this.logger.error({
-              message: 'Redis connection failed after retries',
-              retries: times,
-            });
-            return null; // Stop retrying
-          }
-          return Math.min(times * 200, 2000);
-        },
-        maxRetriesPerRequest: 3,
-        enableReadyCheck: true,
-        lazyConnect: false,
+      this.redis = createRedisClient(spec, 'command', {
+        connectionName: 'hope-cache',
+        // TASK-1184 W2e (OD-W7-19) — a short connect timeout: after a Redis restart, a connect
+        // attempt still hanging on ioredis' 10 s default kept stream tickets unreadable until the
+        // STT resume grace ran out (E-4). With 2 s the next attempt starts promptly.
+        overrides: { lazyConnect: false, connectTimeout: CACHE_CONNECT_TIMEOUT_MS },
+      });
+
+      this.redis.on('ready', () => {
+        this.connected = true;
+        this.reconnecting = false;
       });
 
       this.redis.on('connect', () => {
@@ -297,17 +342,20 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
         this.reconnecting = false;
         this.logger.log({
           message: 'Connected to Redis',
-          host: config.host,
-          port: config.port,
+          ...target,
         });
       });
 
+      // TASK-1184 lab E-13 F-E13-8 — an `error` is logged, not treated as a disconnect. A Cluster
+      // client reports trouble it recovers from by itself (a failed slot refresh, a node of a new
+      // Cluster not up yet) as `error` while it stays `ready`, and emits no second `ready`: marking
+      // it disconnected here latched the cache unavailable for the life of the pod (every stream
+      // handshake 1013, every owner read 503). A real drop always emits `close`, handled below.
       this.redis.on('error', (error) => {
         this.logger.error({
           message: 'Redis error',
           error: error.message,
         });
-        this.connected = false;
       });
 
       this.redis.on('close', () => {
@@ -341,11 +389,12 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
         });
       });
     } catch (error) {
+      // W2d — NOT dropped: the client keeps reconnecting, and the `ready` listener above brings the
+      // cache back the moment Redis is up. Dropping it disabled the cache until a restart.
       this.logger.error({
-        message: 'Failed to connect to Redis',
+        message: 'Redis not reachable yet — the cache serves once it connects',
         error: error instanceof Error ? error.message : String(error),
       });
-      this.redis = null;
       this.connected = false;
     }
   }
@@ -390,6 +439,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.get(key);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to get key',
         key,
@@ -397,6 +447,62 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
       });
       return null;
     }
+  }
+
+  /**
+   * TASK-1184 W8 E6 — strict get: an outage throws {@link CacheStoreUnavailableError}, a miss is `null`.
+   */
+  async getStrict(key: string): Promise<string | null> {
+    if (!this.isConnected()) {
+      throw new CacheStoreUnavailableError('not_connected');
+    }
+    try {
+      return await this.redis!.get(key);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Strict read failed — store unavailable',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      if (isRedisCommandTimeout(error)) {
+        this.recycleDeadLink();
+        throw new CacheStoreUnavailableError('command_timeout');
+      }
+      throw new CacheStoreUnavailableError('command_failed');
+    }
+  }
+
+  /**
+   * TASK-1184 W8 F7 — readiness probe: one `PING`, `false` instead of throwing.
+   */
+  async ping(): Promise<boolean> {
+    if (!this.isConnected()) return false;
+    try {
+      await this.redis!.ping();
+      return true;
+    } catch (error) {
+      if (isRedisCommandTimeout(error)) this.recycleDeadLink();
+      return false;
+    }
+  }
+
+  /**
+   * TASK-1184 W8 F7 (OD-W7-45, lab E-8) — a command's deadline elapsed while the client still held a
+   * socket: on a network partition packets are dropped and the socket never closes, so ioredis keeps
+   * reporting `ready` and every later command would wait out its own deadline too. Treat the link as
+   * dead: stop reporting connected (the fail-soft reads short-circuit, the stream-ticket store probe
+   * answers "unavailable" → WS 1013, strict reads fail fast) and drop the socket so ioredis' own
+   * reconnect (2 s connect timeout, capped backoff) takes over; its `ready` restores the cache.
+   */
+  /** Fail-soft paths swallow the error, but a timed-out command still means the link is dead. */
+  private noteCommandError(error: unknown): void {
+    if (isRedisCommandTimeout(error)) this.recycleDeadLink();
+  }
+
+  private recycleDeadLink(): void {
+    if (!this.redis || !this.connected) return;
+    this.connected = false;
+    this.logger.warn({ message: 'Redis command timed out — treating the link as dead and reconnecting' });
+    this.redis.disconnect(true);
   }
 
   /**
@@ -414,6 +520,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
         await this.redis!.set(key, value);
       }
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to set key',
         key,
@@ -434,6 +541,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       await this.redis!.setex(key, ttlSeconds, value);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to setex key',
         key,
@@ -454,6 +562,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       await this.redis!.del(key);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to delete key',
         key,
@@ -471,8 +580,18 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     }
 
     try {
-      await this.redis!.del(...keys);
+      // TASK-1184 W5b — one DEL per Cluster slot: a single DEL over keys in two slots is a
+      // CROSSSLOT error on a Cluster (and is refused client-side by the factory guard).
+      const bySlot = new Map<number, string[]>();
+      for (const key of keys) {
+        const slot = keyHashSlot(key);
+        const group = bySlot.get(slot);
+        if (group) group.push(key);
+        else bySlot.set(slot, [key]);
+      }
+      await Promise.all([...bySlot.values()].map((group) => this.redis!.del(...group)));
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to delete keys',
         keyCount: keys.length,
@@ -492,8 +611,9 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     }
 
     try {
-      return await this.redis!.keys(pattern);
+      return await scanKeys(this.redis! as unknown as ScanCapable, pattern);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to find keys with pattern',
         pattern,
@@ -509,28 +629,19 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
    * Walks the keyspace via the cursor protocol until cursor wraps to
    * `'0'`. Returns the union of all matched keys, de-duplicated by Redis
    * server semantics (SCAN may return the same key in multiple
-   * iterations across rehashes — we accept the upstream behaviour
-   * without further dedupe to keep the implementation surface tiny).
+   * iterations across rehashes; the result is de-duplicated). On a
+   * Cluster every master is walked (TASK-1184 W5b).
    */
   async scan(pattern: string, options?: { count?: number }): Promise<string[]> {
     if (!this.isConnected()) {
       return [];
     }
 
-    const count = options?.count ?? 200;
-    const matches: string[] = [];
-    let cursor = '0';
-
     try {
-      do {
-        const [next, keys] = await this.redis!.scan(cursor, 'MATCH', pattern, 'COUNT', count);
-        cursor = next;
-        if (keys.length > 0) {
-          matches.push(...keys);
-        }
-      } while (cursor !== '0');
-      return matches;
+      // TASK-1184 W5b — on a Cluster the cursor walk runs on EVERY master (W1 `scanKeys`).
+      return await scanKeys(this.redis! as unknown as ScanCapable, pattern, { count: options?.count ?? 200 });
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to scan keys with pattern',
         pattern,
@@ -552,6 +663,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
       const result = await this.redis!.exists(key);
       return result === 1;
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to check existence of key',
         key,
@@ -572,6 +684,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       await this.redis!.publish(channel, message);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to publish to channel',
         channel,
@@ -594,6 +707,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.lpush(key, value);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to lpush to list',
         key,
@@ -617,6 +731,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.rpush(key, value);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to rpush to list',
         key,
@@ -640,6 +755,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.incr(key);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to increment key',
         key,
@@ -663,6 +779,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
       const result = await this.redis!.expire(key, ttlSeconds);
       return result === 1;
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to set expiry on key',
         key,
@@ -691,6 +808,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
       // the public surface we expose to consumers.
       return await this.redis!.eval(script, numKeys, ...(args as never[]));
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to eval Lua script',
         scriptPrefix: script.slice(0, 60),
@@ -715,6 +833,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       await this.redis!.hset(key, field, value);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to hset in hash',
         key,
@@ -735,6 +854,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.llen(key);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to llen list',
         key,
@@ -755,6 +875,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.lrange(key, start, stop);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to lrange list',
         key,
@@ -778,6 +899,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.hmget(key, ...fields);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to hmget from hash',
         key,
@@ -802,6 +924,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.sadd(key, member);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to sadd to set',
         key,
@@ -822,6 +945,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.srem(key, member);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to srem from set',
         key,
@@ -842,6 +966,7 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
     try {
       return await this.redis!.smembers(key);
     } catch (error) {
+      this.noteCommandError(error);
       this.logger.error({
         message: 'Failed to read set members',
         key,

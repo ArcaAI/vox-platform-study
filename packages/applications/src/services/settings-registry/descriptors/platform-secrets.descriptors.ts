@@ -217,6 +217,12 @@ export const PLATFORM_SECRET_SETTINGS: SettingDescriptor[] = [
     'Redis AUTH password. Resolved through SecretsService and layered over the env value by `ConfigService.applySecretOverrides`.',
     'Data Plane',
   ),
+  platformSecret(
+    'redis.sentinelPass',
+    'Redis Sentinel password',
+    'AUTH password of the Redis Sentinels (`REDIS_MODE=sentinel` only; unset when the Sentinels have no password). Same secret path as `redis.pass`: SecretsService over the env value in the gateway, host env / Vault Agent file in the Python services (TASK-1184 W1).',
+    'Data Plane',
+  ),
   platformSecret('mqtt.pass', 'MQTT password', 'MQTT broker password, consumed by `MqttService` via `ConfigService`.', 'Data Plane'),
   platformSecret(
     'minio.accessKey',

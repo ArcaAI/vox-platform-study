@@ -124,6 +124,86 @@ describe('classifyDownstreamFailure — classify by CAUSE, never by what the cli
   });
 });
 
+// TASK-1184 E-17 Q3 (lab, 2026-11-25): during a Valkey SIGKILL, 12 creates per run reached the
+// client as 500 INTERNAL.UNEXPECTED. The gateway logged two ioredis shapes, neither with an errno:
+// a bare `Error('Command timed out')` (Command.js) and `MaxRetriesPerRequestError`. A store that
+// is down or full is a retryable outage, so both — plus a closed connection and an OOM reply
+// (E-5, `noeviction` store full) — must take the 503 + Retry-After path.
+describe('classifyDownstreamFailure — the Redis/Valkey store is a dependency too', () => {
+  function namedError(name: string, message: string) {
+    const e = new Error(message);
+    e.name = name;
+    return e;
+  }
+
+  it('classifies an ioredis command timeout as transport → 503', () => {
+    const err = new Error('Command timed out');
+    expect(classifyDownstreamFailure(err)).toBe('transport');
+    expect(downstreamStatusFor('transport')).toBe(HttpStatus.SERVICE_UNAVAILABLE);
+  });
+
+  it('classifies MaxRetriesPerRequestError as transport', () => {
+    const err = namedError(
+      'MaxRetriesPerRequestError',
+      'Reached the max retries per request limit (which is 3). Refer to "maxRetriesPerRequest" option for details.',
+    );
+    expect(classifyDownstreamFailure(err)).toBe('transport');
+  });
+
+  it('classifies a closed ioredis connection as transport', () => {
+    expect(classifyDownstreamFailure(new Error('Connection is closed.'))).toBe('transport');
+  });
+
+  it('classifies an OOM reply from a full store as transport', () => {
+    const err = namedError('ReplyError', "OOM command not allowed when used memory > 'maxmemory'.");
+    expect(classifyDownstreamFailure(err)).toBe('transport');
+  });
+
+  it('finds the store failure through a cause chain', () => {
+    const err = new Error('rate limiter failed', { cause: new Error('Command timed out') });
+    expect(classifyDownstreamFailure(err)).toBe('transport');
+  });
+
+  it('leaves a Redis reply that is a real bug alone (not an outage)', () => {
+    expect(classifyDownstreamFailure(namedError('ReplyError', 'WRONGTYPE Operation against a key holding the wrong kind of value'))).toBeNull();
+    expect(classifyDownstreamFailure(namedError('ReplyError', "ERR unknown command 'FOO'"))).toBeNull();
+  });
+});
+
+// TASK-1184 E-2b p4-300: one gateway pod at 300 streams saturated its event loop and the Postgres
+// pool could not hand out a connection in time. pg-pool's `timeout exceeded when trying to connect`
+// reached the client as 500 INTERNAL.UNEXPECTED (2 session creates). An exhausted or unreachable
+// database is a retryable dependency outage, exactly like the store.
+describe('classifyDownstreamFailure — the database pool is a dependency too', () => {
+  it('classifies a pg-pool connect timeout as transport → 503', () => {
+    expect(classifyDownstreamFailure(new Error('timeout exceeded when trying to connect'))).toBe('transport');
+  });
+
+  it('classifies a pg connection timeout and an unexpected termination as transport', () => {
+    expect(classifyDownstreamFailure(new Error('Connection terminated due to connection timeout'))).toBe('transport');
+    expect(classifyDownstreamFailure(new Error('Connection terminated unexpectedly'))).toBe('transport');
+  });
+
+  // TASK-1184 W12 (F-E14-9, lab E-14 r3 03:48:25Z): during a Postgres primary VM stop, one
+  // `POST admin/consultation-context-schemas` hung on a socket to the stopped primary until pg's
+  // client-side `query_timeout` fired (30 s), and the bare `Error('Query read timeout')` reached the
+  // client as 500 INTERNAL.UNEXPECTED while the other 34 failed creates were 503.
+  it('classifies a pg query_timeout (the database did not answer in time) as transport', () => {
+    expect(classifyDownstreamFailure(new Error('Query read timeout'))).toBe('transport');
+    expect(classifyDownstreamFailure(new Error('Query read timeout in user code'))).toBeNull();
+  });
+
+  it('finds the pool failure through a cause chain (driver adapter wrapping)', () => {
+    const err = new Error('query failed', { cause: new Error('timeout exceeded when trying to connect') });
+    expect(classifyDownstreamFailure(err)).toBe('transport');
+  });
+
+  it('leaves a genuine SQL error alone', () => {
+    expect(classifyDownstreamFailure(new Error('relation "core.foo" does not exist'))).toBeNull();
+    expect(classifyDownstreamFailure(new Error('query timeout exceeded when trying to connect to nothing'))).toBeNull();
+  });
+});
+
 describe('containsTopology — the predicate every client-facing body is held to', () => {
   it.each([
     'connect ECONNREFUSED 127.0.0.1:8862',

@@ -44,6 +44,11 @@ export interface NlpClassifyUsageParams {
   inferenceMs?: number | null;
   /** The device `apps/nlp` reported. It DECIDES the unit, so an unrecognised value records none. */
   device?: ComputeDevice | null;
+  /** TASK-1188 J6 — `AiModel.deploymentKind` of the elected row. Omitted ⇒ `SELF_HOSTED` (in-process weights). */
+  deployment?: AiDeploymentKind | null;
+  /** TASK-1188 H1 — the gateway ↔ nlp hop bodies (EGRESS sent, INGRESS received), `byteSource: app`. Omitted ⇒ no byte rows. */
+  hopRequestBytes?: number | null;
+  hopResponseBytes?: number | null;
 }
 
 /**
@@ -70,7 +75,7 @@ export function buildNlpClassifyUsage(params: NlpClassifyUsageParams): UsageEven
       // `AiModel` seed files these catalogue rows under the same provider.
       provider: 'built-in',
       model: params.model,
-      deployment: AiDeploymentKind.SELF_HOSTED,
+      deployment: params.deployment ?? AiDeploymentKind.SELF_HOSTED,
       doctorId: params.doctorId ?? null,
       requestId: params.requestId,
     },
@@ -79,7 +84,13 @@ export function buildNlpClassifyUsage(params: NlpClassifyUsageParams): UsageEven
 
   // This function BUILDS the batch, so this function appends (compute-units.ts's rule). A
   // SELF_HOSTED + INTERNAL row can never split a cost basis, so `platformBatch` is unreachable
-  // here; bytes are not applicable, because no vendor is called.
-  const { batch: augmented } = appendComputeAndByteUnits(batch, { device: params.device, totalMs: params.inferenceMs });
+  // here. No vendor is called; the bytes (TASK-1188) are the gateway ↔ nlp hop, when measured.
+  const { batch: augmented } = appendComputeAndByteUnits(batch, {
+    device: params.device,
+    totalMs: params.inferenceMs,
+    requestBytes: params.hopRequestBytes,
+    responseBytes: params.hopResponseBytes,
+    byteSource: 'app',
+  });
   return augmented.units.length > 0 ? augmented : null;
 }

@@ -1,6 +1,6 @@
 """The async task/event envelope.
 
-Normative prose + rationale: ``docs/programs/agentic-workflow-platform/
+Normative prose + rationale: ``docs/architecture/agentic-workflow-platform/
 async-contract.md Normative machine artifact:
 ``packages/async-contract/schema/async-envelope.v1.json`` (draft 2020-12).
 

@@ -1,5 +1,7 @@
 # Research Report: Whisper ONNX Runtime Best Practices for Apple Silicon
 
+> Status: historical research; the browser SDK no longer runs in-browser models (SDK 4.0.0), ASR is server-side. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-02-08  
 **Researcher**: AI Assistant  
 **Topic**: Whisper ONNX Runtime optimization for Apple Silicon (M-series) devices

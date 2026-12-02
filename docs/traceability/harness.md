@@ -9,6 +9,8 @@ legacy matrix rows **19**, **20**, **21**, **22**, **23**, and the agentic-loop 
 observability (row 34d's trajectory half) is migrated in
 [`ai-models-providers.md`](./ai-models-providers.md) (M7) and cross-referenced here.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f
+
 Route paths are relative to the global prefix `/api/v1`. Test shorthand is defined in
 [`index.md`](./index.md#test-location-shorthand). `—` means verified-absent.
 
@@ -41,7 +43,7 @@ service-token routes and streams progress/assurance to the browser over SSE.
 | Console | `apps/admin-console` feature `harness-ops` (`harness-workflows-screen`, `harness-observability-screen`); routes `/harness/workflows`, `/harness/observability` (tier 30–49, tenant-scoped). Policy editing surfaces in `harness-policy` (`harness-policy-screen`), route `/harness/policy` |
 | Tests | unit(app): `harness-policy/__tests__/*`, `harness-observability/__tests__/*`, `harness-audit/__tests__/*`; unit(console): `harness-ops/components/__tests__/{harness-workflows-screen,harness-observability-screen}.test.tsx`, `harness-ops/api/__tests__/harness-ops-api.test.ts`, `harness-policy/components/__tests__/harness-policy-screen.test.tsx`, `harness-policy/api/__tests__/harness-policy-api.test.ts`; e2e: `super-admin-ops-surfaces.spec.ts` (partial); py(hrn) |
 
-### H3 — Realtime pipeline-policy cascade — legacy row 21 — RETIRED (TASK-882)
+### H3 — Realtime pipeline-policy cascade — legacy row 21 — RETIRED ([TASK-882](../archive/TASK-882-Pipeline-Workflow-Harness-Repoints/README.md))
 
 `PipelinePolicy` / `PipelinePolicyChange`, the `pipeline-policy-admin` gateway module, the
 `pipeline-policy` service and the `admin/harness/pipeline-policy` routes no longer exist. The realtime
@@ -107,5 +109,3 @@ engine kill-switch (rule 13: `/agentic-policy` owns `harness/policy/global` +
 - **Agent-trajectory observability is NOT duplicated here.** The `AgentTrajectoryStep` model, `admin/agent-trajectory/*` routes, and AI-operations console screens are migrated in [`ai-models-providers.md`](./ai-models-providers.md) (M7); this file records only the MCP half of legacy row 34d.
 - **Harness e2e is partial.** H2 leans on `task-403`/`task-406` (marked partial in the legacy matrix) plus unit + py(hrn) coverage; there is no full workflow-ops e2e beyond the gate + progress specs. Harness CI (`test-harness`) is hermetic (Temporal/LLM/reranker stubbed) — it is not evidence of live-infra behavior.
 - **The admin router mounts under `/api/v1/internal/harness`, not `/api/v1/admin/harness`.** The gateway `admin/harness/workflows*` routes proxy to the harness service's `internal/harness/workflows*` — the browser-facing path is the gateway one.
-
-Last verified: 2026-07-22

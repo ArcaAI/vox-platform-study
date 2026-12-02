@@ -25,8 +25,9 @@ const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
 import { ServiceHealthMonitoringService } from '../serviceHealthMonitoring.service';
+import { standaloneRedisSpec } from '../../redis/connection/redis-connection-spec';
 
-const config = { getRedisConfig: vi.fn().mockReturnValue({ host: 'localhost', port: 6379, password: undefined }) };
+const config = { getRedisConnectionSpec: vi.fn().mockReturnValue(standaloneRedisSpec({ host: 'localhost', port: 6379, password: undefined })) };
 
 /** The stored record for one service key, parsed from its LPUSH payload. */
 function storedFor(key: string): Record<string, unknown> {

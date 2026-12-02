@@ -501,23 +501,22 @@ async def resolve_atomic_fact_model_path(
     effective_config_client: Any | None,
     *,
     env_path: str | None,
-    config: ModelSourceConfig,
 ) -> str | None:
-    """Resolve the MiniCheck GGUF path: control plane first, env second.
+    """Resolve the MiniCheck GGUF path: the published models-bucket path first, env second.
 
-    Precedence: `modelWeights[<slug>].localPath` (effective-config
-    client, cached + fail-safe) -> a resolvable `file://` / `s3://` `sourceUri`
-    -> `HARNESS_ATOMIC_FACT_MODEL_PATH`.
+    Precedence: `modelWeights[<slug>].localPath` (effective-config client, cached +
+    fail-safe) -> `HARNESS_ATOMIC_FACT_MODEL_PATH`.
 
-    Harness holds NO database handle, so the control plane is the only
-    registry lane. Until the control plane populates `modelWeights` for this
-    slug, every deployment takes the env branch — an "env-first" posture,
-    flipped by one key appearing in the response.
+    TASK-1188 P2-OD-6: the harness reads weights from the models bucket mount
+    (`/mnt/models-bucket`, the published row's `localPath`) and NEVER downloads at runtime.
+    So `resolve_model_dir` is deliberately not called here: an entry that carries only a
+    `sourceUri` (`hf:`, `s3://`, `file://`) is not published to the bucket and is refused by
+    name, and a published `localPath` that is missing from the mount is an error too. Both
+    raise :class:`ModelSourceError` rather than falling back to env, so the atomic-fact sensor
+    degrades with the reason instead of silently running on other weights.
 
-    `allow_network=False`: an activity must not stall on a multi-GB hub download,
-    so an `hf:`-only entry degrades to env rather than pulling. Every failure
-    mode degrades to `env_path`; returning None leaves the caller on the
-    deterministic entailer, which is the unchanged safe floor.
+    No client, an unreachable control plane, or no entry for this slug is "no opinion", and
+    keeps the bootstrap `env_path` (None leaves the caller on the deterministic entailer).
     """
     if effective_config_client is None:
         return env_path
@@ -544,21 +543,16 @@ async def resolve_atomic_fact_model_path(
     if not isinstance(entry, dict) or not entry:
         return env_path
 
-    identity = ModelWeightIdentity(
-        slug=ATOMIC_FACT_MODEL_SLUG,
-        source_uri=entry.get("sourceUri") or "",
-        local_path=entry.get("localPath"),
-        checksum=entry.get("checksum"),
-    )
-
-    try:
-        return str(await resolve_model_dir(identity, config=config, allow_network=False))
-    except ModelSourceError as exc:
-        logger.warning(
-            "harness.model_source.unresolved",
-            slug=identity.slug,
-            source_uri=identity.source_uri,
-            error=str(exc),
-            detail="falling back to the bootstrap env path",
+    local_path = entry.get("localPath")
+    if not local_path:
+        raise ModelSourceError(
+            f"Model '{ATOMIC_FACT_MODEL_SLUG}' is not published to the models bucket (no "
+            f"localPath; sourceUri={entry.get('sourceUri')!r}). The harness never downloads "
+            f"weights at runtime: publish the model to the bucket."
         )
-        return env_path
+    if not Path(local_path).exists():
+        raise ModelSourceError(
+            f"Model '{ATOMIC_FACT_MODEL_SLUG}' is published at {local_path!r}, but that path "
+            f"is not on this host's models-bucket mount."
+        )
+    return str(local_path)

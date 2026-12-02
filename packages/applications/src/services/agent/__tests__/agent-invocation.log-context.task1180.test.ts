@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedAgent } from '@arcaai/types';
 import { readAmbientContext } from '../../baseServices/logging/ambient-context';
 import { AgentInvocationService } from '../agent-invocation.service';
+import { admittingTextResolver } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
 const post = vi.fn();
@@ -18,7 +19,7 @@ const enrichment = {
   applyGuardrailDecision: vi.fn((body: Record<string, unknown>) => body),
 } as never;
 
-const service = () => new AgentInvocationService(httpService, configService, enrichment);
+const service = () => new AgentInvocationService(httpService, configService, enrichment, undefined, undefined, undefined, undefined, undefined, admittingTextResolver() as never);
 
 const textAgent = {
   agentId: 'a2',

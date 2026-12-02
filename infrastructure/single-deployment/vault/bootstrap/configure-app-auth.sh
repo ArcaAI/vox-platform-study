@@ -9,6 +9,7 @@
 #   - transit/ + hope-globalsetting key (GlobalSetting rows) + hope-phi key (PHI fields)
 #     + hope-temporal key (Temporal payload encryption, TASK-1108)
 #   - hope-harness policy + role (datakey/decrypt on hope-temporal only; TASK-1108)
+#   - hope-stt policy + role (same grant, for the batch-STT Temporal worker; TASK-1184 W5)
 #   - approle auth + hope-app policy + hope-app role
 #   - k8s Secret <APP_NS>/hope-vault-approle  data: role_id, wrapped_secret_id
 #     (mount as files in the API Deployment; see ../README.md "Wiring the app")
@@ -112,6 +113,28 @@ path \"auth/token/lookup-self\" { capabilities = [\"read\"] }
 ' | vault policy write ${HARNESS_ROLE} -"
 vex "vault write auth/approle/role/${HARNESS_ROLE} \
   token_policies=${HARNESS_ROLE} \
+  token_ttl=${TOKEN_TTL} \
+  token_max_ttl=${TOKEN_MAX_TTL} \
+  token_num_uses=0 \
+  secret_id_ttl=${SECRET_ID_TTL} \
+  secret_id_num_uses=1 \
+  token_renewable=true"
+
+# --- hope-stt AppRole (TASK-1184 W5) ---------------------------------------------
+# The batch-STT Temporal worker's OWN role, same grant as hope-harness (datakey/decrypt on
+# transit/hope-temporal only). Same policy as infrastructure/docker/configs/vault/policies/
+# hope-stt.hcl. Delivering STT_VAULT_ROLE_ID / STT_VAULT_WRAPPED_SECRET_ID to the worker pod
+# is the deployment repo's job.
+STT_ROLE="${STT_APP_ROLE:-hope-stt}"
+log "writing ${STT_ROLE} policy + approle role"
+vex "printf '%s' '
+path \"transit/datakey/wrapped/hope-temporal\" { capabilities = [\"update\"] }
+path \"transit/decrypt/hope-temporal\" { capabilities = [\"update\"] }
+path \"auth/token/renew-self\" { capabilities = [\"update\"] }
+path \"auth/token/lookup-self\" { capabilities = [\"read\"] }
+' | vault policy write ${STT_ROLE} -"
+vex "vault write auth/approle/role/${STT_ROLE} \
+  token_policies=${STT_ROLE} \
   token_ttl=${TOKEN_TTL} \
   token_max_ttl=${TOKEN_MAX_TTL} \
   token_num_uses=0 \

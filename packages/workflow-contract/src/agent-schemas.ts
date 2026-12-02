@@ -264,8 +264,9 @@ function fallbackProperty(task: AgentTask): NodeConfigSchema {
 /**
  * TASK-1183 — a note-writing agent's opinion on its note's fact ledger and inline citations.
  * Each switch is three-valued: `on` / `off` decide, `inherit` (or absent) defers to the next
- * layer. Order (OD-1, OD-4): governing workflow → THIS agent → tenant → SYSTEM → on. Read only on
- * the consultation's finalizer (the `core.agent` node at `execution.cadence: onEnd`, OD-2).
+ * layer. Order (OD-1, OD-4): governing workflow → THIS agent → tenant → SYSTEM → on. Read from every
+ * `core.agent` of the governing workflow, any `off` winning (OD-6, 2026-11-24, replaces OD-2's
+ * finalizer-only rule); a `follow-active` step reads the agent's active version (OD-7).
  */
 export type AgentNoteSwitch = 'on' | 'off' | 'inherit';
 
@@ -290,7 +291,7 @@ const NOTE_OUTPUT_PROPERTY: NodeConfigSchema = Object.freeze({
       'TASK-1183 — keep inline source citations such as [S9 E1] in the stored note. `off` removes them when the note is stored; the checks still run on the cited draft. `inherit` defers to the tenant / platform setting.',
     ),
   }),
-  description: 'TASK-1183 — note output switches, read only when this agent writes the consultation note (its `onEnd` step).',
+  description: 'TASK-1183 — note output switches, read for every consultation whose governing workflow uses this agent; an `off` on any of the workflow`s agents wins.',
 });
 
 /** The `parameters.note` block, tolerant: anything unreadable is `inherit` (the schema refuses bad shapes on write). */

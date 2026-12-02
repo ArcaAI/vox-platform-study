@@ -10,6 +10,7 @@ import { runJobInContext } from '../../baseServices/observability/job-context';
 import { QUEUE_CONCURRENCY } from '../../baseServices/redis/queue-concurrency';
 import type { CheckpointRestoreJob } from '../contracts';
 import { CheckpointRestoreRunner } from './restore.runner';
+import { bullmqQueuePrefix } from '../../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * Restore queue. Deliberately NOT postponed while the tenant is locked — the restore holds that
@@ -18,7 +19,10 @@ import { CheckpointRestoreRunner } from './restore.runner';
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-@Processor(JobQueue.TenantCheckpointRestore, { concurrency: QUEUE_CONCURRENCY[JobQueue.TenantCheckpointRestore] })
+@Processor(JobQueue.TenantCheckpointRestore, {
+  prefix: bullmqQueuePrefix(JobQueue.TenantCheckpointRestore),
+  concurrency: QUEUE_CONCURRENCY[JobQueue.TenantCheckpointRestore],
+})
 export class CheckpointRestoreProcessor extends WorkerHost {
   private readonly logger = new Logger(CheckpointRestoreProcessor.name);
 

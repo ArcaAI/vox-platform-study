@@ -1,0 +1,48 @@
+# TASK-1184 E-1 lab instance: pool asr on lab-gpu-2 (its only card, CUDA index 0). See ../kustomization.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../../vllm-pool
+components:
+  - ../../../../components/vllm-instance
+nameSuffix: -asr-gpu1
+labels:
+  - pairs:
+      vllm.hope/pool: asr
+      vllm.hope/gpu: "1"
+    includeSelectors: true
+patches:
+  - target: { kind: Deployment, name: hope-vllm }
+    patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: hope-vllm
+      spec:
+        replicas: 1
+        template:
+          spec:
+            nodeSelector:
+              kubernetes.io/hostname: lab-gpu-2
+            tolerations:
+              - { key: nvidia.com/gpu, operator: Equal, value: present, effect: NoSchedule }
+            initContainers:
+              - { name: s3fs, $patch: delete }
+              - { name: await-models-bucket, $patch: delete }
+            volumes:
+              - name: lab-hf
+                hostPath: { path: /mnt/medish/huggingface, type: Directory }
+              # the models bucket IS the cached snapshots directory (read-only): the row's bucketPrefix is `<sha>/`
+              - name: models-bucket
+                emptyDir: null
+                hostPath: { path: /mnt/medish/huggingface/hub/models--openai--whisper-large-v3-turbo/snapshots, type: Directory }
+            containers:
+              - name: vllm
+                env:
+                  - { name: VLLM_POOL, value: asr }
+                  - { name: CUDA_VISIBLE_DEVICES, value: "0" }
+                  - { name: HF_HOME, value: /mnt/medish/huggingface }
+                  - { name: HF_HUB_OFFLINE, value: "1" }
+                  - { name: TRANSFORMERS_OFFLINE, value: "1" }
+                volumeMounts:
+                  - { name: lab-hf, mountPath: /mnt/medish/huggingface, readOnly: true }

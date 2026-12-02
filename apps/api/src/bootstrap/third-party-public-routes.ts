@@ -22,6 +22,7 @@
  * present before the walk runs.
  */
 
+import { SkipThrottle } from '@nestjs/throttler';
 import { PrometheusController } from '@willsoto/nestjs-prometheus';
 import { SKIP_AUTH_KEY } from '@arcaai/applications';
 
@@ -31,3 +32,13 @@ import { SKIP_AUTH_KEY } from '@arcaai/applications';
 // `APP_GUARD`, so this metadata is what exempts the route from the auth
 // requirement, mirroring `@Public()` at the source.
 Reflect.defineMetadata(SKIP_AUTH_KEY, true, PrometheusController.prototype.index);
+
+// TASK-1184 E-9 r2 (2026-11-24) — and from the `default` throttler tier, like the kubelet probes in
+// `health.controller.ts`. Under load the gateway answered its own scrapes 429 (150/60 s) for 16 min,
+// so Prometheus marked every pod down and KEDA lost the session trigger. A scrape reports on THIS
+// process; it must never be refused by shared, remotely-exhaustible throttle state.
+SkipThrottle()(
+  PrometheusController.prototype,
+  'index',
+  Object.getOwnPropertyDescriptor(PrometheusController.prototype, 'index') as PropertyDescriptor,
+);

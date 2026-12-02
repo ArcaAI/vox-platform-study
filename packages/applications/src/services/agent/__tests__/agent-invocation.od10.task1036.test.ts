@@ -10,6 +10,7 @@ import type { ResolvedAgent } from '@arcaai/types';
 import { AGENT_IO_DEFAULTS } from '@arcaai/workflow-contract';
 import { AgentInvocationService } from '../agent-invocation.service';
 import { withPlatformRules, readByModel } from './compose-expectations';
+import { admittingTextResolver } from '../../ai-model/__tests__/permissive-model-gate';
 
 // TASK-1047 FC-1 — placeholders are POINTERS in the system message and their values data blocks; the
 // rendering assertions below read the system as the model does (`readByModel`).
@@ -23,7 +24,7 @@ const enrichment = {
   applyTenantProviderOverrides: vi.fn().mockResolvedValue(undefined),
   applyGuardrailDecision: vi.fn((body: Record<string, unknown>) => body),
 } as never;
-const service = () => new AgentInvocationService(httpService, configService, enrichment);
+const service = () => new AgentInvocationService(httpService, configService, enrichment, undefined, undefined, undefined, undefined, undefined, admittingTextResolver() as never);
 
 function agent(variables: Array<Record<string, unknown>>): ResolvedAgent {
   const content = 'Tone: {{tone}}.';

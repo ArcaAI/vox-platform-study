@@ -28,7 +28,9 @@ class TestFormatMap:
     def test_mapped_names_are_registered_specs(self):
         from stt.processors import get_registry
 
-        assert set(ASR_FORMAT_TO_NAME.values()) <= set(get_registry().names("asr"))
+        # TASK-1184: `synthetic` is registered only when STT_SYNTHETIC_ASR is set at import, so
+        # `/health` never advertises a test engine on a production pod. Nothing else is exempt.
+        assert set(ASR_FORMAT_TO_NAME.values()) - {"synthetic"} <= set(get_registry().names("asr"))
 
 
 class TestResolve:

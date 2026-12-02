@@ -307,12 +307,16 @@ async def _check_redis() -> ComponentHealth:
     from stt.streaming._runtime import get_redis_client
 
     start = time.monotonic()
-    owned_client: aioredis.Redis | None = None
+    owned_client: aioredis.Redis | aioredis.RedisCluster | None = None
     try:
         client = get_redis_client()
         if client is None:
-            owned_client = aioredis.from_url(
-                settings.redis_url,
+            from hope_env.redis_connection import create_redis, redis_spec_from_env
+
+            # TASK-1184 W1 — the `command` role of the shared connection spec.
+            owned_client = create_redis(
+                redis_spec_from_env(settings.redis_url),
+                "command",
                 socket_connect_timeout=2,
                 socket_timeout=2,
             )

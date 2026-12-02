@@ -239,8 +239,10 @@ describe('ConsultationLifecycleService — start', () => {
     const [script, numKeys, ...args] = h.cache.eval.mock.calls[0];
     expect(script).toContain('PUBLISH');
     expect(script).toContain('LTRIM');
-    // TASK-1143 — the same script also writes the tenant live stream's buffer and counter.
-    expect(numKeys).toBe(4);
+    // TASK-1184 W5b — the consultation script holds the consultation's two keys only (one Cluster
+    // slot); the tenant live stream (TASK-1143) is written by a second script on its own slot.
+    expect(numKeys).toBe(2);
+    expect(h.cache.eval.mock.calls[1][1]).toBe(2);
     expect(args).toContain(lifecycleChannel(ID));
     expect(args).toContain(-LIFECYCLE_REPLAY_SIZE);
     const frame = JSON.parse(String(args.find((a) => typeof a === 'string' && a.startsWith('{'))));

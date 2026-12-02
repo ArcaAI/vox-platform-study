@@ -1,10 +1,12 @@
 # @arcaai/room — browser audio capture foundation
 
-`packages/room`, npm package `@arcaai/room` (version 4.0.x). Browser microphone capture (`Room`,
+`packages/room`, npm package `@arcaai/room` (version 5.2.0, lockstep with the SDK family). Browser microphone capture (`Room`,
 `AudioTrack`), a shared `AudioContext` manager, a chainable processor pipeline, and React
 hooks/components on top. Any Web Audio stage attaches through the `BaseProcessor` /
 `TrackProcessor` contract defined here. Runtime dependency: `eventemitter3`. Peer dependency:
 `react` `^18.3.0 || ^19.0.4`.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
 
 Consumed by `@arcaai/vox` (`packages/agentic-sdk-v2`), whose `TranscriptionPipeline` wires room
 tracks into the backend streaming STT transport, and by `@arcaai/stt` (PCM capture helpers + that
@@ -154,6 +156,10 @@ Agents, selected by `agentSlug` or by the gateway — never by the browser. Nati
 - React Server Components: the package ships a `react-server` exports-condition stub, so
   importing it in an RSC context fails loudly instead of executing browser code. All real entry
   points carry `"use client"`.
+
+## Used by
+
+`@arcaai/vox`, `@arcaai/stt`, `apps/admin-console`.
 
 ## Related
 

@@ -274,3 +274,77 @@ describe(`${STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY} (TASK-1048 OD-2
     });
   });
 });
+
+/**
+ * TASK-1184 W8 (owner decision OD-W7-24a) — the session lease rides the worker heartbeat: TTL 15 s,
+ * renewed every 5 s, and the TTL must stay at least 3 × the interval (one late beat must never
+ * lapse a healthy worker's leases). A descriptor validates one value, so each knob refuses what is
+ * wrong on its own; apps/stt raises a TTL below 3 × the interval at start (the cross-field half).
+ */
+describe('TASK-1184 W8 — heartbeat, lease and sweep knobs', () => {
+  const byKey = (key: string) => STT_RUNTIME_PULL_SETTINGS.find((d) => d.key === key);
+
+  it('defaults the lease TTL to 15 s and the renew interval to 5 s', () => {
+    const ttl = byKey('stt.streaming.workerHeartbeatTtlS')?.default;
+    const interval = byKey('stt.streaming.workerHeartbeatS')?.default;
+    expect(ttl).toBe(15);
+    expect(interval).toBe(5);
+    expect(ttl as number).toBeGreaterThanOrEqual(3 * (interval as number));
+  });
+
+  it('declares the maintenance-loop interval on the stt pull route', () => {
+    const sweep = byKey('stt.streaming.orphanSweepIntervalS');
+    expect(sweep?.default).toBe(10);
+    expect(sweep?.consumedBy).toEqual(['stt']);
+  });
+
+  it('refuses a non-positive or fractional interval, and a TTL below 3 × the smallest interval', () => {
+    const interval = byKey('stt.streaming.workerHeartbeatS');
+    const ttl = byKey('stt.streaming.workerHeartbeatTtlS');
+    const sweep = byKey('stt.streaming.orphanSweepIntervalS');
+    for (const bad of [0, -1, 1.5, '5']) {
+      expect(interval?.validate?.(bad), String(bad)).toBeTruthy();
+      expect(sweep?.validate?.(bad), String(bad)).toBeTruthy();
+    }
+    expect(ttl?.validate?.(2)).toBeTruthy();
+    expect(interval?.validate?.(5)).toBeFalsy();
+    expect(ttl?.validate?.(15)).toBeFalsy();
+    expect(sweep?.validate?.(10)).toBeFalsy();
+  });
+});
+
+/** TASK-1184 W8 A6 (#74) — how long an orphan that cannot be rebuilt is retried. */
+describe('TASK-1184 W8 A6 — orphan rebuild bound and back-off cap', () => {
+  const byKey = (key: string) => STT_RUNTIME_PULL_SETTINGS.find((d) => d.key === key);
+
+  it('defaults to 5 attempts and a 300 s cap, open to default, on the stt pull route', () => {
+    for (const [key, value] of [
+      ['stt.streaming.recoveryMaxAttempts', 5],
+      ['stt.streaming.recoveryBackoffCapS', 300],
+    ] as const) {
+      const knob = byKey(key);
+      expect(knob?.default, key).toBe(value);
+      expect(knob?.tier, key).toBe('global-kv');
+      expect(knob?.failMode, key).toBe('open-to-default');
+      expect(knob?.consumedBy, key).toEqual(['stt']);
+    }
+  });
+
+  it('declares the recovery full-scan interval (W8 A7): 600 s, 60 s to 24 h', () => {
+    const scan = byKey('stt.streaming.recoveryFullScanIntervalS');
+    expect(scan?.default).toBe(600);
+    expect(scan?.failMode).toBe('open-to-default');
+    expect(scan?.consumedBy).toEqual(['stt']);
+    for (const bad of [59, 86401, 600.5, '600']) expect(scan?.validate?.(bad), String(bad)).toBeTruthy();
+    expect(scan?.validate?.(600)).toBeFalsy();
+  });
+
+  it('refuses values outside their bounds', () => {
+    const attempts = byKey('stt.streaming.recoveryMaxAttempts');
+    const cap = byKey('stt.streaming.recoveryBackoffCapS');
+    for (const bad of [0, 51, 2.5, '5']) expect(attempts?.validate?.(bad), String(bad)).toBeTruthy();
+    for (const bad of [9, 3601, 30.5, '300']) expect(cap?.validate?.(bad), String(bad)).toBeTruthy();
+    expect(attempts?.validate?.(5)).toBeFalsy();
+    expect(cap?.validate?.(300)).toBeFalsy();
+  });
+});

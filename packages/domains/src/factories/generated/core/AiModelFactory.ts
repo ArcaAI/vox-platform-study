@@ -33,6 +33,7 @@ export interface CreateAiModelProps extends BaseEntityFactoryCreateProps {
   bucketPrefix?: IAiModelEntity['bucketPrefix'];
   primaryObject?: IAiModelEntity['primaryObject'];
   limitedToPlans?: IAiModelEntity['limitedToPlans'];
+  limitedToTenants?: IAiModelEntity['limitedToTenants'];
   // Canonical runtime provider + architecture family.
   provider?: IAiModelEntity['provider'];
   architecture?: IAiModelEntity['architecture'];
@@ -106,6 +107,7 @@ export class AiModelFactory {
       availabilityCheckedAt: null,
       availabilityDetail: null,
       limitedToPlans: [...new Set(props.limitedToPlans ?? [])],
+      limitedToTenants: [...new Set(props.limitedToTenants ?? [])],
       memorySizeMb: props.memorySizeMb ?? null,
       computeType: props.computeType ?? null,
       observedMemoryMb: props.observedMemoryMb ?? null,

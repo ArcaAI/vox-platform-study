@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ThrottlerModule, ThrottlerStorageService, type ThrottlerModuleOptions, type ThrottlerStorage } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import { createRedisClient, IConfigService } from '@arcaai/applications';
 import { RateLimitConfigService } from './rate-limit-config.service';
 import { TieredThrottlerGuard } from './tiered-throttler.guard';
 import { WindowOnlyThrottlerStorage } from './window-only-storage';
@@ -10,9 +11,11 @@ import { WindowOnlyThrottlerStorage } from './window-only-storage';
  *
  * Storage (both wrapped in `WindowOnlyThrottlerStorage`, which removes the
  * library's fixed 60s post-breach lockout — TASK-993 D-2):
- *   - Redis-backed (`@nest-lab/throttler-storage-redis`) when a Redis URL is
- *     resolvable AND the process is not running under tests — distributes the
- *     counters across API replicas.
+ *   - Redis-backed (`@nest-lab/throttler-storage-redis`) when Redis is
+ *     configured AND the process is not running under tests — distributes the
+ *     counters across API replicas. TASK-1184 W2b: the client is the W1
+ *     factory's `command` role built from the ONE connection spec, so it follows
+ *     standalone / Sentinel / Cluster like every other gateway client.
  *   - In-memory fallback otherwise (no `storage` passed) — keeps unit /
  *     integration tests hermetic with no external Redis dependency.
  *
@@ -28,8 +31,7 @@ import { WindowOnlyThrottlerStorage } from './window-only-storage';
  * (with per-route @Throttle({ default: {...} }) overrides). @SkipThrottle()
  * disables the relevant tier(s) for a route.
  *
- * Env overrides: RATE_LIMIT_ENABLED, RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS,
- * REDIS_URL | (REDIS_HOST, REDIS_PORT, REDIS_PASS).
+ * Env overrides: RATE_LIMIT_ENABLED, RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_WINDOW_MS.
  */
 
 function isTestEnv(): boolean {
@@ -38,35 +40,31 @@ function isTestEnv(): boolean {
   return Boolean(vitest) || nodeEnv === 'test';
 }
 
-function resolveRedisUrl(): string | undefined {
-  const url = process.env.REDIS_URL;
-  if (url) {
-    return url;
-  }
-
-  const host = process.env.REDIS_HOST;
-  if (!host) {
-    return undefined;
-  }
-
-  const port = process.env.REDIS_PORT ?? '6379';
-  const pass = process.env.REDIS_PASS;
-  const auth = pass ? `:${pass}@` : '';
-  return `redis://${auth}${host}:${port}`;
+/**
+ * TASK-1184 W2b — the throttler's storage backend. Redis when the connection spec is configured:
+ * the `command`-role client from the W1 factory (finite retries, READONLY reconnect, Sentinel /
+ * Cluster per the spec), handed to the library as a CLIENT. The library's Lua keys are already
+ * hash-tagged (`{<key>:<throttler>}:hits|blocked`), so they are Cluster-safe. Otherwise the
+ * library's in-memory storage.
+ */
+export function createThrottlerBackend(config: IConfigService | undefined): ThrottlerStorage {
+  if (!config?.isRedisConfigured()) return new ThrottlerStorageService();
+  const client = createRedisClient(config.getRedisConnectionSpec(), 'command', { connectionName: 'hope-throttler' });
+  return new ThrottlerStorageRedisService(client);
 }
 
 @Module({
   imports: [
     ThrottlerModule.forRootAsync({
-      useFactory: (): ThrottlerModuleOptions => {
+      inject: [{ token: IConfigService, optional: true }],
+      useFactory: (config?: IConfigService): ThrottlerModuleOptions => {
         const cfg = new RateLimitConfigService();
 
-        // Redis only outside tests and only when a URL is resolvable;
+        // Redis only outside tests and only when Redis is configured;
         // otherwise the library's own in-memory storage. It is constructed
         // here rather than left to the library's default provider because
         // BOTH are wrapped below and the wrapper needs the instance.
-        const redisUrl = isTestEnv() ? undefined : resolveRedisUrl();
-        const backend: ThrottlerStorage = redisUrl ? new ThrottlerStorageRedisService(redisUrl) : new ThrottlerStorageService();
+        const backend = createThrottlerBackend(isTestEnv() ? undefined : config);
 
         return {
           throttlers: cfg.getThrottlers(),

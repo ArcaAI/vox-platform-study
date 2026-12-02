@@ -3,6 +3,7 @@ import { ThrottlerGuard, type ThrottlerLimitDetail, type ThrottlerRequest } from
 import * as jwt from 'jsonwebtoken';
 import { attachFailureLogContext } from '../../filters/failure-log';
 import { resolveClientIp, trustedProxiesFromEnv } from './client-ip';
+import { THROTTLE_PER_PARAM_KEY, type ThrottlePerParamMeta } from './throttle-per-param.decorator';
 import { apiKeyPrincipal, serviceAccountPrincipal, userPrincipal, UNTRUSTED_CALLER, type TrustedCaller } from './principal';
 import {
   IApiKeyService,
@@ -198,8 +199,16 @@ export class TieredThrottlerGuard extends ThrottlerGuard {
     const decoratorLimit = this.reflector.getAllAndOverride<number>(THROTTLER_LIMIT + name, [context.getHandler(), context.getClass()]);
     const decoratorTtl = this.reflector.getAllAndOverride<number>(THROTTLER_TTL + name, [context.getHandler(), context.getClass()]);
 
+    // TASK-1184 W2d — `@ThrottlePerParam(tier, param)`: this tier, at its governed value, counted
+    // per value of a route param (one bucket per STT session for the resume call).
+    const perParam = this.reflector.getAllAndOverride<ThrottlePerParamMeta | undefined>(THROTTLE_PER_PARAM_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    const perParamLane = name !== 'default' && perParam?.tier === name ? this.perParamLane(context, perParam) : {};
+
     // Non-default tiers only gate routes that opted in.
-    if (name !== 'default' && decoratorLimit === undefined) {
+    if (name !== 'default' && decoratorLimit === undefined && perParam?.tier !== name) {
       return true;
     }
 
@@ -214,7 +223,7 @@ export class TieredThrottlerGuard extends ThrottlerGuard {
     // No DB settings wired → the static tier baselines, and the code-default
     // breach posture (the D-2 fix is not conditional on a DB being reachable).
     if (!settings) {
-      return this.handleLane(requestProps, lockout);
+      return this.handleLane({ ...requestProps, ...perParamLane }, lockout);
     }
 
     const caller = await this.resolveTrustedCaller(context);
@@ -236,6 +245,7 @@ export class TieredThrottlerGuard extends ThrottlerGuard {
           ...requestProps,
           limit: decoratorLimit ?? tierBaseline.limit,
           ttl: decoratorTtl ?? tierBaseline.ttl,
+          ...perParamLane,
         },
         lockout,
       );
@@ -495,6 +505,22 @@ export class TieredThrottlerGuard extends ThrottlerGuard {
    * Tenant-scoped buckets are unaffected: they pass their own `getTracker` in
    * `requestProps` and never reach this method.
    */
+  /**
+   * W2d — the bucket of a `@ThrottlePerParam` route: keyed by the route and the param's value, not
+   * the client IP, so many sessions behind one NAT never share it. A request without the param
+   * (cannot match the route pattern) falls into one shared `-` bucket.
+   */
+  private perParamLane(context: ExecutionContext, meta: ThrottlePerParamMeta): Pick<ThrottlerRequest, 'getTracker' | 'generateKey'> {
+    const req = context.switchToHttp().getRequest<{ params?: Record<string, unknown> } | undefined>();
+    const raw = req?.params?.[meta.param];
+    const value = typeof raw === 'string' && raw.length > 0 ? raw : '-';
+    const route = `${context.getClass().name}.${context.getHandler().name}`;
+    return {
+      getTracker: async () => `${meta.param}:${value}`,
+      generateKey: (_ctx, tracker, throttlerName) => `${throttlerName}:param:${route}:${tracker}`,
+    };
+  }
+
   protected async getTracker(req: Record<string, unknown>): Promise<string> {
     const resolved = resolveClientIp(req, trustedProxiesFromEnv());
     return resolved ?? super.getTracker(req);

@@ -1,5 +1,7 @@
 # Deploy MinIO — VM 402 (10.10.1.102)
 
+> Status: historical homelab record; current object-store guidance is `hope-v2-deployment` `docs/data-tier-ha-s-to-m-minio.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: BUILT — MinIO is live and operational; confirmed in vault-ha-deployment 2026-08-07 as the storage destination for Vault HA backup snapshots (daily age-encrypted backups, 30-day ILM retention).
 
 > **Image note (TASK-1029, 2026-10-01).** This record was written against upstream `RELEASE.2025-04-22T22-12-26Z`, whose images can no longer be pulled (upstream MinIO Community Edition was archived in April 2026). Every `image:` below now names the `pgsty/silo` community fork (renamed from `pgsty/minio`); VM 402 itself still runs whatever it was built with (see [minio-phi-backup.md](../../operations/storage/minio-phi-backup.md)).

@@ -39,6 +39,7 @@ from text.routing.hub import (
     get_generation_hub,
     resolve_generation_policy,
 )
+from text.services.producer_sweep import close_lost_producer
 from text.services.task_manager import TaskManager
 
 logger = structlog.get_logger(__name__)
@@ -158,7 +159,8 @@ async def _replay_then_tail(
     deadline = await _tail_deadline(task_manager, generation_id, policy)
     # A producer that died without writing its terminal frame leaves the task
     # RUNNING forever, and the deadline alone would hold this reader open for
-    # `max_generation_seconds`. Observing a terminal STATUS and then reading
+    # `max_generation_seconds`. Its lapsed liveness lease is what turns that into
+    # a FAILED status plus an `error` frame (TASK-1184 W8 F4, below). Observing a terminal STATUS and then reading
     # nothing new bounds that to one block instead. It has to be two-step: the
     # failure path writes `status=FAILED` BEFORE it appends the `error` frame
     # (`routing/streaming.py`), so stopping the moment the status flips would
@@ -197,6 +199,13 @@ async def _replay_then_tail(
             )
             return
         saw_terminal_status = await _task_is_terminal(task_manager, generation_id)
+        if not saw_terminal_status:
+            # TASK-1184 W8 F4 — idle and still RUNNING: is anyone still producing?
+            # A lapsed lease flips the task to FAILED and appends the `error` frame
+            # atomically; the next XREAD delivers that frame to this reader exactly
+            # as it does to every other one, so seq numbering and resume are the
+            # normal path's. Losing the CAS to another tail changes nothing here.
+            await _fail_if_producer_lost(task_manager, generation_id)
 
 
 async def _tail_deadline(
@@ -223,6 +232,22 @@ async def _tail_deadline(
         return now + policy.max_generation_seconds
     elapsed = max(0.0, (datetime.now(UTC) - started).total_seconds())
     return now + max(0.0, policy.max_generation_seconds - elapsed)
+
+
+async def _fail_if_producer_lost(task_manager: TaskManager, generation_id: str) -> None:
+    """Fail the generation if its producer's lease lapsed; close its attempt if we did.
+
+    Never raises into the tail: a Redis blip here leaves the deadline as the bound.
+    The winner's bookkeeping is :func:`close_lost_producer`, shared with the sweep.
+    """
+    try:
+        await close_lost_producer(task_manager, generation_id)
+    except Exception as exc:  # noqa: BLE001 — liveness is a bound, never a new failure
+        logger.warning(
+            "generation.producer_liveness_probe_failed",
+            generation_id=generation_id,
+            error_type=type(exc).__name__,
+        )
 
 
 async def _task_is_terminal(task_manager: TaskManager, generation_id: str) -> bool:

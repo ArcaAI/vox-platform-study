@@ -22,6 +22,7 @@ import { PLATFORM_SELF_HOST_PROVIDERS, isPlatformSelfHostProvider } from '../../
 import { ProviderCredentialResolver } from '../../../ai-provider-connection/provider-credential-resolver';
 import { withTask958Lookups } from '../../../ai-provider-connection/__tests__/task958-repo-lookups';
 import { AsrAgentResolverService } from '../asr-agent-resolver.service';
+import { permissiveAvailabilityFor } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const FIXTURE_PATH = resolve(__dirname, '../../../../../../../tests/contracts/resolved-asr-spec.fixture.json');
 const fixture = JSON.parse(readFileSync(FIXTURE_PATH, 'utf-8')) as Record<string, { input: { agent: ResolvedAgent } }>;
@@ -78,7 +79,9 @@ function makeResolver(rowsByTenant: Record<string, unknown[]>, entitled = false)
   );
   vi.spyOn((connections as any).logger, 'warn').mockImplementation(() => undefined);
   const agents = { resolve: vi.fn(async () => vllmAgent()) };
-  return new AsrAgentResolverService(agents as never, new ProviderCredentialResolver(connections));
+  // The gate is not what this suite tests; it is wired explicitly so it admits (TASK-1188).
+  const credentials = Object.assign(new ProviderCredentialResolver(connections), { availabilityFor: permissiveAvailabilityFor() });
+  return new AsrAgentResolverService(agents as never, credentials);
 }
 
 beforeEach(() => vi.clearAllMocks());

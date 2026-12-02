@@ -1,0 +1,42 @@
+# TASK-1184 W7 E-11 VALKEY STEP 2 (lab): hope-m-v1 PLUS components/redis-ha/clients: every Redis client in Sentinel
+# mode (REDIS_MODE/ENDPOINTS/SENTINEL_NAME in hope-platform-config), hope-redis-exporter on Sentinel, +26379 egress,
+# and the render drops the standalone hope-redis (by hand it is SCALED TO 0, its PVC kept; nothing is deleted).
+# After this the data tier is Profile M. Lab only; applied by hand on lab-srv-1 (redis-ha README step 4).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: hope-v2
+
+resources:
+  - ../../profile-s
+
+components:
+  - ../../../components/redis-ha
+  - ../../../components/redis-ha/clients
+  - ../../../components/data-tier-ha
+  - ../lab-app
+
+patches:
+  # Same as profile-m (OD-23): Valkey replicates itself, so its volumes are node-local.
+  - target: { kind: StatefulSet, name: hope-valkey }
+    patch: |
+      - op: add
+        path: /spec/volumeClaimTemplates/0/spec/storageClassName
+        value: local-strict
+  # Same as hope-m (OD-W7-5): the stand-in Transit seal Vault on lab-load, TLS from the lab-only CA.
+  - target: { kind: ConfigMap, name: hope-vault-seal }
+    patch: |
+      - op: replace
+        path: /data/seal.hcl
+        value: |
+          seal "transit" {
+            address         = "https://10.10.1.80:8200"
+            mount_path      = "transit/"
+            key_name        = "hope-vault-autounseal"
+            tls_ca_cert     = "/vault/seal-ca/ca.crt"
+            disable_renewal = "false"
+          }
+  # Same as hope-m (OD-W7-12): the distributed silo on the medisk-backed drives, off local-lvm.
+  - target: { kind: StatefulSet, name: hope-silo-ha }
+    patch: |
+      - { op: replace, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-medisk }

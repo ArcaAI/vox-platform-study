@@ -23,6 +23,10 @@ import {
   RUN_RESYNC_REASONS,
   RUN_APPEND_LUA,
   RUN_DEDUPE_KEY,
+  LEGACY_RUN_STREAM_KEYS,
+  resolveRunStreamLayout,
+  runIdOfEventsKey,
+  runStreamKeys,
   RUN_EVENTS_KEY,
   RUN_SEQ_KEY,
   RUN_STREAM_CLOSED_ERROR,
@@ -61,6 +65,7 @@ interface Fixture {
   sse: Array<{ name: string; event: RunEventV2; frame: string }>;
   sequencer: {
     keys: { seq: string; events: string; dedupe: string };
+    legacyKeys: { seq: string; events: string; dedupe: string };
     fields: string[];
     maxLen: number;
     closedError: string;
@@ -294,14 +299,56 @@ describe('gap semantics — seq is monotonic but NOT contiguous for a client (F2
   });
 });
 
+describe('TASK-1184 W5b — the run key layout across the deploy (W5B-LEGACY-KEYS)', () => {
+  const existing =
+    (...keys: string[]) =>
+    async (key: string) =>
+      keys.includes(key);
+
+  it('a run with its tagged seq is tagged, settled', async () => {
+    await expect(resolveRunStreamLayout('r1', existing('wf:run:{r1}:seq'))).resolves.toEqual({ layout: 'tagged', settled: true });
+  });
+
+  it('a run started before W5b stays in the legacy layout, settled', async () => {
+    await expect(resolveRunStreamLayout('r1', existing('wf:run:r1:seq', 'wf:run:r1:events'))).resolves.toEqual({ layout: 'legacy', settled: true });
+  });
+
+  it('a run with nothing appended yet is tagged but NOT settled (an old producer may still start it)', async () => {
+    await expect(resolveRunStreamLayout('r1', existing())).resolves.toEqual({ layout: 'tagged', settled: false });
+  });
+
+  it('buildRunAppend names the keys of the layout it is given', () => {
+    const input = { ...(fixture.stored[0].append as object), runId: 'r1' } as never;
+    expect(buildRunAppend(input).keys).toEqual(['wf:run:{r1}:seq', 'wf:run:{r1}:events', 'wf:run:{r1}:dedupe']);
+    expect(buildRunAppend({ ...(input as object), layout: 'legacy' } as never).keys).toEqual([
+      'wf:run:r1:seq',
+      'wf:run:r1:events',
+      'wf:run:r1:dedupe',
+    ]);
+    expect(runStreamKeys('r1', 'legacy').events).toBe('wf:run:r1:events');
+  });
+
+  it('runIdOfEventsKey reads both layouts and nothing else', () => {
+    expect(runIdOfEventsKey('wf:run:{r1}:events')).toBe('r1');
+    expect(runIdOfEventsKey('wf:run:r1:events')).toBe('r1');
+    expect(runIdOfEventsKey('wf:run:r1:node:n:1:started')).toBeNull();
+    expect(runIdOfEventsKey('wf:run:r1:seq')).toBeNull();
+    expect(runIdOfEventsKey('text:stream:r1')).toBeNull();
+  });
+});
+
 describe('ONE sequencer — the stored shape every producer appends through (F2 fix 2)', () => {
   it('keys, fields, cap, terminal types and the closed error agree with the fixture', () => {
     expect(RUN_SEQ_KEY('r1')).toBe(fixture.sequencer.keys.seq.replace('<runId>', 'r1'));
     expect(RUN_EVENTS_KEY('r1')).toBe(fixture.sequencer.keys.events.replace('<runId>', 'r1'));
     expect(RUN_DEDUPE_KEY('r1')).toBe(fixture.sequencer.keys.dedupe.replace('<runId>', 'r1'));
-    // The events key is the literal the gateway (`runEventStreamKey`) and harness (`run_event_stream_key`) already use.
-    expect(RUN_EVENTS_KEY('r1')).toBe('wf:run:r1:events');
-    expect(RUN_SEQ_KEY('r1')).toBe('wf:run:r1:seq');
+    // Updated by TASK-1184 W5b: the three keys carry the run id as a Redis Cluster hash tag (one
+    // slot for the sequencer's three keys). The pre-W5b literals are the legacy layout.
+    expect(RUN_EVENTS_KEY('r1')).toBe('wf:run:{r1}:events');
+    expect(RUN_SEQ_KEY('r1')).toBe('wf:run:{r1}:seq');
+    expect(LEGACY_RUN_STREAM_KEYS.events('r1')).toBe(fixture.sequencer.legacyKeys.events.replace('<runId>', 'r1'));
+    expect(LEGACY_RUN_STREAM_KEYS.seq('r1')).toBe('wf:run:r1:seq');
+    expect(new Set([RUN_SEQ_KEY('r1'), RUN_EVENTS_KEY('r1'), RUN_DEDUPE_KEY('r1')].map((k) => /\{(.+?)\}/.exec(k)?.[1])).size).toBe(1);
     expect([...RUN_STREAM_FIELDS]).toEqual(fixture.sequencer.fields);
     expect(RUN_STREAM_MAX_LEN).toBe(fixture.sequencer.maxLen);
     expect(RUN_STREAM_CLOSED_ERROR).toBe(fixture.sequencer.closedError);

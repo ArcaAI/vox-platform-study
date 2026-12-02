@@ -106,7 +106,9 @@ async def test_a_vllm_503_fails_the_session_over_to_the_fallback_chain(saturated
 
     await _drive(mgr, worker, count=2)
 
-    assert len(saturated_vllm) == 6  # two utterances × (one call + two retries)
+    # Utterance 0: its decode and (TASK-1184 W8 F1) its re-decode, each one call + two
+    # retries; the re-decode's failure meets the threshold, so the fallback serves the rest.
+    assert len(saturated_vllm) == 6
     assert ctrl.switched is True
     assert ctrl.active_engine == "fallback"
     assert worker._active_pipeline_id == "fb-pipe"

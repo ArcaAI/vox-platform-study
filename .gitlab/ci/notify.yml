@@ -1,5 +1,5 @@
 # ══════════════════════════════════════════════════════════════════════════════
-# Notify stage — GitHub backup mirror
+# Notify stage — GitHub backup mirror (all branches + tags + LFS)
 # ══════════════════════════════════════════════════════════════════════════════
 
 github-backup:
@@ -7,6 +7,8 @@ github-backup:
   image: alpine:3.22
   tags: [deploy]
   interruptible: false
+  # One mirror push at a time.
+  resource_group: github-backup
   # A stalled LFS fetch used to eat the full 30-minute default before the runner
   # SIGTERM'd it (pipeline 1171, job 17884: `git-lfs died of signal 15`, nothing
   # pushed). A healthy run of this job is ~40 s, so 15m is generous and the
@@ -21,6 +23,7 @@ github-backup:
   id_tokens: !reference [.vault-oidc-id-token, id_tokens]
   variables:
     GIT_DEPTH: "0"            # full clone so all objects are available for push
+    GIT_STRATEGY: clone       # fresh clone: no stale refs from a cached checkout
     GIT_LFS_SKIP_SMUDGE: "1"  # skip downloading LFS blobs during clone (saves time)
     # The clone comes over the LAN, but the LFS batch API answers with object
     # URLs on GitLab's external_url (https://git.taphuynh.dev), so the ~27 MB of
@@ -45,25 +48,31 @@ github-backup:
     - |
       set -eu
 
-      GITHUB_AUTH_URL="https://${GITHUB_BACKUP_USER}:${GITHUB_BACKUP_TOKEN}@${GITHUB_BACKUP_REPO}"
-      git remote add github $GITHUB_AUTH_URL
+      # Full mirror: every GitLab branch and tag -> GitHub (same names).
+      # Credentials go in an http header scoped to github.com, never in a
+      # remote URL, so they are not written into .git/config remotes.
+      AUTH=$(printf '%s:%s' "$GITHUB_BACKUP_USER" "$GITHUB_BACKUP_TOKEN" | base64 | tr -d '\n')
+      git config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+      git remote add github "https://${GITHUB_BACKUP_REPO}"
 
-      # Fetch LFS objects referenced by HEAD so they can be pushed. Bounded
-      # retry (same idiom as the kustomize pull in deploy.yml): with the
-      # timeouts above a dead endpoint now errors in ~a minute, so retrying is
-      # cheap and rides out a transient tunnel stall.
+      # The runner clones only the pipeline ref; fetch every branch and tag.
+      git fetch --prune --force origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+      git update-ref -d refs/remotes/origin/HEAD 2>/dev/null || true
+
+      # LFS objects for ALL refs (bounded retry rides out a tunnel stall).
       n=0
-      until git lfs fetch origin HEAD; do
+      until git lfs fetch --all origin; do
         n=$((n+1))
-        [ "$n" -ge 3 ] && { echo "[lfs] fetch origin HEAD failed after $n attempts" >&2; exit 1; }
+        [ "$n" -ge 3 ] && { echo "[lfs] fetch --all failed after $n attempts" >&2; exit 1; }
         echo "[lfs] fetch failed, retry $n/3 in $((n*10))s" >&2
         sleep $((n*10))
       done
+      git lfs push --all github
 
-      echo "Force-pushing $CI_COMMIT_REF_NAME to GitHub branch: $GITHUB_BACKUP_BRANCH ..."
-      git push github "HEAD:refs/heads/$GITHUB_BACKUP_BRANCH" --force
-
-      echo "Successfully pushed $CI_COMMIT_SHA to GitHub branch: $GITHUB_BACKUP_BRANCH"
+      # No --prune: a branch deleted on GitLab stays on GitHub as a backup.
+      echo "Mirroring $(git for-each-ref refs/remotes/origin | wc -l) branches and $(git tag | wc -l) tags to GitHub ..."
+      git push --force github 'refs/remotes/origin/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
+      echo "Mirror complete."
   rules:
     - if: $PIPELINE_TYPE == "notify_only"
     - if: $CI_COMMIT_TAG =~ /^v\d+/

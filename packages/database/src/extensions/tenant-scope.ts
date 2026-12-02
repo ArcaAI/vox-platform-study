@@ -167,6 +167,10 @@ export const TENANT_SCOPED_MODELS: ReadonlySet<string> = new Set([
   // SYSTEM-shared for reads — see the justification on the
   // SYSTEM_SHARED_READ_MODELS entry below.
   'AiProviderConnection',
+  // TASK-1188 C-1 — SYSTEM-only engine registrations (see SYSTEM_SHARED_READ_MODELS).
+  'InferenceEngine',
+  // TASK-1188 C-4 — a tenant's own spend caps (platform-written, tenant-owned row). Never shared-read.
+  'ProviderSpendCap',
   // ai-routing-policy.prisma (1) — config-plane core ( The
   // ORDERED N-way candidate chain per (tenant, taskKey, policyVersion): which
   // providers serve a task, in what order, and what may happen on failure.
@@ -492,6 +496,9 @@ export const SYSTEM_SHARED_READ_MODELS: ReadonlySet<string> = new Set([
   // which had no SYSTEM row at all, so widening them would have bought
   // nothing.
   'AiProviderConnection',
+  // TASK-1188 C-1 — engine registrations are SYSTEM-only configuration; a tenant's eligibility
+  // check reads them through this [caller, SYSTEM] widening. No tenant ever owns a row.
+  'InferenceEngine',
   // The provider ROUTING policy ( The SYSTEM-tenant row is the
   // platform default candidate chain every tenant without its own row must
   // resolve — the identical "tenant row → SYSTEM row" shape as HarnessPolicy

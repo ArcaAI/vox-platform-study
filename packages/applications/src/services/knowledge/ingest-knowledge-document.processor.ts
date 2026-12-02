@@ -21,6 +21,7 @@ import { IEntitlementsService } from '../entitlements/IEntitlementsService';
 import { IUsageLedgerService, UsageIdempotencyKey } from '../usageLedger';
 import { QUEUE_CONCURRENCY } from '../baseServices/redis/queue-concurrency';
 import { runJobInContext } from '../baseServices/observability/job-context';
+import { bullmqQueuePrefix } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * The harness knowledge-ingest path dense-embeds through the SELF-HOSTED
@@ -69,7 +70,10 @@ export interface IngestKnowledgeDocumentResult {
 // TASK-993 lane D — concurrency is DECLARED, not inherited. Every processor
 // ran at bullmq's default of 1 because no `@Processor` passed options; the
 // number, and the Prisma-pool budget it fits inside, live in one table.
-@Processor(JobQueue.IngestKnowledgeDocument, { concurrency: QUEUE_CONCURRENCY[JobQueue.IngestKnowledgeDocument] })
+@Processor(JobQueue.IngestKnowledgeDocument, {
+  prefix: bullmqQueuePrefix(JobQueue.IngestKnowledgeDocument),
+  concurrency: QUEUE_CONCURRENCY[JobQueue.IngestKnowledgeDocument],
+})
 export class IngestKnowledgeDocumentProcessor extends WorkerHost {
   private readonly logger = new Logger(IngestKnowledgeDocumentProcessor.name);
 

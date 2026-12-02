@@ -11,6 +11,7 @@ import { runJobInContext } from '../baseServices/observability/job-context';
 import { ITenantLockService } from '../tenant-checkpoint/contracts';
 import { IVersionCascadeEnqueueResult, versionCascadeKey, type IVersionCascadeQueue, type VersionCascadeTrigger } from './IVersionCascadeQueue';
 import { VersionCascadeService, type VersionCascadeSummary } from './version-cascade.service';
+import { bullmqQueuePrefix } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * TASK-1182 Phase C (P-21) — the enqueue half. One job per trigger: the `jobId` is the trigger key
@@ -48,7 +49,7 @@ export class VersionCascadeQueue implements IVersionCascadeQueue {
  * who approved or activated (P-19). Postponed while a restore holds the tenant's CONFIG_CONTENT lock.
  * Concurrency 1 (P-13d): two cascades never interleave on one lineage.
  */
-@Processor(JobQueue.VersionCascade, { concurrency: QUEUE_CONCURRENCY[JobQueue.VersionCascade] })
+@Processor(JobQueue.VersionCascade, { prefix: bullmqQueuePrefix(JobQueue.VersionCascade), concurrency: QUEUE_CONCURRENCY[JobQueue.VersionCascade] })
 export class VersionCascadeProcessor extends WorkerHost {
   constructor(
     private readonly cascade: VersionCascadeService,

@@ -90,6 +90,12 @@ declare module './NotificationRepository' {
      * conflicts and would not be idempotent.
      */
     createIfAbsent(this: NotificationRepository, entity: NotificationEntity, tx?: unknown): Promise<{ entity: NotificationEntity; created: boolean }>;
+
+    /**
+     * TASK-1188 G1 — the owner's non-deleted row carrying `dedupeKey`, or `null`. The same triple
+     * `createIfAbsent` dedupes on, so a producer that later updates its own row (a resolved alert) finds it.
+     */
+    findByDedupeKey(this: NotificationRepository, tenantId: string, targetUserId: string, dedupeKey: string): Promise<NotificationEntity | null>;
   }
 }
 
@@ -199,4 +205,18 @@ NotificationRepository.prototype.createIfAbsent = async function (
     throw new ArgumentInvalidException('createIfAbsent: the dedupeKey conflicted but the existing notification could not be read.');
   }
   return { entity: mapper.toDomainEntity(existing), created: false };
+};
+
+NotificationRepository.prototype.findByDedupeKey = async function (
+  this: NotificationRepository,
+  tenantId: string,
+  targetUserId: string,
+  dedupeKey: string,
+): Promise<NotificationEntity | null> {
+  assertScope(tenantId, targetUserId);
+  if (!dedupeKey) throw new ArgumentInvalidException('findByDedupeKey requires a dedupeKey.');
+  const found = await delegateOf(this).findFirst({
+    where: { tenantId, targetUserId, dedupeKey, resourceStatus: { not: ResourceStatusType.DELETED } },
+  });
+  return found ? NotificationEntityMapper.getInstance().toDomainEntity(found) : null;
 };

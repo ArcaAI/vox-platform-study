@@ -16,6 +16,8 @@
  *      (`apps/admin-console/src/config/`), which also build its zod schema.
  *   4. `TOOLS_ENV_SETTINGS` — `@arcaai/tools`' single generator knob. It
  *      has no config module of its own, so it is declared below.
+ *   4b. `MCP_ENV_SETTINGS` — `apps/mcp`'s declarations (it reads `env.X` through a
+ *      parameter, which the TS read scan cannot see), declared below.
  *   5. `scripts/generated/python-env-surface.json` — the six Python services'
  *      pydantic-settings declarations plus their non-pydantic (`os.environ`)
  *      reads, emitted by `pnpm env:python-surface`. See "THE PYTHON HALF" below.
@@ -27,6 +29,7 @@
  *   • `apps/api/.env.sample` the platform contract beyond the floor
  *   • `apps/admin-console/.env.sample` the console's own contract
  *   • `packages/tools/.env.sample` the generator knob
+ *   • `apps/mcp/.env.sample` the MCP server's own contract
  *   • `apps/{stt,text,guardrail,nlp,harness,tts,vllm}/.env.sample`
  *                                          the six Python services, generated
  *                                          from their pydantic-settings
@@ -197,6 +200,202 @@ const TOOLS_ENV_SETTINGS: SettingDescriptor[] = [
 ];
 
 /**
+ * `apps/mcp` reads its environment through an `env` parameter (`loadConfig(env)`),
+ * which `scanTypeScriptReads()` cannot see, and it has no registry descriptors, so
+ * its surface is declared here. The gateway credential itself (`HOPE_API_BASE_URL`,
+ * `HOPE_API_KEY`, `HOPE_SVC_CLIENT_ID`, `HOPE_SVC_CLIENT_SECRET`) is already declared
+ * elsewhere and is not repeated. Keys are the env names: `toEnvVarName` is the
+ * identity on an upper-case name.
+ */
+const MCP_ENV_SETTINGS: SettingDescriptor[] = [
+    {
+        key: 'HOPE_AUTH_MODE',
+        tier: 'env',
+        dataType: 'enum',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'Gateway credential',
+        label: 'Credential class',
+        description: "Required by the MCP server, which refuses to start without it. Which credential it presents to the gateway: `service-account` or `api-key`. The two classes are mutually exclusive; the process refuses to start when the other class's secret is also set.",
+    },
+    {
+        key: 'HOPE_ACTOR_TIER',
+        tier: 'env',
+        dataType: 'enum',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'Gateway credential',
+        label: 'Actor tier',
+        description: 'Required by the MCP server, which refuses to start without it. How the credential was issued: `platform-admin` (a service account with superAdmin, home tenant SYSTEM) or `tenant-admin`. The token response does not carry the flag, so it is configuration; the gateway still enforces it.',
+    },
+    {
+        key: 'HOPE_WORKING_TENANT_ID',
+        tier: 'env',
+        dataType: 'string',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'Gateway credential',
+        label: 'Working tenant (service account)',
+        description: 'Tenant UUID a service-account session works in. If the token exchange returns another tenant, the session refuses every later call.',
+    },
+    {
+        key: 'HOPE_TENANT_ID',
+        tier: 'env',
+        dataType: 'string',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'Gateway credential',
+        label: 'Tenant (API key)',
+        description: 'Tenant UUID the API key is bound to, for `HOPE_AUTH_MODE=api-key`. Optional.',
+    },
+    {
+        key: 'HOPE_API_KEY_SCOPES',
+        tier: 'env',
+        dataType: 'string[]',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'Gateway credential',
+        label: 'API key scopes',
+        description: 'Comma list of the scopes printed when the API key was issued. Required when `HOPE_AUTH_MODE=api-key`. The key is opaque, so the server trusts this list; the gateway checks the real key.',
+    },
+    {
+        key: 'MCP_TRANSPORT',
+        tier: 'env',
+        dataType: 'enum',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'HTTP transport',
+        label: 'Transport',
+        description: '`stdio` or `http`. `http` serves `/mcp` and requires `MCP_HTTP_TOKEN`.',
+        default: 'stdio',
+    },
+    {
+        key: 'MCP_HOST',
+        tier: 'env',
+        dataType: 'string',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'HTTP transport',
+        label: 'Listen host',
+        description: 'Interface the HTTP transport binds. A non-loopback host exposes the server to the network.',
+        default: '127.0.0.1',
+    },
+    {
+        key: 'MCP_PORT',
+        tier: 'env',
+        dataType: 'number',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'HTTP transport',
+        label: 'Listen port',
+        description: 'Port the HTTP transport binds (1 to 65535).',
+        default: 8870,
+    },
+    {
+        key: 'MCP_HTTP_TOKEN',
+        tier: 'env',
+        dataType: 'secret',
+        sensitivity: 'secret',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'HTTP transport',
+        label: 'HTTP bearer token',
+        description: 'Static bearer every `/mcp` request must send, at least 32 characters. Required only when `MCP_TRANSPORT=http`; compared in constant time. Generate it per deployment, never reuse the gateway credential. No default.',
+    },
+    {
+        key: 'MCP_ALLOWED_HOSTS',
+        tier: 'env',
+        dataType: 'string[]',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'HTTP transport',
+        label: 'Allowed Host headers',
+        description: 'Comma list of accepted `Host` header values (DNS-rebinding protection). Empty means loopback names plus `MCP_HOST`, each with the port. Set it when listening on `0.0.0.0` behind a name.',
+    },
+    {
+        key: 'MCP_ALLOWED_ORIGINS',
+        tier: 'env',
+        dataType: 'string[]',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'HTTP transport',
+        label: 'Allowed Origin headers',
+        description: 'Comma list of accepted `Origin` header values, checked when a client sends one. Empty means the loopback origins on `MCP_PORT`.',
+    },
+    {
+        key: 'HOPE_MCP_READONLY',
+        tier: 'env',
+        dataType: 'boolean',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'Action policy',
+        label: 'Read-only mode',
+        description: '`true` or `1` exposes only GET actions and does not register `hope_write`.',
+        default: false,
+    },
+    {
+        key: 'HOPE_MCP_ALLOW_ACTIONS',
+        tier: 'env',
+        dataType: 'string[]',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'Action policy',
+        label: 'Allowed actions',
+        description: 'Comma list of action ids taken off the default deny list.',
+    },
+    {
+        key: 'HOPE_MCP_DENY_ACTIONS',
+        tier: 'env',
+        dataType: 'string[]',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'Action policy',
+        label: 'Denied actions',
+        description: 'Comma list of extra action ids to hide. An explicit deny wins over an allow.',
+    },
+    {
+        key: 'HOPE_MCP_TIMEOUT_MS',
+        tier: 'env',
+        dataType: 'number',
+        sensitivity: 'internal',
+        maxScope: 'system',
+        editableBy: 'none',
+        failMode: 'open-to-default',
+        category: 'Action policy',
+        label: 'Gateway fetch timeout',
+        description: 'Timeout in milliseconds for each gateway fetch, the token exchange included (1 to 600000).',
+        default: 30000,
+    },
+];
+
+/**
  * Prose that the Python source does not carry.
  *
  * These fifteen knobs used to be DECLARED here as
@@ -334,6 +533,7 @@ const platformSurface = [...apiDeclared, ...registryEnvSupplied.filter((v) => !a
 
 const adminConsoleSurface = ADMIN_CONSOLE_ENV_SETTINGS.map(fromAdminConsole);
 const toolsSurface = TOOLS_ENV_SETTINGS.map((d) => fromDescriptor(d, 'packages/tools'));
+const mcpSurface = MCP_ENV_SETTINGS.map((d) => fromDescriptor(d, 'apps/mcp'));
 
 /**
  * Every declared key of the TYPESCRIPT surface, deduplicated by name.
@@ -348,7 +548,7 @@ const toolsSurface = TOOLS_ENV_SETTINGS.map((d) => fromDescriptor(d, 'packages/t
  */
 export const declaredSurface: EnvVar[] = (() => {
     const byName = new Map<string, EnvVar>();
-    for (const v of [...bootstrapFloor, ...platformSurface, ...adminConsoleSurface, ...toolsSurface]) {
+    for (const v of [...bootstrapFloor, ...platformSurface, ...adminConsoleSurface, ...toolsSurface, ...mcpSurface]) {
         if (!byName.has(v.name)) byName.set(v.name, v);
     }
     return [...byName.values()];
@@ -597,6 +797,10 @@ function renderAdminConsoleExample(): string {
     ].join('\n');
 }
 
+function renderMcpExample(): string {
+    return [BANNER('scripts/env-sync.mts (MCP_ENV_SETTINGS)'), ...renderVerbose(mcpSurface), ''].join('\n');
+}
+
 function renderToolsExample(): string {
     return [BANNER('scripts/env-sync.mts (TOOLS_ENV_SETTINGS)'), ...renderVerbose(toolsSurface), ''].join('\n');
 }
@@ -728,7 +932,7 @@ function appendDeduped(out: string[], seen: Map<string, string>, title: string, 
     out.push('');
 }
 
-function renderConsolidatedSample(apiContent: string, adminConsoleContent: string, toolsContent: string, pythonContent: ReadonlyMap<string, string>): string {
+function renderConsolidatedSample(apiContent: string, adminConsoleContent: string, toolsContent: string, mcpContent: string, pythonContent: ReadonlyMap<string, string>): string {
     const out: string[] = [CONSOLIDATED_HEADER];
     const seen = new Map<string, string>();
 
@@ -736,6 +940,7 @@ function renderConsolidatedSample(apiContent: string, adminConsoleContent: strin
     appendDeduped(out, seen, 'API GATEWAY (apps/api)', 'apps/api/.env.sample', 'The platform contract beyond the bootstrap floor: service URLs, secrets, OTel, storage, rate limiting.', apiContent);
     appendDeduped(out, seen, 'ADMIN CONSOLE (apps/admin-console)', 'apps/admin-console/.env.sample', 'Generated by pnpm env:sync.', adminConsoleContent);
     appendDeduped(out, seen, 'CODE GENERATORS (packages/tools)', 'packages/tools/.env.sample', 'Generated by pnpm env:sync.', toolsContent);
+    appendDeduped(out, seen, 'MCP SERVER (apps/mcp)', 'apps/mcp/.env.sample', 'Generated by pnpm env:sync.', mcpContent);
     for (const section of PYTHON_SAMPLE_SECTIONS) {
         // From the SAME render call that wrote the per-service file — never
         // re-read off disk, so the section and the file cannot disagree.
@@ -1120,13 +1325,15 @@ export function buildArtifacts(): Artifact[] {
     const apiContent = renderApiExample();
     const adminConsoleContent = renderAdminConsoleExample();
     const toolsContent = renderToolsExample();
+    const mcpContent = renderMcpExample();
     const pythonContent = new Map(pythonSurface.map((s) => [`apps/${s.service}/.env.sample`, renderPythonExample(s)]));
     return [
         { path: 'apps/api/.env.sample', content: apiContent },
         { path: 'apps/admin-console/.env.sample', content: adminConsoleContent },
         { path: 'packages/tools/.env.sample', content: toolsContent },
+        { path: 'apps/mcp/.env.sample', content: mcpContent },
         ...[...pythonContent].map(([path, content]) => ({ path, content })),
-        { path: '.env.sample', content: renderConsolidatedSample(apiContent, adminConsoleContent, toolsContent, pythonContent) },
+        { path: '.env.sample', content: renderConsolidatedSample(apiContent, adminConsoleContent, toolsContent, mcpContent, pythonContent) },
         { path: 'turbo.json', content: renderTurboJson(globalEnv) },
         { path: 'env-surface.generated.md', content: renderDocsTable(globalEnv) },
     ];

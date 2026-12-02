@@ -1,5 +1,7 @@
 # Secrets Storage: Migration to a Managed Secrets Manager
 
+> Status: partly superseded; the implemented config-tier model is `.claude/rules/00-project-context.md` and `docs/architecture/model-and-config-plane.md`; this set is pre-planning research. Status checked 2026-11-30; body is as written at its date.
+
 > **Status**: Research / pre-planning. Not currently scheduled.
 > **Cross-references**: the System Config & Multi-Tenancy assessment findings — AppSettings cache collision, mass-assignment, audit-log plaintext leak, secrets in DB.
 > **Decision today**: Keep all secrets in env vars. This document prepares the migration path for when one of the trip-wires in §1.4 fires.

@@ -4,9 +4,9 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
-import redis.asyncio as aioredis
 from fastapi import FastAPI
 from hope_env import BuildInfoReader
+from hope_env.redis_connection import create_redis, redis_spec_from_env
 from hope_env.service_registration import start_registration, stop_registration
 
 from nlp.core import inference_attempts
@@ -136,7 +136,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.redis = None
     app.state.config_invalidation_task = None
     try:
-        app.state.redis = aioredis.from_url(settings.service.redis_url, decode_responses=True)
+        # TASK-1184 W1 — the shared connection spec (`command`: it publishes and subscribes).
+        app.state.redis = create_redis(
+            redis_spec_from_env(settings.service.redis_url), "command", decode_responses=True
+        )
         app.state.config_invalidation_task = asyncio.create_task(
             app.state.effective_config_client.run_invalidation_listener(app.state.redis)
         )

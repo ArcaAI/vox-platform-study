@@ -268,9 +268,18 @@ class NlpGuardClient:
         retry); and a call the CALLER abandoned, which propagates untouched and
         is never counted against the peer.
         """
+        # TASK-1188 P2-OD-5: `apps/nlp` refuses a call that names no model (400 MODEL_REQUIRED) and
+        # has no startup default to fall back on, so a client without one fails closed HERE, before
+        # anything is sent: the verdict is undetermined, never a call the peer will refuse.
+        model_id = (self.model_id or "").strip()
+        if not model_id:
+            logger.error(f"guardrail.nlp_delegation.model_required what={what}")
+            raise GuardrailUndeterminedError(
+                REASON_ENGINE_ERROR,
+                f"nlp {what}: no model selected (MODEL_REQUIRED); the request was not sent",
+            )
         body = {**payload, "tenant_id": self._tenant_id}
-        if self.model_id:
-            body["model_name"] = self.model_id
+        body["model_name"] = model_id
         if self.model_path:
             body["model_path"] = self.model_path
         if self.calibration:

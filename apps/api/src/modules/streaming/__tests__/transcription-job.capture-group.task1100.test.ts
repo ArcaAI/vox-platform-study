@@ -7,7 +7,8 @@
  *  · the declaration is stored on the binding + meta and echoed; never sent to `apps/stt`
  *  · a session that declares nothing is exactly what it was
  */
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { CacheStoreUnavailableError } from '@arcaai/applications';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TranscriptionJobController } from '../transcription-job.controller';
 
@@ -206,6 +207,16 @@ describe('createStreamSession — capture group declaration (TASK-1100)', () => 
     expect(a).toEqual(b);
     expect(Object.keys(a as object).sort()).toEqual(['code', 'message']);
     expect((a as { message: string }).message).not.toMatch(/already|bound|consultation|caller|another/i);
+  });
+
+  it('TASK-1184 W8 E6 — a binding store outage while reading the group is a retryable 503, and no session is created', async () => {
+    const { controller, m } = build();
+    m.binding.listGroupMembers.mockRejectedValueOnce(new CacheStoreUnavailableError('command_failed'));
+
+    await expect(controller.createStreamSession(body({ captureGroupId: GROUP, micId: 'usb-left' }))).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(m.sessionService.createSession).not.toHaveBeenCalled();
   });
 
   it('accepts a second distinct mic of the same consultation and caller', async () => {

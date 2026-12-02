@@ -31,7 +31,7 @@ import type { ProviderService } from './services';
  */
 export const CLOUD_BYO_PROVIDERS: Record<ProviderService, readonly string[]> = {
   llm: ['azure', 'bedrock', 'openai', 'anthropic', 'vertex'],
-  stt: ['azure-speech', 'sarvam', 'openai'],
+  stt: ['azure-speech', 'azure-foundry', 'sarvam', 'openai'],
   tts: ['azure', 'sarvam'],
   embeddings: ['azure', 'openai'],
   rerank: [],
@@ -39,6 +39,8 @@ export const CLOUD_BYO_PROVIDERS: Record<ProviderService, readonly string[]> = {
   'model-registry': [],
   // TASK-1165 lane T — the deployment repo the vLLM placement service commits to: SYSTEM-only.
   deployment: [],
+  // TASK-1188 P3-OD-5 — the platform's own NLP engine plane: SYSTEM-only (D-4, no tenant BYO).
+  nlp: [],
 };
 
 /**
@@ -220,6 +222,11 @@ export interface ProviderConnection {
   timeoutS: number | null;
   /** OCC token; 0 = the "no row yet" placeholder. */
   version: number;
+  /**
+   * TASK-1188 C-3 — on a platform admin's SYSTEM-tier read only: the tenants this platform connection is published to
+   * (empty = every tenant). Absent on any other read, and from an older gateway.
+   */
+  limitedToTenants?: string[];
   updatedAt?: string;
   /** TASK-890 §3.7a — the models declared on this connection (single-row read only). */
   models?: ConnectionModel[];

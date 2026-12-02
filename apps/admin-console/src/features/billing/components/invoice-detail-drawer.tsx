@@ -14,12 +14,44 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { GatewayError } from '@/shared/api';
 import { CopyButton } from '@/shared/copy-button';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
-import { formatDateTime, formatMicros } from '@/shared/format';
+import { formatBytes, formatDateTime, formatMicros, formatNumber } from '@/shared/format';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { ErrorState } from '@/shared/state/error-state';
 
 import { useAddAdjustment, useFinalizeInvoice, useInvoice, useVoidInvoice } from '../api/hooks';
-import type { BillingInvoice, BillingInvoiceStatus } from '../api/types';
+import type { BillingInvoice, BillingInvoiceStatus, BillingLineKind, BillingNotionalOverhead } from '../api/types';
+
+const KIND_LABEL: Record<BillingLineKind, string> = {
+  PLAN_FEE: 'Plan fee',
+  OVERAGE: 'Overage',
+  ADJUSTMENT: 'Adjustment',
+  OVERHEAD: 'Platform overhead (own providers)',
+};
+
+/** The units a line or a notional entry is measured in, as a reader says them. */
+const UNIT_LABEL: Record<string, string> = {
+  CPU_SECOND: 'CPU seconds',
+  EGRESS_BYTE: 'Bytes sent',
+  INGRESS_BYTE: 'Bytes received',
+};
+
+const BYTE_UNITS = new Set(['EGRESS_BYTE', 'INGRESS_BYTE']);
+
+function kindLabel(kind: string): string {
+  return KIND_LABEL[kind as BillingLineKind] ?? kind;
+}
+
+function unitLabel(unit: string | null): string {
+  return unit ? (UNIT_LABEL[unit] ?? unit) : '—';
+}
+
+/** A quantity in its unit: bytes scaled ("5 MB"), everything else grouped ("1,200"). */
+function quantityOf(quantity: string | null, unit: string | null): string {
+  if (quantity === null || quantity === '') return '—';
+  const n = Number(quantity);
+  if (Number.isNaN(n)) return quantity;
+  return unit && BYTE_UNITS.has(unit) ? formatBytes(n) : formatNumber(n);
+}
 
 const STATUS_VARIANT: Record<BillingInvoiceStatus, 'default' | 'secondary' | 'outline'> = {
   DRAFT: 'secondary',
@@ -34,9 +66,22 @@ function toastError(err: unknown, fallback: string) {
 /** Right slide-over for one invoice: summary + lines + adjustments, with the
  * DRAFT→FINALIZE/VOID lifecycle (If-Match OCC) and a credit-memo dialog for
  * FINALIZED periods. */
-export function InvoiceDetailDrawer({ invoiceId, onClose }: { invoiceId: string | null; onClose: () => void }) {
+export function InvoiceDetailDrawer({
+  invoiceId,
+  onClose,
+  computedNotionalOverhead,
+}: {
+  invoiceId: string | null;
+  onClose: () => void;
+  /**
+   * TASK-1188 OD-19 — the `notionalOverhead` of the compute-draft response that opened this drawer. The re-read
+   * reports an empty list (it is known at computation time only), so the screen hands the computed one over.
+   */
+  computedNotionalOverhead?: BillingNotionalOverhead[];
+}) {
   const detail = useInvoice(invoiceId);
   const invoice = detail.data?.data ?? null;
+  const notional = invoice?.notionalOverhead?.length ? invoice.notionalOverhead : (computedNotionalOverhead ?? []);
   const etag = detail.data?.etag ?? null;
 
   const finalize = useFinalizeInvoice();
@@ -99,6 +144,7 @@ export function InvoiceDetailDrawer({ invoiceId, onClose }: { invoiceId: string 
             <OccConflictAlert error={occError} onReload={() => void detail.refetch()} />
             <InvoiceSummary invoice={invoice} />
             <LinesTable invoice={invoice} />
+            <NotionalOverheadTable entries={notional} />
             <AdjustmentsTable invoice={invoice} />
           </div>
         ) : null}
@@ -173,9 +219,10 @@ function InvoiceSummary({ invoice }: { invoice: BillingInvoice }) {
 
 function LinesTable({ invoice }: { invoice: BillingInvoice }) {
   const rows = invoice.lines.map((line) => ({
-    kind: line.kind,
+    kind: kindLabel(line.kind),
     description: line.description,
-    quantity: line.quantity ?? '—',
+    unit: line.kind === 'PLAN_FEE' ? 'Days' : unitLabel(line.unit),
+    quantity: quantityOf(line.quantity, line.unit),
     amount: formatMicros(line.amountMicros, invoice.currency),
   }));
   return (
@@ -185,6 +232,7 @@ function LinesTable({ invoice }: { invoice: BillingInvoice }) {
         columns={[
           { key: 'kind', label: 'Kind' },
           { key: 'description', label: 'Description' },
+          { key: 'unit', label: 'Unit' },
           { key: 'quantity', label: 'Quantity', format: 'numeric' },
           { key: 'amount', label: 'Amount', format: 'numeric' },
         ]}
@@ -192,6 +240,34 @@ function LinesTable({ invoice }: { invoice: BillingInvoice }) {
         zebra
         aria-label="Invoice line items"
         emptyState={<span className="text-muted-foreground text-sm">No lines.</span>}
+      />
+    </section>
+  );
+}
+
+/**
+ * TASK-1188 OD-19 — the platform CPU and network the tenant's own providers used, in units the SELL card has no rate
+ * for yet: shown so the platform admin can price them, never billed.
+ */
+function NotionalOverheadTable({ entries }: { entries: BillingNotionalOverhead[] }) {
+  if (entries.length === 0) return null;
+  const rows = entries.map((entry) => ({
+    capability: entry.capability,
+    unit: unitLabel(entry.unit),
+    quantity: quantityOf(entry.quantity, entry.unit),
+  }));
+  return (
+    <section aria-label="Platform usage on own providers, not billed">
+      <h3 className="mb-1 text-sm font-medium">Platform usage on own providers, not billed</h3>
+      <p className="text-muted-foreground mb-2 text-xs">The rate card has no price for these units yet. Set a SELL rate to bill them as a platform overhead line.</p>
+      <MetricTable
+        columns={[
+          { key: 'capability', label: 'Capability' },
+          { key: 'unit', label: 'Unit' },
+          { key: 'quantity', label: 'Quantity', format: 'numeric' },
+        ]}
+        rows={rows}
+        aria-label="Platform usage on own providers, not billed"
       />
     </section>
   );

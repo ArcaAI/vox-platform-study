@@ -6,6 +6,8 @@ sync). Migrates and extends legacy matrix rows **1, 2, 3, 8**, and adds the two 
 that had no legacy home: **SSO/SAML** and **auth token revocation & HIPAA
 auth-event audit**.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f
+
 Route paths are relative to the global prefix `/api/v1`. Test shorthand is defined in
 [`index.md`](./index.md#test-location-shorthand). `—` means verified-absent.
 
@@ -40,7 +42,7 @@ Route paths are relative to the global prefix `/api/v1`. Test shorthand is defin
 | App / service | `apps/api` |
 | Key modules | `apps/api/src/modules/rbac` (`roles.controller.ts`, `policies.controller.ts`, `permission-check.controller.ts`); `packages/applications/src/authorization` (PolicyEngine), `packages/applications/src/services/rbac` |
 | Prisma models | `Role`, `Policy`, `RolePolicy` (`db_main/rbac.prisma`); `UserRoleAssignment` (`db_main/user.prisma`) |
-| Key API endpoints | `@Controller('admin/rbac/roles')` (+ `:id`, `:id/members`), `@Controller('admin/rbac/policies')` (+ `:id`, `POST validate`), `@Controller('rbac/check')` → `POST /rbac/check`, `POST /rbac/check/bulk`, `POST /rbac/check/my-permissions` |
+| Key API endpoints | `@Controller('admin/rbac/roles')` (+ `:id`, `:id/members`), `@Controller('admin/rbac/policies')` (+ `:id`, `POST validate`), `@Controller('users/me/permission-checks')` → `POST /users/me/permission-checks`; `@Controller('users/:id/permission-checks')` → `POST /users/:id/permission-checks`, `POST /users/:id/permission-checks/bulk` (all `@Authorize()`; `permission-check.controller.ts`) |
 | Console | `apps/admin-console` feature `rbac` (`roles-screen`, `policies-screen`, `permission-matrix`); routes `/rbac/roles`, `/rbac/policies` (tier 20–29, shared) |
 | Tests | e2e: `rbac.spec.ts`, `authorization.spec.ts`, `tenant-access-control.spec.ts`; unit(app); unit(console): `rbac/**/__tests__/*` |
 
@@ -57,7 +59,7 @@ Route paths are relative to the global prefix `/api/v1`. Test shorthand is defin
 ### A5 — Auth token revocation & HIPAA auth-event audit — NEW
 
 Closes two live security/compliance TODOs in `auth.service.ts` (revocation stub always
-returned `false`; no persisted failed-auth trail). Status: **Review** on `fix/2605-review`.
+returned `false`; no persisted failed-auth trail). Landed.
 
 | Field | Value |
 |---|---|
@@ -102,7 +104,4 @@ afterwards.
 
 - **SAML assertion-security e2e is an OPEN gate.** I2 has unit coverage (mocked SAML client) but **no** end-to-end matrix exercising real signed assertions against tampering / expiry / replay / XML-signature-wrapping (XSW). This is the documented hard gate — do not read the unit coverage as assertion-hardening evidence.
 - **Directory sync has no dedicated gateway controller.** It is invoked through `admin/tenant-idp-config/:id/sync` and executed by a BullMQ processor; there is no standalone `/admin/directory-sync` surface.
-- **A5 is uncommitted** on `fix/2605-review` (status Review, staged) — treat as landed-but-unmerged.
 - Users, profiles & departments (legacy row 7) remain in the legacy matrix under the tenancy/provisioning domain, not here.
-
-Last verified: 2026-07-22

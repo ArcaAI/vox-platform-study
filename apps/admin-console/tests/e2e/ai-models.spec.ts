@@ -23,10 +23,10 @@ import { API_DOWN_MESSAGE, APP_DOWN_MESSAGE, apiAvailable, appAvailable } from '
 async function catalogueTotal(page: Page): Promise<number> {
   const text =
     (await page
-      .getByText(/[\d,]+ models in the platform catalogue/)
+      .getByText(/[\d,]+ models? in the platform catalogue/)
       .first()
       .textContent()) ?? '';
-  const match = text.match(/([\d,]+) models in the platform catalogue/);
+  const match = text.match(/([\d,]+) models? in the platform catalogue/);
   return Number((match?.[1] ?? '').replace(/,/g, ''));
 }
 

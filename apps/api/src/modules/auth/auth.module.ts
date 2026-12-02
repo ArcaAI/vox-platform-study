@@ -18,6 +18,7 @@ import { AuthController } from './auth.controller';
 import { AuthSsoController } from './auth-sso.controller';
 import { RegisterController } from './register.controller';
 import { StreamTicketModule } from './stream-ticket.module';
+import { queueRegistration } from '@arcaai/applications';
 
 /**
  * AuthModule - API authentication endpoints
@@ -68,7 +69,7 @@ import { StreamTicketModule } from './stream-ticket.module';
     ConsultationLiveAccessModule,
     // Finding H-02 — the DNA generation queue, so the stream-ticket mint can
     // assert `dna_job:<jobId>` ownership from the job payload before issuing.
-    BullModule.registerQueue({ name: JobQueue.GenerateDnaReport }),
+    BullModule.registerQueue(queueRegistration(JobQueue.GenerateDnaReport)),
   ],
   // AdminImpersonationController adds the super-admin-only
   // `POST /admin/users/:id/impersonate` mint alongside the legacy

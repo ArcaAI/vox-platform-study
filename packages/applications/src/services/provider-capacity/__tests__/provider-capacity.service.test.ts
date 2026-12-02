@@ -53,20 +53,28 @@ function redisDouble() {
 
   const cache: IRedisCacheService = {
     get: vi.fn(async (key: string) => strings.get(key) ?? null),
+    // TASK-1184 W5b — the session → owner reverse index is a plain single-key write, outside the
+    // admission script (the two keys belong to different entities, so different Cluster slots).
+    setex: vi.fn(async (key: string, _ttl: number, value: string) => {
+      strings.set(key, value);
+    }),
+    expire: vi.fn(async () => true),
+    del: vi.fn(async (key: string) => {
+      strings.delete(key);
+    }),
     eval: vi.fn(async (script: string, numKeys: number, ...args: (string | number)[]) => {
       const keys = args.slice(0, numKeys).map(String);
       const argv = args.slice(numKeys).map(String);
       calls.push({ keys, argv });
 
       if (script.includes('ZREMRANGEBYSCORE')) {
-        const [member, now, cutoff, limit, , owner] = argv;
+        const [member, now, cutoff, limit] = argv;
         const zset = zsets.get(keys[0]) ?? new Map<string, number>();
         for (const [held, score] of [...zset]) if (score <= Number(cutoff)) zset.delete(held);
         const alreadyHeld = zset.has(member);
         if (!alreadyHeld && Number(limit) >= 0 && zset.size + 1 > Number(limit)) return [0, zset.size];
         zset.set(member, Number(now));
         zsets.set(keys[0], zset);
-        strings.set(keys[1], owner);
         return [1, zset.size];
       }
       if (script.includes('INCR')) {
@@ -78,7 +86,6 @@ function redisDouble() {
       }
       if (script.includes('ZREM')) {
         zsets.get(keys[0])?.delete(argv[0]);
-        strings.delete(keys[1]);
         return 1;
       }
       if (script.includes('ZADD')) {
@@ -267,6 +274,18 @@ describe('ProviderCapacityService — fail posture', () => {
 
     await expect(service.assertRequestRate(TENANT, 'sarvam')).resolves.toBeUndefined();
     expect(redis.cache.eval).not.toHaveBeenCalled();
+  });
+
+  it('TASK-1184 W5b: every script touches ONE key, so none spans two Cluster slots', async () => {
+    const redis = redisDouble();
+    const service = new ProviderCapacityService(entitlementsStub({ maxConcurrentStreams: 5 }), emitter(), redis.cache);
+    await service.acquireStreamSlot({ tenantId: 't-1', provider: 'sarvam', sessionId: 's-1' });
+    await service.heartbeatStreamSlot('s-1');
+    await service.releaseStreamSlot('s-1');
+
+    expect(redis.calls.length).toBeGreaterThanOrEqual(3);
+    for (const call of redis.calls) expect(call.keys).toHaveLength(1);
+    expect(redis.strings.size).toBe(0);
   });
 
   it('release and heartbeat never throw, even when Redis is dead', async () => {

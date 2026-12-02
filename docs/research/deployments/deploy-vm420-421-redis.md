@@ -1,5 +1,7 @@
 # Deploy Redis — VM 420 (Dev) & VM 421 (Staging)
 
+> Status: historical homelab record; current cache/queue tier is Valkey, see `hope-v2-deployment` `docs/data-tier-ha-s-to-m-valkey.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: BUILT — Redis VMs 420/421 exist and are live per ground-truth VM inventory; these support application caching and job queuing for dev/staging environments.
 
 **Date**: 2026-03-24

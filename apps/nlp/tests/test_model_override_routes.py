@@ -54,29 +54,32 @@ def client(clean_deps):
 
 
 # ---------------------------------------------------------------------------
-# Missing model_name → fail-closed 503
+# Missing model_name → 400 MODEL_REQUIRED (TASK-1188 P2-OD-5)
 # ---------------------------------------------------------------------------
 
 
-def test_classify_tokens_without_model_name_returns_503(client, clean_deps) -> None:
+def test_classify_tokens_without_model_name_returns_400(client, clean_deps) -> None:
     r = client.post("/api/v1/classify/tokens", json={"text": "fever"})
 
-    assert r.status_code == 503
+    assert r.status_code == 400
+    assert r.json()["detail"]["code"] == "MODEL_REQUIRED"  # bare app: no envelope handler
     # nothing was loaded/cached
     assert clean_deps._token_classifier_cache_instance is None
 
 
-def test_classify_text_without_model_name_returns_503(client, clean_deps) -> None:
+def test_classify_text_without_model_name_returns_400(client, clean_deps) -> None:
     r = client.post("/api/v1/classify/text", json={"text": "note text"})
 
-    assert r.status_code == 503
+    assert r.status_code == 400
+    assert r.json()["detail"]["code"] == "MODEL_REQUIRED"  # bare app: no envelope handler
     assert clean_deps._text_classifier_cache_instance is None
 
 
-def test_diagnosis_without_model_name_returns_503(client, clean_deps) -> None:
+def test_diagnosis_without_model_name_returns_400(client, clean_deps) -> None:
     r = client.post("/api/v1/diagnosis/suggestions", json={"text": "fever and chills"})
 
-    assert r.status_code == 503
+    assert r.status_code == 400
+    assert r.json()["detail"]["code"] == "MODEL_REQUIRED"  # bare app: no envelope handler
     assert clean_deps._medical_suggester_cache_instance is None
 
 
@@ -210,4 +213,4 @@ def test_diagnosis_fails_closed_without_the_ner_selection(client) -> None:
             "tenant_id": "tenant-a",
         },
     )
-    assert r.status_code == 503
+    assert r.status_code == 400

@@ -75,7 +75,7 @@ function build(opts: { upstream?: Record<string, unknown>; computeDevice?: unkno
   const controller = new AiInferenceController(
     client as never,
     {
-      resolveDefault: vi.fn(async (_tenantId: string, taskKey: string) => ({
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn(async (_tenantId: string, taskKey: string) => ({
         model: taskKey === 'nlp.topic' || taskKey === 'nlp.intent' ? TEXT_MODEL : NLP_MODEL,
       })),
     } as never,

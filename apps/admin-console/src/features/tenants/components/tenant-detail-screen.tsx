@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { IconArchive, IconArrowLeft, IconDatabaseExport, IconLock, IconPlayerPause, IconRestore, IconTrash } from '@tabler/icons-react';
+import { IconArchive, IconArrowLeft, IconDatabaseExport, IconLock, IconPlayerPause, IconRefresh, IconRestore, IconTrash } from '@tabler/icons-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card } from '@arcaai/ui/components/shadcn/card';
@@ -22,6 +22,7 @@ import { useTenant } from '../api/hooks';
 import type { Tenant } from '../api/types';
 import { isReservedTenant, RESERVED_TENANT_REASON } from '../reserved';
 import { ChangePlanDialog } from './change-plan-dialog';
+import { ReferenceSetSyncDialog } from './reference-set-sync-dialog';
 import { TenantPlanBadge } from './plan-badge';
 import { TenantConfigsTab } from './tenant-configs-tab';
 import { TenantFrontendConfigTab } from './tenant-frontend-config-tab';
@@ -104,6 +105,7 @@ export function TenantDetailScreen({ id }: { id: string }) {
   const [tabParam, setTabParam] = useQueryState('tab', parseAsString.withDefault('overview'));
   const [lifecycle, setLifecycle] = useState<LifecycleRequest | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   // TASK-986 W2 — `plan` is a SUPER_ADMIN-only field on the gateway (D-1), so
   // the editor is offered to nobody else. Menu visibility only; the server
   // remains the enforcement point.
@@ -180,6 +182,13 @@ export function TenantDetailScreen({ id }: { id: string }) {
                       Change plan
                     </Button>
                   ) : null}
+                  {isElevated ? (
+                    // TASK-1188 J4 — `@CanManage('Tenant')` (platform admin) on the gateway; offered to nobody else.
+                    <Button variant="outline" onClick={() => setSyncOpen(true)}>
+                      <IconRefresh aria-hidden />
+                      Sync platform content
+                    </Button>
+                  ) : null}
                   {status === 'ENABLED' ? (
                     <Button variant="outline" onClick={() => setLifecycle({ action: 'suspend', tenant })}>
                       <IconPlayerPause aria-hidden />
@@ -244,6 +253,7 @@ export function TenantDetailScreen({ id }: { id: string }) {
         </TabsContent>
       </ScreenTemplate>
       <TenantLifecycleDialogs request={lifecycle} onOpenChange={(open) => !open && setLifecycle(null)} onDeleted={() => router.push('/tenants')} />
+      {syncOpen ? <ReferenceSetSyncDialog tenantId={tenant.id} tenantName={tenant.name} open={syncOpen} onOpenChange={setSyncOpen} /> : null}
       {planOpen ? <ChangePlanDialog tenant={tenant} etag={data?.etag} open={planOpen} onOpenChange={setPlanOpen} /> : null}
     </Tabs>
   );

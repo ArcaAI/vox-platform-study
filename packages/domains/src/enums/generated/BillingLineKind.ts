@@ -6,4 +6,5 @@ export enum BillingLineKind {
   PLAN_FEE = 'PLAN_FEE',
   OVERAGE = 'OVERAGE',
   ADJUSTMENT = 'ADJUSTMENT',
+  OVERHEAD = 'OVERHEAD',
 }

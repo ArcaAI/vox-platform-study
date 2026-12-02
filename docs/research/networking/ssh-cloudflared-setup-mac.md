@@ -1,5 +1,7 @@
 # SSH + Cloudflared Setup — Mac to Homelab VMs
 
+> Status: historical homelab access runbook; current exposure guidance is `hope-v2-deployment` `docs/cloudflare-tunnel.md` and `docs/exposure-and-access.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-03-18
 **Client**: macOS (iTerm2 + cloudflared)
 **Target**: All VMs on Proxmox host (Dell 7920) via Cloudflare Tunnel

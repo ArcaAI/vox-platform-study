@@ -16,7 +16,10 @@ import { FakeRedisServer } from './fake-redis-streams';
 const TENANT = '22222222-2222-2222-2222-222222222222';
 const RUN_ID = '01a08a8d-65fb-742b-824e-1c94af99e898';
 const TS = '2026-10-04T10:00:00.000Z';
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 const ev = (input: Omit<RunAppendInput, 'runId' | 'ts'>): RunAppendInput => ({ runId: RUN_ID, ts: TS, ...input });
 
 function build(server: FakeRedisServer) {
@@ -77,7 +80,11 @@ describe('completion watcher — protocol v2 terminal events', () => {
   it('run.failed { TIMED_OUT } → TIMED_OUT, reason = the error code', async () => {
     const server = new FakeRedisServer();
     server.appendV2(
-      ev({ type: 'run.failed', data: { status: 'TIMED_OUT', durationMs: 5, error: { code: 'RUN_TIMED_OUT', message: 'The run exceeded its time limit.' } }, retentionSeconds: 60 }),
+      ev({
+        type: 'run.failed',
+        data: { status: 'TIMED_OUT', durationMs: 5, error: { code: 'RUN_TIMED_OUT', message: 'The run exceeded its time limit.' } },
+        retentionSeconds: 60,
+      }),
     );
     const { service, hub, runs } = build(server);
     service.watch(TENANT, RUN_ID);

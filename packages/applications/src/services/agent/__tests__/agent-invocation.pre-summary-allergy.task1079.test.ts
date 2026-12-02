@@ -9,6 +9,7 @@ import type { ResolvedAgent } from '@arcaai/types';
 import { AGENT_IO_DEFAULTS } from '@arcaai/workflow-contract';
 import { AgentInvocationService } from '../agent-invocation.service';
 import { isPreSummaryAgent, PRE_SUMMARY_AGENT_SLUGS, preSummaryRecordsFromInput } from '../pre-summary-agents';
+import { admittingTextResolver } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
 const post = vi.fn();
@@ -18,7 +19,7 @@ const enrichment = {
   applyTextRuntimeProfile: vi.fn().mockResolvedValue(undefined),
   applyTenantProviderOverrides: vi.fn().mockResolvedValue(undefined),
 } as never;
-const service = () => new AgentInvocationService(httpService, configService, enrichment);
+const service = () => new AgentInvocationService(httpService, configService, enrichment, undefined, undefined, undefined, undefined, undefined, admittingTextResolver() as never);
 
 const SYSTEM = 'Summarise the prior record for {{current_department}}. Records: {{formatted_previous_visits}}';
 function agent(slug: string): ResolvedAgent {

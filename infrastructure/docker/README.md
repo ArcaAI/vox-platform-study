@@ -1,146 +1,108 @@
-# HOPE Infrastructure — Docker Compose (local dev only)
+# infrastructure/docker — compose files, dev Vault bootstrap, image Dockerfiles
 
-Local-dev Docker Compose stacks for HOPE: the always-on core services and a set of
-profile-gated extensions (Vault, Temporal, Qdrant, reranker, observability, self-host inference,
-MLflow, GGUF servers). Not used by CI or the cluster deployment.
+The local-dev compose stacks and their configuration. This file covers the details behind them:
+the Vault and secrets setup, first-boot errors, and what each subdirectory holds. Bring-up
+commands, the service and port table and the reset steps are in [../README.md](../README.md).
+
+Last verified: 2026-11-30 against hope-v2@9454ba2.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `docker-compose.yml` | Core services always required for local dev (Postgres, Redis, MinIO — the `pgsty/silo` community fork, digest-pinned; it also provides `mc` for `minio-setup`) |
-| `docker-compose.dev.yml` | Optional extensions (Vault, Temporal, Qdrant, reranker, observability, inference, MLflow, GGUF) — opt-in via Compose profiles, except Qdrant which is unprofiled |
-| `configs/vault/` | Vault dev-mode bootstrap (`dev-init.sh`, `test-init.sh`, `policies/*.hcl`) |
-| `configs/temporal/`, `configs/prometheus/`, `configs/grafana/` | Per-profile service config, mounted read-only |
-| `python-base/` | `hope-python-base` shared image (Python 3.11 + uv + non-root user) |
-| `scripts/init-qdrant-collections.py` | Qdrant collection bootstrap shared by dev and test — creates the `knowledge_chunks` collection (harness institutional RAG: named dense + sparse vectors, keyword payload indexes on `tenant_id` / `knowledge_document_id` / `status` / `chunk_id`); baked into the `qdrant-init` image. No speaker-embedding collection is provisioned — voice-profile embeddings live on `UserVoiceProfile` in Postgres |
-| `lmstudio/` | The `hope-lmstudio` headless GPU serving image — see [lmstudio/README.md](lmstudio/README.md) |
-| `minio/` | MinIO bucket layout, IAM policies, `hope-models` publishing convention — see [minio/README.md](minio/README.md) |
+| `docker-compose.yml` | Core (project `hope-infra`): Postgres, Redis, MinIO (SILO `pgsty/silo`, digest-pinned) + `minio-setup` |
+| `docker-compose.dev.yml` | Extensions (project `hope-infra-dev`), profile-gated: `vault`, `temporal`, `rag`, `prometheus`/`observability`, `inference`, `mlflow`, `gguf`. Qdrant + `qdrant-init` have no profile. Always pass both `-f` files: `temporal` depends on core `postgres` |
+| `.env` | **Generated** by `scripts/dev-infra.sh` (compose interpolation only). Gitignored. Never edit it |
+| `configs/vault/` | `dev-init.sh` (dev `vault-init` sidecar), `test-init.sh` (test stack), `policies/*.hcl` (+ `policies/k8s/` per-service set) |
+| `configs/temporal/` | Dynamic config `development-sql.yaml`; `scripts/` for schema setup + namespace creation |
+| `configs/prometheus/` | `prometheus.yml` scrape config + `rules/harness-temporal.rules.yml` |
+| `configs/grafana/provisioning/` | Dev Grafana datasources (`hope-prometheus`, `hope-postgres`) + dashboard provider pointing at `../grafana/dashboards` |
+| `scripts/init-qdrant-collections.py` | Creates `knowledge_chunks` (named dense + sparse vectors; keyword payload indexes on `tenant_id`, `knowledge_document_id`, `status`, `chunk_id`). Mounted into the dev and test `qdrant-init` containers |
+| `minio/` | IAM policy JSONs mounted by `minio-setup`, see [minio/README.md](minio/README.md) |
+| `python-base/` | `hope-python-base` (Python 3.11 + uv + non-root `hope`), the base image for every Python service image |
+| `torch-cu128/` | `hope-torch-cu128`: the GPU base image (torch + CUDA wheels in one shared layer, TASK-1190) |
+| `qdrant-init/` | Image that bakes the init script in, for the cluster's Qdrant init Job. Local dev does not use it |
+| `vllm/` | vLLM image with the out-of-tree GGUF plugin (CI job in `.gitlab/ci/build.yml`). The dev `inference` profile runs upstream `vllm/vllm-openai:v0.11.0` instead |
+| `lmstudio/` | `hope-lmstudio` GPU serving image, built by CI only, see [lmstudio/README.md](lmstudio/README.md) |
 
-## Commands
+## Secrets provider and Vault
 
-```bash
-# From the monorepo root. Brings a fresh (or freshly-reset) checkout to a
-# bootable state: infra up -> wait for Postgres+Vault -> migrations+seed ->
-# refresh AppRole creds in .env.dev -> bootstrap Vault's DB engine + smoke test.
-pnpm setup:dev
+- `.env.sample` sets `SECRETS_PROVIDER=vault` and `PG_DYNAMIC_CREDS=false`. The API logs in to
+  Vault with AppRole and warms its cache from `secret/hope/*`. To have the API mint a
+  short-lived Postgres user from Vault's database engine, set `PG_DYNAMIC_CREDS=true`.
+- To run with no Vault at all, set `SECRETS_PROVIDER=env` in `.env.dev`. Secrets then come from
+  `.env.dev`, the static `DATABASE_URL` is used, and the Vault containers can stay down.
+- Dev Vault runs in **dev mode, so its storage is in memory**. Each recreate of `hope-vault`
+  wipes kv-v2 back to the placeholders that `dev-init.sh` seeds and mints a new AppRole
+  `role_id`. `pnpm infra:dev:up` therefore always runs `refresh-vault-creds.sh` and
+  `vault-seed-secrets.sh --env-file .env.dev` once Vault is ready. `dev-setup.sh` runs them
+  itself and skips that step with `SKIP_VAULT_RECONCILE=1`.
 
-# Then start the API:
-pnpm api:dev
-```
+The `vault-init` sidecar provisions:
 
-`pnpm setup:dev` (-> `scripts/dev-setup.sh`) is idempotent and orchestrates three helper scripts
-you can also run individually:
+- kv-v2 at `secret/`, with `secret/hope/*` placeholders, later overwritten from `.env.dev`.
+- transit at `transit/`, used for envelope encryption of `GlobalSetting` rows.
+- database at `database/` for dynamic Postgres credentials. Its first connection test fails
+  because no migrations exist yet. `setup-dev-vault-db.sh` applies the config again once the
+  DB and roles exist.
+- A file audit device at `/vault/audit/vault-audit.log`, bind-mounted to the host at
+  `/tmp/hope-vault-audit`. The API's `VaultRotationWorker` tails the file named by
+  `VAULT_AUDIT_LOG_PATH` and does nothing when that is unset. To receive rotation events locally,
+  point it at `/tmp/hope-vault-audit/vault-audit.log`.
+- The `hope-app` policy and AppRole.
 
-| Script | Does | Re-run when |
+| Helper | Does | Re-run when |
 |---|---|---|
-| `scripts/refresh-vault-creds.sh` | Reads the current `role_id` and mints a fresh **raw, reusable** `secret_id`, writing `VAULT_ROLE_ID` + `VAULT_SECRET_ID` in `.env.dev` (blanking the prod-only `VAULT_WRAPPED_SECRET_ID`) | After `docker compose down -v` or recreating the Vault container. Not per restart — see Gotchas |
-| `scripts/setup-dev-vault-db.sh` | Creates the `vault_admin` + `hope_app_template` PG roles, (re-)points Vault's DB engine at the dev DB (`hope`), smoke-tests credential issuance | After a Docker volume reset, or whenever migrations recreate the schema — only needed if you opt in to dynamic DB credentials (see How it works) |
-| `pnpm db:all` | Prisma migrations + seed | Standard migration workflow |
+| `scripts/refresh-vault-creds.sh` | Writes `VAULT_ROLE_ID` and a fresh **raw, reusable** `VAULT_SECRET_ID` into `.env.dev`, and blanks `VAULT_WRAPPED_SECRET_ID` | `pnpm infra:dev:up` already runs it on every up |
+| `scripts/setup-dev-vault-db.sh` | Creates the `vault_admin` and `hope_app_template` PG roles, points the DB engine at `hope`, and smoke-tests issuing a credential | After a volume reset or a schema re-create, and only when `PG_DYNAMIC_CREDS=true` |
+| `scripts/vault-seed-secrets.sh` | Copies `.env.dev` into kv-v2. The key list comes from the built `vault-kv` settings descriptors | `infra:dev:up` already runs it |
 
-```bash
-pnpm infra:dev:up:observability     # Prometheus :9090 + Grafana :3001
-pnpm infra:dev:down
-```
+**Dev vs prod credential shape.** A response-wrapped `secret_id` (`VAULT_WRAPPED_SECRET_ID`) can
+be used once, so a second boot fails with `wrapping token is not valid`. That suits production,
+where a pod gets a fresh one each time, but it breaks `nest start --watch`. Dev therefore uses
+the raw `VAULT_SECRET_ID` (about 30-day TTL, unlimited uses). When both are set, the wrapped one wins.
 
-## How it works
+## First-boot errors (in the order they surface)
 
-### Secrets provider and dynamic DB credentials
+`pnpm setup:dev` performs every fix below idempotently. A clean API boot logs
+`Vault AppRole login successful` and then `Nest application successfully started`. Check it with
+`curl -s http://localhost:8868/api/v1/health`.
 
-`.env.sample` ships **Vault as the default secrets provider** (`SECRETS_PROVIDER=vault`). The API
-authenticates to Vault via AppRole and warms its secret cache from `secret/hope/*`. **Dynamic
-PostgreSQL credentials are opt-in, not the default** (`.env.sample` ships `PG_DYNAMIC_CREDS=false`)
-— set `PG_DYNAMIC_CREDS=true` in `.env.dev` to have the API mint a short-lived PG user from
-Vault's database engine on boot, the same posture used in production.
+| Symptom | Cause | Fix |
+|---|---|---|
+| `VAULT_ROLE_ID (or VAULT_ROLE_ID_FILE) is required when SECRETS_PROVIDER=vault` | AppRole creds are blank in `.env.dev` | `./scripts/refresh-vault-creds.sh` (needs `hope-vault` running) |
+| `failed to find entry for connection with name: "hope-main"` | `PG_DYNAMIC_CREDS=true` but the DB engine has no connection yet | `./scripts/setup-dev-vault-db.sh` |
+| `setup-dev-vault-db.sh` reports `schema 'core' not found` | The DB was never migrated | `pnpm gen:prisma push --all && pnpm db:seed`, then run it again |
+| Port 8868 or inspector port 9229 already in use | A stale `nest start --watch` | `lsof -nP -iTCP:8868 -iTCP:9229 -sTCP:LISTEN`, kill the PID |
+| `wrapping token is not valid` on the second boot | `VAULT_WRAPPED_SECRET_ID` is set in dev | Blank it; `refresh-vault-creds.sh` does that |
 
-To run without Vault entirely, set `SECRETS_PROVIDER=env` in `.env.dev`; the app then reads
-secrets directly from `.env.dev` and connects with the static `DATABASE_URL`. The Vault
-containers can stay down in this mode.
+## Observability exporters
 
-### What the `vault-init` sidecar provisions
+Services may expose `/metrics`, but none of them may need an observability backend to start.
 
-- `kv-v2` at `secret/` — static secrets; `secret/hope/*` seeded with `dev-*-not-for-prod`
-  placeholders for the service warmup keys.
-- `transit` at `transit/` — envelope encryption for `GlobalSetting` rows.
-- `database` at `database/` — dynamic PostgreSQL credentials (only exercised when
-  `PG_DYNAMIC_CREDS=true`). The sidecar runs before migrations exist, so its initial connection
-  test is expected to fail; `setup-dev-vault-db.sh` re-applies the config once the DB + roles
-  exist.
-- File audit device at `/vault/audit/vault-audit.log`, bind-mounted to the host at
-  `/tmp/hope-vault-audit`. The API's `VaultRotationWorker` tails this host path
-  (`VAULT_AUDIT_LOG_PATH`) to publish cache-invalidation events on operator-driven rotations.
-
-The `hope-app` policy and AppRole are pre-provisioned.
-
-### Dev vs. prod credential shape
-
-A response-wrapped `secret_id` (`VAULT_WRAPPED_SECRET_ID`) is single-use — `VaultSecretsProvider.boot()`
-unwraps it on every process start, so a second boot fails with `wrapping token is not valid`.
-That's the right shape for **production** (a fresh wrapped token is injected per pod), but it
-breaks the watch loop in dev. Local dev therefore uses the raw, reusable `secret_id`
-(`VAULT_SECRET_ID`, ~30-day TTL, unlimited uses). If both vars are set, the provider prefers the
-wrapped one — so dev keeps `VAULT_WRAPPED_SECRET_ID` blank.
-
-### Observability (optional, default off)
-
-Services may expose `/metrics` (passive pull), but must never require a reachable observability
-backend to start, serve traffic, or stay quiet in logs. Local dev runs with zero observability
-tools by default.
-
-| Service | To enable OTLP export (traces and metrics) |
+| Service | Enable OTLP export |
 |---|---|
-| API gateway | Set `OTEL_EXPORTER_OTLP_ENDPOINT` (only read by `pnpm api:start` / Docker, never `pnpm api:dev`). Kill-switch: `OTEL_SDK_DISABLED=true` |
-| Python services | Set `OTEL_EXPORTER_OTLP_ENDPOINT`; its presence is the enable signal. The old `*_OTEL_ENABLED` flags are deprecated (see the deprecation register) |
+| API gateway | `OTEL_EXPORTER_OTLP_ENDPOINT`. Kill switch: `OTEL_SDK_DISABLED=true` |
+| Python services | `OTEL_EXPORTER_OTLP_ENDPOINT`. Its presence is the enable signal. The old `*_OTEL_ENABLED` flags only act as an OFF veto now ([deprecation register](../../docs/operations/deprecation-register.md)) |
 
-The observability profile is Prometheus + Grafana only. There is no local Loki or Tempo, by owner
-decision (a local log stack would duplicate the cluster's pipeline config). Locally, logs are
-stdout; see [`docs/operations/observability/logs-runbook.md`](../../docs/operations/observability/logs-runbook.md).
-
-Without the observability profile up, the Admin Console metrics tiles render em-dashes by design.
-
-### API production image — the `sharp` native binary
-
-The NestJS API image (`apps/api/Dockerfile`) bundles `sharp` (`^0.35.4`, a native module used by
-`ImageThumbnailService` for WebP thumbnails) on a **glibc** runtime base
-(`node:24-bookworm-slim`, `ARG NODE_VERSION=24`) — not Alpine/musl — so `sharp`'s default
-prebuilt loads with no extra system packages. If the native binary fails to load at runtime,
-thumbnail generation degrades silently to the full-size image URL instead of crashing; a
-build-time smoke gate (`require('sharp')` right after `pnpm install --prod`) exists so a broken
-binary fails the build instead.
+The local profile is Prometheus and Grafana only, with no Loki or Tempo
+([logs runbook](../../docs/operations/observability/logs-runbook.md)). Without that profile,
+the admin console's metrics tiles show em-dashes.
 
 ## Gotchas
 
-- **Don't re-run `refresh-vault-creds.sh` on every restart.** The dev AppRole's raw `secret_id`
-  stays valid for ~30 days across unlimited restarts, including the process restarts `nest start
-  --watch` performs on every file save.
-- **`pnpm db:all` RESETS the database** (`prisma db push --force-reset --accept-data-loss`). On a
-  DB whose data you want to keep, use the non-destructive push instead: `pnpm gen:prisma push
-  --all` then `pnpm db:seed`.
-- **The hand-maintained per-package `COPY package.json` lists in `apps/api/Dockerfile` must list
-  every workspace package the image needs at runtime.** pnpm resolves the whole workspace graph
-  before pruning dev deps, so a single missing `package.json` aborts `pnpm install` entirely — no
-  prod dependency installs, `sharp` included. `**/*.tsbuildinfo` is excluded in `.dockerignore`
-  for the same class of failure: a host-stale incremental-build cache convinces `tsc --build` a
-  package is already built and it skips emitting `dist`, so a downstream package's `tsc` cannot
-  resolve it.
-- A clean API boot against Vault ends with `[VaultSecretsProvider] Vault AppRole login successful`
-  then `[NestApplication] Nest application successfully started`. Verify it serves traffic:
-  `curl -s http://localhost:8868/api/v1/health`.
-- **First-boot failure symptoms, in the order they surface** (fixing one reveals the next — or
-  just run `pnpm setup:dev`, which performs every step idempotently):
-
-  | Symptom | Root cause | Fix |
-  |---|---|---|
-  | `SecretsModule: VAULT_ROLE_ID (or VAULT_ROLE_ID_FILE) is required when SECRETS_PROVIDER=vault` | `.env.dev` defaults to `SECRETS_PROVIDER=vault` but `VAULT_ROLE_ID` / `VAULT_SECRET_ID` are blank | `./scripts/refresh-vault-creds.sh` (needs `hope-vault` up) |
-  | `CoreDatabaseService ... failed to find entry for connection with name: "hope-main"` | With `PG_DYNAMIC_CREDS=true`, Vault's `database` engine has the role but no `database/config/hope-main` connection yet | `./scripts/setup-dev-vault-db.sh` |
-  | `setup-dev-vault-db.sh` -> `ERROR: schema 'core' not found in database 'hope'` | The dev DB was never migrated/seeded | `pnpm gen:prisma push --all && pnpm db:seed`, then re-run `setup-dev-vault-db.sh` |
-  | `Starting inspector on 127.0.0.1:9229 failed: address already in use`, or the API can't bind `8868` | A stale `nest start --watch` from a previous session still holds the port | `lsof -nP -iTCP:8868 -iTCP:9229 -sTCP:LISTEN` then kill the pid, and retry |
-  | `wrapping token is not valid` on the 2nd boot | `VAULT_WRAPPED_SECRET_ID` (the single-use prod shape) is set in dev | Blank it and use the raw `VAULT_SECRET_ID` via `refresh-vault-creds.sh` |
+- **`minio-setup`'s entrypoint must stay a literal `|` block.** In a folded `>` block the first
+  `#` comments out the rest of the script, and that once silently stopped buckets from being
+  created. Inside that block, never use a double quote, and never write a bare `${...}` in a
+  comment (compose interpolates it).
+- **`pnpm db:all` resets the DB.** To keep data, run `pnpm gen:prisma push --all` and then `pnpm db:seed`.
+- **API image (`apps/api/Dockerfile`).** It runs on glibc (`node:24-bookworm-slim`) so that
+  `sharp` (a dependency of `@arcaai/applications`) loads its prebuilt binary. The hand-maintained
+  `COPY …/package.json` list must name every workspace package needed at runtime, or
+  `pnpm install --prod` fails outright. `**/*.tsbuildinfo` is excluded in `.dockerignore`.
 
 ## Related
 
-- [../README.md](../README.md) — the infrastructure directory map (local dev vs. retired blueprints vs. cluster)
-- [../single-deployment/vault/README.md](../single-deployment/vault/README.md) — the retired production Vault HA blueprint
-- [../../docs/operations/vault/README.md](../../docs/operations/vault/README.md) — day-2 Vault operator runbook (rotation, failover, recovery, monitoring)
-- [../../docs/research/deployments/deploy-vm430-432-vault.md](../../docs/research/deployments/deploy-vm430-432-vault.md) — HA deployment notes for the retired VM-based blueprint
-- [../../.claude/rules/09-infrastructure-devops.md](../../.claude/rules/09-infrastructure-devops.md) — configuration tiers, in-cluster deployment topology
+- [../README.md](../README.md): bring-up, services, ports, reset, test infra
+- [../../docs/operations/vault/README.md](../../docs/operations/vault/README.md): Vault operator runbook
+- [../../docs/operations/inference/README.md](../../docs/operations/inference/README.md): `inference` profile staging

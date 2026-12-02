@@ -35,14 +35,17 @@ vi.stubGlobal('fetch', mockFetch);
 
 // Now import the service (after mocks are set up)
 import { ServiceHealthMonitoringService } from '../serviceHealthMonitoring.service';
+import { standaloneRedisSpec } from '../../redis/connection/redis-connection-spec';
 
 // Mock ConfigService
 const createMockConfigService = () => ({
-  getRedisConfig: vi.fn().mockReturnValue({
-    host: 'localhost',
-    port: 6379,
-    password: undefined,
-  }),
+  getRedisConnectionSpec: vi.fn().mockReturnValue(
+    standaloneRedisSpec({
+      host: 'localhost',
+      port: 6379,
+      password: undefined,
+    }),
+  ),
   get: vi.fn(),
   getOrThrow: vi.fn(),
 });
@@ -398,7 +401,7 @@ describe('ServiceHealthMonitoringService', () => {
     });
 
     it('should read Redis config from ConfigService', () => {
-      expect(mockConfigService.getRedisConfig).toHaveBeenCalled();
+      expect(mockConfigService.getRedisConnectionSpec).toHaveBeenCalled();
     });
 
     it('should quit Redis connection on module destroy', async () => {
@@ -495,6 +498,20 @@ describe('ServiceHealthMonitoringService', () => {
         expect(svc.heartbeats).toEqual([]);
         expect(svc.status).toBe('unknown');
       }
+    });
+
+    it('lab E-13 F-E13-8 — a client whose first connect failed is kept, and heartbeats are stored once Redis is up', async () => {
+      // A pod that starts while a new Valkey Cluster is still coming up: the first connect fails.
+      mockRedisInstance.connect.mockRejectedValue(new Error('Failed to refresh slots cache.'));
+      const freshService = new ServiceHealthMonitoringService(createMockConfigService() as any);
+      await freshService.onModuleInit();
+      mockRedisInstance.lpush.mockClear();
+
+      // The client reconnects on its own; the next sweep must write through it.
+      mockFetch.mockResolvedValue({ ok: true });
+      await freshService.performHealthChecks();
+
+      expect(mockRedisInstance.lpush).toHaveBeenCalled();
     });
 
     it('should handle onModuleDestroy when Redis was never connected', async () => {

@@ -31,7 +31,6 @@ import type { RunCompletedCounts } from './run-completed-counts';
 import { RunEventStreamHub } from './run-event-stream-hub';
 import { RunEventFold, terminalOutcomeOf } from './run-protocol-delivery';
 import { terminalCheckIntervalMs } from './run-stream-delivery';
-import { runEventStreamKey } from './workflow-run-event';
 
 /** TASK-1068 — what a governing run is parked on (read through applications, like `GuardrailNotice` below). */
 type GoverningRunWaitingOn = NonNullable<RecordGovernedRunWaitingInput['waitingOn']>;
@@ -181,7 +180,6 @@ export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicat
   }
 
   private async consume(hub: RunEventStreamHub, tenantId: string, runId: string, consultationId: string | null): Promise<void> {
-    const streamKey = runEventStreamKey(runId);
     const startedAt = Date.now();
     // TASK-1068 — a consultation's governing run follows the consultation's auto-close (plus
     // grace), recomputed while it waits; a standalone run keeps the fixed ceiling.
@@ -212,7 +210,9 @@ export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicat
       }
       let entries;
       try {
-        entries = await hub.read(streamKey, cursor, {
+        // TASK-1184 W5b — the run's own key layout (tagged, or a pre-W5b run's legacy key), re-resolved
+        // until it settles; cached after that.
+        entries = await hub.read(await hub.eventsKeyFor(runId), cursor, {
           timeoutMs: Math.min(RUN_COMPLETION_BLOCK_MS, checkEveryMs, Math.max(1, deadline - Date.now())),
           signal,
         });

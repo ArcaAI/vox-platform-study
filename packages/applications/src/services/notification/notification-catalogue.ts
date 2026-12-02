@@ -42,6 +42,13 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<Exclude<NotificationCategor
     body: 'Your approval or activation created new versions, but some were held for review or could not be published. Open the details to see which ones and why.',
     type: NotificationType.ACTION,
   },
+  // TASK-1188 G1 (P1-OD-4) — an Alertmanager `page`/`ticket` alert for a platform admin. The alert name,
+  // severity, summary, namespace, service and firing/resolved status travel in `data` (operational, non-PHI).
+  [NotificationCategory.PLATFORM_ALERT]: {
+    title: 'Platform alert',
+    body: 'A platform monitoring alert needs attention. Open it to see the alert, the affected service and whether it has resolved.',
+    type: NotificationType.ACTION,
+  },
 };
 
 /** The catalogue entry of a system category, or `null` for GENERAL (whose title is the caller's). */

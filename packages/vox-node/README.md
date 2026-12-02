@@ -1,12 +1,14 @@
 # @arcaai/vox-node — server-side Node SDK for the HOPE gateway
 
-`packages/vox-node`, npm package `@arcaai/vox-node` (version 4.0.x). A typed, non-browser client
+`packages/vox-node`, npm package `@arcaai/vox-node` (version 5.2.0, lockstep with the SDK family). A typed, non-browser client
 for `apps/api` (port 8868): the realtime consultation lifecycle
 (`hope.consultations.open` -> `recording` -> live SSE `streams`, with `hope.stt` streaming audio
 over a WebSocket), consultation-bound summarization (`hope.consultations.summaries.*`), the
 workflow and published-agent invocation planes, DNA writing-style ingest, and the full
-administration plane (`hope.admin.*`, 48 areas). For backend engineers calling HOPE from a Node
+administration plane (`hope.admin.*`, 49 areas). For backend engineers calling HOPE from a Node
 service, script, or worker.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
 
 It shares the "vox" brand with `@arcaai/vox` (`packages/agentic-sdk-v2`, the browser consultation
 SDK) but not its runtime: Node >= 22 (also Bun, Deno, most edge runtimes), no React dependency,
@@ -28,8 +30,8 @@ Agent, resolved by the gateway.
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/index.ts`         | The public entry point — the only supported import surface                                                                                                                                 |
 | `src/client.ts`        | `HopeClient` — constructs the transport and every resource namespace                                                                                                                       |
-| `src/resources/`       | Hand-authored resources: `consultations`, `consultation-recording`, `consultation-streams`, `consultation-summaries`, `jobs`, `stt`, `tenants`, `workflows`, `agents`, `dna-writing-style` |
-| `src/resources/admin/` | GENERATED `/api/v1/admin/**` surface (48 areas) — only `admin-resource.ts` is hand-authored                                                                                                |
+| `src/resources/`       | Hand-authored resources: `consultations`, `consultation-recording`, `consultation-streams`, `consultation-summaries`, `jobs`, `stt`, `tenants`, `workflows`, `agents`, `dna-writing-style`, `document-templates`, `notifications` |
+| `src/resources/admin/` | GENERATED `/api/v1/admin/**` surface (49 areas) — only `admin-resource.ts` is hand-authored                                                                                                |
 | `src/core/`            | Transport, retry, redact, SSE parsing/subscription, realtime STT socket, run-identity guard, webhook signing, service-account token exchange, errors                                       |
 | `src/types/`           | Request/response types                                                                                                                                                                     |
 | `examples/`            | Seven runnable examples (`03-consultation-async.ts` through `09-completion-signals.ts`), own `examples/README.md`                                                                          |
@@ -115,7 +117,7 @@ recorded as the clinician); a human JWT caller is refused if it sends one.
 
 ### The admin plane — `hope.admin.*`
 
-48 administration areas, service-account only, generated from the gateway's route manifest and
+49 administration areas, service-account only, generated from the gateway's route manifest and
 OpenAPI document (`pnpm gen:admin`); `gen:admin:check` fails CI on drift. Areas are named after
 the scope they need: `svc:admin:tenant-storage:manage` -> `hope.admin.tenantStorage`. `svc:
 admin:*` does not reach areas whose scope predates the `admin:*` convention (e.g.
@@ -545,6 +547,10 @@ await visit.approve({ resolveHold: { noticeId, resolution: 'item_excluded' } });
   `CLINICIAN_REQUIRED`.
 - Never hand-edit `src/resources/admin/**` — only `admin-resource.ts` is hand-authored; everything
   else is generated and CI-gated against drift.
+
+## Used by
+
+`apps/admin-console`.
 
 ## Related
 

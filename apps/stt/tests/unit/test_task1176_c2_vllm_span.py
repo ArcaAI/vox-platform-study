@@ -168,11 +168,16 @@ async def test_a_transport_failure_has_no_status_code_and_is_an_error(wire, trac
     with pytest.raises(CloudASRTranscriptionError):
         await _call()
 
-    [span] = _engine_spans(exporter)
-    assert set(span.attributes) == ALLOWED - {"http.response.status_code"}
-    assert span.status.status_code is StatusCode.ERROR
-    assert not span.events  # no exception event: its message may carry the URL
-    assert "http://" not in (span.status.description or "")
+    # TASK-1184 W8 D2 + OD-W7-33: a connect failure gets up to four free retries on a fresh
+    # connection (was one, OD-W7-25), so a refused pod leaves one engine span per attempt,
+    # each shaped as before.
+    spans = _engine_spans(exporter)
+    assert len(spans) == 1 + vllm_asr.MAX_CONNECT_RETRIES
+    for span in spans:
+        assert set(span.attributes) == ALLOWED - {"http.response.status_code"}
+        assert span.status.status_code is StatusCode.ERROR
+        assert not span.events  # no exception event: its message may carry the URL
+        assert "http://" not in (span.status.description or "")
 
 
 async def test_a_skipped_partial_creates_no_span(wire, traced) -> None:

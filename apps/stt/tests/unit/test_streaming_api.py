@@ -58,6 +58,8 @@ def mock_session_manager():
     # `StreamingSessionTeardownResponse(**coroutine)` and raises. Tests that
     # exercise the stash set their own return value.
     mgr.claim_teardown_summary = MagicMock(return_value=None)
+    # TASK-1184 W8 (decision c) — the DELETE now claims through the Redis-shared stash.
+    mgr.claim_teardown_summary_shared = AsyncMock(return_value=None)
     # TASK-991 — same reason again: `get_voice_profile_seeded` is SYNCHRONOUS and returns
     # `bool`. Left to the AsyncMock default the session-create route hands a coroutine to
     # `StreamingSessionResponse.voice_profile_seeded`, which pydantic rejects.
@@ -213,7 +215,14 @@ class TestCreateSession:
         assert data["current_active"] == 2
 
     def test_create_session_at_capacity(self, client, mock_session_manager):
-        mock_session_manager.create_session = AsyncMock(return_value=None)
+        # TASK-1184 W4 — at capacity is a typed refusal answered 429 (OD-5), not 503.
+        from stt.core.exceptions import StreamingCapacityExceededError
+
+        mock_session_manager.create_session = AsyncMock(
+            side_effect=StreamingCapacityExceededError(
+                scope="fleet", used=3, limit=3, retry_after_s=10
+            )
+        )
 
         resp = client.post(
             "/internal/streaming/sessions",
@@ -224,9 +233,9 @@ class TestCreateSession:
             },
         )
 
-        assert resp.status_code == 503
-        assert "Retry-After" in resp.headers
-        assert resp.json()["detail"] == "At capacity"
+        assert resp.status_code == 429
+        assert resp.headers["Retry-After"] == "10"
+        assert resp.json()["detail"]["code"] == "STT_CAPACITY_EXCEEDED"
 
     def test_create_session_not_initialized(self, client_no_streaming):
         resp = client_no_streaming.post(
@@ -247,13 +256,24 @@ class TestCreateSession:
         assert detail["retryAfterSeconds"] == int(resp.headers["Retry-After"])
 
     def test_not_started_differs_from_capacity_and_draining(self, client, mock_session_manager):
-        """AC-3: three 503 causes, three distinguishable answers."""
+        """AC-3: three refusal causes, three distinguishable answers.
+
+        TASK-1184 W4 — capacity is now its own status (429, typed); draining and
+        not-started stay 503.
+        """
         body = {"session_id": "sess-x", "tenant_id": "t-001", "resolved_spec": SPEC}
 
-        mock_session_manager.create_session = AsyncMock(return_value=None)
-        capacity = client.post("/internal/streaming/sessions", json=body)
+        from stt.core.exceptions import (
+            SessionManagerDrainingError,
+            StreamingCapacityExceededError,
+        )
 
-        from stt.core.exceptions import SessionManagerDrainingError
+        mock_session_manager.create_session = AsyncMock(
+            side_effect=StreamingCapacityExceededError(
+                scope="worker", used=1, limit=1, retry_after_s=10
+            )
+        )
+        capacity = client.post("/internal/streaming/sessions", json=body)
 
         mock_session_manager.create_session = AsyncMock(
             side_effect=SessionManagerDrainingError("worker draining")
@@ -263,10 +283,11 @@ class TestCreateSession:
         clear_runtime()
         not_started = client.post("/internal/streaming/sessions", json=body)
 
-        assert capacity.json()["detail"] == "At capacity"
+        assert capacity.json()["detail"]["code"] == "STT_CAPACITY_EXCEEDED"
         assert draining.json()["detail"] == "Draining"
         assert not_started.json()["detail"]["type"] == "streaming-module-unavailable"
-        assert {r.status_code for r in (capacity, draining, not_started)} == {503}
+        assert capacity.status_code == 429
+        assert {r.status_code for r in (draining, not_started)} == {503}
 
     def test_create_session_with_optional_fields(self, client, mock_session_manager, mock_session):
         mock_session_manager.create_session = AsyncMock(return_value=mock_session)

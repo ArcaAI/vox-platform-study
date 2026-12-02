@@ -9,6 +9,7 @@ import { IActiveUserContext } from '../../../interfaces';
 import { runJobInContext } from '../../baseServices/observability/job-context';
 import { QUEUE_CONCURRENCY } from '../../baseServices/redis/queue-concurrency';
 import { ICheckpointExportRunner, ICheckpointVerifyRunner, type CheckpointExportJob } from '../contracts';
+import { bullmqQueuePrefix } from '../../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * Checkpoint export queue: `create` runs the export, `verify-upload` the verification gate over an
@@ -19,7 +20,10 @@ import { ICheckpointExportRunner, ICheckpointVerifyRunner, type CheckpointExport
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-@Processor(JobQueue.TenantCheckpointExport, { concurrency: QUEUE_CONCURRENCY[JobQueue.TenantCheckpointExport] })
+@Processor(JobQueue.TenantCheckpointExport, {
+  prefix: bullmqQueuePrefix(JobQueue.TenantCheckpointExport),
+  concurrency: QUEUE_CONCURRENCY[JobQueue.TenantCheckpointExport],
+})
 export class CheckpointExportProcessor extends WorkerHost {
   private readonly logger = new Logger(CheckpointExportProcessor.name);
 

@@ -62,6 +62,22 @@ describe('removeNullValues', () => {
     expect(result).not.toHaveProperty('n');
   });
 
+  it("TASK-1184: copies a verbatim key's value as-is, nested nulls included", () => {
+    const spec = { models: { punctuation: { slug: 'p', localPath: null, checksum: null } }, instruction: { initialPrompt: null, hotwords: [] } };
+    const result = removeNullValues({ resolvedSpec: spec, other: { drop: null }, gone: null }, ['resolvedSpec']);
+    expect(result.resolvedSpec).toEqual(spec);
+    expect(result.resolvedSpec.models.punctuation).toHaveProperty('localPath', null);
+    expect(result.resolvedSpec.instruction).toHaveProperty('initialPrompt', null);
+    // Every other key keeps the old scrub.
+    expect(result.other).toEqual({});
+    expect(result).not.toHaveProperty('gone');
+  });
+
+  it('TASK-1184: a verbatim key whose value is null is still dropped (column default)', () => {
+    const result = removeNullValues({ resolvedSpec: null, a: 1 }, ['resolvedSpec']);
+    expect(result).toEqual({ a: 1 });
+  });
+
   it('does not mutate the input object', () => {
     const input = { a: 1, b: null as number | null };
     removeNullValues(input);

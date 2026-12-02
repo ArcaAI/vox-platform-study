@@ -1,0 +1,54 @@
+{
+  "_note": "Captured NotePlanV1 envelopes ({plan, preservedSections, previousSections}) from the TASK-1094 local e2e rounds. Synthetic patients only (no real PHI). scriptEncounter names the ground-truth key in ground_truth/script.json.",
+  "inputs": [
+    {
+      "id": "r2-790095-revisit",
+      "file": "r2-790095-revisit.json",
+      "planId": "01a16658-388c-752b-b5a6-2902f0d0f3d0",
+      "consultationId": "01a16654-fa8d-76fe-9d10-d08a114684e8",
+      "patient": "790095",
+      "round": 2,
+      "visit": "revisit",
+      "template": "arcaai-bren-soap-revisit",
+      "kind": "first_run",
+      "scriptEncounter": "e2"
+    },
+    {
+      "id": "r3-790096-new-visit",
+      "file": "r3-790096-new-visit.json",
+      "planId": "01a1668b-d41b-7117-894f-3c110b54ca6c",
+      "consultationId": "01a16688-9244-7cb0-b9c3-5bf08687a4b7",
+      "patient": "790096",
+      "round": 3,
+      "visit": "new-visit",
+      "template": "arcaai-bren-soap-new-visit",
+      "kind": "first_run",
+      "scriptEncounter": "e1"
+    },
+    {
+      "id": "r3-790096-new-visit-regen",
+      "file": "r3-790096-new-visit-regen.json",
+      "planId": "01a1668e-f0e7-7f86-8a49-40745b96e0bf",
+      "consultationId": "01a16688-9244-7cb0-b9c3-5bf08687a4b7",
+      "patient": "790096",
+      "round": 3,
+      "visit": "new-visit",
+      "template": "arcaai-bren-soap-new-visit",
+      "kind": "regenerate",
+      "_kindNote": "Full regenerate after a clinician edit: presenting_complaints is PRESERVED clinician text (excluded from scoring), previousSections feed the regression guard. Production samples a superseding run at the regenerate temperature floor; the rig uses --temperature for every input.",
+      "scriptEncounter": "e1"
+    },
+    {
+      "id": "r3-790096-revisit",
+      "file": "r3-790096-revisit.json",
+      "planId": "01a16695-dfbf-71b7-92d6-1a92f7d76041",
+      "consultationId": "01a16691-3d26-7aa7-98e0-6cd46481ae7d",
+      "patient": "790096",
+      "round": 3,
+      "visit": "revisit",
+      "template": "arcaai-bren-soap-revisit",
+      "kind": "first_run",
+      "scriptEncounter": "e2"
+    }
+  ]
+}

@@ -132,19 +132,21 @@ export class ProviderCapacityService implements IProviderCapacityService {
     const now = Date.now();
     const verdict = await this.evalVerdict(
       PROVIDER_STREAM_ACQUIRE_LUA,
-      [this.streamsKey(provider, tenantId), this.ownerKey(sessionId)],
-      [
-        sessionId,
-        String(now),
-        String(now - PROVIDER_STREAM_SLOT_TTL_SECONDS * 1000),
-        String(limit ?? UNLIMITED_SENTINEL),
-        String(PROVIDER_STREAM_SLOT_TTL_SECONDS),
-        `${provider}|${tenantId}`,
-      ],
+      [this.streamsKey(provider, tenantId)],
+      [sessionId, String(now), String(now - PROVIDER_STREAM_SLOT_TTL_SECONDS * 1000), String(limit ?? UNLIMITED_SENTINEL), String(PROVIDER_STREAM_SLOT_TTL_SECONDS)],
       'maxConcurrentStreams',
     );
     if (verdict === null) return; // FAIL OPEN — Redis could not answer
-    if (verdict.allowed) return;
+    if (verdict.allowed) {
+      // TASK-1184 W5b — the reverse index is its own key (another Cluster slot), written after the
+      // slot is held. If it is lost, the cutoff sweep reclaims the slot.
+      try {
+        await this.cache?.setex(this.ownerKey(sessionId), PROVIDER_STREAM_SLOT_TTL_SECONDS, `${provider}|${tenantId}`);
+      } catch (err) {
+        this.logger.debug({ message: 'Provider-capacity owner index not written (slot will age out)', sessionId, error: errText(err) });
+      }
+      return;
+    }
 
     this.block({
       tenantId,
@@ -167,15 +169,16 @@ export class ProviderCapacityService implements IProviderCapacityService {
       // Re-score, re-extend. Not a full acquire: a live session must never be
       // refused by the cap its own slot is part of, and the member is present
       // by construction here.
+      // TASK-1184 W5b — one key per call: the set (provider/tenant slot), then the index (session slot).
       await this.cache?.eval(
-        "redis.call('ZADD', KEYS[1], tonumber(ARGV[2]), ARGV[1])\nredis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))\nredis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))\nreturn 1",
-        2,
+        "redis.call('ZADD', KEYS[1], tonumber(ARGV[2]), ARGV[1])\nredis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))\nreturn 1",
+        1,
         this.streamsKey(owner.provider, owner.tenantId),
-        this.ownerKey(sessionId),
         sessionId,
         String(Date.now()),
         String(PROVIDER_STREAM_SLOT_TTL_SECONDS),
       );
+      await this.cache?.expire(this.ownerKey(sessionId), PROVIDER_STREAM_SLOT_TTL_SECONDS);
     } catch (err) {
       // Never throws: a missed heartbeat only shortens the slot's life, and the
       // TTL is the backstop that makes that safe.
@@ -187,13 +190,10 @@ export class ProviderCapacityService implements IProviderCapacityService {
     const owner = await this.readOwner(sessionId);
     if (!owner) return;
     try {
-      await this.cache?.eval(
-        "redis.call('ZREM', KEYS[1], ARGV[1])\nredis.call('DEL', KEYS[2])\nreturn 1",
-        2,
-        this.streamsKey(owner.provider, owner.tenantId),
-        this.ownerKey(sessionId),
-        sessionId,
-      );
+      // TASK-1184 W5b — the slot first, then its index: a failure in between leaves an index whose
+      // next release is a harmless ZREM of an absent member.
+      await this.cache?.eval("redis.call('ZREM', KEYS[1], ARGV[1])\nreturn 1", 1, this.streamsKey(owner.provider, owner.tenantId), sessionId);
+      await this.cache?.del(this.ownerKey(sessionId));
     } catch (err) {
       // Never throws — teardown is finalising a consultation, and an unreleased
       // slot is reclaimed by the TTL sweep on the next acquire anyway.

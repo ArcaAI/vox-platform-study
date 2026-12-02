@@ -1,91 +1,84 @@
-# CI Gate Traceability
+# CI gate traceability
 
-What the GitLab pipeline runs for quality, which gates **block** a merge, and which are advisory.
-Source: `.gitlab-ci.yml` + `.gitlab/ci/{validate,test}.yml`. Verified 2026-07-28; the `test-stt` row
-and the `stt-quality-gate` row were corrected/added 2026-09-19 (TASK-985 QW-12) — see the note
-below the table.
+Purpose: what the GitLab pipeline runs for quality, which gates block a merge and which are advisory or opt-in.
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (`.gitlab-ci.yml`, `.gitlab/ci/{validate,test,scan,rules}.yml`).
+See also: [testing index](README.md) · [test-strategy.md](test-strategy.md) · [versioning.md](../versioning.md) · [ci-cd-variables](../ci-cd-variables/README.md)
+
+Contents: [Stages](#pipeline-stages) · [Validate](#validate-stage) · [Test](#test-stage) · [Scan](#scan-stage) · [Branch behaviour](#branch-behaviour) · [Reading the map](#reading-the-gate-map) · [Local mirror](#local-mirror)
 
 ## Pipeline stages
 
-```
-install → validate → prepare → test → build → scan → publish → deploy → notify
-```
+`install → validate → prepare → test → base → build → scan → publish → deploy → verify → notify`. Quality gating lives in **validate**
+(static: lint, typecheck, generator and contract drift) and **test** (dynamic: Vitest, Playwright, pytest); image CVE and secret scanning
+is **scan**. Build, promote and verify are covered in [deployment/README.md](../deployment/README.md) and [versioning.md](../versioning.md).
+Skip switches (pipeline variables): `SKIP_TESTS` (all), `SKIP_TESTS_TS`, `SKIP_TESTS_PY`.
 
-Quality gating lives in **validate** (static: lint, typecheck, generator drift, env drift) and
-**test** (dynamic: Vitest / Playwright / pytest). Skip switches: `SKIP_TESTS`, `SKIP_TESTS_TS`,
-`SKIP_TESTS_PY`.
+## Validate stage
 
-## Validate stage — all blocking
+All blocking unless a `rules:` condition excludes them (change-filtered on merge requests).
 
-| Job | What it runs | Blocks on |
-|---|---|---|
-| `lint-ts` | `db:generate` → `pnpm turbo lint` | any ESLint error (hard errors in `apps/*`) |
-| `typecheck` | build database/exceptions/logger/domains/applications → `@arcaai/api tsc --noEmit` → `turbo typecheck` for ui/domains/stt | any TS type error |
-| `generate-data-model-check` | `@arcaai/tools generate-data-model:check` | generated model layer drift |
-| `generate-data-entity-check` | `... generate-data-entity:check` | entity drift / missing schema column |
-| `generate-factory-check` | `... generate-factory:check` | factory drift |
-| `env-drift-check` | build applications → `pnpm env:sync --check` | env descriptor drift |
-| `lint-python` | `ruff check` over `apps/{stt,text,nlp,guardrail,harness,tts}/src` | any ruff violation |
+| Job | What it runs |
+|---|---|
+| `lint-ts` | `db:generate`, then `pnpm turbo lint` |
+| `typecheck` | build the API's dependencies, `@arcaai/api` `tsc --noEmit`, then `turbo typecheck` for ui, domains, stt, vox-node |
+| `generate-data-model-check`, `generate-data-entity-check`, `generate-factory-check` | `@arcaai/tools` `generate-data-model:check` / `generate-data-entity:check` / `generate-factory:check`: fail on generated-layer drift |
+| `env-drift-check` | build applications, then `pnpm env:sync --check` |
+| `python-dead-settings` | `python scripts/python-env-surface.py --dead` (declared-but-unread Python settings) |
+| `generate-vox-node-admin-check` | `@arcaai/vox-node` `gen:admin:check` |
+| `openapi-coverage-check` | `pnpm api:openapi:check` |
+| `generate-api-portal-check` | `pnpm api:portal:check` |
+| `lint-python` | `ruff check` over stt, text, nlp, guardrail, harness, tts |
+| `promote-pin-idempotence`, `verify-deploy-script`, `image-tags-script` | shell tests under `.gitlab/ci/tests/` for the promotion pin, verify and image-tag scripts |
+| `validate-release-tag` | release-tag grammar gate on `<SVC>-` / `ALL-` tag pipelines ([`RELEASE_TAG_PATTERN`](../../../packages/utils/src/version-grammar.ts)) |
 
-> The `generate-*-check` gates re-run the domain generators and fail on any diff. Regenerate
-> locally (`pnpm gen:model`, then reconcile with `gen:entity`/`gen:factory`) — never hand-patch
-> generated output. See [`.claude/rules/03-domain-layer.md`](../../../.claude/rules/03-domain-layer.md).
+The `generate-*-check` gates re-run the generators and fail on any diff. Regenerate locally, never hand-patch generated output; see
+[`03-domain-layer.md`](../../../.claude/rules/03-domain-layer.md).
 
-## Test stage — blocking vs advisory
+## Test stage
 
-**Only five jobs hard-block by default.** The rest carry `allow_failure: true` (advisory — they
-report but don't fail the pipeline) or are disabled behind an opt-in flag.
-
-| Job | Runner | Gate status | What it runs |
+| Job | Runner | Status | What it runs |
 |---|---|---|---|
-| `test-api` | Vitest | **BLOCKING** | build core packages → `@arcaai/api test` (JUnit) |
-| `test-packages` | Vitest | **BLOCKING** | `turbo test` for logger, utils, pipeline, domains, applications (incl. live-Postgres CAS guard) |
-| `test-tts` | pytest | **BLOCKING** (hermetic) | `PYTHONPATH=src pytest src/tts/tests/ -x` |
-| `test-harness` | pytest | **BLOCKING** (hermetic) | `pytest src/harness/tests/ -x` |
-| `test-stt` | pytest | **BLOCKING** (`allow_failure` was removed — "verified green under CI-shaped env"; corrected here 2026-09-19, TASK-985 QW-12 — this row previously read "advisory" with no `allow_failure` in the live YAML to back it) | unit, then `tests/` excluding e2e/integration, **plus** `tests/integration/test_seed_geometry_parity.py` (TASK-985 QW-12 — the ONE `tests/integration/` file admitted to this fast per-commit lane despite the `--ignore` above: pure-CPU, no services, and it is what turns an ungoverned `streaming.*`/prompt-state edit red at PR time. Self-skips until BP-1's live fingerprint capture lands in `streaming_thresholds.json`) |
-| `test-sdk` | Vitest | **BLOCKING** (`allow_failure: false` in `.gitlab/ci/test.yml`) | vox, vox-node, room, stt, ui (the client-AI packages vad / noise-filter / med-ner were deleted in 4.0.0, TASK-1006) |
-| `test-admin-console` | Vitest | advisory | `@arcaai/admin-console test` (unit only) |
-| `test-ui-ct` | Playwright CT | advisory + **opt-in** `RUN_UI_CT=true` | `@arcaai/ui test:ct` (Chromium/Firefox/WebKit) |
-| `test-text` | pytest | advisory | `src/text/tests/ -x` |
-| `test-guardrail` | pytest | advisory | `src/guardrail/tests/ -x` (GLiNER/Ollama disabled) |
-| `test-nlp` | pytest | advisory | CPU torch + `tests/ -x` |
-| `test-api-e2e` | Playwright | advisory + **opt-in** `RUN_INFRA_TESTS=true` | boot API → `tenant-access-control.spec.ts` |
-| `harness-eval-gate` | pytest/eval | advisory + **opt-in** `RUN_INFRA_TESTS=true` | `harness.eval.ci` (PDSQI-9 / faithfulness / ICC on `curated_v1`) + promptfoo contract |
-| `stt-quality-gate` | pytest | advisory + **opt-in** `RUN_INFRA_TESTS=true` (nightly/scheduled — TASK-985 QW-12) | WS-gateway streaming quality scorecard (N-run aggregate gate, `test_streaming_quality_scorecard.py`), the loss/latency harness, and the offline ml-en model gate against a FULLY LIVE stack this job never boots itself (same "runner that already has the dependency reachable" shape as `harness-eval-gate` — STT needs a GPU + resident model weights no shared runner provisions). Artifacts: the scorecard + loss-report JSONs |
+| `test-api` | Vitest | blocking | build the API's dependencies, `@arcaai/api test` |
+| `test-packages` | Vitest | blocking | `turbo test` for utils, pipeline, domains, applications |
+| `test-sdk` | Vitest | blocking | vox, vox-node, room, stt, ui |
+| `test-admin-console` | Vitest | blocking | `@arcaai/admin-console` unit suite |
+| `test-ui-ct` | Playwright CT | blocking, change-gated | `@arcaai/ui test:ct` on Chromium, Firefox and WebKit; runs on `packages/ui` changes (and always on `dev`) |
+| `test-stt` | pytest | blocking | unit, then `tests/` excluding e2e/integration, plus `tests/integration/test_seed_geometry_parity.py` |
+| `test-text`, `test-guardrail`, `test-nlp`, `test-tts`, `test-harness` | pytest | blocking | each service's hermetic suite (harness with eval/rag/guardrails extras installed) |
+| `test-observability-parity`, `test-health-contract-parity` | pytest | blocking, never skipped by `SKIP_TESTS_PY` | static parity of the observability and health contracts across services (`tests/contracts/`) |
+| `test-admin-console-a11y` | Playwright | blocking, **opt-in** `RUN_A11Y_E2E=true` | real-browser accessibility sweep against a booted API and console |
+| `test-api-e2e` | Playwright | advisory, **opt-in** `RUN_INFRA_TESTS=true` | boot the API, run `tenant-access-control.spec.ts` |
+| `harness-eval-gate` | pytest | advisory, **opt-in** `RUN_INFRA_TESTS=true` | `harness.eval.ci` on the curated golden set plus the promptfoo contract |
+| `stt-quality-gate` | pytest | advisory, **opt-in** `RUN_INFRA_TESTS=true` (scheduled) | streaming quality scorecard, loss/latency harness and the offline model gate against a live stack the job does not boot |
 
-Every Python test job emits `junit-<svc>.xml` (30-day artifacts). CI uses **external** Postgres/Redis
-(not the local `hope-test` compose stack); a `prepare-test-db` job resets + seeds the schema before
-DB-dependent jobs.
+Python test jobs emit `junit-<svc>.xml` artifacts. CI uses external Postgres/Redis, not the local `hope-test` compose stack; a
+`prepare-test-db` job resets and seeds the schema before DB-dependent jobs. `stt-quality-gate` must also be run by hand (a pre-merge
+checklist item) on any commit touching seed `streaming.*` or `_metadata.asr` fields or the Whisper priming-prompt constants in
+`language_modes.py`: its fingerprint pins model digest, geometry and prompt state so a captured run is only compared with a baseline
+captured under the same configuration.
 
-**`stt-quality-gate` (TASK-985 QW-12).** Required manually (a pre-merge checklist item, not just the
-schedule) on any commit touching seed `streaming.*` / `_metadata.asr` fields or
-`language_modes.py`'s `WHISPER_CPP_*_PRIMING_PROMPT_ENABLED` constants — a schedule alone would let a
-bad geometry/prompt-state change merge and only be caught the following night. Its BP-1 structured
-fingerprint (`streaming_thresholds.json`'s `_fingerprint` block) pins model digest + geometry +
-prompt state so a captured run is only ever compared against a baseline captured under the SAME
-served configuration; a mismatch is a skip-with-reason, never a silent pass/fail against a different
-config (this is the concrete fix for the class of regression that let the served pair-priming-prompt
-flip pass a 27x WER gap with no gate anywhere to see it).
+## Scan stage
 
-## Reading the gate map (for release decisions)
+`scan-gitleaks` (config `.gitleaks.toml`) is blocking on every branch. Trivy image scans (`scan-api`, `scan-stt`, `scan-text`, `scan-nlp`,
+`scan-guardrail`, `scan-harness`, `scan-tts`, `scan-admin-console`, `scan-database`, `scan-vllm`, and the worker and base images) and
+`scan-source` follow the `rules.yml` fragments; `scan-source` is advisory.
 
-- A **green pipeline** guarantees: all lint/typecheck/generator/env gates pass, plus `test-api`,
-  `test-packages`, `test-tts`, `test-harness`, `test-stt` (incl. the `test_seed_geometry_parity`
-  gate). It does **not** guarantee SDK, admin-console, text, guardrail, nlp, UI-CT, API-E2E, the
-  harness eval gate, or the nightly `stt-quality-gate` passed — those are advisory. `test-stt`'s
-  `test_seed_geometry_parity` sub-gate itself SKIPS (not silently passes) until BP-1's live
-  fingerprint capture lands, so a green pipeline before that capture does not yet cover it either.
-- For a **release-grade** run, enable the opt-in jobs (`RUN_INFRA_TESTS=true`, `RUN_UI_CT=true`) and
-  treat the advisory Python/SDK jobs — including `stt-quality-gate` — as required — see the
-  release-readiness checklist in [`test-strategy.md`](test-strategy.md).
-- The **local equivalent** of the blocking set is:
-  `pnpm lint:all && pnpm typecheck:all && pnpm api:test && pnpm --filter @arcaai/domains --filter @arcaai/applications test && pnpm tts:test && pnpm harness:test && pnpm stt:test`.
+## Branch behaviour
 
-## Local pre-push mirror
+`.gitlab-ci.yml` `workflow:rules` sets `PIPELINE_TYPE` per ref. Today `dev-2.2` and `dev-2.3` run with `SKIP_TESTS=true` (tests off; validate
+and, on `dev-2.3`, vulnerability scans still run), and `dev-2.1` skips tests and validation: a green pipeline on those branches proves
+less than the table above. `main`, merge requests, `prod-*` and release tags run the test suite. `prod-*` never builds; a release tag builds images but never
+deploys by itself ([versioning.md](../versioning.md)).
 
-```bash
-pnpm verify          # lint:all + typecheck:all + test  (closest single command to the pipeline)
-```
+## Reading the gate map
 
-Secret hygiene runs outside these stages: a `simple-git-hooks` pre-commit runs
-`scripts/gitleaks-precommit.sh` (staged-only), with the CI `scan` stage as backstop.
+- A green pipeline on a branch that runs tests guarantees the validate gates, the blocking test jobs and gitleaks. It does not cover the
+  opt-in jobs (`test-api-e2e`, `harness-eval-gate`, `stt-quality-gate`, `test-admin-console-a11y`).
+- For a release-grade run, enable the opt-in jobs and follow the release-readiness checklist in [test-strategy.md](test-strategy.md#8-release-readiness-checklist).
+
+## Local mirror
+
+The close-stage gate for a change is `pnpm turbo run build lint typecheck test --filter=...[<base-branch>]` plus the risk-flag gates
+([`01-development-workflow.md`](../../../.claude/rules/01-development-workflow.md#gate-ladder--each-stage-runs-once-re-run-only-what-a-later-change-invalidated)).
+`pnpm verify` (`lint:all`, `typecheck:all`, `docs:check`, `test`) is the repo-wide aggregate, run locally only for genuinely repo-wide changes.
+Secret scanning is CI-only; run `./scripts/gitleaks-precommit.sh` by hand for the same check locally (no git hook installs it).

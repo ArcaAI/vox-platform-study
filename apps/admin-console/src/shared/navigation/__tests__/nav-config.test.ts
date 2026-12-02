@@ -71,15 +71,16 @@ describe('NAV_ENTRIES (TASK-932 §3.1 — Platform Ops regrouped, feature gates 
   // TASK-1166 removed /ai-services and the four per-engine pages (10-19) and added the AI Platform
   // Overview, Task defaults and Inference activity (20-29): 64 total, 21/16/22/5.
   // TASK-1168 (OD-6) added /platform-credentials (10-19): 65 total, 22/16/22/5.
+  // TASK-1188 lane 2c added /inference-engines (10-19): 66 total, 23/16/22/5.
   it('covers the full rail map across the four tiers', () => {
-    expect(NAV_ENTRIES).toHaveLength(65);
-    expect(NAV_ENTRIES.filter((entry) => entry.tier === '10-19')).toHaveLength(22);
+    expect(NAV_ENTRIES).toHaveLength(66);
+    expect(NAV_ENTRIES.filter((entry) => entry.tier === '10-19')).toHaveLength(23);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '20-29')).toHaveLength(16);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '30-49')).toHaveLength(22);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '50-59')).toHaveLength(5);
     // The two routes moved to the user menu, plus the new /developer/invoke
     // entry (TASK-971 lane E), are accounted for, not lost.
-    expect(NAV_ENTRIES.length + USER_MENU_ENTRIES.length).toBe(68);
+    expect(NAV_ENTRIES.length + USER_MENU_ENTRIES.length).toBe(69);
   });
 
   it('gates the credential policy on manage:all — every backing key is a globalOnly descriptor', () => {
@@ -561,6 +562,8 @@ const EXPECTED_NAV_ENTRIES: readonly PinnedEntry[] = [
   ['/model-residency', 'ai-platform', '10-19', 1, [['manage', 'all']]],
   // TASK-1050 W3c — the platform admin's guardrail editor (rules, prompts, parameters, monitoring).
   ['/guardrails/control', 'ai-platform', '10-19', 2, [['manage', 'all']]],
+  // TASK-1188 lane 2c (OD-7) — the registered inference engines, platform admin only.
+  ['/inference-engines', 'ai-platform', '10-19', 3, [['manage', 'all']]],
   // Knowledge & Agents — /tools-mcp left for Platform Ops (TASK-932 R-4).
   // The quick start leads the domain: schema → agent → workflow → assignment in one pass.
   [
@@ -961,7 +964,7 @@ describe('AI Platform rail (TASK-1166 — AC-F5)', () => {
   const aiPlatform = (rules: readonly PermissionRule[], roles: readonly string[]) =>
     visibleNavEntries(rules, roles, ALL_GATES_OPEN).filter((entry) => entry.domain === 'ai-platform');
 
-  it('lists exactly the seven items, in the board order, for a platform admin', () => {
+  it('lists exactly the eight items, in the board order, for a platform admin', () => {
     expect(aiPlatform(SUPER_ADMIN_RULES, ['SUPER_ADMIN']).map((entry) => [entry.route, entry.label])).toEqual([
       ['/ai-platform', 'Overview'],
       ['/ai-providers', 'Providers'],
@@ -970,6 +973,7 @@ describe('AI Platform rail (TASK-1166 — AC-F5)', () => {
       ['/ai-activity', 'Inference activity'],
       ['/model-residency', 'Model residency'],
       ['/guardrails/control', 'Guardrail control'],
+      ['/inference-engines', 'Inference engines'],
     ]);
   });
 
@@ -1098,7 +1102,7 @@ describe('nav inventory (TASK-932 §3.1) — rendered per domain, per tier', () 
       },
       'ai-platform': {
         overview: ['Overview'],
-        configure: ['Providers', 'Model registry', 'Task defaults'],
+        configure: ['Providers', 'Model registry', 'Task defaults', 'Inference engines'],
         operate: ['Inference activity', 'Model residency'],
         safety: ['Guardrail control'],
       },

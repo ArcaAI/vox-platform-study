@@ -145,6 +145,8 @@ def _cited_claim_input(**kw: Any) -> RunInferentialSensorsInput:
         # input; absent ⇒ the pass fails closed before ever building the judge.
         "judge_provider": "openai_compat",
         "judge_model": "stub-judge",
+        # TASK-1188 J2 — local because the candidate says so (the transport name no longer does).
+        "judge_locality": "local",
         "citations_map": {
             "claims": [
                 {

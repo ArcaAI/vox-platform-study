@@ -49,7 +49,7 @@ class TestLifespanWiresTheSubscriber:
     def _patches(redis_factory: object) -> tuple:
         return (
             patch("nlp.lifespan.get_websocket_manager", return_value=AsyncMock()),
-            patch("nlp.lifespan.aioredis.from_url", redis_factory),
+            patch("redis.asyncio.from_url", redis_factory),
             patch("nlp.core.observability.setup_opentelemetry"),
             patch("nlp.core.observability.setup_prometheus"),
             patch("nlp.core.observability.shutdown_opentelemetry"),
@@ -64,7 +64,7 @@ class TestLifespanWiresTheSubscriber:
 
         with (
             patch("nlp.lifespan.get_websocket_manager", return_value=AsyncMock()),
-            patch("nlp.lifespan.aioredis.from_url", factory),
+            patch("redis.asyncio.from_url", factory),
             patch("nlp.core.observability.setup_opentelemetry"),
             patch("nlp.core.observability.setup_prometheus"),
             patch("nlp.core.observability.shutdown_opentelemetry"),
@@ -90,7 +90,7 @@ class TestLifespanWiresTheSubscriber:
 
         with (
             patch("nlp.lifespan.get_websocket_manager", return_value=AsyncMock()),
-            patch("nlp.lifespan.aioredis.from_url", explode),
+            patch("redis.asyncio.from_url", explode),
             patch("nlp.core.observability.setup_opentelemetry"),
             patch("nlp.core.observability.setup_prometheus"),
             patch("nlp.core.observability.shutdown_opentelemetry"),

@@ -1,5 +1,7 @@
 # Proxmox VE Setup Guide — Dell Precision 7920 Tower
 
+> Status: historical Proxmox homelab design record; current topology is in `.claude/rules/09-infrastructure-devops.md` and `hope-v2-deployment` `docs/lab-multinode.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Hardware**: Dell Precision 7920 Tower, 2x Intel Xeon Platinum 8168 (96 logical CPUs), 256 GB RAM, 2x NVIDIA RTX 2000 Ada Generation (16 GB)
 **Date**: 2026-03-12
 **Proxmox Version**: 9.1

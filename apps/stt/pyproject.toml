@@ -44,6 +44,11 @@ dependencies = [
     # NOTE: dramatiq 2.2.0 supports redis>=4.0,<9.0 — keep the redis cap in
     # lock-step with dramatiq's declared upper bound when bumping either.
     "dramatiq[redis]>=2.0.0",
+    # TASK-1184 W5 — batch STT on Temporal (`stt/transcription/temporal/`), behind the
+    # `stt.batch.engine` flag. Same floor as `apps/harness`, so the lock resolves ONE
+    # temporalio for the workspace. `cryptography` backs the payload codec (AES-GCM).
+    "temporalio>=1.31.0",
+    "cryptography>=48.0.0",
     "redis[hiredis]>=8.1.0,<9.0",
     # --- Object storage ---
     # minio SDK backs both the `minio` and `aws_s3` providers (S3-compatible).
@@ -222,6 +227,9 @@ test = [
     # a package-provided library, so the hermetic suite needs it installed
     # (it otherwise only arrives with [ml]).
     "pyrnnoise>=0.4.0",
+    # TASK-1184 W4: tests/unit/streaming/test_{fleet_admission,create_capacity_429}_task1184.py
+    # run the fleet-admission Lua on fakeredis (same pin as apps/guardrail and apps/text).
+    "fakeredis[lua]>=2.37.0",
 ]
 
 [project.urls]

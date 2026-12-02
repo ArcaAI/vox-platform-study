@@ -14,6 +14,7 @@ import { Logger } from '@nestjs/common';
 import { derivedLocalPath } from '../../../ai-model/constants';
 import { resolveNerModelInjection } from '../resolveNerModelSelection';
 import { NlpExtractionTool } from '../../live-documentation/live-tool-registry';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 function cls() {
   const store = new Map<string, unknown>([['tenantId', 'tenant-real']]);
@@ -25,7 +26,7 @@ function cls() {
 }
 
 function routing(model: Record<string, unknown>) {
-  return { resolveDefault: vi.fn().mockResolvedValue({ model }) };
+  return { openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model }) };
 }
 
 const logger = new Logger('test');

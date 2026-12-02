@@ -188,6 +188,17 @@ export class RegisterFromHubRequest {
   @IsArray()
   @IsString({ each: true })
   tags?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      "TASK-1188 B1 — the registered inference engine that serves this model. The model is bound to the engine's own connection " +
+      '(`sourceConnectionId`), and a `format` the engine does not load is refused 400 `FORMAT_NOT_SERVED_BY_ENGINE`.',
+    example: 'lm-studio',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z0-9][a-z0-9-]{1,62}$/, { message: 'engineSlug must be a registered engine slug' })
+  engineSlug?: string;
 }
 
 export class RegisterFromHubResponse {

@@ -55,8 +55,11 @@ describe('provider types come from @arcaai/types (AC-A6)', () => {
     ]);
   });
 
-  it('names the same cloud vendors the BYO list declares for LLM', () => {
-    expect([...CLOUD_VENDOR_IDS].sort()).toEqual([...CLOUD_BYO_PROVIDERS.llm].sort());
+  // TASK-1185: the list was LLM-only, so the speech-only vendors (Sarvam, Azure Speech, Azure AI
+  // Foundry) had no screen after the old AI providers screen was retired.
+  it('names every cloud vendor the BYO list declares for LLM, speech-to-text and text-to-speech', () => {
+    const declared = new Set([...CLOUD_BYO_PROVIDERS.llm, ...CLOUD_BYO_PROVIDERS.stt, ...CLOUD_BYO_PROVIDERS.tts]);
+    expect([...CLOUD_VENDOR_IDS].sort()).toEqual([...declared].sort());
   });
 
   it('reads the Runtime tab and the context-length rule off the type flags', () => {

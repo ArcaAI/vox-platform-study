@@ -76,7 +76,36 @@ const TRANSPORT_MESSAGE_PATTERN = new RegExp(
   'i',
 );
 
+/**
+ * The Redis/Valkey store is a dependency like the Python services: when it is
+ * down, restarting or full, the request is retryable. ioredis reports those
+ * states with no errno, so they are matched by error name or by the START of
+ * the message (TASK-1184 E-17 Q3: a Valkey SIGKILL sent 12 creates per run to
+ * the client as 500 via `Command timed out` and `MaxRetriesPerRequestError`;
+ * E-5: an OOM reply from a `noeviction` store did the same). Anchored so a
+ * genuine reply error (`WRONGTYPE`, `ERR unknown command`) stays a 500.
+ */
+const STORE_OUTAGE_ERROR_NAMES = new Set(['MaxRetriesPerRequestError']);
+const STORE_OUTAGE_MESSAGE_PATTERN =
+  /^(Command timed out|Connection is closed\.?$|OOM command not allowed|LOADING |MASTERDOWN |CLUSTERDOWN |TRYAGAIN )/;
+
+/**
+ * The Postgres pool is a dependency too. pg-pool and pg raise these as bare `Error`s with no errno
+ * when no connection can be had in time or the server drops one (TASK-1184 E-2b p4-300: one gateway
+ * pod at 300 streams sent 2 session creates to the client as 500 via pg-pool's connect timeout,
+ * surfaced through Prisma's adapter-pg). Whole-message match, so a genuine SQL error stays a 500.
+ *
+ * `Query read timeout` is pg's client-side `query_timeout` (`packages/database/src/pool-resilience.ts`):
+ * the database did not answer a sent query in time. TASK-1184 W12 (F-E14-9, lab E-14 r3): during a
+ * Postgres primary VM stop one `POST admin/consultation-context-schemas` hung on a socket to the stopped
+ * primary until it fired at 30 s, and reached the client as 500 INTERNAL.UNEXPECTED while the other 34
+ * failed requests were 503.
+ */
+const DB_POOL_OUTAGE_MESSAGE_PATTERN =
+  /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout|Connection terminated unexpectedly|Query read timeout)$/;
+
 type ErrorLike = {
+  name?: unknown;
   code?: unknown;
   errno?: unknown;
   message?: unknown;
@@ -112,6 +141,9 @@ function hasTransportCause(err: unknown, depth = 0): boolean {
 
   if (typeof e.code === 'string' && TRANSPORT_ERRNOS.has(e.code)) return true;
   if (typeof e.errno === 'string' && TRANSPORT_ERRNOS.has(e.errno)) return true;
+  if (typeof e.name === 'string' && STORE_OUTAGE_ERROR_NAMES.has(e.name)) return true;
+  if (typeof e.message === 'string' && STORE_OUTAGE_MESSAGE_PATTERN.test(e.message)) return true;
+  if (typeof e.message === 'string' && DB_POOL_OUTAGE_MESSAGE_PATTERN.test(e.message)) return true;
 
   if (Array.isArray(e.errors) && e.errors.some((member) => hasTransportCause(member, depth + 1))) return true;
   if (e.cause !== undefined && hasTransportCause(e.cause, depth + 1)) return true;

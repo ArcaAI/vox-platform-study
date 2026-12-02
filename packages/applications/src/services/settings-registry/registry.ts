@@ -14,6 +14,8 @@ import { VLLM_SETTINGS } from './descriptors/vllm.descriptors';
 import { VLLM_PLACEMENT_SETTINGS } from './descriptors/vllm-placement.descriptors';
 import { BATCH_TRANSCRIPTION_SETTINGS } from './descriptors/batch-transcription.descriptors';
 import { BOOTSTRAP_ENV_SETTINGS } from './descriptors/bootstrap-env.descriptors';
+import { REDIS_TOPOLOGY_SETTINGS } from './descriptors/redis-topology.descriptors';
+import { GATEWAY_READINESS_SETTINGS } from './descriptors/gateway-readiness.descriptors';
 import { CONSULTATION_APPOINTMENT_DAY_SETTINGS } from './descriptors/consultation-appointment-day.descriptors';
 import { CONSULTATION_COMPLETION_TIMEOUT_SETTINGS } from './descriptors/consultation-completion.descriptors';
 import { CONSULTATION_ATTACHMENTS_FEEDBACK_SETTINGS } from './descriptors/consultation-attachments-feedback.descriptors';
@@ -62,7 +64,7 @@ import { PLATFORM_SECRET_SETTINGS } from './descriptors/platform-secrets.descrip
 import { SECURITY_POLICY_SETTINGS } from './descriptors/security-policy.descriptors';
 import { HARNESS_CLAIM_CHECK_ENABLED, MODEL_PUBLISHER_STAGING_SETTINGS, SERVICE_RUNTIME_SETTINGS } from './descriptors/service-runtime.descriptors';
 import { TEXT_PROVIDER_CONNECTION_SETTINGS } from './descriptors/text-provider-connections.descriptors';
-import { TEXT_GENERATION_SETTINGS } from './descriptors/text-generation.descriptors';
+import { TEXT_GENERATION_SETTINGS, TEXT_STREAMING_GATEWAY_SETTINGS } from './descriptors/text-generation.descriptors';
 import { TEXT_GUARDRAIL_POLICY_SETTINGS } from './descriptors/text-guardrail-policy.descriptors';
 import { STORAGE_SETTINGS } from './descriptors/storage.descriptors';
 import { TENANT_STORAGE_LIFECYCLE_SETTINGS } from './descriptors/tenant-storage-lifecycle.descriptors';
@@ -73,6 +75,7 @@ import { WORKFLOW_RUNS_SETTINGS } from './descriptors/workflow-runs.descriptors'
 import { MEDIA_UPLOAD_SETTINGS } from './descriptors/media-upload.descriptors';
 import { WORKFLOW_DEFINITION_SETTINGS } from './descriptors/workflow-definitions.descriptors';
 import { STT_GATEWAY_SETTINGS } from './descriptors/stt-gateway.descriptors';
+import { STT_STREAMING_TEARDOWN_SETTINGS } from './descriptors/stt-streaming-teardown.descriptors';
 import { STT_RUNTIME_SETTINGS } from './descriptors/stt-runtime.descriptors';
 import { STT_CAPTURE_GROUP_SETTINGS } from './descriptors/stt-capture-group.descriptors';
 import { TTS_RUNTIME_SETTINGS } from './descriptors/tts-runtime.descriptors';
@@ -207,6 +210,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // and travels the pull route to the Python process, while this is read by the
   // gateway about its own outbound hop and `apps/stt` never sees it.
   ...STT_GATEWAY_SETTINGS,
+  // TASK-1184 W12 (F-E14-8) — the gateway's budget for tearing an stt streaming session down.
+  ...STT_STREAMING_TEARDOWN_SETTINGS,
   // Gateway-side PHI-redaction call budget (companion to the guardrail-side
   // chunk budget in SERVICE_RUNTIME_SETTINGS). Registered at the redactor's own
   // code default, so cataloging it changes no behaviour.
@@ -223,6 +228,11 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // TASK-1001 frequency/presence penalties at their neutral 0), registered
   // verbatim at `GENERATION_FLOOR`, so cataloging them changes no behaviour.
   ...TEXT_GENERATION_SETTINGS,
+  // TASK-1184 W8 F6 — the gateway's idle-read budget on the text SSE relay. Read by the gateway
+  // about its own hop, so not `consumedBy` and not part of the pulled family above.
+  ...TEXT_STREAMING_GATEWAY_SETTINGS,
+  // TASK-1184 W10b (F-E6-3) — how long the stream-ticket store may be down before the gateway is unready.
+  ...GATEWAY_READINESS_SETTINGS,
 
   // ── Taxonomy coverage ────────────────────────────────────────────────────
   // Platform secrets (Vault kv-v2). Every one is `failMode: 'closed'`, enforced
@@ -232,6 +242,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // AUTHENTICATE to Vault. Not admin-editable (`editableBy: 'none'`) — declared
   // so the catalog is complete and the schema generator can emit the per-deployable schema.
   ...BOOTSTRAP_ENV_SETTINGS,
+  // TASK-1184 W1 — Redis topology (sentinel/cluster), env tier beyond the floor.
+  ...REDIS_TOPOLOGY_SETTINGS,
   // Operational knobs still read from env, carrying `targetTier: 'global-kv'`.
   ...PLATFORM_KNOB_SETTINGS,
   // TASK-1180 TS-1 — per-logger log levels (never env-sourced, so not in the seeded list above).

@@ -9,8 +9,10 @@ import { Checkbox } from '@arcaai/ui/components/shadcn/checkbox';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { NativeSelect, NativeSelectOption } from '@arcaai/ui/components/shadcn/native-select';
+import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
+import type { ProviderTypeId } from '@arcaai/types';
 import { TENANT_PLANS, type TenantPlanValue } from '../../api/provider-plane';
 import type { ProviderService } from '../../api/types';
 import {
@@ -19,7 +21,6 @@ import {
   CLOUD_VENDOR_IDS,
   PROVIDER_TYPE_COPY,
   SELF_HOSTED_CAPABILITIES,
-  SELF_HOSTED_TYPES,
   capabilityLabel,
   cloudVendorServices,
   hasRuntimeTab,
@@ -78,7 +79,22 @@ function TypeCard({ name, value, checked, title, summary, badges, onSelect }: { 
   );
 }
 
-export function TypeStep({ choice, onChoose }: { choice: ProviderChoice | null; onChoose: (choice: ProviderChoice) => void }) {
+/**
+ * TASK-1188 OD-7: `selfHostedTypes` are the types with a REGISTERED engine behind them
+ * (`registeredSelfHostedTypes`); `undefined` while the engine list loads, `[]` when none is registered.
+ * The static `PROVIDER_TYPES` list no longer decides what is offered.
+ */
+export function TypeStep({
+  choice,
+  onChoose,
+  selfHostedTypes,
+  enginesError = false,
+}: {
+  choice: ProviderChoice | null;
+  onChoose: (choice: ProviderChoice) => void;
+  selfHostedTypes: readonly ProviderTypeId[] | undefined;
+  enginesError?: boolean;
+}) {
   const selected = choiceKey(choice);
   return (
     <div className="flex flex-col gap-5">
@@ -88,25 +104,37 @@ export function TypeStep({ choice, onChoose }: { choice: ProviderChoice | null; 
           <h3 className="text-sm font-medium">Self-hosted</h3>
           <p className="text-muted-foreground text-xs">Servers you or HOPE run. They receive patient data as is.</p>
         </div>
-        <div role="radiogroup" aria-label="Self-hosted" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {SELF_HOSTED_TYPES.map((type) => (
-            <TypeCard
-              key={type}
-              name="provider-type"
-              value={`self-hosted:${type}`}
-              checked={selected === `self-hosted:${type}`}
-              title={PROVIDER_TYPE_COPY[type].label}
-              summary={PROVIDER_TYPE_COPY[type].summary}
-              badges={
-                <>
-                  <CapabilityBadges capabilities={SELF_HOSTED_CAPABILITIES} />
-                  {hasRuntimeTab(type) ? <Badge variant="secondary">Runtime tab</Badge> : null}
-                </>
-              }
-              onSelect={() => onChoose({ kind: 'self-hosted', type })}
-            />
-          ))}
-        </div>
+        {selfHostedTypes === undefined && !enginesError ? (
+          <div role="status" aria-label="Loading inference engines" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="h-24 w-full" />
+            ))}
+          </div>
+        ) : enginesError ? (
+          <p className="text-destructive text-sm">Couldn’t load the registered inference engines. Reload to try again.</p>
+        ) : selfHostedTypes!.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No inference engines are registered.</p>
+        ) : (
+          <div role="radiogroup" aria-label="Self-hosted" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {selfHostedTypes!.map((type) => (
+              <TypeCard
+                key={type}
+                name="provider-type"
+                value={`self-hosted:${type}`}
+                checked={selected === `self-hosted:${type}`}
+                title={PROVIDER_TYPE_COPY[type].label}
+                summary={PROVIDER_TYPE_COPY[type].summary}
+                badges={
+                  <>
+                    <CapabilityBadges capabilities={SELF_HOSTED_CAPABILITIES} />
+                    {hasRuntimeTab(type) ? <Badge variant="secondary">Runtime tab</Badge> : null}
+                  </>
+                }
+                onSelect={() => onChoose({ kind: 'self-hosted', type })}
+              />
+            ))}
+          </div>
+        )}
       </section>
       <section className="flex flex-col gap-2">
         <div>

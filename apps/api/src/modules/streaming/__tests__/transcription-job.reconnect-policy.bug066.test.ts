@@ -6,6 +6,9 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY,
+  STT_CLIENT_CONNECT_TIMEOUT_MS_KEY,
+  STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY,
   STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
   STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
   STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
@@ -66,7 +69,17 @@ describe('BUG-066 OD-2 — reconnectPolicy on the stream-session create response
   it('serves the SYSTEM defaults to a tenant with no opinion', async () => {
     const { controller, appSettings } = build({});
     const out = await controller.createStreamSession({} as never);
-    expect(out.reconnectPolicy).toEqual({ maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000, resumeGraceMs: 15_000 });
+    // TASK-1184 W8 E1 (OD-W7-34) — the ack-stall timeout is served beside the reconnect fields;
+    // W8 E2 (OD-W7-37) — and the connect/handshake timeout beside it; OD-W7-60 — and the idle ping interval.
+    expect(out.reconnectPolicy).toEqual({
+      maxAttempts: 5,
+      baseDelayMs: 1_000,
+      maxDelayMs: 15_000,
+      resumeGraceMs: 60_000,
+      ackStallTimeoutMs: 10_000,
+      connectTimeoutMs: 10_000,
+      idlePingIntervalMs: 15_000,
+    });
     expect(appSettings!.getTenantValueFromCache).toHaveBeenCalledWith('tenant-1', STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY);
   });
 
@@ -78,21 +91,46 @@ describe('BUG-066 OD-2 — reconnectPolicy on the stream-session create response
           [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 9,
           [STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY]: 500,
           [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 8_000,
+          [STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY]: 4_000,
+          [STT_CLIENT_CONNECT_TIMEOUT_MS_KEY]: 2_500,
+          [STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY]: 7_000,
           // Platform-only: a tenant row for the window is never served.
           [STT_RESUME_GRACE_MS_KEY]: 600_000,
         },
       },
     });
     const out = await controller.createStreamSession({} as never);
-    expect(out.reconnectPolicy).toEqual({ maxAttempts: 9, baseDelayMs: 500, maxDelayMs: 8_000, resumeGraceMs: 20_000 });
+    expect(out.reconnectPolicy).toEqual({
+      maxAttempts: 9,
+      baseDelayMs: 500,
+      maxDelayMs: 8_000,
+      resumeGraceMs: 20_000,
+      ackStallTimeoutMs: 4_000,
+      connectTimeoutMs: 2_500,
+      idlePingIntervalMs: 7_000,
+    });
   });
 
   it('a stored tenant value outside the bounds is served CLAMPED', async () => {
     const { controller } = build({
-      tenants: { 'tenant-1': { [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 1_000, [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 10 ** 10 } },
+      tenants: {
+        'tenant-1': {
+          [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 1_000,
+          [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 10 ** 10,
+          [STT_CLIENT_ACK_STALL_TIMEOUT_MS_KEY]: 10 ** 10,
+          [STT_CLIENT_CONNECT_TIMEOUT_MS_KEY]: 10 ** 10,
+          [STT_CLIENT_IDLE_PING_INTERVAL_MS_KEY]: 10 ** 10,
+        },
+      },
     });
     const out = await controller.createStreamSession({} as never);
-    expect(out.reconnectPolicy).toMatchObject({ maxAttempts: 10, maxDelayMs: 30_000 });
+    expect(out.reconnectPolicy).toMatchObject({
+      maxAttempts: 10,
+      maxDelayMs: 30_000,
+      ackStallTimeoutMs: 60_000,
+      connectTimeoutMs: 30_000,
+      idlePingIntervalMs: 60_000,
+    });
   });
 
   it('a gateway without the settings service omits the field (additive, never a fabricated policy)', async () => {
@@ -120,9 +158,19 @@ describe('BUG-066 OD-2 — the documented response shape', () => {
     expect(field.type).toBe(StreamReconnectPolicyResponse);
   });
 
-  it('StreamReconnectPolicyResponse documents the four fields, all required', () => {
+  // TASK-1184 W8 E1 — `ackStallTimeoutMs` is additive (the gateway always serves it); W8 E2 (OD-W7-37)
+  // adds `connectTimeoutMs` the same way, and OD-W7-60 `idlePingIntervalMs`, so the served field set is seven.
+  it('StreamReconnectPolicyResponse documents the seven fields, all required', () => {
     const fields = props(StreamReconnectPolicyResponse);
-    expect(Object.keys(fields).sort()).toEqual(['baseDelayMs', 'maxAttempts', 'maxDelayMs', 'resumeGraceMs']);
+    expect(Object.keys(fields).sort()).toEqual([
+      'ackStallTimeoutMs',
+      'baseDelayMs',
+      'connectTimeoutMs',
+      'idlePingIntervalMs',
+      'maxAttempts',
+      'maxDelayMs',
+      'resumeGraceMs',
+    ]);
     for (const field of Object.values(fields)) expect(field.required).not.toBe(false);
   });
 });

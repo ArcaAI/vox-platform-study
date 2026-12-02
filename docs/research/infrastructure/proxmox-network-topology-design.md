@@ -1,5 +1,7 @@
 # Proxmox Network Topology — Dell 7920 Homelab
 
+> Status: historical Proxmox homelab design record; current topology is in `.claude/rules/09-infrastructure-devops.md` and `hope-v2-deployment` `docs/lab-multinode.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-03-12
 **Host**: Dell Precision 7920 Tower — Proxmox VE 9.1
 **Design Pattern**: VLAN-aware bridge + internal bridges with NAT + cloudflared ingress

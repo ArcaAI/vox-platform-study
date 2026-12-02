@@ -13,12 +13,22 @@ Two SDKs, one gateway:
 | A React consultation UI                                                 | `@arcaai/vox`         | Browser only, React 18.3 / 19                   |
 | Either one's build pipeline                                             | `@arcaai/vox-codegen` | Node >= 22, build-time CLI                      |
 
-Every snippet longer than a few lines in this guide is an excerpt from a **compiled file** under
-`packages/vox-node/examples/`. Those files are type-checked on every build, so they cannot
-silently rot; a snippet here that drifts from them is a bug in this guide.
+Last verified: 2026-11-30 against `hope-v2@9454ba28f` (SDK family 5.2.0).
+See also: [Consultation Session Lifecycle](./consultation-session-lifecycle.md) · [Tenant Admin User Guide](./tenant-admin-user-guide.md) ·
+[Admin Console User Guide](./admin-console-user-guide.md#21-issue-api-keys-and-hand-off-integrations). Reference for exact
+signatures: [`packages/vox-node/README.md`](../../packages/vox-node/README.md),
+[`packages/agentic-sdk-v2/README.md`](../../packages/agentic-sdk-v2/README.md) and each package's
+`CHANGELOG.md`.
+
+The compiled files under `packages/vox-node/examples/` are type-checked on every build. They
+predate the 5.0 consultation handle and still call the deprecated `recording.*` and
+`summaries.approve` methods for the finish half; where this guide and an example differ on the
+consultation lifecycle, follow this guide (chapter 7).
 
 Throughout, `<angle-bracket>` values are yours to fill in. Never put a secret on a command line —
 `ps` shows argv to every process on the machine. Use the environment variable each flag names.
+
+Contents: [Credentials](#1-credentials) · [Generate types](#2-generate-types) · [Open a consultation with typed context](#3-open-a-consultation-with-typed-context) · [Read back — and add to — context items](#4-read-back--and-add-to--context-items) · [Stream audio](#5-stream-audio) · [Live summary and events](#6-live-summary-and-events) · [Stop, generate, approve, close](#7-stop-generate-approve-close) · [Read the note and the governing run](#8-read-the-note-and-the-governing-run) · [Completion signals](#9-completion-signals) · [The same journey in the browser](#10-the-same-journey-in-the-browser) · [Things that surprise people](#11-things-that-surprise-people) · [What changed, per SDK release](#12-what-changed-per-sdk-release) · [Related](#related)
 
 ---
 
@@ -52,12 +62,13 @@ alongside it.
 
 ### Which preset to ask your tenant admin for
 
-The console's create-key dialog offers three purposes before "Custom". Ask for the one that
+The console's create-key dialog offers three purposes before "Custom" (the browser SDK's telemetry
+exporter needs `telemetry:write`, which the Consultation app preset includes). Ask for the one that
 matches what you are building, by name — the admin sees exactly these words:
 
 | Purpose                           | Grants                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Use it for                                                               |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **Consultation app**              | `consultation:session:read`, `consultation:session:write`, `consultation:report:read`, `consultation:report:write`, `stt:transcription:read`, `stt:transcription:write`, `stt:model:read`, `tts:speech:write`, `tts:voice:read`, `tenant:context-schema:read`, `tenant:profile:read`, `user:profile:read`, `user:preferences:read`, `user:preferences:write`, `user:settings:read`, `user:settings:write`, `prompt:template:read`, `dna-writing-style:ingest` | A clinic app that opens consultations, streams audio and reads summaries |
+| **Consultation app**              | `consultation:session:read`, `consultation:session:write`, `consultation:report:read`, `consultation:report:write`, `stt:transcription:read`, `stt:transcription:write`, `tts:speech:write`, `tts:voice:read`, `tenant:context-schema:read`, `tenant:profile:read`, `user:profile:read`, `user:preferences:read`, `user:preferences:write`, `user:settings:read`, `user:settings:write`, `prompt:template:read`, `dna-writing-style:ingest`, `telemetry:write` | A clinic app that opens consultations, streams audio and reads summaries |
 | **Type generation (build tools)** | `tenant:context-schema:read`, `agent:definition:read`, `workflow:definition:read`                                                                                                                                                                                                                                                                                                                                                                                                 | A build pipeline that generates types. Read-only                         |
 | **Agents & workflows**            | `agent:definition:read`, `agent:invocation:write`, `workflow:definition:read`, `workflow:run:read`, `workflow:run:write`, `workflows:execute`                                                                                                                                                                                                                                                                                                                                     | A server that calls published agents and runs workflows                  |
 
@@ -221,6 +232,12 @@ const consultation = await hope.consultations.open<OpenConsultationContext>({
 Full file, including the refusal handling below:
 [`packages/vox-node/examples/07-typed-open-and-refusals.ts`](../../packages/vox-node/examples/07-typed-open-and-refusals.ts).
 
+Since 5.0 `open()` resolves a **`ConsultationHandle`**: it carries the open response's fields
+(`id`, `governingRun`, …) and the lifecycle verbs `start`, `pause`, `stop`, `generateSummary`,
+`approve`, `close` and `reopen`, and it tracks `status`, `processing` and `version` for you.
+`hope.consultations.attach(id)` builds one for a consultation you did not open. The rest of this
+guide uses `consultation.id` for the id and, from chapter 7, the handle's verbs.
+
 ### The four markers: fields that are mapped, not just validated
 
 A tenant admin can mark one field of a structured kind for each of four roles. A marked field is
@@ -276,6 +293,12 @@ $ curl -X POST <gateway-url>/api/v1/consultations/open \
 
 The union is `OPEN_REFUSAL_CODES` in `@arcaai/types`, re-exported from both SDKs — import it rather
 than copying this table into a `switch`.
+
+`open()` can also answer with the personalization codes (`PERSONALIZATION_ERROR_CODES`, with
+`isPersonalizationError(e, code?)`): `DEPARTMENT_NOT_ASSIGNED`, `DEPARTMENT_REQUIRED`,
+`WORKFLOW_NOT_IN_DEPARTMENT` and `TEMPLATE_NOT_SELECTABLE` (400), and on `PATCH consultations/:id`
+`DEPARTMENT_FIXED_AT_OPEN` (409 — the department is fixed when the consultation opens).
+`open()` also takes `documentTemplateSlug` to choose the note template.
 
 `WORKFLOW_CONTEXT_INCOMPATIBLE` is worth a second look, because it is the one refusal that is not
 about your payload being wrong. It fires when the tenant's schema and the workflow that governs
@@ -396,14 +419,18 @@ that already has audio** — a telephony bridge, a recording relay, an ingest wo
 
 ```ts
 const session = await hope.stt.createStreamSession({ context: { source: 'telephony-bridge' } });
-await hope.consultations.recording.start(consultationId, { sessionId: session.sessionId });
+const consultation = await hope.consultations.attach(consultationId);
+await consultation.startCapture(session.sessionId); // binds YOUR session; no SDK socket is opened for you
 
 const socket = hope.stt.socket(session);
 socket.on('transcript', (event) => console.log(`${event.isFinal ? 'final' : 'partial'}: ${event.text}`));
 await socket.connect();
 ```
 
-Full file: [`packages/vox-node/examples/08-stream-audio.ts`](../../packages/vox-node/examples/08-stream-audio.ts).
+Full file (uses the deprecated `recording.start`; `startCapture` above is its replacement):
+[`packages/vox-node/examples/08-stream-audio.ts`](../../packages/vox-node/examples/08-stream-audio.ts).
+Several microphones: `hope.stt.createCaptureGroup(consultationId, [{ micId, speakerRole }])`, then
+`consultation.startGroup(sessionIds)`.
 
 Five facts that decide whether this works:
 
@@ -561,19 +588,33 @@ gap, listed in chapter 11.
 
 ---
 
-## 7. Stop, release the review gate, approve, close
+## 7. Stop, generate, approve, close
 
-The finish is four calls, in this order. Skipping one is the single most common reason an
-integration ends with consultations stuck in `PENDING_REVIEW` forever.
+The finish is a short sequence on the consultation handle. Skipping `approve` is the most common
+reason an integration ends with consultations that auto-close **unsigned** (`CLOSED_INCOMPLETE`).
+The whole state model — seven statuses plus a `processing` marker — is in the
+[Consultation Session Lifecycle](consultation-session-lifecycle.md) guide; read that first if the
+status names below are new to you.
 
 ```ts
-await hope.consultations.recording.stop(consultation.id);
+await consultation.stop(); // waits for the final transcript by default; STOPPED
+
+// Manual note trigger (set per department or tenant by your admin): the stop starts no note.
+if (consultation.isAwaitingSummaryRequest()) {
+  await consultation.generateSummary({ wait: true }); // queues the job, waits, returns the latest note
+}
 ```
+
+`consultation.summaryTrigger` (`{ mode: 'manual' | 'auto_on_stop', source }`) tells you which mode
+applies. In `auto_on_stop` mode the stop starts the note itself; watch `consultation.on('status', …)`
+or call `consultation.refresh()` until `isNoteReady(state)` (from `@arcaai/types` and
+`@arcaai/vox-node`) is true — `STOPPED` with `processing` `IDLE` and reason `NOTE_READY`, or
+`AWAITING_REVIEW` when a human must look. Never infer readiness from `status` alone.
 
 ### Release the review gate
 
-If the governing workflow parks on a human-review node, everything downstream of it waits —
-durably — until somebody decides. Discover the node id rather than hardcoding it:
+If the governing workflow parks on a human-review node (`core.humanReview`), everything downstream
+of it waits — durably — until somebody decides. Discover the node id rather than hardcoding it:
 
 ```ts
 const schema = await hope.workflows.schema(consultation.governingRun.workflowDefinitionSlug);
@@ -589,38 +630,38 @@ for (const { nodeId } of schema.reviewNodes) {
 hardcoded `'n_review'` would not. `exists: false` is the engine's own answer for a review that has
 not started or has already settled — a real outage throws instead, which is what keeps a reviewer
 queue from rendering empty during one. There is no `reviewerId` to send: the gateway stamps the
-acting principal from your credential, because an approval is an attribution.
+acting principal from your credential, because an approval is an attribution. A run waiting on a
+review shows `governingRun.waitingOn === 'HUMAN_REVIEW'`; one stopped at a guardrail shows
+`'GUARDRAIL_HOLD'`. A review step is part of the workflow; it is **not** the clinician's sign-off.
 
 ### Approve, then close
 
-Both are guarded by optimistic concurrency. Read the row's `version` and pass it as `ifMatch` — a
-missing one is a 428, a stale one a 412.
-
 ```ts
-const latest = await hope.consultations.summaries.latest(consultation.id);
-await hope.consultations.summaries.approve(consultation.id, latest.id, { clinicianUserId: '<clinician-user-id>' }, { ifMatch: latest.version ?? 1 });
-
-const signed = await hope.consultations.get(consultation.id);
-await hope.consultations.close(consultation.id, { clinicianUserId: '<clinician-user-id>' }, { ifMatch: signed.version ?? 1 });
+const approved = await consultation.approve({ clinicianUserId: '<clinician-user-id>' });
+await consultation.close({ clinicianUserId: '<clinician-user-id>' });
 ```
 
-Legal states, which is where 409s come from:
+`approve` is one approval of the **whole consultation** (there is no summary id): every item's
+current version is pinned in an immutable snapshot and the final note is signed in the same act.
+Both calls are `If-Match` verbs; the handle sends the version it last saw and re-reads once on a
+stale `412` (pass `ifMatch` to override; a missing validator is a `428`). `clinicianUserId` names
+the clinician the approval is attributed to: required for a service account or API key, refused
+for a human acting for themselves, 404 for a clinician outside the tenant.
 
-| Call                | Legal from                                                                   | Otherwise           |
-| ------------------- | ---------------------------------------------------------------------------- | ------------------- |
-| `summaries.approve` | `PENDING_REVIEW`, `DRAFT_PENDING_SENSORS`, `TIMED_OUT`, `CLOSED_INCOMPLETE`  | 409                 |
-| `close`             | `SIGNED`, `TIMED_OUT` (an already-closed consultation is returned unchanged) | 409 — approve first |
+| Call       | Legal from                                                                | Otherwise            |
+| ---------- | ------------------------------------------------------------------------- | -------------------- |
+| `approve`  | `STOPPED` (not while `processing` is `FINALIZING_TRANSCRIPT` or `SUMMARIZING`); `CLOSED_INCOMPLETE` as a late sign-off. Already `APPROVED`/`CLOSED_COMPLETE` is a no-op | 409 |
+| `close`    | `APPROVED` → `CLOSED_COMPLETE`; `OPEN`/`RECORDING`/`PAUSED`/`STOPPED` → `CLOSED_INCOMPLETE`; already closed is a no-op | 409 |
+| `reopen`   | `CLOSED_INCOMPLETE`; `CLOSED_COMPLETE` only when the tenant allows it     | 409                  |
 
-A consultation nobody approves within the tenant's **completion timeout** (default 5 minutes after
-the final note is ready) is closed unsigned, `CLOSED_INCOMPLETE`; approving it later still signs it.
-The states, the timeout and resuming are in the
-[Consultation Session Lifecycle](consultation-session-lifecycle.md) guide.
+Approval is never refused because of guardrail warnings: pass `acknowledgeGuardrailNotices: true`
+once your UI showed them, or `resolveHold` to resolve an inbound hold and approve in one call
+(`consultation.guardrailNotices()`, `consultation.resumeHold(…)`, `consultation.onGuardrailHold`).
+A consultation nobody approves is closed unsigned by the tenant's **auto-close** policy
+(`closedReason: AUTO`, default after 12 idle hours); approving it later still signs it.
 
-`clinicianUserId` names the clinician the approval is attested for: required for a service-account
-caller, refused for a human acting for themselves, 404 for a clinician outside the tenant. Pass
-`ifMatch` as the version **number**; the SDK quotes it into the header form the gateway accepts.
-
-Full journey: [`packages/vox-node/examples/06-realtime-consultation.ts`](../../packages/vox-node/examples/06-realtime-consultation.ts).
+Full journey with a service account: [`packages/vox-node/examples/06-realtime-consultation.ts`](../../packages/vox-node/examples/06-realtime-consultation.ts)
+(its finish half still uses the deprecated `summaries.approve` and the pre-5.0 status names).
 
 ---
 
@@ -647,6 +688,8 @@ interface GoverningRunSummary {
   degraded: boolean;
   decidedAt: string;
   failureReason: string | null;
+  waitingOn?: 'HUMAN_REVIEW' | 'GUARDRAIL_HOLD' | null; // what a RUNNING run is parked on
+  waitingSince?: string;
 }
 ```
 
@@ -842,13 +885,13 @@ the new secret before rotating.
 | ----------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
 | Generate types          | Same CLI, same generated file                         | Same CLI, same generated file                                                |
 | Read the declaration    | `hope.tenants.contextSchema()`                        | `useConsultationSchema()` — provider-owned, no fetch of your own             |
-| Open                    | `hope.consultations.open<T>(request)`                 | `useArcaSession().open(input)`                                               |
-| Capture audio           | You already have audio; push it (chapter 5)           | `useArcaAudio().start({ agentSlug? })` — capture, transport and lifecycle    |
+| Open                    | `hope.consultations.open<T>(request)` (a handle)      | `useArcaSession().open(input)`                                               |
+| Capture audio           | You already have audio; push it (chapter 5)           | `useConsultation().start()`, or `useArcaAudio().start({ agentSlug? })` for capture alone |
 | Live note               | `streams.liveSummary(id, handlers)`                   | The session's live-summary state                                             |
 | Governing run           | `consultation.governingRun`                           | `useArcaSession().consultation.governingRun`, or `useConsultationWorkflow()` |
 | A workflow run's status | `hope.workflows.getRun(slug, runId)`                  | `useWorkflowRun()` — exposes `degraded` and the node counts                  |
 | Refusal details         | `error.problems` on `HopeAPIError`                    | `error.context.problems` on `AgenticError`                                   |
-| Finish                  | `summaries.approve` then `close`, both with `ifMatch` | `useArcaSession().close()`                                                   |
+| Capture and finish      | `handle.start`/`pause`/`stop`, `generateSummary`, `approve`, `close` | `useConsultation()` — `status`, `processing`, `start`, `pause`, `stop`, `generateSummary`, `approve`, `close` (over `useArcaSession` + `useArcaAudio` + `useArcaSummary`) |
 
 Three browser-specific rules:
 
@@ -908,7 +951,7 @@ Three traps worth naming:
   cursor, so events published while you were disconnected are gone and there is no server-side
   buffer. Read a complete history from where the loop persists it, not from this feed.
 
-Finally: `close()`, `reopen()` and `prime()` are all optimistic-concurrency-guarded. The SDK echoes
+Finally: `approve()`, `close()` and `reopen()` are all optimistic-concurrency-guarded. The SDK echoes
 the validator it read with the consultation and refreshes it from each response; a conflict surfaces
 as an error to handle by re-loading and retrying, not by retrying blind.
 
@@ -977,7 +1020,7 @@ event.
 | Discovery answers 200 with every field `null` and `etag: "none"` | The tenant has configured no schema. **Not** an error — branch on it                                                                            |
 | `400` naming a missing `kindKey`                                 | A structured `payload` was sent without naming the kind it belongs to                                                                           |
 | `400` on an apparently valid body                                | An undeclared field. Every request body is closed                                                                                               |
-| `412` on an update                                               | A version drift. `428` means you omitted `If-Match` entirely                                                                                    |
+| `412` on an update                                               | A version drift. `428` means you omitted `If-Match` entirely — `summaries.update` and the lifecycle verbs all require it                        |
 | Types exist for some kinds only                                  | Only structured kinds carry a field definition; the rest get a comment, because there is no payload to type                                     |
 | The wrong department's kinds were generated                      | Pass `--department <id>` to codegen — a department's schema shadows the tenant default                                                          |
 | The schema changed but your types did not                        | Codegen is build time. Regenerate, or run `--check` in CI so the build tells you                                                                |
@@ -992,7 +1035,6 @@ event.
 | A `workflow.failed` frame has no dedicated live-summary handler | It arrives at `onSnapshot`; check `event === 'workflow.failed'` before treating it as a note snapshot (chapter 6)                                                                    |
 | The completion watcher is per gateway process                   | A run whose gateway restarts mid-run has its terminal status recorded on the next status read instead of immediately                                                                 |
 | No business-plane run listing                                   | A run is reachable only by a `runId` you kept                                                                                                                                        |
-| `summaries.update()`'s `ifMatch` is inert                       | That route carries no concurrency guard server-side today; the SDK forwards the value forward-compatibly. Do not build conflict detection on it yet                                  |
 | Browser consultation events do not resume                       | Frames published while disconnected are lost, with no server-side buffer                                                                                                             |
 | Two job-status vocabularies                                     | `generateAsync` returns lowercase `pending`/`processing`/…; `jobs.get` returns uppercase `PENDING`/`RUNNING`/…. Use the exported `isTerminalJobStatus` rather than comparing strings |
 
@@ -1000,54 +1042,23 @@ event.
 
 ## 12. What changed, per SDK release
 
-The nine SDK packages are versioned in lockstep.
+The SDK packages are versioned in lockstep (currently 5.2.0). The authoritative history is each
+package's `CHANGELOG.md`
+([`vox-node`](../../packages/vox-node/CHANGELOG.md),
+[`vox`](../../packages/agentic-sdk-v2/CHANGELOG.md),
+[`vox-codegen`](../../packages/vox-codegen/CHANGELOG.md)); this table only names what moves the
+integration shape this guide describes.
 
-### 3.6.0 — `@arcaai/vox-node`
+| Release | What it means for you                                                                                                                                         |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 5.2.0   | Manual note trigger (`summaryTrigger`, `isAwaitingSummaryRequest`), tiered personalization (`documentTemplateSlug`, new `open` refusals), multi-mic capture groups, consultation `list`/patient history/note versions, clinician notification inbox, exclusive capture lock (`takeover`) and *stop is final* |
+| 5.1.0   | Observability: optional `@opentelemetry/api` peer, `logger`/`hooks`, request ids on every error                                                                |
+| 5.0.0   | **Breaking.** `workflows.run`/`agents.run` return a `RunHandle` (chapter 9); `open()` returns a `ConsultationHandle`; the seven-status lifecycle with `X-Hope-Lifecycle: 2` and the `processing` marker; `recording.*`, `prime` and per-summary `approve` deprecated |
+| 3.6.0   | `listContext`, generic `open<TContext>`, `governingRun`, `HopeAPIError.problems`, `OPEN_REFUSAL_CODES`, codegen `--check` and `OpenConsultationContext`        |
 
-- `consultations.listContext(id)` reads every context item back, with `kindKey` and
-  `contextSchemaVersionId` — fields the write response never carried.
-- `open<TContext>(request)` is generic on `context`, so a generated `OpenConsultationContext`
-  checks the payload at the call site.
-- `ConsultationGetResponse` gains `language`, `metadata`, `parentConsultationId` and
-  `governingRun`; `ConsultationOpenResponse` gains `governingRun`.
-- `HopeAPIError.problems?: string[]`, lifted for every 4xx.
-- `WorkflowSchemaDescription` gains `contextSchema` and `reviewNodes`.
-- `WorkflowRunStatus` gains `degraded` and four node counts.
-- `OPEN_REFUSAL_CODES`, `OpenRefusalCode`, `GoverningRunSummary` and `API_KEY_SCOPE_PRESETS` are
-  re-exported from `@arcaai/types`. The package's zero-runtime-dependency guarantee is unchanged —
-  the two constants are inlined into the built bundle.
-- New examples: the full realtime consultation journey, typed open with refusal handling, streaming
-  audio from a server, and completion signals.
-
-**Read this before you upgrade:** `open()` can now refuse with `WORKFLOW_CONTEXT_INCOMPATIBLE`
-(400). That is a new way an existing call can fail — a consultation whose context does not match
-what its governing workflow accepts is refused synchronously on the create path rather than opening
-ungoverned. Catch it alongside the other refusal codes. Everything else in this release is additive.
-
-### 3.6.0 — `@arcaai/vox`
-
-- `AgenticError.context.problems`, beside the existing `code`.
-- `governingRun` on `useArcaSession().consultation` and on `useConsultationWorkflow()`.
-- `useWorkflowRun().status` gains `degraded` and the four node counts.
-- `WorkflowSchemaDescription` gains `contextSchema` and `reviewNodes`.
-- `useConsultationSchema().validatePayload` documents that it validates against the session-pinned
-  bundle, which a pinned workflow trigger may not share. Documentation only, no behavior change.
-
-### 3.6.0 — `@arcaai/vox-codegen`
-
-- `--check` for both modes: regenerate in memory, diff against what is committed, exit 1 on drift,
-  write nothing. Mutually exclusive with `--watch`.
-- The context-schema mode emits `OpenConsultationContext` and a `@schemaVersion` header tag.
-- The catalogue mode emits `@contextSchema <slug> v<n> (follows latest | pinned)` and
-  `@reviewNodes <ids>` on each workflow input type.
-- Generated files no longer carry internal ticket references.
-
-### Earlier releases
-
-`3.5.0` added the finish half of the consultation plane — `summaries.approve()` and `close()`, both
-optimistic-concurrency-guarded. `3.4.0` added `documentSections`. `3.3.0` added the session
-`context` echo and `setMetadata`. `3.2.0` let codegen authenticate as a service account. Each
-package's `CHANGELOG.md` has the full history.
+Upgrading across 5.0: read the "TASK-1045" and "TASK-1039" entries of the `vox-node` changelog
+before touching a consultation integration; the twelve-value `ConsultationStatus` is deprecated and
+slated for removal.
 
 ---
 

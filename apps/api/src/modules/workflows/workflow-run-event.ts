@@ -1,20 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { ASYNC_ENVELOPE_SCHEMA_VERSION, AsyncEnvelope } from '@arcaai/async-contract';
+import { ASYNC_ENVELOPE_SCHEMA_VERSION, AsyncEnvelope, RUN_EVENTS_KEY } from '@arcaai/async-contract';
 import { WorkflowRunStatusResponse } from '@arcaai/applications';
 
 /** Terminal statuses the interpreter reports — mirrors `WorkflowExposureService`'s own set. */
 const TERMINAL_STATUSES = new Set(['COMPLETED', 'FAILED', 'CANCELED', 'TIMED_OUT']);
 
 /**
- * The Redis Stream key carrying one run's produced events.
+ * The Redis Stream key carrying one NEW run's produced events.
  *
  * MUST stay byte-identical to the producer's own `run_event_stream_key()`
  * (`apps/harness/src/harness/temporal/interpreter/run_events.py`). Two spellings
  * of one key is a stream that silently carries nothing —
  * `workflow-stream.service.test.ts` pins the exact literal for that reason.
+ *
+ * TASK-1184 W5b: `wf:run:{<runId>}:events` (Cluster hash tag), the async-contract `RUN_EVENTS_KEY`.
+ * A reader of a run that may predate W5b asks the hub (`RunEventStreamHub.eventsKeyFor`).
  */
 export function runEventStreamKey(runId: string): string {
-  return `wf:run:${runId}:events`;
+  return RUN_EVENTS_KEY(runId);
 }
 
 /**

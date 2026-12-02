@@ -78,6 +78,21 @@ export {
 } from './pool-observability.js';
 export type { PgAcquireObservation, PgAcquireObserver, PgAcquireOutcome, PgPoolRole, PgPoolStats } from './pool-observability.js';
 
+// TASK-1184 W11a (F-E14-1) — dead-peer bounds every pg pool merges into its config.
+export {
+  DeadPeerAwareClient,
+  PG_CONNECTION_TIMEOUT_MS,
+  PG_IDLE_TIMEOUT_MS,
+  PG_KEEPALIVE_INITIAL_DELAY_MS,
+  PG_QUERY_TIMEOUT_MS_DEFAULT,
+  PG_QUERY_TIMEOUT_MS_MAX,
+  PG_QUERY_TIMEOUT_MS_MIN,
+  PRISMA_PG_QUERY_TIMEOUT_MS_ENV,
+  resolvePgPoolResilienceOptions,
+  resolvePgQueryTimeoutMs,
+} from './pool-resilience.js';
+export type { PgPoolResilienceOptions } from './pool-resilience.js';
+
 // TASK-1166 OD-16 — routing task key → task kind, shared by the seed and `@arcaai/domains`.
 export { AI_TASK_KIND_BY_ROUTING_TASK_KEY } from './ai-task-kind-by-routing-task-key.js';
 

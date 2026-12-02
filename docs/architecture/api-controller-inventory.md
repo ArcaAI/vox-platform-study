@@ -1,1977 +1,262 @@
 # apps/api controller inventory
 
-|           |                                                              |                   |                           |
-| --------- | ------------------------------------------------------------ | ----------------- | ------------------------- |
-| **Owner** | Platform / Architecture                                      | **Last verified** | 2026-08-18                |
-| **Scope** | NestJS HTTP controllers and WebSocket gateways in `apps/api` | **Handlers**      | 600 HTTP/SSE + 2 gateways |
+Every HTTP controller class and WebSocket gateway in the NestJS gateway (`apps/api`), with its route count and credential surface.
 
-Catalog of the NestJS API gateway (`apps/api`, port 8868): every live HTTP controller class, every HTTP/SSE handler, and the two raw WebSocket gateways. Companion to [overview.md](./overview.md). This is an architecture inventory, not a ticket README.
+Last verified: 2026-11-30 against hope-v2@9454ba28f
 
-**Sources (2026-08-18; TASK-882, 2026-09-06, removed `PipelinePolicyAdminController` (PipelinePolicy retired, no live column remained) — this doc was not updated at the time, so that section lingered until this pass; TASK-1004, 2026-09-24, removed `TextCompatController`, `SttCompatController` and `SttCompatGateway`; TASK-1006, 2026-09-25, removed `AudioPipelineController`, `AudioPipelineCatalogController` and `TenantSttConfigAdminController` (the pre-agent ASR pipeline stack; `agentSlug` → `ResolvedAsrSpec` is the only STT selector now), `TenantPipelineResyncController`, and the two synchronous summary handlers `generateSummary`/`generatePreSummary` on `ConsultationController`; TASK-1167, 2026-11-08, removed `runTrialExpiry` from `EntitlementsAdminController` — the row-count edits below are traced exactly, but a fresh decorator recount has not been re-run since, so treat every OTHER number in this document as this doc's usual staleness risk, now compounded by three releases):** decorator recount of `apps/api/src/**/*.controller.ts` (`@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` / `@Sse` / `@ApiEndpoint`, clustered per handler so `@Get`+`@Sse` counts as one); merged canvas `api-controller-inventory.canvas.tsx` (auth classification and notes); per-endpoint catalogs from the controller/gateway exploration transcripts. File wins if a transcript total disagrees — `SttInternalController` is **10** handlers.
+See also: [api-controller-groupings.md](./api-controller-groupings.md) · [api-request-pipeline.md](./api-request-pipeline.md) · [overview.md](./overview.md)
 
-Global HTTP prefix is `api/v1` (`apps/api/src/main.ts`) except the prefix-excluded surfaces listed in [Completeness](#7-completeness). WebSocket paths are **not** under `api/v1`.
+Contents: [Source of truth](#source-of-truth) · [How to read auth](#how-to-read-auth) · [Headline stats](#headline-stats) · [WebSocket gateways](#websocket-gateways) · [SSE routes](#sse-routes) · [Controllers](#controllers)
 
-Document layout: (1) this intro, (2) how to read auth, (3) headline stats, (4) summary table, (5) per-controller HTTP catalog, (6) WebSocket gateways, (7) SSE inventory, (8) completeness.
+## Source of truth
 
----
+The per-route authorization surface (path, verb, API-key scopes, service-account scopes, CASL permissions, `@Public`, `@RequiresIfMatch`) is the committed manifest [`apps/api/route-manifest.json`](../../apps/api/route-manifest.json), emitted by [`emit-route-manifest.ts`](../../apps/api/src/scripts/emit-route-manifest.ts) with the same `Reflector` walk the boot audits use. Regenerate it with `pnpm api:route-manifest`; `pnpm api:openapi:check` cross-checks it against `apps/api/openapi.json`. The tables below roll that manifest up per controller; read the manifest when you need one route.
 
-## 1. How to read auth
-
-Routes are **authenticated by default**. The global `APP_GUARD` `UnifiedAuthGuard` denies anything that is not `@Public()`. There is no `SkipAuth` decorator. Nest metadata is **method over class** (`Reflector.getAllAndOverride([handler, class])`): the same key on the method **replaces** the class value; it does not merge.
-
-| Decorator / signal                                            | Meaning for that HTTP route                                                                                                           |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `@Public()`                                                   | `UnifiedAuthGuard` returns immediately. Unauthenticated **unless** there is also `@UseGuards(…TokenGuard)`.                           |
-| `@Authorize` / `@CanXxx` and **not** `@Public()`              | JWT (or stream ticket) required. CASL checked if the permission list is non-empty. Empty `@Authorize()` = any authenticated JWT user. |
-| `@RequiredScopes('…')`                                        | API keys **may** call this route if they hold a matching scope **and** the key’s bound user passes the same CASL check.               |
-| `@ForbidApiKey()`                                             | API keys **never** (even `*`). JWT/ticket still work.                                                                                 |
-| Neither `@RequiredScopes` nor `@ForbidApiKey` nor `@Public()` | Boot failure. At runtime an API key would 403 with `"This route does not accept API-key authentication"`.                             |
-| `// AUTH-NOTE:`                                               | Decorator **understates** the real gate (super-admin-only, owner-scoped write, SYSTEM vs tenant). Read the service.                   |
-| No `@Roles()`                                                 | JWT `roles` feed CASL `PolicyEngine`. Authorization is `@Authorize` / `@CanXxx`.                                                      |
-
-**Pipeline (declaration order in `app.module.ts`):** `TieredThrottlerGuard` → `ClsGuard` → **`UnifiedAuthGuard`** → `PatientConsentGuard` → `TenantOwnedResourceSseGuard` → `OriginTenantBindingGuard` → `RequiresIfMatchGuard`.
-
-**API-key vs JWT:** If any API-key header is present (`apikey` / `api-key` / `x-api-key` / `x-internal-service-key`), JWT is **never** tried. A bad key is 401, not a fallthrough to Bearer. Query `?apiKey=` is off by default (`API_KEY_ALLOW_QUERY_PARAM`).
-
-**Internal services:** `/internal/*` except the STT worker is `@Public()` plus an `X-Service-Token` guard (`InternalServiceTokenGuard`, `HarnessServiceTokenGuard`, or `ServiceReleaseTokenGuard`). `SttInternalController` (`/internal/stt`) stays on the API-key path with reserved scope `internal:stt:worker` (`X-Internal-Service-Key`). Handlers reject JWT.
-
-**That single deviation is a POLICED CARVE-OUT, not drift** — it is the settled design. The STT worker authenticates with `X-Internal-Service-Key` carrying the RAW value of a registered ACTIVE `SERVICE_ACCOUNT` `ApiKey` row — see `apps/stt/src/stt/core/api_client/gateway.py` (`"X-Internal-Service-Key": self.api_key`) and `core/effective_config.py`. It presents an API **key**, not a service **token**, so converging it onto a service-token guard would break the worker unless `apps/stt` changed in lockstep, and `assertPlatformInternalCredential` (`stt-internal.controller.ts`) depends on that same API-key identity for the cross-tenant `X-Internal-Tenant-Id` pin. The exemption is enforced at boot: `RESERVED_INTERNAL_SCOPE_CONTROLLERS` in `apps/api/src/bootstrap/api-key-scope-audit.ts` names exactly `SttInternalController` and **fails startup** if it stops carrying an `internal:`-rooted `@RequiredScopes` — proven by the "carve-out is policed, not a hole" cases in `api-key-scope-audit.test.ts`. The reserved `internal:` root is never issued to a tenant SDK/WEBHOOK/INTEGRATION key and prefix matching cannot cross into it. Do not "fix" this asymmetry; the marker at the controller is an `// API-KEY-NOTE`.
-
-**SSE:** Still HTTP — Bearer JWT, or `?token=` JWT, or `?ticket=` when `@StreamScope` is present. Tickets are minted at `POST /api/v1/auth/stream-ticket` (JWT, `@ForbidApiKey()`).
-
-**WebSockets:** Nest `APP_GUARD` does **not** run. STT/TTS stream gateways use single-use `?ticket=` (`stt_session:<id>` / `tts_session:<id>`).
-
-**Human-only (not API-key reachable):** class `@ForbidApiKey()`. This is a REASONED list, not a default: policy A1 makes the business plane JWT + API key, and the only business-plane surfaces that keep the marker are
-
-| Controller                  | Why                                                                                                                                                                        |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AuthController`            | The credential-ISSUING plane. A key authenticating `logout`/`refresh`/`me` is circular, and `/auth/stream-ticket` mints the SSE/WS tickets the streaming posture rests on. |
-| `VoiceProfileController`    | Voice biometrics — enrolment audio is a biometric identifier; no MFA-less, expiry-less static credential path to it.                                                       |
-| `DnaWritingStyleController` | A clinician's PERSONAL writing model, with owner/doctor checks in the service that the class decorator understates.                                                        |
-
-The list is policed at boot by `auditBusinessPlaneApiKeyExemptions` (`apps/api/src/bootstrap/business-plane-apikey-exemptions-audit.ts`): an unlisted non-`admin/` controller carrying `@ForbidApiKey()` fails the boot. `ConsentGrantController` and `AdminImpersonationController` also carry the marker but sit under `/admin/*`, where policy A2 forbids keys anyway.
-
----
-
-## 2. Headline stats
-
-| Stat                         | Verified count                                                                                |
-| ---------------------------- | --------------------------------------------------------------------------------------------- |
-| HTTP `@Controller` classes   | **98** (all registered in modules)                                                            |
-| Live `*.controller.ts` files | **96** (two files hold two classes)                                                          |
-| Unused abstract helper       | `BaseProxyController` (`src/shared/base-proxy.controller.ts`) — no `@Controller()`, no routes |
-| HTTP + SSE handlers          | **569**                                                                                       |
-| WebSocket gateways           | **2** (`APP_GUARD` does not run)                                                              |
-| Vendored HTTP                | `PrometheusController` `GET /metrics` (patched `@Public()`)                                   |
-
-### Handler auth split (600 HTTP/SSE)
-
-Mixed controllers are split into public vs JWT-only at the handler. The only mixed class is `AuthController` — `ApiHealthController` is public-only.
-
-| Auth                                                                   |                             Controllers | Handlers |
-| ---------------------------------------------------------------------- | --------------------------------------: | -------: |
-| JWT + API key (`@RequiredScopes`)                                      |                                      21 |      138 |
-| JWT only (`@ForbidApiKey` or no key path), including mixed JWT methods | 66 jwt-only classes + mixed JWT methods |      394 |
-| Public (`@Public()`), including mixed public methods                   | 4 public classes + mixed public methods |       15 |
-| Service token (`@Public()` + `X-Service-Token`)                        |                                       4 |       22 |
-| **Total**                                                              |                                  **98** |  **568** |
-
-API-key-reachable handlers: **138** — the whole business plane and `SttInternalController`'s
-documented carve-out, and nothing else. (TASK-1004 removed the v1-compat surface's 2 controllers /
-5 handlers — `TextCompatController` and `SttCompatController` — from this row; they were JWT + API
-key like every other business-plane controller here. TASK-1006 further removed
-`AudioPipelineCatalogController` — 1 controller / 3 handlers, JWT + API key — and the two
-synchronous summary handlers on `ConsultationController` — 2 more JWT + API key handlers, no
-controller lost.)
-
-**Policy A2 — the admin plane is JWT-only.** 65 controllers / **386
-handlers** move from _JWT + API key_ to _JWT only_: every `admin/`-prefixed controller that carried
-a class-level `@RequiredScopes(...)` now carries `@ForbidApiKey()` instead. All 66 admin-prefixed
-controllers are now JWT-only, so API-key-reachable handlers fall 534 → **148** (TASK-1004 further
-reduced this to **143** by removing the v1-compat surface; TASK-1006 further reduced this to
-**138** by removing `AudioPipelineCatalogController` and the two synchronous summary handlers,
-and dropped the admin-prefixed controller count from 70 to 66 by removing
-`AudioPipelineController`, `TenantSttConfigAdminController`, `PipelinePolicyAdminController` and
-`TenantPipelineResyncController`). No handler was
-created, deleted or moved and no CASL/permission decorator changed — this is purely the removal of
-a credential class from one plane.
-
-The 56 `admin:*` scope strings (and the 3 `webhook:*` strings, whose only consumer
-`WebhookController` sits at `admin/webhooks`) are **RESERVED, not deleted**: still valid for a
-stored key, refused at grant time, dropped from `GET /admin/api-keys/scopes`, and retained as the
-vocabulary the service-account plane derives `svc:admin:*` from. The bare `'*'` is NOT reserved —
-it is the platform SERVICE_ACCOUNT wildcard for `/internal/*` and is made inert on admin by
-`@ForbidApiKey()` alone (checked BEFORE the scope check, so no scope can rescue a forbidden route).
-
-**Consequence:** until the service-account credential class is live end-to-end, there is no machine
-path to administration. `X-Service-Token` is structurally confined to `/internal/*` and a boot audit
-refuses to start if an admin controller adopts it.
-
-**Rules P1/P2 (admin-plane relocation).** No handler was created or deleted and no gate changed; two handlers changed class and two controllers changed prefix, so the class total (as of this rule, before TASK-1004's later compat removal) was **105** and the handler total stayed **605**. `MonitoringController` `api/v1/monitoring` → `api/v1/admin/monitoring` (4 handlers, still JWT-only). `ApiHealthController` drops from 6 handlers to 4 and stops being _Mixed_; the 2 CASL-gated handlers become `AdminHealthServicesController` at `api/v1/admin/health/services` (JWT-only). Both moved surfaces were already `@ForbidApiKey()`, so the _count_ of API-key-reachable handlers is unchanged — what changes is the REASON: "undeclared, therefore closed" becomes "admin plane, therefore closed" (A2). Hard move, no alias: the pre-move paths 404.
-
-Largest HTTP surfaces: `ConsultationController` 49, `HarnessAdminController` 26, `UserController` 21, `TranscriptionJobController` 20, `HarnessInternalController` 19.
-
----
-
-## 3. Summary table
-
-One row per HTTP controller and WebSocket gateway. Sorted by API count descending, then name. Prefixes are live URL prefixes (`api/v1/…` unless noted). Prometheus is vendored and listed in [Completeness](#7-completeness), not here.
-
-| Controller                               | Prefix                                                                     | APIs | Auth model                                   | API key                                                                                 | JWT / other                                         | Notes                                                                                                                                    |
-| ---------------------------------------- | -------------------------------------------------------------------------- | ---: | -------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| ConsultationController                   | `api/v1/consultations`                                                     |   49 | JWT + API key                                | consultation:session:write (read/report overrides)                                      | @Authorize(); some create:Consultation              | Largest surface. 5 @Sse() streams + StreamScope. Consent on history/prime/recording.                                                     |
-| HarnessAdminController                   | `api/v1/admin/harness`                                                     |   26 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | per-method HarnessPolicy / Eval / Workflow / Audit  | Policy, golden sets, Temporal workflow ops, live sessions.                                                                               |
-| UserController                           | `api/v1/admin/users`                                                       |   21 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:User (assign-role → UserRoleAssignment)      | Shares prefix with UserDepartments + AdminImpersonation.                                                                                 |
-| TranscriptionJobController               | `api/v1/audio/transcription-jobs`                                          |   20 | JWT + API key                                | stt:transcription:write                                                                 | @Authorize()                                        | 1 @Sse() job stream. Stream session CRUD + TenantOwnedResource.                                                                          |
-| HarnessInternalController                | `api/v1/internal/harness`                                                  |   19 | Service token                                | n/a — X-Service-Token (HarnessServiceTokenGuard)                                        | skipped (@Public)                                   | Harness worker callbacks. UnifiedAuth skipped.                                                                                           |
-| PromptManagementController               | `api/v1/admin/prompt-templates`                                            |   16 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:PromptTemplate (method Can* overrides)       | Approve is SYSTEM-row SUPER_ADMIN in service. Assign-department uses manage:Department.                                                  |
-| TenantController                         | `api/v1/admin/tenants`                                                     |   15 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage\|update:Tenant (lifecycle = manage)          | Shares prefix with provision. (TASK-1006 removed the pipeline-resync action it used to share this prefix with.)                          |
-| DnaWritingStyleController                | `api/v1/dna-writing-styles`                                                |   14 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | @Authorize(); owner/doctor checks in service        | SSE job stream has no @StreamScope — ticket will 401.                                                                                    |
-| QueueAdminController                     | `api/v1/admin/queues`                                                      |   12 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          | SUPER_ADMIN BullMQ ops.                                                                                                                  |
-| TenantBucketController                   | `api/v1/admin/tenants/storage/buckets`                                     |   12 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | class manage:Tenant; methods Can*:Storage           | TenantOwnedResource on named buckets.                                                                                                    |
-| EntitlementsAdminController              | `api/v1/admin/entitlements`                                                |   10 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          | Plans, tenant overrides, trial expiry.                                                                                                   |
-| DepartmentController                     | `api/v1/admin/departments`                                                 |   10 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Department                                   | Tree + users + prompt-config OCC.                                                                                                        |
-| RolesController                          | `api/v1/admin/rbac/roles`                                                  |   10 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Role (reads CanAny read\|manage)             | Break-glass on deletes.                                                                                                                  |
-| StorageController                        | `api/v1/storage`                                                           |   10 | JWT + API key                                | media:file:write                                                                        | per-verb Storage                                    | MinIO/S3. TenantOwnedResource on named buckets.                                                                                          |
-| SttInternalController                    | `api/v1/internal/stt`                                                      |   10 | JWT + API key                                | internal:stt:worker (X-Internal-Service-Key)                                            | @Authorize() — worker rejects JWT in handler        | Exception to /internal Public+token pattern. Tenant pin needs platform key.                                                              |
-| ApiKeyController                         | `api/v1/admin/api-keys`                                                    |    9 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:ApiKey + per-verb Can*                       | Create/rotate/revoke plus scopes catalog.                                                                                                |
-| DepartmentAgentController                | `api/v1/admin/department-agents`                                           |    9 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:DepartmentAgent                              | Shares prefix with resync controller.                                                                                                    |
-| ConsultationContextSchemaAdminController | `api/v1/admin/consultation-context-schemas`                                |    8 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:ConsultationContextSchema                    | Same file as MyTenantContextSchemaController.                                                                                            |
-| DnaWritingStyleAdminController           | `api/v1/admin/dna-writing-styles`                                          |    8 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:DnaWritingStyleReport                        | SSE job stream with StreamScope dna_job.                                                                                                 |
-| GlobalSettingController                  | `api/v1/admin/settings`                                                    |    8 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:GlobalSetting (reveal/rotate → manage:all)   | Shares prefix with catalog + registry-write.                                                                                             |
-| TenantIdpConfigAdminController           | `api/v1/admin/tenant-idp-config`                                           |    8 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read/manage:TenantIdentityProvider                  | Test + directory sync.                                                                                                                   |
-| WorkflowDefinitionController             | `api/v1/admin/workflow-definitions`                                        |    8 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:WorkflowDefinition                           | Validate + publish.                                                                                                                      |
-| AiModelAdminController                   | `api/v1/admin/ai-models`                                                   |    7 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          | Shares prefix with discovery controller.                                                                                                 |
-| AuthController                           | `api/v1/auth`                                                              |    7 | Mixed                                        | forbidden                                                                               | class @ForbidApiKey; login+refresh @Public          | Public: POST login, POST refresh. JWT: logout, me, impersonate, stream-ticket, revoke-impersonation.                                     |
-| BillingAdminController                   | `api/v1/admin/billing/invoices`                                            |    7 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:BillingInvoice                               | Mutations SUPER_ADMIN in service.                                                                                                        |
-| PoliciesController                       | `api/v1/admin/rbac/policies`                                               |    7 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Policy (GETs CanAny read\|manage)            | Break-glass on protected deletes.                                                                                                        |
-| TextProxyController                      | `api/v1/text-generations`                                                  |    7 | JWT + API key                                | consultation:report:write                                                               | @Authorize()                                        | Hand-rolled SSE on GET tasks/:taskId/stream (StreamScope text_task).                                                                     |
-| WebhookController                        | `api/v1/admin/webhooks`                                                    |    7 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Webhook (deliveries read:WebhookRunHistory)  | Rotate-secret OCC.                                                                                                                       |
-| ApiHealthController                      | `api/v1/health`                                                            |    4 | Public                                       | forbidden (inert — every route is @Public)                                              | none (all @Public)                                  | PUBLIC-ONLY: /, /live, /ready, /startup. No longer "Mixed" — the two CASL-gated /services routes moved to AdminHealthServicesController. |
-| AuditLogController                       | `api/v1/admin/audit-logs`                                                  |    6 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read:AuditLog                                       | Non-SUPER_ADMIN needs tenant context.                                                                                                    |
-| ResourceSubscriptionController           | `api/v1/admin/resource-subscriptions`                                      |    6 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:ResourceSubscription                         | Tenant-scoped in service.                                                                                                                |
-| SttWsGateway                             | `/ws/stt/stream (no api/v1)`                                               |    6 | Stream ticket                                | no — ?ticket= scoped stt_session:<id>                                                   | n/a — Nest APP_GUARD does not run                   | Raw ws. Origin check + Redis tenant binding. Binary + JSON audio/stop/resume/close.                                                      |
-| TenantAllowedOriginController            | `api/v1/admin/allowed-origins`                                             |    6 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:TenantAllowedOrigin                          | Wildcard origins SUPER_ADMIN in service.                                                                                                 |
-| TenantStorageConfigAdminController       | `api/v1/admin/tenants/storage/config`                                      |    6 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage\|update:Tenant; methods Can*:Storage         | Platform default routes SUPER_ADMIN in service.                                                                                          |
-| AiInferenceController                    | `api/v1/text-analyses`                                                     |    5 | JWT + API key                                | `ai:inference:write`                                                                    | @Authorize()                                        | Guardrail + NLP proxy.                                                                                                                   |
-| AuthSsoController                        | `api/v1/auth/sso`                                                          |    5 | Public                                       | n/a                                                                                     | none (@Public)                                      | OIDC + SAML start/callback/ACS. Throttled.                                                                                               |
-| KnowledgeController                      | `api/v1/admin/knowledge/documents`                                         |    5 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:KnowledgeDocument (chunks → read)            | Qdrant cleanup fail-closed on delete.                                                                                                    |
-| McpAdminController                       | `api/v1/admin/mcp-servers`                                                 |    5 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read/manage:McpServer                               | Writes SUPER_ADMIN-only in service.                                                                                                      |
-| PromptTemplateController                 | `api/v1/prompt-templates`                                                  |    5 | JWT + API key                                | `prompt:template:read`                                                                  | read:PromptTemplate (writes owner-gated in service) | Clinician plane — AUTH-NOTE: declared read, ownership in service.                                                                        |
-| SchedulerAdminController                 | `api/v1/admin/schedulers`                                                  |    5 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          | Pause/resume/cron/toggle.                                                                                                                |
-| TtsWsGateway                             | `/ws/tts/stream (no api/v1)`                                               |    5 | Fail-closed Origin check, then stream ticket | no — ?ticket= scoped tts_session:<id>                                                   | n/a — APP_GUARD does not run                        | No Redis tenant-binding cross-check — no server-side TTS session resource exists to bind. Quota close 4429.                              |
-| VoiceProfileController                   | `api/v1/voice-profiles`                                                    |    5 | JWT only                                     | forbidden                                                                               | per-verb UserVoiceProfile                           | TenantOwnedResource on mutate/delete.                                                                                                    |
-| WorkflowTestFixtureController            | `api/v1/admin/workflow-test-fixtures`                                      |    5 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:WorkflowTestFixture                          |                                                                                                                                          |
-| WorkflowsController                      | `api/v1/workflows`                                                         |    5 | JWT + API key                                | workflow:definition:read / workflow:run:read\|write                                     | per-route WorkflowDefinition / WorkflowRun          | Hand-rolled SSE on run stream. Heavy throttle on invoke.                                                                                 |
-| AdminUsageController                     | `api/v1/admin/usage`                                                       |    4 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:UsageAnalytics                               | top-tenants SUPER_ADMIN in service.                                                                                                      |
-| MonitoringController                     | `api/v1/admin/monitoring`                                                  |    4 | JWT only                                     | forbidden                                                                               | CanAny manage:all \| read:TenantTelemetry           | Under /admin (rule P2). Throttle 300/60s.                                                                                                |
-| AdminHealthServicesController            | `api/v1/admin/health/services`                                             |    2 | JWT only                                     | forbidden                                                                               | CanAny manage:all \| read:TenantTelemetry           | Split off ApiHealthController (rule P2). Throttle 30/60s. Fans out 6 downstream probes.                                                  |
-| NotificationController                   | `api/v1/admin/notifications`                                               |    4 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Notification                                 | No create route.                                                                                                                         |
-| ProviderConnectionController             | `api/v1/admin/providers`                                                   |    5 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read/manage:GlobalSetting                           | The one provider surface (TASK-862): + `POST :service/:provider/test`.                                                                    |
-| AiRoutingPolicyAdminController           | `api/v1/admin/routing-policies`                                            |   11 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:AiRoutingPolicy                              | Writes SUPER_ADMIN-only in service; `resolveDefault` is the task-default read (TASK-862).                                                 |
-| RateLimitAdminController                 | `api/v1/admin/rate-limit`                                                  |    4 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          | SUPER_ADMIN policy editor.                                                                                                               |
-| UserDepartmentsController                | `api/v1/admin/users`                                                       |    4 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:User                                         | :id/departments assign/unassign.                                                                                                         |
-| WorkflowSandboxRunController             | `api/v1/admin/workflow-definitions/:definitionId/sandbox-runs`             |    4 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | per-method WorkflowRun Can*                         | Hand-rolled SSE + StreamScope workflow_run.                                                                                              |
-| AdminConsultationController              | `api/v1/admin/consultations`                                               |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Consultation                                 | Tenant-wide list/aggregate.                                                                                                              |
-| AdminTranscriptionJobController          | `api/v1/admin/audio/transcription-jobs`                                    |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | class manage:Tenant; handlers read:TranscriptionJob      |                                                                                                                                          |
-| AgentPromotionController                 | `api/v1/admin/agent-promotions`                                            |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:DepartmentAgent                              | POST requires manage in both tenants (service).                                                                                          |
-| AgentTrajectoryController                | `api/v1/admin/agent-trajectory`                                            |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read:AgentTrajectory                                |                                                                                                                                          |
-| AiServiceAdminController                 | `api/v1/admin/ai-services`                                                 |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          | Read-only guardrail/NLP status proxy.                                                                                                    |
-| ChangelogAdminController                 | `api/v1/admin/changelog`                                                   |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:ChangelogEntry                               | SUPER_ADMIN in service.                                                                                                                  |
-| ChangelogController                      | `api/v1/changelog`                                                         |    3 | JWT + API key                                | `platform:changelog:read`                                                               | @Authorize() (any authenticated user)               | Reader plane.                                                                                                                            |
-| ConsentGrantController                   | `api/v1/admin/consent-grants`                                              |    3 | JWT only                                     | forbidden                                                                               | manage:ConsentGrant                                 | Human-only consent admin. `@ForbidApiKey()`.                                                                                             |
-| ConsultationJobController                | `api/v1/consultations/jobs`                                                |    3 | JWT + API key                                | consultation:session:read                                                               | @Authorize()                                        | 1 SSE + TenantOwnedResource.                                                                                                             |
-| MyBillingController                      | `api/v1/tenants/me`                                                        |    3 | JWT + API key                                | `tenant:account:read`                                                                   | read:Tenant                                         | CLS tenant only. 404-over-403 on foreign invoice.                                                                                        |
-| MyTenantController                       | `api/v1/tenants/me`                                                        |    3 | JWT + API key                                | `tenant:profile:read`                                                                   | @Authorize(); PATCH update:Tenant                   |                                                                                                                                          |
-| PermissionCheckController                | `api/v1/users/me/permission-checks` + `api/v1/users/:id/permission-checks` |    3 | JWT + API key                                | `user:profile:read`                                                                     | @Authorize(); other-user checks need manage:User    |                                                                                                                                          |
-| PlatformMetricsController                | `api/v1/admin/platform`                                                    |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:PlatformMetrics                              | SUPER_ADMIN via manage:all.                                                                                                              |
-| RateCardAdminController                  | `api/v1/admin/billing/rate-card`                                           |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:AiPriceBook                                  | Mutations SUPER_ADMIN in service.                                                                                                        |
-| ServiceReleaseAdminController            | `api/v1/admin/service-releases`                                            |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | CanAny manage:all \| read:TenantTelemetry           |                                                                                                                                          |
-| StorageAccessKeyController               | `api/v1/admin/tenants/storage/keys`                                        |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | class manage:Tenant; methods Can*:Storage           |                                                                                                                                          |
-| WorkflowRunController                    | `api/v1/admin/workflow-runs`                                               |    3 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read:WorkflowRun                                    | Working-tenant CLS required.                                                                                                             |
-| AiModelDiscoveryController               | `api/v1/admin/ai-models`                                                   |    2 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          |                                                                                                                                          |
-| MyUsageController                        | `api/v1/tenants/me`                                                        |    2 | JWT + API key                                | `tenant:account:read`                                                                   | read:Tenant                                         | No tenantId override.                                                                                                                    |
-| NlpTaskInstructionsAdminController       | `api/v1/admin/nlp-task-instructions`                                       |    2 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read/manage:TenantNlpTaskInstructions               | No class @Authorize; per-handler CASL.                                                                                                   |
-| PrismaStudioController                   | `api/v1/admin/pstudio`                                                     |    2 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:PrismaStudio                                 | HTML shell + BFF POST. Not public.                                                                                                       |
-| RegisterController                       | `api/v1/auth`                                                              |    2 | Public                                       | n/a                                                                                     | none                                                | 404 if self-signup flag off. Throttled.                                                                                                  |
-| ServiceReleaseInternalController         | `api/v1/internal/service-releases`                                         |    2 | Service token                                | n/a — X-Service-Token (any known service secret)                                        | skipped (@Public)                                   |                                                                                                                                          |
-| SettingsCatalogController                | `api/v1/admin/settings`                                                    |    2 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read:GlobalSetting                                  |                                                                                                                                          |
-| SettingsRegistryWriteController          | `api/v1/admin/settings`                                                    |    2 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read/manage:GlobalSetting                           | PUT uses ExpectedVersion, not RequiresIfMatch.                                                                                           |
-| SpeechProxyController                    | `api/v1/speech`                                                            |    2 | JWT + API key                                | tts:speech:write                                                                        | @Authorize()                                        | Synthesize may be SSE or audio bytes.                                                                                                    |
-| TenantFrontendConfigAdminController      | `api/v1/admin/tenant-frontend-config`                                      |    2 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage\|update:Tenant                               |                                                                                                                                          |
-| UserPreferencesController                | `api/v1/users/me/preferences`                                              |    2 | JWT + API key                                | user:preferences:write                                                                  | @Authorize()                                        | Self CLS user.                                                                                                                           |
-| UserSettingsController                   | `api/v1/users/me/settings`                                                 |    2 | JWT + API key                                | `user:settings:read`                                                                    | @Authorize()                                        |                                                                                                                                          |
-| AdminImpersonationController             | `api/v1/admin/users`                                                       |    1 | JWT only                                     | forbidden                                                                               | manage:all                                          | SUPER_ADMIN impersonation. Throttled.                                                                                                    |
-| AgenticAdminController                   | `api/v1/admin/agentic`                                                     |    1 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | @Authorize() + manage:HarnessPolicy                 | GET instructions.                                                                                                                        |
-| ConsentInternalController                | `api/v1/internal/consent`                                                  |    1 | Service token                                | n/a — X-Service-Token (HarnessServiceTokenGuard)                                        | skipped (@Public)                                   | POST assert.                                                                                                                             |
-| DepartmentAgentResyncController          | `api/v1/admin/department-agents`                                           |    1 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Tenant                                       | SUPER_ADMIN resync.                                                                                                                      |
-| EffectiveConfigController                | `api/v1/internal/effective-config`                                         |    1 | Service token                                | n/a — X-Service-Token (InternalServiceTokenGuard)                                       | skipped (@Public)                                   |                                                                                                                                          |
-| ForgotPasswordController                 | `api/v1/auth`                                                              |    1 | Public                                       | n/a                                                                                     | none                                                | Throttled 5/min.                                                                                                                         |
-| MyEntitlementsController                 | `api/v1/tenants/me`                                                        |    1 | JWT + API key                                | `tenant:account:read`                                                                   | read:Tenant                                         |                                                                                                                                          |
-| MyTenantContextSchemaController          | `api/v1/tenants/me/context-schema`                                         |    1 | JWT + API key                                | `tenant:context-schema:read`                                                            | @Authorize()                                        | Same file as ConsultationContextSchemaAdminController.                                                                                   |
-| PasswordResetController                  | `api/v1/users/password-reset`                                              |    1 | Public                                       | n/a                                                                                     | none                                                | POST complete. Token in body.                                                                                                            |
-| PrismaStudioStatusController             | `api/v1/admin/pstudio/status`                                              |    1 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:PrismaStudio                                 |                                                                                                                                          |
-| TenantProvisionController                | `api/v1/admin/tenants`                                                     |    1 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Tenant                                       | SUPER_ADMIN.                                                                                                                             |
-| UserDepartmentsMeController              | `api/v1/users/me/departments`                                              |    1 | JWT + API key                                | `user:profile:read`                                                                     | @Authorize()                                        |                                                                                                                                          |
-| UserRolesController                      | `api/v1/users`                                                             |    1 | JWT + API key                                | `user:profile:read`                                                                     | @Authorize(); :id must equal caller                 |                                                                                                                                          |
-| WorkflowNodeController                   | `api/v1/admin/workflow-nodes`                                              |    1 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | read:WorkflowDefinition                             | Read-only registry.                                                                                                                      |
-
-_HTTP rows in this table: 104; API-count sum: 605. Gateway rows: 3._
-
----
-
-## 4. Per-controller HTTP catalog
-
-Every live HTTP `@Controller` class. Paths include `/api/v1` (TASK-1004 removed the only prefix-excluded surfaces). Endpoint lines are `METHOD /full/path — auth — apikey — extras`.
-
-### ConsultationController
-
-- **File:** `src/modules/consultation/consultation.controller.ts`
-- **Prefix:** `consultations` → `api/v1/consultations`
-- **api_count:** 49
-- **Auth model:** JWT + API key
-- **API key:** `consultation:session:write (read/report overrides)`
-- **JWT / other:** @Authorize(); some create:Consultation
-- **Notes:** Largest surface. 5 @Sse() streams + StreamScope. Consent on history/prime/recording.
-
-- `POST /api/v1/consultations/open` — jwt `@Authorize([create,Consultation])` — apikey yes session:write — `open`
-- `GET /api/v1/consultations/:id` — jwt — apikey **override** `consultation:session:read` — `getById`
-- `GET /api/v1/consultations` — jwt — apikey session:write — `list`
-- `GET /api/v1/consultations/patient/:patientId/history` — jwt — apikey session:write — `@RequiresConsent(HISTORY_RETRIEVAL)` — `getPatientHistory`
-- `GET /api/v1/consultations/patient/:patientId/date/:date` — jwt — apikey session:write — consent HISTORY_RETRIEVAL — `getByPatientAndDate`
-- `GET /api/v1/consultations/:id/chain` — jwt — apikey session:write — consent HISTORY_RETRIEVAL — `getChain`
-- `PATCH /api/v1/consultations/:id` — jwt — apikey session:write — `update`
-- `POST /api/v1/consultations/:id/prime` — jwt — apikey session:write — OCC + consent AI_DOCUMENTATION — `prime`
-- `POST /api/v1/consultations/:id/close` — jwt — apikey session:write — OCC — `close`
-- `POST /api/v1/consultations/:id/reopen` — jwt — apikey session:write — OCC — `reopen`
-- `POST /api/v1/consultations/:id/recording/start` — jwt — apikey session:write — consent AI_DOCUMENTATION — `startRecording`
-- `POST /api/v1/consultations/:id/recording/stop` — jwt — apikey session:write — `stopRecording`
-- `GET /api/v1/consultations/:id/live-summary/stream` — SSE jwt — apikey session:write — `@TenantOwnedResource` + `@StreamScope(consultation_live_summary)` — `streamLiveSummary`
-- `GET /api/v1/consultations/:id/harness-progress/stream` — SSE — apikey session:write — TenantOwned + StreamScope `consultation_harness_progress` — `streamHarnessProgress`
-- `GET /api/v1/consultations/:id/harness-assurance/stream` — SSE — apikey session:write — TenantOwned + StreamScope `consultation_harness_assurance` — `streamHarnessAssurance`
-- `GET /api/v1/consultations/:id/trajectory/stream` — SSE — apikey session:write — TenantOwned + StreamScope `consultation_trajectory` — `streamTrajectory`
-- `GET /api/v1/consultations/:id/loop/stream` — SSE — apikey session:write — TenantOwned + StreamScope `consultation_loop` — `streamLoop`
-- `GET /api/v1/consultations/:id/timeline` — jwt — session:write — `getTimeline`
-- `POST /api/v1/consultations/:id/context` — jwt — session:write — `addContext`
-- `GET /api/v1/consultations/:id/context` — jwt — session:write — `getContextItems`
-- `GET /api/v1/consultations/:id/context/shared` — jwt — session:write — `getSharedContext`
-- `GET /api/v1/consultations/:id/context/transcriptions` — jwt — session:write — `getTranscriptions`
-- `GET /api/v1/consultations/:id/context/case-notes` — jwt — session:write — `getCaseNotes`
-- `POST /api/v1/consultations/:id/recordings` — jwt — session:write — `addRecording`
-- `GET /api/v1/consultations/:id/recordings` — jwt — session:write — `getRecordings`
-- `PATCH /api/v1/consultations/:id/context/:contextId` — jwt — session:write — OCC — `updateContext`
-- `DELETE /api/v1/consultations/:id/context/:contextId` — jwt — session:write — `deleteContext`
-- `POST /api/v1/consultations/:id/highlights` — jwt — session:write — `createHighlight`
-- `GET /api/v1/consultations/:id/highlights` — jwt — session:write — `getHighlights`
-- `DELETE /api/v1/consultations/:id/highlights/:highlightId` — jwt — session:write — `deleteHighlight`
-- `GET /api/v1/consultations/:id/context/:contextId/versions` — jwt — session:write — `getContextVersions`
-- `GET /api/v1/consultations/:id/context/:contextId/versions/:versionNumber` — jwt — session:write — `getContextVersion`
-- `GET /api/v1/consultations/:id/summary` — jwt — apikey **override** `consultation:report:read` — `getSummaries`
-- `GET /api/v1/consultations/:id/summary/latest` — jwt — report:read — `getLatestSummary`
-- `GET /api/v1/consultations/:id/summary/pre-summary/latest` — jwt — report:read — `getLatestPreSummary`
-- `PATCH /api/v1/consultations/:id/summary/:summaryId` — jwt — report:write — OCC — `updateSummary`
-- `GET /api/v1/consultations/:id/summary/:contextItemId/versions` — jwt — session:write — `getSummaryVersions`
-- `GET /api/v1/consultations/:id/summary/:contextItemId/provenance` — jwt — session:write — `getSummaryProvenance`
-- `GET /api/v1/consultations/:id/summary/:contextItemId/diff` — jwt — session:write — `diffSummaryVersions`
-- `GET /api/v1/consultations/:id/summary/:contextItemId/tags` — jwt — session:write — `getSummaryTags`
-- `POST /api/v1/consultations/:id/summary/:contextItemId/tags` — jwt — session:write — `tagSummary`
-- `DELETE /api/v1/consultations/:id/summary/:contextItemId/tags/:tagId` — jwt — session:write — `deleteSummaryTag`
-- `POST /api/v1/consultations/:id/summary/:contextItemId/extract-entities` — jwt — session:write — `extractEntities`
-- `POST /api/v1/consultations/:id/summary/async` — jwt — report:write — `generateSummaryAsync`
-- `POST /api/v1/consultations/:id/summary/pre-summary/async` — jwt — report:write — `generatePreSummaryAsync`
-- `POST /api/v1/consultations/:id/summary/comprehensive` — jwt — session:write — `generateComprehensiveSummary`
-- `POST /api/v1/consultations/:id/summary/comprehensive/async` — jwt — session:write — `generateComprehensiveSummaryAsync`
-- `POST /api/v1/consultations/:id/summary/:contextItemId/approve` — jwt — session:write — OCC — `approveSummary`
-- `GET /api/v1/consultations/:id/named-entities` — jwt — session:write — `getNamedEntities`
-
-### HarnessAdminController
-
-- **File:** `src/modules/harness-admin/harness-admin.controller.ts`
-- **Prefix:** `admin/harness` → `api/v1/admin/harness`
-- **api_count:** 26
-- **Auth model:** JWT + API key
-- **API key:** `admin:harness:manage`
-- **JWT / other:** per-method HarnessPolicy / Eval / Workflow / Audit
-- **Notes:** Policy, golden sets, Temporal workflow ops, live sessions.
-
-- `GET /api/v1/admin/harness/policy` — jwt `read HarnessPolicy` — apikey yes — `getPolicy`
-- `PATCH /api/v1/admin/harness/policy` — jwt `manage HarnessPolicy` — yes — OCC — `updatePolicy`
-- `GET /api/v1/admin/harness/policy/global` — jwt `read HarnessPolicy` — yes — `getGlobalPolicy`
-- `PATCH /api/v1/admin/harness/policy/global` — jwt `manage HarnessPolicy` — yes — OCC — `updateGlobalPolicy`
-- `GET /api/v1/admin/harness/audit` — jwt `read HarnessAudit` — yes — `listAudit`
-- `GET /api/v1/admin/harness/eval-runs` — jwt `read HarnessEval` — yes — `listEvalRuns`
-- `GET /api/v1/admin/harness/eval-runs/:id` — jwt `read HarnessEval` — yes — `getEvalRun`
-- `GET /api/v1/admin/harness/golden-sets` — jwt `read HarnessEval` — yes — `listGoldenSets`
-- `GET /api/v1/admin/harness/golden-sets/:id` — jwt `read HarnessEval` — yes — `getGoldenSet`
-- `GET /api/v1/admin/harness/golden-sets/:id/cases` — jwt `read HarnessEval` — yes — `listGoldenCases`
-- `POST /api/v1/admin/harness/golden-sets` — jwt `manage HarnessEval` — yes — `createGoldenSet`
-- `POST /api/v1/admin/harness/golden-sets/:id/cases` — jwt `manage HarnessEval` — yes — `createGoldenCase`
-- `POST /api/v1/admin/harness/golden-sets/:id/run` — jwt `manage HarnessEval` — yes — `runGoldenSet`
-- `GET /api/v1/admin/harness/gate-queue` — jwt `read HarnessWorkflow` — yes — `gateQueue`
-- `GET /api/v1/admin/harness/edit-burden` — jwt `manage HarnessPolicy` — yes — `getEditBurden`
-- `GET /api/v1/admin/harness/gate-edit-exemplars` — jwt `manage HarnessPolicy` — yes — `exportGateEditExemplars`
-- `PATCH /api/v1/admin/harness/gate-edit-exemplars/:id/curation` — jwt `manage HarnessPolicy` — yes — `curateGateEditExemplar`
-- `GET /api/v1/admin/harness/workflows` — jwt `read HarnessWorkflow` — yes — `listWorkflows`
-- `GET /api/v1/admin/harness/workflows/:id` — jwt `read HarnessWorkflow` — yes — `describeWorkflow`
-- `POST /api/v1/admin/harness/workflows/:id/cancel` — jwt `manage HarnessWorkflow` — yes — `cancelWorkflow`
-- `POST /api/v1/admin/harness/workflows/:id/terminate` — jwt `manage HarnessWorkflow` — yes — `terminateWorkflow`
-- `POST /api/v1/admin/harness/workflows/:id/signal` — jwt `manage HarnessWorkflow` — yes — `signalWorkflow`
-- `GET /api/v1/admin/harness/live/sessions` — jwt `read HarnessWorkflow` — yes — `listLiveSessions`
-- `GET /api/v1/admin/harness/live/sessions/:id` — jwt `read HarnessWorkflow` — yes — `getLiveSession`
-- `GET /api/v1/admin/harness/live/config` — jwt `read HarnessPolicy` — yes — `getLiveConfig`
-- `PATCH /api/v1/admin/harness/live/config` — jwt `manage HarnessPolicy` — yes — `updateLiveConfig`
-
-### UserController
-
-- **File:** `src/modules/user/user.controller.ts`
-- **Prefix:** `admin/users` → `api/v1/admin/users`
-- **api_count:** 21
-- **Auth model:** JWT + API key
-- **API key:** `admin:user:write`
-- **JWT / other:** manage:User (assign-role → UserRoleAssignment)
-- **Notes:** Shares prefix with UserDepartments + AdminImpersonation.
-
-- `POST /api/v1/admin/users` — jwt manage:User — apikey yes — create
-- `PATCH /api/v1/admin/users/:id/departments` — jwt manage:User — setDepartments — extras: assertUserInScope
-- `GET /api/v1/admin/users` — jwt manage:User — fetchAll — extras: tenant-scoped list
-- `GET /api/v1/admin/users/export` — jwt manage:User — fetchAll — exportUsers
-- `GET /api/v1/admin/users/:id` — jwt manage:User — fetchAll — fetchById
-- `GET /api/v1/admin/users/tenant/:tenantId` — jwt manage:User — fetchByTenant — extras: assertCanReadTenant
-- `PATCH /api/v1/admin/users/:id` — jwt manage:User — fetchByTenant — update
-- `PATCH /api/v1/admin/users/:id/status` — jwt manage:User — fetchByTenant — updateStatus
-- `DELETE /api/v1/admin/users/:id` — jwt manage:User — fetchByTenant — delete
-- `DELETE /api/v1/admin/users/bulk` — jwt manage:User — fetchByTenant — bulkDelete
-- `POST /api/v1/admin/users/bulk-actions` — jwt manage:User — bulkActions — extras: assign-role arm needs manage:UserRoleAssignment
-- `GET /api/v1/admin/users/:id/api-keys` — jwt manage:User — bulkActions — fetchUserApiKeys
-- `GET /api/v1/admin/users/:id/settings` — jwt manage:User — bulkActions — fetchUserSettings
-- `PATCH /api/v1/admin/users/:id/settings/:namespace/:key` — jwt manage:User — bulkActions — updateUserSetting
-- `POST /api/v1/admin/users/:id/reset-password` — jwt manage:User — bulkActions — resetPassword
-- `GET /api/v1/admin/users/:id/roles` — jwt manage:User — bulkActions — fetchUserRoleAssignments
-- `POST /api/v1/admin/users/:id/roles` — jwt manage:UserRoleAssignment (method override) — apikey yes — assignRole
-- `DELETE /api/v1/admin/users/:id/roles/:assignmentId` — jwt manage:User — apikey yes — removeRole
-- `GET /api/v1/admin/users/:id/profile` — jwt manage:User — apikey yes — fetchUserProfile
-- `PATCH /api/v1/admin/users/:id/profile` — jwt manage:User — apikey yes — updateUserProfile
-- `GET /api/v1/admin/users/:id/voice-profiles` — jwt manage:User — apikey yes — fetchUserVoiceProfiles
-
-### TranscriptionJobController
-
-- **File:** `src/modules/streaming/transcription-job.controller.ts`
-- **Prefix:** `audio/transcription-jobs` → `api/v1/audio/transcription-jobs`
-- **api_count:** 20
-- **Auth model:** JWT + API key
-- **API key:** `stt:transcription:write`
-- **JWT / other:** @Authorize()
-- **Notes:** 1 @Sse() job stream. Stream session CRUD + TenantOwnedResource.
-
-- `POST /api/v1/audio/transcription-jobs` — jwt auth — apikey yes — create
-- `POST /api/v1/audio/transcription-jobs/batch` — jwt auth — apikey yes — createBatch
-- `POST /api/v1/audio/transcription-jobs/streaming` — jwt auth — apikey yes — createStreaming
-- `GET /api/v1/audio/transcription-jobs/stats` — jwt auth — apikey yes — getStats
-- `GET /api/v1/audio/transcription-jobs/status/:status` — jwt auth — apikey yes — getByStatus
-- `POST /api/v1/audio/transcription-jobs/transcribe` — jwt auth — apikey yes — transcribeFile
-- `GET /api/v1/audio/transcription-jobs/consultation/:consultationId` — jwt auth — apikey yes — getByConsultation
-- `GET /api/v1/audio/transcription-jobs/limits` — jwt auth — apikey yes — getBatchLimits
-- `GET /api/v1/audio/transcription-jobs/fallback` — jwt auth — apikey yes — getFallbackProvider
-- `GET /api/v1/audio/transcription-jobs/language-modes` — jwt auth — apikey yes — getLanguageModes
-- `POST /api/v1/audio/transcription-jobs/stream/session` — jwt auth — apikey yes — createStreamSession
-- `DELETE /api/v1/audio/transcription-jobs/stream/session/:sessionId` — jwt auth — closeStreamSession — extras: TenantOwnedResource(StreamSession)
-- `POST /api/v1/audio/transcription-jobs/stream/session/:sessionId/refresh-ticket` — jwt auth — refreshStreamTicket — extras: TenantOwnedResource
-- `POST /api/v1/audio/transcription-jobs/stream/session/:sessionId/switch-to-fallback` — jwt auth — switchStreamSessionToFallback — extras: TenantOwnedResource
-- `POST /api/v1/audio/transcription-jobs/stream/session/:sessionId/switch-to-primary` — jwt auth — switchStreamSessionToPrimary — extras: TenantOwnedResource
-- `GET /api/v1/audio/transcription-jobs/:id` — jwt auth — getById — extras: TenantOwnedResource(TranscriptionJob)
-- `GET /api/v1/audio/transcription-jobs/:id/stream` — jwt auth — streamJob — extras: `@Sse()` + `@Get()` counted as **1**; StreamScope; TenantOwnedResource; JWT or ticket
-- `POST /api/v1/audio/transcription-jobs/:id/cancel` — jwt auth — cancel — extras: TenantOwnedResource
-- `POST /api/v1/audio/transcription-jobs/:id/retry` — jwt auth — retry — extras: TenantOwnedResource
-- `GET /api/v1/audio/transcription-jobs` — jwt auth — retry — list
-
-### HarnessInternalController
-
-- **File:** `src/modules/consultation/harness-internal.controller.ts`
-- **Prefix:** `internal/harness` → `api/v1/internal/harness`
-- **api_count:** 19
-- **Auth model:** Service token
-- **API key:** `n/a — X-Service-Token (HarnessServiceTokenGuard)`
-- **JWT / other:** skipped (@Public)
-- **Notes:** Harness worker callbacks. UnifiedAuth skipped.
-
-- `GET /api/v1/internal/harness/policy` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `getEffectivePolicy`
-- `GET /api/v1/internal/harness/models/resolve` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `resolveModel` (TASK-890 black-box F11; `@ApiExcludeEndpoint`)
-- `GET /api/v1/internal/harness/prompt-templates/:id/resolved` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `getResolvedPromptTemplate`
-- `GET /api/v1/internal/harness/mcp-token` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `resolveMcpToken`
-- `POST /api/v1/internal/harness/consultations/:id/entities` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `persistEntities`
-- `GET /api/v1/internal/harness/consultations/:id/entities` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `getEntities`
-- `POST /api/v1/internal/harness/consultations/:id/assemble` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `assemble`
-- `POST /api/v1/internal/harness/consultations/:id/draft` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `persistDraft`
-- `POST /api/v1/internal/harness/consultations/:id/gate-decision` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `recordGateDecision`
-- `POST /api/v1/internal/harness/consultations/:id/escalation` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `recordEscalation`
-- `POST /api/v1/internal/harness/consultations/:id/assurance` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `finalizeAssurance`
-- `POST /api/v1/internal/harness/consultations/:id/assurance-event` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `reportAssuranceClaim`
-- `POST /api/v1/internal/harness/consultations/:id/progress` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `reportProgress`
-- `POST /api/v1/internal/harness/consultations/:id/loop-event` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `reportLoopEvent`
-- `POST /api/v1/internal/harness/trajectory` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `reportTrajectory`
-- `GET /api/v1/internal/harness/loop-config` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `getLoopConfig`
-- `GET /api/v1/internal/harness/consultations/:id/context-items/:contextItemId/extracted-text` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `getExtractedText`
-- `POST /api/v1/internal/harness/consultations/:id/live-documentation/start` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `startLiveDocumentation`
-- `POST /api/v1/internal/harness/consultations/:id/live-documentation/stop` — skipped (@Public) — n/a — X-Service-Token (HarnessServiceTokenGuard) — `stopLiveDocumentation`
-
-### PromptManagementController
-
-- **File:** `src/modules/prompt-management/prompt-management.controller.ts`
-- **Prefix:** `admin/prompt-templates` → `api/v1/admin/prompt-templates`
-- **api_count:** 16
-- **Auth model:** JWT + API key
-- **API key:** `admin:prompt-template:manage`
-- **JWT / other:** manage:PromptTemplate (method Can* overrides)
-- **Notes:** Approve is SYSTEM-row SUPER_ADMIN in service. Assign-department uses manage:Department.
-
-- `POST /api/v1/admin/prompt-templates` — jwt **`create:PromptTemplate`** — apikey that scope
-- `GET /api/v1/admin/prompt-templates` — jwt `manage:PromptTemplate` — apikey same
-- `GET /api/v1/admin/prompt-templates/analytics/usage` — jwt `manage:PromptTemplate` — apikey same
-- `GET /api/v1/admin/prompt-templates/usage-records` — jwt `manage:PromptTemplate` — apikey same
-- `GET /api/v1/admin/prompt-templates/:id` — jwt `manage:PromptTemplate` — apikey same
-- `PATCH /api/v1/admin/prompt-templates/:id` — jwt **`update:PromptTemplate`** — apikey same — `@RequiresIfMatch`
-- `DELETE /api/v1/admin/prompt-templates/:id` — jwt **`delete:PromptTemplate`** — apikey same
-- `GET /api/v1/admin/prompt-templates/:id/versions` — jwt `manage:PromptTemplate` — apikey same
-- `GET /api/v1/admin/prompt-templates/:id/versions/:versionNumber` — jwt `manage:PromptTemplate` — apikey same
-- `GET /api/v1/admin/prompt-templates/:id/versions/:from/diff/:to` — jwt `manage:PromptTemplate` — apikey same
-- `GET /api/v1/admin/prompt-templates/:id/usage` — jwt `manage:PromptTemplate` — apikey same
-- `POST /api/v1/admin/prompt-templates/:id/test` — jwt **`update:PromptTemplate`** — apikey same
-- `POST /api/v1/admin/prompt-templates/:id/test/finalize` — jwt **`update:PromptTemplate`** — apikey same — `@RequiresIfMatch`
-- `POST /api/v1/admin/prompt-templates/:id/approve` — jwt `manage:PromptTemplate` (class; **no handler decorator**) — apikey same — `@RequiresIfMatch`; **OD-3 imperative: SYSTEM row SUPER_ADMIN-only, tenant row `manage:PromptTemplate`**
-- `POST /api/v1/admin/prompt-templates/:id/versions/:versionNumber/activate` — jwt **`update:PromptTemplate`** — apikey same
-- `POST /api/v1/admin/prompt-templates/assign-department` — jwt **`manage:Department`** — apikey same (class scope still applies to API keys)
-
-### TenantController
-
-- **File:** `src/modules/tenant/tenant.controller.ts`
-- **Prefix:** `admin/tenants` → `api/v1/admin/tenants`
-- **api_count:** 15
-- **Auth model:** JWT + API key
-- **API key:** `admin:tenant:write`
-- **JWT / other:** manage|update:Tenant (lifecycle = manage)
-- **Notes:** Shares prefix with provision. (TASK-1006 removed the pipeline-resync action it used to share this prefix with.)
-
-- `POST /api/v1/admin/tenants` — jwt manage:Tenant — apikey yes — create
-- `GET /api/v1/admin/tenants` — jwt manage\|update:Tenant — apikey yes — fetchAll — extras: non-super-admin pinned to own tenant
-- `GET /api/v1/admin/tenants/user/:userId` — jwt manage\|update:Tenant — apikey yes — fetchByUserId
-- `GET /api/v1/admin/tenants/:id/usage` — jwt manage\|update:Tenant — apikey yes — getUsage — extras: assertTenantInScope
-- `GET /api/v1/admin/tenants/:id` — jwt manage\|update:Tenant — apikey yes — fetchById
-- `GET /api/v1/admin/tenants/code-name/:code-name` — jwt manage\|update:Tenant — apikey yes — fetchByCodeName — extras: assertTenantInScope
-- `PATCH /api/v1/admin/tenants/:id` — jwt manage\|update:Tenant — apikey yes — update — extras: `@RequiresIfMatch`; assertTenantInScope
-- `DELETE /api/v1/admin/tenants/:id` — jwt manage:Tenant — apikey yes — delete
-- `POST /api/v1/admin/tenants/:id/suspend` — jwt manage:Tenant — apikey yes — suspend
-- `POST /api/v1/admin/tenants/:id/archive` — jwt manage:Tenant — apikey yes — archive
-- `POST /api/v1/admin/tenants/:id/restore` — jwt manage:Tenant — apikey yes — restore
-- `GET /api/v1/admin/tenants/:id/tags` — jwt manage\|update:Tenant — apikey yes — getTags
-- `PUT /api/v1/admin/tenants/:id/tags` — jwt manage\|update:Tenant — apikey yes — setTags
-- `GET /api/v1/admin/tenants/configs/:identifier` — jwt manage\|update:Tenant — apikey yes — fetchTenantConfigs — extras: assertConfigInScope
-- `PATCH /api/v1/admin/tenants/configs/:identifier` — jwt manage\|update:Tenant — apikey yes — updateTenantConfigs
-
-### DnaWritingStyleController
-
-- **File:** `src/modules/dna-writing-style/dna-writing-style.controller.ts`
-- **Prefix:** `dna-writing-styles` → `api/v1/dna-writing-styles`
-- **api_count:** 14
-- **Auth model:** JWT only
-- **API key:** `forbidden (@ForbidApiKey)`
-- **JWT / other:** @Authorize(); owner/doctor checks in service
-- **Notes:** SSE job stream has no @StreamScope — ticket will 401.
-
-- `POST /api/v1/dna-writing-styles/generate` — jwt — no ForbidApiKey — `generate`
-- `GET /api/v1/dna-writing-styles/my-style` — jwt — no — `getMyStyle`
-- `GET /api/v1/dna-writing-styles/my-style/redaction-rules` — jwt — no — `getMyRedactionRules`
-- `GET /api/v1/dna-writing-styles/settings` — jwt — no — `getSettings`
-- `PUT /api/v1/dna-writing-styles/settings` — jwt — no — `setSettings`
-- `GET /api/v1/dna-writing-styles/mine` — jwt — no — `getMine`
-- `GET /api/v1/dna-writing-styles/doctor/:doctorId` — jwt — no — self-only — `getByDoctor`
-- `PATCH /api/v1/dna-writing-styles/:reportId` — jwt — no — OCC — `update`
-- `PATCH /api/v1/dna-writing-styles/:reportId/default` — jwt — no — `setDefault`
-- `DELETE /api/v1/dna-writing-styles/my-style` — jwt — no — `resetMyStyle`
-- `DELETE /api/v1/dna-writing-styles/:reportId` — jwt — no — `deleteReport`
-- `GET /api/v1/dna-writing-styles/:reportId/versions` — jwt — no — `getVersions`
-- `GET /api/v1/dna-writing-styles/jobs/:jobId` — jwt — no — `getJobStatus`
-- `GET /api/v1/dna-writing-styles/jobs/:jobId/stream` — SSE jwt — no — `streamJobStatus`
-
-### QueueAdminController
-
-- **File:** `src/modules/queue-admin/queue-admin.controller.ts`
-- **Prefix:** `admin/queues` → `api/v1/admin/queues`
-- **api_count:** 12
-- **Auth model:** JWT + API key
-- **API key:** `admin:queue:manage`
-- **JWT / other:** manage:all
-- **Notes:** SUPER_ADMIN BullMQ ops.
-
-- `GET /api/v1/admin/queues` — jwt manage:all — apikey yes (`admin:queue:manage`) — listQueues
-- `GET /api/v1/admin/queues/health/redis` — jwt manage:all — apikey yes (`admin:queue:manage`) — getRedisHealth
-- `GET /api/v1/admin/queues/:queueName` — jwt manage:all — apikey yes (`admin:queue:manage`) — getQueue
-- `POST /api/v1/admin/queues/:queueName/pause` — jwt manage:all — apikey yes (`admin:queue:manage`) — pauseQueue
-- `POST /api/v1/admin/queues/:queueName/resume` — jwt manage:all — apikey yes (`admin:queue:manage`) — resumeQueue
-- `POST /api/v1/admin/queues/:queueName/clean` — jwt manage:all — apikey yes (`admin:queue:manage`) — cleanQueue
-- `GET /api/v1/admin/queues/:queueName/jobs` — jwt manage:all — apikey yes (`admin:queue:manage`) — listJobs
-- `POST /api/v1/admin/queues/:queueName/jobs/bulk` — jwt manage:all — apikey yes (`admin:queue:manage`) — bulkJobAction
-- `GET /api/v1/admin/queues/:queueName/jobs/:jobId` — jwt manage:all — apikey yes (`admin:queue:manage`) — getJob
-- `POST /api/v1/admin/queues/:queueName/jobs/:jobId/retry` — jwt manage:all — apikey yes (`admin:queue:manage`) — retryJob
-- `POST /api/v1/admin/queues/:queueName/jobs/:jobId/promote` — jwt manage:all — apikey yes (`admin:queue:manage`) — promoteJob
-- `DELETE /api/v1/admin/queues/:queueName/jobs/:jobId` — jwt manage:all — apikey yes (`admin:queue:manage`) — removeJob
-
-### TenantBucketController
-
-- **File:** `src/modules/tenant-bucket/tenant-bucket.controller.ts`
-- **Prefix:** `admin/tenants/storage/buckets` → `api/v1/admin/tenants/storage/buckets`
-- **api_count:** 12
-- **Auth model:** JWT + API key
-- **API key:** `admin:tenant-storage:manage`
-- **JWT / other:** class manage:Tenant; methods Can*:Storage
-- **Notes:** TenantOwnedResource on named buckets.
-
-- `GET /api/v1/admin/tenants/storage/buckets` — jwt read:Storage — apikey yes — listBuckets
-- `GET /api/v1/admin/tenants/storage/buckets/defaults` — jwt read:Storage — apikey yes — getDefaultBuckets
-- `PUT /api/v1/admin/tenants/storage/buckets/defaults` — jwt update:Storage — apikey yes — setDefaultBuckets
-- `GET /api/v1/admin/tenants/storage/buckets/:id` — jwt read:Storage — apikey yes — getBucket — extras: TenantOwnedResource
-- `GET /api/v1/admin/tenants/storage/buckets/:id/tree` — jwt read:Storage — apikey yes — getBucketTree — extras: TenantOwnedResource
-- `POST /api/v1/admin/tenants/storage/buckets` — jwt create:Storage — apikey yes — createBucket
-- `DELETE /api/v1/admin/tenants/storage/buckets/:id` — jwt delete:Storage — apikey yes — deleteBucket — extras: TenantOwnedResource
-- `GET /api/v1/admin/tenants/storage/buckets/:id/objects` — jwt read:Storage — apikey yes — listObjects — extras: TenantOwnedResource(super-admin)
-- `POST /api/v1/admin/tenants/storage/buckets/:id/objects` — jwt create:Storage — apikey yes — uploadObject — extras: TenantOwnedResource
-- `DELETE /api/v1/admin/tenants/storage/buckets/:id/objects` — jwt delete:Storage — apikey yes — deleteObject — extras: TenantOwnedResource
-- `POST /api/v1/admin/tenants/storage/buckets/provision/:tenantId` — jwt manage:Tenant — apikey yes — provisionSystemBuckets
-- `GET /api/v1/admin/tenants/storage/buckets/:id/presigned-url` — jwt read:Storage — apikey yes — getPresignedUrl — extras: TenantOwnedResource
-
-### EntitlementsAdminController
-
-- **File:** `src/modules/entitlements/entitlements-admin.controller.ts`
-- **Prefix:** `admin/entitlements` → `api/v1/admin/entitlements`
-- **api_count:** 10
-- **Auth model:** JWT + API key
-- **API key:** `admin:entitlement:manage`
-- **JWT / other:** manage:all
-- **Notes:** Plans, tenant overrides, downgrade.
-
-- `GET /api/v1/admin/entitlements/enabled` — manage:all — admin:entitlement:manage — `getEnabled`
-- `PUT /api/v1/admin/entitlements/enabled` — manage:all — admin:entitlement:manage — `setEnabled`
-- `GET /api/v1/admin/entitlements/plans` — manage:all — admin:entitlement:manage — `listPlans`
-- `GET /api/v1/admin/entitlements/plans/:plan` — manage:all — admin:entitlement:manage — `getPlan`
-- `PATCH /api/v1/admin/entitlements/plans/:plan` — manage:all — admin:entitlement:manage — `updatePlan`
-- `GET /api/v1/admin/entitlements/tenants/:tenantId` — manage:all — admin:entitlement:manage — `getTenantSnapshot`
-- `GET /api/v1/admin/entitlements/tenants/:tenantId/override` — manage:all — admin:entitlement:manage — `getOverride`
-- `PUT /api/v1/admin/entitlements/tenants/:tenantId/override` — manage:all — admin:entitlement:manage — `upsertOverride`
-- `DELETE /api/v1/admin/entitlements/tenants/:tenantId/override` — manage:all — admin:entitlement:manage — `clearOverride`
-- `POST /api/v1/admin/entitlements/tenants/:tenantId/downgrade` — manage:all — admin:entitlement:manage — `triggerDowngrade`
-
-### DepartmentController
-
-- **File:** `src/modules/department/department.controller.ts`
-- **Prefix:** `admin/departments` → `api/v1/admin/departments`
-- **api_count:** 10
-- **Auth model:** JWT + API key
-- **API key:** `admin:department:manage`
-- **JWT / other:** manage:Department
-- **Notes:** Tree + users + prompt-config OCC.
-
-- `POST /api/v1/admin/departments` — manage:Department — admin:department:manage — `create`
-- `GET /api/v1/admin/departments` — manage:Department — admin:department:manage — `fetchAll`
-- `GET /api/v1/admin/departments/roots` — manage:Department — admin:department:manage — `fetchRoots`
-- `GET /api/v1/admin/departments/:id` — manage:Department — admin:department:manage — `fetchById`
-- `GET /api/v1/admin/departments/code/:code` — manage:Department — admin:department:manage — `fetchByCode`
-- `GET /api/v1/admin/departments/:id/children` — manage:Department — admin:department:manage — `fetchChildren`
-- `GET /api/v1/admin/departments/:id/users` — manage:Department — admin:department:manage — `fetchUsers`
-- `PATCH /api/v1/admin/departments/:id` — manage:Department — admin:department:manage — OCC — `update`
-- `PATCH /api/v1/admin/departments/:id/prompt-config` — jwt `@Authorize([manage,Department])` — OCC — `updatePromptConfig`
-- `DELETE /api/v1/admin/departments/:id` — manage:Department — admin:department:manage — `delete`
-
-### RolesController
-
-- **File:** `src/modules/rbac/roles.controller.ts`
-- **Prefix:** `admin/rbac/roles` → `api/v1/admin/rbac/roles`
-- **api_count:** 10
-- **Auth model:** JWT + API key
-- **API key:** `admin:role:write`
-- **JWT / other:** manage:Role (reads CanAny read|manage)
-- **Notes:** Break-glass on deletes.
-
-- `GET /api/v1/admin/rbac/roles` — jwt read\|manage:Role — apikey yes — findAll
-- `GET /api/v1/admin/rbac/roles/:id` — jwt read\|manage:Role — apikey yes — findOne
-- `GET /api/v1/admin/rbac/roles/:id/members` — jwt read\|manage:Role — apikey yes — listMembers — extras: tenant-scoped members
-- `POST /api/v1/admin/rbac/roles` — jwt manage:Role — apikey yes — create
-- `POST /api/v1/admin/rbac/roles/:id/clone` — jwt create:Role — apikey yes — clone
-- `PUT /api/v1/admin/rbac/roles/:id` — jwt manage:Role — apikey yes — update
-- `PATCH /api/v1/admin/rbac/roles/:id` — jwt manage:Role — apikey yes — patch
-- `DELETE /api/v1/admin/rbac/roles/:id` — jwt manage:Role — apikey yes — remove — extras: break-glass body
-- `POST /api/v1/admin/rbac/roles/:roleId/policies/:policyId` — jwt manage:RolePolicy — apikey yes — assignPolicy
-- `DELETE /api/v1/admin/rbac/roles/:roleId/policies/:policyId` — jwt manage:RolePolicy — apikey yes — removePolicy — extras: break-glass
-
-### StorageController
-
-- **File:** `src/modules/storage/storage.controller.ts`
-- **Prefix:** `storage` → `api/v1/storage`
-- **api_count:** 10
-- **Auth model:** JWT + API key
-- **API key:** `media:file:write`
-- **JWT / other:** per-verb Storage
-- **Notes:** MinIO/S3. TenantOwnedResource on named buckets.
-
-- `GET /api/v1/storage/buckets` — jwt read:Storage — apikey yes — listBuckets
-- `POST /api/v1/storage/buckets` — jwt create:Storage — apikey yes — createBucket
-- `DELETE /api/v1/storage/buckets/:name` — jwt delete:Storage — apikey yes — deleteBucket — extras: TenantOwnedResource
-- `PATCH /api/v1/storage/buckets/:name` — jwt update:Storage — apikey yes — updateBucket — extras: TenantOwnedResource
-- `GET /api/v1/storage/buckets/:name` — jwt read:Storage — apikey yes — getBucket — extras: TenantOwnedResource
-- `GET /api/v1/storage/buckets/:name/files` — jwt read:Storage — apikey yes — listFiles — extras: TenantOwnedResource
-- `POST /api/v1/storage/buckets/:name/files` — jwt create:Storage — apikey yes — uploadFile — extras: TenantOwnedResource
-- `GET /api/v1/storage/buckets/:name/files/:key` — jwt read:Storage — apikey yes — getFileInfo — extras: TenantOwnedResource
-- `DELETE /api/v1/storage/buckets/:name/files/:key` — jwt delete:Storage — apikey yes — deleteFile — extras: TenantOwnedResource
-- `GET /api/v1/storage/health` — jwt read:Storage — apikey yes — checkHealth
-
-### SttInternalController
-
-- **File:** `src/modules/internal/stt-internal.controller.ts`
-- **Prefix:** `internal/stt` → `api/v1/internal/stt`
-- **api_count:** 10
-- **Auth model:** JWT + API key
-- **API key:** `internal:stt:worker (X-Internal-Service-Key)`
-- **JWT / other:** @Authorize() — worker rejects JWT in handler
-- **Notes:** POLICED CARVE-OUT from the `/internal` Public+token pattern — not drift. The STT worker must present a real `ApiKey` row on `X-Internal-Service-Key`, so it authenticates as a KEY; `RESERVED_INTERNAL_SCOPE_CONTROLLERS` (`bootstrap/api-key-scope-audit.ts`) names it and fails BOOT if the reserved `internal:`-rooted scope is dropped. Tenant pin needs the platform key. See §1 "Internal services". Do not converge without changing `apps/stt` in lockstep.
-
-- `POST /api/v1/internal/stt/transcripts` — jwt auth — apikey yes (`internal:stt:worker`) — createTranscript
-- `POST /api/v1/internal/stt/streaming/usage` — jwt auth — apikey yes (`internal:stt:worker`) — recordStreamingUsage
-- `PATCH /api/v1/internal/stt/jobs/:id/start` — jwt auth — apikey yes (`internal:stt:worker`) — startJob
-- `PATCH /api/v1/internal/stt/jobs/:id/progress` — jwt auth — apikey yes (`internal:stt:worker`) — updateProgress
-- `PATCH /api/v1/internal/stt/jobs/:id/complete` — jwt auth — apikey yes (`internal:stt:worker`) — completeJob
-- `PATCH /api/v1/internal/stt/jobs/:id/fail` — jwt auth — apikey yes (`internal:stt:worker`) — failJob
-- `GET /api/v1/internal/stt/jobs/:id/status` — jwt auth — apikey yes (`internal:stt:worker`) — getJobStatus
-- `POST /api/v1/internal/stt/audio-records` — jwt auth — apikey yes (`internal:stt:worker`) — createAudioRecord
-- `POST /api/v1/internal/stt/media` — jwt auth — apikey yes (`internal:stt:worker`) — createMedia
-- `GET /api/v1/internal/stt/provider-overrides` — jwt auth — getProviderOverrides — extras: `X-Internal-Service-Key` + `X-Internal-Tenant-Id`
-
-### ApiKeyController
-
-- **File:** `src/modules/api-key/api-key.controller.ts`
-- **Prefix:** `admin/api-keys` → `api/v1/admin/api-keys`
-- **api_count:** 9
-- **Auth model:** JWT + API key
-- **API key:** `admin:apikey:write`
-- **JWT / other:** manage:ApiKey + per-verb Can*
-- **Notes:** Create/rotate/revoke plus scopes catalog.
-
-- `GET /api/v1/admin/api-keys/scopes` — jwt `CanRead(ApiKey)` — apikey yes `admin:apikey:write` — `getAvailableScopes`
-- `POST /api/v1/admin/api-keys` — jwt `CanCreate(ApiKey)` — apikey yes `admin:apikey:write` — `create`
-- `GET /api/v1/admin/api-keys` — jwt `CanRead(ApiKey)` — apikey yes `admin:apikey:write` — `fetchAll`
-- `GET /api/v1/admin/api-keys/:id` — jwt `CanRead(ApiKey)` — apikey yes `admin:apikey:write` — `fetchById`
-- `PATCH /api/v1/admin/api-keys/:id` — jwt `CanUpdate(ApiKey)` — apikey yes `admin:apikey:write` — `update`
-- `DELETE /api/v1/admin/api-keys/:id` — jwt `CanDelete(ApiKey)` — apikey yes `admin:apikey:write` — `delete`
-- `POST /api/v1/admin/api-keys/:id/revoke` — jwt `CanUpdate(ApiKey)` — apikey yes `admin:apikey:write` — `revoke`
-- `POST /api/v1/admin/api-keys/:id/rotate` — jwt `CanUpdate(ApiKey)` — apikey yes `admin:apikey:write` — `rotate`
-- `GET /api/v1/admin/api-keys/:id/usage` — jwt `CanRead(ApiKey)` — apikey yes `admin:apikey:write` — `getUsage`
-
-### DepartmentAgentController
-
-- **File:** `src/modules/department-agent/department-agent.controller.ts`
-- **Prefix:** `admin/department-agents` → `api/v1/admin/department-agents`
-- **api_count:** 9
-- **Auth model:** JWT + API key
-- **API key:** `admin:department-agent:manage`
-- **JWT / other:** manage:DepartmentAgent
-- **Notes:** Shares prefix with resync controller.
-
-- `GET /api/v1/admin/department-agents` — manage:DepartmentAgent — admin:department-agent:manage — `list`
-- `GET /api/v1/admin/department-agents/:id` — manage:DepartmentAgent — admin:department-agent:manage — `getById`
-- `GET /api/v1/admin/department-agents/:id/versions` — manage:DepartmentAgent — admin:department-agent:manage — `listVersions`
-- `POST /api/v1/admin/department-agents` — manage:DepartmentAgent — admin:department-agent:manage — `create`
-- `PATCH /api/v1/admin/department-agents/:id` — manage:DepartmentAgent — admin:department-agent:manage — OCC — `update`
-- `DELETE /api/v1/admin/department-agents/:id` — manage:DepartmentAgent — admin:department-agent:manage — `delete`
-- `POST /api/v1/admin/department-agents/:id/set-default` — manage:DepartmentAgent — admin:department-agent:manage — `setDefault`
-- `POST /api/v1/admin/department-agents/:id/pin` — manage:DepartmentAgent — admin:department-agent:manage — `pin`
-- `POST /api/v1/admin/department-agents/:id/clone` — manage:DepartmentAgent — admin:department-agent:manage — `clone`
-
-### ConsultationContextSchemaAdminController
-
-- **File:** `src/modules/consultation-context-schema/consultation-context-schema.controller.ts`
-- **Prefix:** `admin/consultation-context-schemas` → `api/v1/admin/consultation-context-schemas`
-- **api_count:** 8
-- **Auth model:** JWT + API key
-- **API key:** `admin:consultation-context-schema:manage`
-- **JWT / other:** manage:ConsultationContextSchema
-- **Notes:** Same file as MyTenantContextSchemaController.
-
-- `GET /api/v1/admin/consultation-context-schemas` — jwt manage ConsultationContextSchema — apikey yes `admin:consultation-context-schema:manage` — `list`
-- `GET /api/v1/admin/consultation-context-schemas/:id` — jwt manage ConsultationContextSchema — apikey yes `admin:consultation-context-schema:manage` — `getById`
-- `GET /api/v1/admin/consultation-context-schemas/:id/versions` — jwt manage ConsultationContextSchema — apikey yes `admin:consultation-context-schema:manage` — `listVersions`
-- `POST /api/v1/admin/consultation-context-schemas` — jwt manage ConsultationContextSchema — apikey yes `admin:consultation-context-schema:manage` — `create`
-- `PATCH /api/v1/admin/consultation-context-schemas/:id` — jwt manage ConsultationContextSchema — apikey yes `admin:consultation-context-schema:manage` — OCC — `update`
-- `POST /api/v1/admin/consultation-context-schemas/:id/publish` — jwt manage ConsultationContextSchema — apikey yes `admin:consultation-context-schema:manage` — `publish`
-- `POST /api/v1/admin/consultation-context-schemas/:id/pin` — jwt manage ConsultationContextSchema — apikey yes `admin:consultation-context-schema:manage` — `pin`
-- `DELETE /api/v1/admin/consultation-context-schemas/:id` — jwt manage ConsultationContextSchema — apikey yes `admin:consultation-context-schema:manage` — `deleteById`
-
-### DnaWritingStyleAdminController
-
-- **File:** `src/modules/dna-writing-style/dna-writing-style-admin.controller.ts`
-- **Prefix:** `admin/dna-writing-styles` → `api/v1/admin/dna-writing-styles`
-- **api_count:** 8
-- **Auth model:** JWT + API key
-- **API key:** `admin:dna-writing-style:manage`
-- **JWT / other:** manage:DnaWritingStyleReport
-- **Notes:** SSE job stream with StreamScope dna_job.
-
-- `GET /api/v1/admin/dna-writing-styles/dashboard` — manage:DnaWritingStyleReport — admin:dna-writing-style:manage — `getDashboard`
-- `GET /api/v1/admin/dna-writing-styles` — manage:DnaWritingStyleReport — admin:dna-writing-style:manage — `list`
-- `GET /api/v1/admin/dna-writing-styles/doctor/:doctorId` — manage:DnaWritingStyleReport — admin:dna-writing-style:manage — `getReportForDoctor`
-- `PATCH /api/v1/admin/dna-writing-styles/:reportId` — manage:DnaWritingStyleReport — admin:dna-writing-style:manage — OCC — `update`
-- `POST /api/v1/admin/dna-writing-styles/generate/:doctorId` — manage:DnaWritingStyleReport — admin:dna-writing-style:manage — `generateForDoctor`
-- `GET /api/v1/admin/dna-writing-styles/:reportId/versions` — manage:DnaWritingStyleReport — admin:dna-writing-style:manage — `getVersions`
-- `GET /api/v1/admin/dna-writing-styles/jobs/:jobId` — manage:DnaWritingStyleReport — admin:dna-writing-style:manage — `getJobStatus`
-- `GET /api/v1/admin/dna-writing-styles/jobs/:jobId/stream` — manage:DnaWritingStyleReport — admin:dna-writing-style:manage — SSE + `@StreamScope(dna_job)` — `streamJobStatus`
-
-### GlobalSettingController
-
-- **File:** `src/modules/global-setting/global-setting.controller.ts`
-- **Prefix:** `admin/settings` → `api/v1/admin/settings`
-- **api_count:** 8
-- **Auth model:** JWT + API key
-- **API key:** `admin:settings:manage`
-- **JWT / other:** manage:GlobalSetting (reveal/rotate → manage:all)
-- **Notes:** Shares prefix with catalog + registry-write.
-
-- `POST /api/v1/admin/settings` — jwt `CanCreate(GlobalSetting)` — apikey yes — `create`
-- `GET /api/v1/admin/settings` — jwt `CanRead(GlobalSetting)` — yes — `fetchAll`
-- `GET /api/v1/admin/settings/tenant/:tenantId` — jwt `CanRead(GlobalSetting)` — yes — `fetchByTenant`
-- `GET /api/v1/admin/settings/:id` — jwt `CanRead(GlobalSetting)` — yes — `fetchById`
-- `PATCH /api/v1/admin/settings/:id` — jwt `CanUpdate(GlobalSetting)` — yes — OCC — `update`
-- `DELETE /api/v1/admin/settings/:id` — jwt `CanDelete(GlobalSetting)` — yes — `delete`
-- `POST /api/v1/admin/settings/:id/reveal` — jwt **override** `manage:all` — yes — step-up password — `reveal`
-- `POST /api/v1/admin/settings/:id/rotate` — jwt **override** `manage:all` — yes — OCC + step-up — `rotate`
-
-### TenantIdpConfigAdminController
-
-- **File:** `src/modules/tenant-idp-config/tenant-idp-config-admin.controller.ts`
-- **Prefix:** `admin/tenant-idp-config` → `api/v1/admin/tenant-idp-config`
-- **api_count:** 8
-- **Auth model:** JWT + API key
-- **API key:** `admin:tenant-idp-config:manage`
-- **JWT / other:** read/manage:TenantIdentityProvider
-- **Notes:** Test + directory sync.
-
-- `GET /api/v1/admin/tenant-idp-config` — jwt read:TenantIdentityProvider — apikey yes — list
-- `GET /api/v1/admin/tenant-idp-config/:id` — jwt read:TenantIdentityProvider — apikey yes — getById
-- `POST /api/v1/admin/tenant-idp-config` — jwt manage:TenantIdentityProvider — apikey yes — create
-- `PUT /api/v1/admin/tenant-idp-config/:id` — jwt manage:TenantIdentityProvider — apikey yes — update — extras: `@RequiresIfMatch`
-- `DELETE /api/v1/admin/tenant-idp-config/:id` — jwt manage:TenantIdentityProvider — apikey yes — remove
-- `POST /api/v1/admin/tenant-idp-config/:id/test` — jwt manage:TenantIdentityProvider — apikey yes — testConnection
-- `PUT /api/v1/admin/tenant-idp-config/:id/directory-credentials` — jwt manage:TenantIdentityProvider — apikey yes — setDirectoryCredentials
-- `POST /api/v1/admin/tenant-idp-config/:id/sync` — jwt manage:TenantIdentityProvider — apikey yes — syncDirectory
-
-### WorkflowDefinitionController
-
-- **File:** `src/modules/workflow-definition/workflow-definition.controller.ts`
-- **Prefix:** `admin/workflow-definitions` → `api/v1/admin/workflow-definitions`
-- **api_count:** 8
-- **Auth model:** JWT + API key
-- **API key:** `admin:workflow-definition:manage`
-- **JWT / other:** manage:WorkflowDefinition
-- **Notes:** Validate + publish.
-
-- `POST /api/v1/admin/workflow-definitions` — jwt manage:WorkflowDefinition — apikey yes — create
-- `GET /api/v1/admin/workflow-definitions` — jwt manage:WorkflowDefinition — apikey yes — fetchAll
-- `GET /api/v1/admin/workflow-definitions/:id` — jwt manage:WorkflowDefinition — apikey yes — fetchById
-- `GET /api/v1/admin/workflow-definitions/:id/versions` — jwt manage:WorkflowDefinition — apikey yes — fetchVersions
-- `PATCH /api/v1/admin/workflow-definitions/:id` — jwt manage:WorkflowDefinition — update — extras: `@RequiresIfMatch`
-- `DELETE /api/v1/admin/workflow-definitions/:id` — jwt manage:WorkflowDefinition — update — delete
-- `POST /api/v1/admin/workflow-definitions/:id/validate` — jwt manage:WorkflowDefinition — update — validate
-- `POST /api/v1/admin/workflow-definitions/:id/publish` — jwt manage:WorkflowDefinition — update — publish
-
-### AiModelAdminController
-
-- **File:** `src/modules/ai-model/ai-model-admin.controller.ts`
-- **Prefix:** `admin/ai-models` → `api/v1/admin/ai-models`
-- **api_count:** 7
-- **Auth model:** JWT + API key
-- **API key:** `admin:ai-model:manage`
-- **JWT / other:** manage:all
-- **Notes:** Shares prefix with discovery controller.
-
-- `POST /api/v1/admin/ai-models` — jwt manage:all — apikey yes `admin:ai-model:manage` — `create`
-- `GET /api/v1/admin/ai-models` — jwt manage:all — apikey yes `admin:ai-model:manage` — `fetchAll`
-- `GET /api/v1/admin/ai-models/list` — jwt manage:all — apikey yes `admin:ai-model:manage` — `list`
-- `GET /api/v1/admin/ai-models/:id` — jwt manage:all — apikey yes `admin:ai-model:manage` — `fetchById`
-- `GET /api/v1/admin/ai-models/slug/:slug` — jwt manage:all — apikey yes `admin:ai-model:manage` — `fetchBySlug`
-- `PATCH /api/v1/admin/ai-models/:id` — jwt manage:all — apikey yes `admin:ai-model:manage` — OCC `@RequiresIfMatch` — `update`
-- `DELETE /api/v1/admin/ai-models/:id` — jwt manage:all — apikey yes `admin:ai-model:manage` — `delete`
-
-### AuthController
-
-- **File:** `src/modules/auth/auth.controller.ts`
-- **Prefix:** `auth` → `api/v1/auth`
-- **api_count:** 7
-- **Auth model:** Mixed
-- **API key:** `forbidden`
-- **JWT / other:** class @ForbidApiKey; login+refresh @Public
-- **Notes:** Public: POST login, POST refresh. JWT: logout, me, impersonate, stream-ticket, revoke-impersonation.
-
-- `POST /api/v1/auth/login` — public — n/a — throttle 5/min — `login`
-- `POST /api/v1/auth/logout` — jwt `@Authorize()` — no ForbidApiKey — `logout`
-- `GET /api/v1/auth/me` — jwt `@Authorize()` — no — `me`
-- `POST /api/v1/auth/impersonate` — jwt `@Authorize()` — no — throttle 10/min; tenant/role rules in handler — `impersonate`
-- `POST /api/v1/auth/refresh` — public — n/a — throttle 60/min — `refresh`
-- `POST /api/v1/auth/stream-ticket` — jwt `@Authorize()` — no — `issueStreamTicket`
-- `POST /api/v1/auth/revoke-impersonation` — jwt `@Authorize()` — no — `revokeImpersonation`
-
-### BillingAdminController
-
-- **File:** `src/modules/billing/billing-admin.controller.ts`
-- **Prefix:** `admin/billing/invoices` → `api/v1/admin/billing/invoices`
-- **api_count:** 7
-- **Auth model:** JWT + API key
-- **API key:** `admin:billing:manage`
-- **JWT / other:** manage:BillingInvoice
-- **Notes:** Mutations SUPER_ADMIN in service.
-
-- `GET /api/v1/admin/billing/invoices/spend-status` — jwt `CanManage(BillingInvoice)` — apikey yes `admin:billing:manage` — `spendStatus`
-- `GET /api/v1/admin/billing/invoices` — jwt `CanManage(BillingInvoice)` — apikey yes `admin:billing:manage` — `list`
-- `POST /api/v1/admin/billing/invoices/compute-draft` — same + SUPER_ADMIN in service — apikey yes `admin:billing:manage` — `computeDraft`
-- `GET /api/v1/admin/billing/invoices/:id` — jwt `CanManage(BillingInvoice)` — apikey yes `admin:billing:manage` — `get`
-- `POST /api/v1/admin/billing/invoices/:id/finalize` — same + SUPER_ADMIN — apikey yes `admin:billing:manage` — OCC — `finalize`
-- `POST /api/v1/admin/billing/invoices/:id/void` — same + SUPER_ADMIN — apikey yes `admin:billing:manage` — OCC — `void`
-- `POST /api/v1/admin/billing/invoices/:id/adjustments` — same + SUPER_ADMIN — apikey yes `admin:billing:manage` — `addAdjustment`
-
-### PoliciesController
-
-- **File:** `src/modules/rbac/policies.controller.ts`
-- **Prefix:** `admin/rbac/policies` → `api/v1/admin/rbac/policies`
-- **api_count:** 7
-- **Auth model:** JWT + API key
-- **API key:** `admin:rbac-policy:write`
-- **JWT / other:** manage:Policy (GETs CanAny read|manage)
-- **Notes:** Break-glass on protected deletes.
-
-- `GET /api/v1/admin/rbac/policies` — jwt **`CanAny(read:Policy \| manage:Policy)`** — apikey that scope
-- `GET /api/v1/admin/rbac/policies/:id` — jwt **`CanAny(read:Policy \| manage:Policy)`** — apikey same
-- `POST /api/v1/admin/rbac/policies` — jwt `manage:Policy` — apikey same
-- `PUT /api/v1/admin/rbac/policies/:id` — jwt `manage:Policy` — apikey same — optional break-glass
-- `PATCH /api/v1/admin/rbac/policies/:id` — jwt `manage:Policy` — apikey same — optional break-glass
-- `DELETE /api/v1/admin/rbac/policies/:id` — jwt `manage:Policy` — apikey same — break-glass body (428/401/400); protected policies 403
-- `POST /api/v1/admin/rbac/policies/validate` — jwt `manage:Policy` — apikey same
-
-### TextProxyController
-
-- **File:** `src/modules/streaming/text-proxy.controller.ts`
-- **Prefix:** `text-generations` → `api/v1/text-generations`
-- **api_count:** 7
-- **Auth model:** JWT + API key
-- **API key:** `consultation:report:write`
-- **JWT / other:** @Authorize()
-- **Notes:** Hand-rolled SSE on GET tasks/:taskId/stream (StreamScope text_task).
-
-- `POST /api/v1/text-generations/generate` — jwt (empty `@Authorize()`) — apikey yes — generate
-- `GET /api/v1/text-generations/tasks/:taskId` — jwt (empty `@Authorize()`) — apikey yes — getTaskStatus
-- `POST /api/v1/text-generations/tasks/:taskId/cancel` — jwt (empty `@Authorize()`) — apikey yes — cancelTask
-- `GET /api/v1/text-generations/tasks/:taskId/stream` — jwt (empty `@Authorize()`) — streamTaskEvents — extras: SSE (`text/event-stream`); `@StreamScope({namespace:'text_task'})`; JWT or `?ticket=`
-- `POST /api/v1/text-generations/generate/assembled` — jwt (empty `@Authorize()`) — apikey yes — generateAssembled
-- `GET /api/v1/text-generations/providers` — jwt (empty `@Authorize()`) — apikey yes — getProviders
-- `GET /api/v1/text-generations/guardrail-providers` — jwt (empty `@Authorize()`) — apikey yes — getGuardrailProviders
-
-### WebhookController
-
-- **File:** `src/modules/webhook/webhook.controller.ts`
-- **Prefix:** `admin/webhooks` → `api/v1/admin/webhooks`
-- **api_count:** 7
-- **Auth model:** JWT + API key
-- **API key:** `webhook:event:write`
-- **JWT / other:** manage:Webhook (deliveries read:WebhookRunHistory)
-- **Notes:** Rotate-secret OCC.
-
-- `POST /api/v1/admin/webhooks` — jwt manage:Webhook — apikey yes — create
-- `GET /api/v1/admin/webhooks` — jwt manage:Webhook — apikey yes — fetchAll
-- `GET /api/v1/admin/webhooks/:id` — jwt manage:Webhook — apikey yes — fetchById
-- `GET /api/v1/admin/webhooks/:id/deliveries` — jwt read:WebhookRunHistory (override) — apikey yes — fetchDeliveries
-- `PATCH /api/v1/admin/webhooks/:id` — jwt manage:Webhook — apikey yes — update — extras: `@RequiresIfMatch`
-- `POST /api/v1/admin/webhooks/:id/rotate-secret` — jwt manage:Webhook — apikey yes — rotateSecret — extras: `@RequiresIfMatch`
-- `DELETE /api/v1/admin/webhooks/:id` — jwt manage:Webhook — apikey yes — delete
-
-### ApiHealthController
-
-- **File:** `src/modules/health/health.controller.ts`
-- **Prefix:** `health` → `api/v1/health`
-- **api_count:** 4
-- **Auth model:** Public
-- **API key:** `forbidden` — class-level, but INERT: every route is `@Public()`, so `UnifiedAuthGuard` short-circuits before any API-key check. Kept so a future non-public route here fails boot instead of arriving undeclared.
-- **JWT / other:** none — no permission decorator on any handler
-- **Notes:** PUBLIC-ONLY. k3s liveness/readiness/startup depend on these four answering unauthenticated.
-
-- `GET /api/v1/health/live` — public — n/a — `liveness`
-- `GET /api/v1/health/ready` — public — n/a — `readiness`
-- `GET /api/v1/health/startup` — public — n/a — `startup`
-- `GET /api/v1/health` — public — n/a — `check`
-
-The two CASL-gated downstream probes that used to sit here — `GET /api/v1/health/services` and `GET /api/v1/health/services/:serviceKey` (note **`:serviceKey`**, not `:key`) — moved to [AdminHealthServicesController](#adminhealthservicescontroller) under rule P2 ( ops telemetry gated on `manage:all | read:TenantTelemetry` is an administrative capability and must not sit on a public business prefix). **Hard move — the old paths 404**; there is no redirect or deprecation convention anywhere in `apps/api`.
-
-### AdminHealthServicesController
-
-- **File:** `src/modules/health/admin-health-services.controller.ts`
-- **Prefix:** `admin/health/services` → `api/v1/admin/health/services`
-- **api_count:** 2
-- **Auth model:** JWT only
-- **API key:** `forbidden` (class `@ForbidApiKey()`, carried over verbatim from `ApiHealthController` — already the A2 posture)
-- **JWT / other:** per-handler `@CanAny([manage,all],[read,TenantTelemetry])`, mode **OR**
-- **Notes:** Registered in the same `HealthModule`. Throttle 30/60s (carried over — the probe fans out 6 outbound calls, so it is an SSRF amplifier whatever the prefix; the admin console polls at 30s). `read:TenantTelemetry` is load-bearing: a TENANT_ADMIN reads downstream health for their own dashboard, a plain DOCTOR is 403.
-
-- `GET /api/v1/admin/health/services` — jwt `@CanAny([manage,all],[read,TenantTelemetry])` — apikey **forbidden** (class) — `checkServices`
-- `GET /api/v1/admin/health/services/:serviceKey` — jwt `@CanAny([manage,all],[read,TenantTelemetry])` — apikey **forbidden** (class) — `checkServiceByKey`
-
-### AuditLogController
-
-- **File:** `src/modules/audit-log/audit-log.controller.ts`
-- **Prefix:** `admin/audit-logs` → `api/v1/admin/audit-logs`
-- **api_count:** 6
-- **Auth model:** JWT + API key
-- **API key:** `admin:audit:read`
-- **JWT / other:** read:AuditLog
-- **Notes:** Non-SUPER_ADMIN needs tenant context.
-
-- `GET /api/v1/admin/audit-logs` — jwt `CanRead(AuditLog)` — apikey yes `admin:audit:read` — `fetchAll`
-- `GET /api/v1/admin/audit-logs/export` — jwt `CanRead(AuditLog)` — apikey yes `admin:audit:read` — `exportCsv`
-- `GET /api/v1/admin/audit-logs/cursor` — jwt `CanRead(AuditLog)` — apikey yes `admin:audit:read` — `fetchByCursor`
-- `GET /api/v1/admin/audit-logs/:id` — jwt `CanRead(AuditLog)` — apikey yes `admin:audit:read` — `fetchById`
-- `GET /api/v1/admin/audit-logs/resource/:resourceType/:resourceId` — jwt `CanRead(AuditLog)` — apikey yes `admin:audit:read` — `fetchByResource`
-- `GET /api/v1/admin/audit-logs/user/:userId` — jwt `CanRead(AuditLog)` — apikey yes `admin:audit:read` — `fetchByUser`
-
-### ResourceSubscriptionController
-
-- **File:** `src/modules/resource-subscription/resource-subscription.controller.ts`
-- **Prefix:** `admin/resource-subscriptions` → `api/v1/admin/resource-subscriptions`
-- **api_count:** 6
-- **Auth model:** JWT + API key
-- **API key:** `admin:resource-subscription:manage`
-- **JWT / other:** manage:ResourceSubscription
-- **Notes:** Tenant-scoped in service.
-
-- `POST /api/v1/admin/resource-subscriptions` — jwt manage:ResourceSubscription — apikey yes — create
-- `GET /api/v1/admin/resource-subscriptions` — jwt manage:ResourceSubscription — apikey yes — fetchAll
-- `GET /api/v1/admin/resource-subscriptions/:id` — jwt manage:ResourceSubscription — apikey yes — fetchById
-- `PATCH /api/v1/admin/resource-subscriptions/:id` — jwt manage:ResourceSubscription — apikey yes — update
-- `POST /api/v1/admin/resource-subscriptions/:id/toggle` — jwt manage:ResourceSubscription — apikey yes — toggle
-- `DELETE /api/v1/admin/resource-subscriptions/:id` — jwt manage:ResourceSubscription — apikey yes — delete
-
-### TenantAllowedOriginController
-
-- **File:** `src/modules/tenant-allowed-origin/tenant-allowed-origin.controller.ts`
-- **Prefix:** `admin/allowed-origins` → `api/v1/admin/allowed-origins`
-- **api_count:** 6
-- **Auth model:** JWT + API key
-- **API key:** `admin:allowed-origin:manage`
-- **JWT / other:** manage:TenantAllowedOrigin
-- **Notes:** Wildcard origins SUPER_ADMIN in service.
-
-- `GET /api/v1/admin/allowed-origins/posture` — jwt manage:TenantAllowedOrigin — apikey yes — getPosture
-- `GET /api/v1/admin/allowed-origins` — jwt manage:TenantAllowedOrigin — apikey yes — getAll
-- `GET /api/v1/admin/allowed-origins/:id` — jwt manage:TenantAllowedOrigin — apikey yes — getById
-- `POST /api/v1/admin/allowed-origins` — jwt manage:TenantAllowedOrigin — create — extras: wildcard/SYSTEM SUPER_ADMIN in service
-- `PATCH /api/v1/admin/allowed-origins/:id` — jwt manage:TenantAllowedOrigin — update — extras: `@RequiresIfMatch`
-- `DELETE /api/v1/admin/allowed-origins/:id` — jwt manage:TenantAllowedOrigin — update — deleteById
-
-### TenantStorageConfigAdminController
-
-- **File:** `src/modules/tenant-storage-config/tenant-storage-config-admin.controller.ts`
-- **Prefix:** `admin/tenants/storage/config` → `api/v1/admin/tenants/storage/config`
-- **api_count:** 6
-- **Auth model:** JWT + API key
-- **API key:** `admin:tenant-storage:manage`
-- **JWT / other:** manage|update:Tenant; methods Can*:Storage
-- **Notes:** Platform default routes SUPER_ADMIN in service.
-
-- `GET /api/v1/admin/tenants/storage/config` — jwt read:Storage — apikey yes — listConfigs
-- `GET /api/v1/admin/tenants/storage/config/platform` — jwt read:Storage — apikey yes — getPlatformDefault — extras: SUPER_ADMIN in service
-- `PUT /api/v1/admin/tenants/storage/config/platform` — jwt update:Storage — apikey yes — upsertPlatformDefault — extras: `@RequiresIfMatch`; SUPER_ADMIN in service
-- `GET /api/v1/admin/tenants/storage/config/effective` — jwt read:Storage — apikey yes — getEffectiveConfig
-- `PUT /api/v1/admin/tenants/storage/config` — jwt update:Storage — apikey yes — upsertConfig
-- `DELETE /api/v1/admin/tenants/storage/config/:id` — jwt delete:Storage — apikey yes — deleteConfig — extras: TenantOwnedResource
-
-### AiInferenceController
-
-- **File:** `src/modules/ai-inference/ai-inference.controller.ts`
-- **Prefix:** `text-analyses` → `api/v1/text-analyses` (+ `SafetyCheckController` at `api/v1/safety-checks`)
-- **api_count:** 5
-- **Auth model:** JWT + API key
-- **API key:** `ai:inference:write`
-- **JWT / other:** @Authorize()
-- **Notes:** Guardrail + NLP proxy.
-
-- `POST /api/v1/safety-checks` — jwt `@Authorize()` — apikey no ForbidApiKey — `analyzeGuardrail`
-- `POST /api/v1/text-analyses/entities` — jwt `@Authorize()` — apikey no ForbidApiKey — `extractEntities`
-- `POST /api/v1/text-analyses/diagnosis` — jwt `@Authorize()` — apikey no ForbidApiKey — `suggestDiagnosis`
-- `POST /api/v1/text-analyses/topic` — jwt `@Authorize()` — apikey no ForbidApiKey — `classifyTopic`
-- `POST /api/v1/text-analyses/intent` — jwt `@Authorize()` — apikey no ForbidApiKey — `classifyIntent`
-
-### AiRuntimeProfileController — REMOVED (TASK-862)
-
-`admin/ai-runtime-profiles/**` is gone with `AiRuntimeProfile`: connection ceilings moved onto `AiProviderConnection` (`admin/providers/**`), generation hyper-parameters onto the Agent (TASK-863).
-
-### AuthSsoController
-
-- **File:** `src/modules/auth/auth-sso.controller.ts`
-- **Prefix:** `auth/sso` → `api/v1/auth/sso`
-- **api_count:** 5
-- **Auth model:** Public
-- **API key:** `n/a`
-- **JWT / other:** none (@Public)
-- **Notes:** OIDC + SAML start/callback/ACS. Throttled.
-
-- `POST /api/v1/auth/sso/start` — public — apikey n/a — throttle 5/min — `start`
-- `GET /api/v1/auth/sso/callback` — public — n/a — throttle 10/min — `callback`
-- `GET /api/v1/auth/sso/saml/:tenantKey/metadata` — public — n/a — `samlMetadata`
-- `POST /api/v1/auth/sso/saml/:tenantKey/start` — public — n/a — throttle 5/min — `samlStart`
-- `POST /api/v1/auth/sso/saml/:tenantKey/acs` — public — n/a — throttle 10/min — `samlAcs`
-
-### KnowledgeController
-
-- **File:** `src/modules/knowledge/knowledge.controller.ts`
-- **Prefix:** `admin/knowledge/documents` → `api/v1/admin/knowledge/documents`
-- **api_count:** 5
-- **Auth model:** JWT + API key
-- **API key:** `admin:knowledge:manage`
-- **JWT / other:** manage:KnowledgeDocument (chunks → read)
-- **Notes:** Qdrant cleanup fail-closed on delete.
-
-- `GET /api/v1/admin/knowledge/documents` — jwt `manage:KnowledgeDocument` — apikey `admin:knowledge:manage` — tenant CLS
-- `GET /api/v1/admin/knowledge/documents/:id` — jwt `manage:KnowledgeDocument` — apikey same — 404-over-403
-- `GET /api/v1/admin/knowledge/documents/:id/chunks` — jwt **`read:KnowledgeDocument` (overrides class manage)** — apikey same — force-audited chunk text
-- `POST /api/v1/admin/knowledge/documents/:id/archive` — jwt `manage:KnowledgeDocument` — apikey same
-- `DELETE /api/v1/admin/knowledge/documents/:id` — jwt `manage:KnowledgeDocument` — apikey same — Qdrant cleanup fail-closed
-
-### McpAdminController
-
-- **File:** `src/modules/mcp-admin/mcp-admin.controller.ts`
-- **Prefix:** `admin/mcp-servers` → `api/v1/admin/mcp-servers`
-- **api_count:** 5
-- **Auth model:** JWT + API key
-- **API key:** `admin:mcp-server:manage`
-- **JWT / other:** read/manage:McpServer
-- **Notes:** Writes SUPER_ADMIN-only in service.
-
-- `GET /api/v1/admin/mcp-servers` — jwt `read:McpServer` — apikey `admin:mcp-server:manage` — `?tenantId=` super-admin only
-- `GET /api/v1/admin/mcp-servers/:id` — jwt `read:McpServer` — apikey same
-- `POST /api/v1/admin/mcp-servers` — jwt `manage:McpServer` — apikey same — **SUPER_ADMIN-only in service (403)**
-- `PATCH /api/v1/admin/mcp-servers/:id` — jwt `manage:McpServer` — apikey same — `@RequiresIfMatch` OCC; SUPER_ADMIN-only
-- `DELETE /api/v1/admin/mcp-servers/:id` — jwt `manage:McpServer` — apikey same — `@RequiresIfMatch`; SUPER_ADMIN-only
-
-### PromptTemplateController
-
-- **File:** `src/modules/prompt-management/prompt-template.controller.ts`
-- **Prefix:** `prompt-templates` → `api/v1/prompt-templates`
-- **api_count:** 5
-- **Auth model:** JWT + API key
-- **API key:** `prompt:template:read`
-- **JWT / other:** read:PromptTemplate (writes owner-gated in service)
-- **Notes:** Clinician plane — AUTH-NOTE: declared read, ownership in service.
-
-- `GET /api/v1/prompt-templates/available` — jwt `read:PromptTemplate` — apikey `prompt:template:read`
-- `PUT /api/v1/prompt-templates/preferred` — jwt `read:PromptTemplate` — apikey `prompt:template:read`
-- `POST /api/v1/prompt-templates` — jwt `read:PromptTemplate` — apikey `prompt:template:read` — personal create; owner-gated
-- `PATCH /api/v1/prompt-templates/:id` — jwt `read:PromptTemplate` — apikey `prompt:template:read` — `@RequiresIfMatch`; owner-gated
-- `DELETE /api/v1/prompt-templates/:id` — jwt `read:PromptTemplate` — apikey `prompt:template:read` — owner-gated
-
-### SchedulerAdminController
-
-- **File:** `src/modules/queue-admin/scheduler-admin.controller.ts`
-- **Prefix:** `admin/schedulers` → `api/v1/admin/schedulers`
-- **api_count:** 5
-- **Auth model:** JWT + API key
-- **API key:** `admin:scheduler:manage`
-- **JWT / other:** manage:all
-- **Notes:** Pause/resume/cron/toggle.
-
-- `GET /api/v1/admin/schedulers` — jwt manage:all — apikey yes — listSchedulers
-- `POST /api/v1/admin/schedulers/:name/pause` — jwt manage:all — apikey yes — pauseScheduler
-- `POST /api/v1/admin/schedulers/:name/resume` — jwt manage:all — apikey yes — resumeScheduler
-- `PATCH /api/v1/admin/schedulers/:name/cron` — jwt manage:all — apikey yes — updateCron
-- `PATCH /api/v1/admin/schedulers/:name/toggle` — jwt manage:all — apikey yes — toggleScheduler
-
-### VoiceProfileController
-
-- **File:** `src/modules/voice-profile/voice-profile.controller.ts`
-- **Prefix:** `voice-profiles` → `api/v1/voice-profiles`
-- **api_count:** 5
-- **Auth model:** JWT only
-- **API key:** `forbidden`
-- **JWT / other:** per-verb UserVoiceProfile
-- **Notes:** TenantOwnedResource on mutate/delete.
-
-- `POST /api/v1/voice-profiles/enroll` — jwt create:UserVoiceProfile — apikey no — enroll
-- `GET /api/v1/voice-profiles` — jwt read:UserVoiceProfile — apikey no — list
-- `PATCH /api/v1/voice-profiles/:id/activate` — jwt update:UserVoiceProfile — apikey no — activate — extras: TenantOwnedResource
-- `PATCH /api/v1/voice-profiles/:id/deactivate` — jwt update:UserVoiceProfile — apikey no — deactivate — extras: TenantOwnedResource
-- `DELETE /api/v1/voice-profiles/:id` — jwt delete:UserVoiceProfile — apikey no — deleteById — extras: TenantOwnedResource
-
-### WorkflowTestFixtureController
-
-- **File:** `src/modules/workflow-test-fixture/workflow-test-fixture.controller.ts`
-- **Prefix:** `admin/workflow-test-fixtures` → `api/v1/admin/workflow-test-fixtures`
-- **api_count:** 5
-- **Auth model:** JWT + API key
-- **API key:** `admin:workflow-test-fixture:manage`
-- **JWT / other:** manage:WorkflowTestFixture
-
-- `POST /api/v1/admin/workflow-test-fixtures` — jwt manage:WorkflowTestFixture — apikey yes — create
-- `GET /api/v1/admin/workflow-test-fixtures` — jwt manage:WorkflowTestFixture — apikey yes — fetchAll
-- `GET /api/v1/admin/workflow-test-fixtures/:id` — jwt manage:WorkflowTestFixture — apikey yes — fetchById
-- `PATCH /api/v1/admin/workflow-test-fixtures/:id` — jwt manage:WorkflowTestFixture — update — extras: `@RequiresIfMatch`
-- `DELETE /api/v1/admin/workflow-test-fixtures/:id` — jwt manage:WorkflowTestFixture — update — delete
-
-### WorkflowsController
-
-- **File:** `src/modules/workflows/workflows.controller.ts`
-- **Prefix:** `workflows` → `api/v1/workflows`
-- **api_count:** 5
-- **Auth model:** JWT + API key
-- **API key:** `workflow:definition:read / workflow:run:read|write`
-- **JWT / other:** per-route WorkflowDefinition / WorkflowRun
-- **Notes:** Hand-rolled SSE on run stream. Heavy throttle on invoke.
-
-- `GET /api/v1/workflows` — jwt list:WorkflowDefinition — apikey yes (`workflow:definition:read`) — list
-- `POST /api/v1/workflows/:slug/invoke` — jwt create:WorkflowRun — apikey yes (`workflow:run:write`) — invoke — extras: `@Throttle({heavy})`; Idempotency-Key
-- `GET /api/v1/workflows/:slug/runs/:runId` — jwt read:WorkflowRun — apikey yes (`workflow:run:read`) — getRunStatus
-- `POST /api/v1/workflows/:slug/runs/:runId/cancel` — jwt update:WorkflowRun — apikey yes (`workflow:run:write`) — cancelRun
-- `GET /api/v1/workflows/:slug/runs/:runId/stream` — jwt read:WorkflowRun — apikey yes (`workflow:run:read`) — streamRunStatus — extras: SSE `@Res()`; StreamScope JWT or ticket
-
-### AdminUsageController
-
-- **File:** `src/modules/admin-usage/admin-usage.controller.ts`
-- **Prefix:** `admin/usage` → `api/v1/admin/usage`
-- **api_count:** 4
-- **Auth model:** JWT + API key
-- **API key:** `admin:usage:manage`
-- **JWT / other:** manage:UsageAnalytics
-- **Notes:** top-tenants SUPER_ADMIN in service.
-
-- `GET /api/v1/admin/usage/summary` — jwt manage UsageAnalytics — apikey yes `admin:usage:manage` — `summary`
-- `GET /api/v1/admin/usage/timeseries` — jwt manage UsageAnalytics — apikey yes `admin:usage:manage` — `timeseries`
-- `GET /api/v1/admin/usage/cost-per-encounter` — jwt manage UsageAnalytics — apikey yes `admin:usage:manage` — `costPerEncounter`
-- `GET /api/v1/admin/usage/top-tenants` — same + SUPER_ADMIN in service — apikey yes `admin:usage:manage` — `topTenants`
-
-### AiProviderConnectionController — REMOVED (TASK-862)
-
-The `admin/ai-providers/**` llm-only alias was deleted; every caller uses `admin/providers/llm/:provider` (`ProviderConnectionController`, below).
-
-### AiTaskDefaultAdminController — REMOVED (TASK-881, 2026-09-06)
-
-The 4 `admin/ai-task-defaults` routes, the controller, `AiTaskDefaultService`, the
-`admin:ai-task-default:manage` scope, the CASL grant and the domain trio are gone with the
-`AiTaskDefault` table; `route-manifest.json` carries zero such routes. Non-agent task defaults
-resolve through `IAiRoutingPolicyService.resolveDefault` (`AiRoutingPolicyAdminController`,
-`admin/routing-policies`); an agent's model is `Agent.modelId`.
-`ResourceType.AiTaskDefault` stays in both enums as a tombstone — a Postgres enum value cannot
-be dropped in place and historical `AuditLog` rows name it.
-
-### MonitoringController
-
-- **File:** `src/modules/monitoring/monitoring.controller.ts`
-- **Prefix:** `admin/monitoring` → `api/v1/admin/monitoring`
-- **api_count:** 4
-- **Auth model:** JWT only
-- **API key:** `forbidden`
-- **JWT / other:** CanAny manage:all | read:TenantTelemetry (class-level, mode OR)
-- **Notes:** Moved from `api/v1/monitoring` under rule P2 (an administrative capability must not sit on a business prefix). **Hard move: the pre-move paths 404.** Throttle 300/60s. The gate did NOT narrow to SUPER_ADMIN — `read:TenantTelemetry` still admits a TENANT_ADMIN.
-
-- `GET /api/v1/admin/monitoring/uptime` — jwt CanAny — apikey **forbidden** — throttle
-- `GET /api/v1/admin/monitoring/uptime/:service` — jwt CanAny — apikey forbidden — throttle
-- `GET /api/v1/admin/monitoring/heartbeats/:service` — jwt CanAny — apikey forbidden — throttle
-- `GET /api/v1/admin/monitoring/sessions` — jwt CanAny — apikey forbidden — throttle
-
-### NotificationController
-
-- **File:** `src/modules/notification/notification.controller.ts`
-- **Prefix:** `admin/notifications` → `api/v1/admin/notifications`
-- **api_count:** 4
-- **Auth model:** JWT + API key
-- **API key:** `admin:notification:manage`
-- **JWT / other:** manage:Notification
-- **Notes:** No create route.
-
-- `GET /api/v1/admin/notifications` — jwt `manage:Notification` — apikey `admin:notification:manage` — optional `?tenantId=` SUPER_ADMIN
-- `GET /api/v1/admin/notifications/:id` — jwt `manage:Notification` — apikey same — 404-over-403
-- `PATCH /api/v1/admin/notifications/:id` — jwt `manage:Notification` — apikey same — no If-Match
-- `DELETE /api/v1/admin/notifications/:id` — jwt `manage:Notification` — apikey same
-
-### ProviderConnectionController
-
-- **File:** `src/modules/ai-provider-connection/ai-provider-connection.controller.ts`
-- **Prefix:** `admin/providers` → `api/v1/admin/providers`
-- **api_count:** 5
-- **Auth model:** JWT only (`@ForbidApiKey`; svc scope `svc:admin:ai-provider:manage`)
-- **JWT / other:** read/manage:GlobalSetting
-- **Notes:** THE provider surface (TASK-862): `(tenant, service, provider)` rows with BYO key, endpoint, ceilings and the three-state `enabled`; the console screen is `/ai-providers`.
-
-- `GET /api/v1/admin/providers/:service` — jwt `CanRead(GlobalSetting)` — `list`
-- `GET /api/v1/admin/providers/:service/:provider` — jwt `CanRead(GlobalSetting)` — `getOne`
-- `PUT /api/v1/admin/providers/:service/:provider` — jwt `CanManage(GlobalSetting)` — OCC — `upsert` (incl. ceilings `maxConcurrent`/`rpmLimit`/`tpmLimit`/`timeoutS`)
-- `DELETE /api/v1/admin/providers/:service/:provider` — jwt `CanManage(GlobalSetting)` — `remove`
-- `POST /api/v1/admin/providers/:service/:provider/test` — jwt `CanManage(GlobalSetting)` — `testConnection` (ephemeral probe; never persisted — TASK-862)
-
-### AiRoutingPolicyAdminController
-
-- **File:** `src/modules/ai-routing-policy/ai-routing-policy-admin.controller.ts`
-- **Prefix:** `admin/routing-policies` → `api/v1/admin/routing-policies`
-- **api_count:** 11
-- **Auth model:** JWT only (`@ForbidApiKey`)
-- **JWT / other:** class-level `CanManage(AiRoutingPolicy)`; writes are SUPER_ADMIN-only imperatively in the service (403 privilege boundary), reads resolve tenant → SYSTEM.
-- **Notes:** THE provider-configuration plane (TASK-862 D-2): one row = one `(tenant, taskKey)` configuration binding a connection + model by FK, with an elected `isDefault`. `AiRoutingPolicyService.resolveDefault` is the one "default model for a non-agent task" read; the SYSTEM election is written from the model registry (TASK-860). No tenant screen.
-
-- `GET /api/v1/admin/routing-policies` — `list`
-- `GET /api/v1/admin/routing-policies/effective` — `getEffective` (gated fallback chain)
-- `GET /api/v1/admin/routing-policies/export` — `export` (no credential material)
-- `GET /api/v1/admin/routing-policies/:id` — `getById`
-- `POST /api/v1/admin/routing-policies` — `create`
-- `PATCH /api/v1/admin/routing-policies/:id` — OCC — `update`
-- `POST /api/v1/admin/routing-policies/:id/activate` — `activate`
-- `POST /api/v1/admin/routing-policies/:id/default` — `setDefault` (atomic election)
-- `POST /api/v1/admin/routing-policies/:id/promote` — `promote` (copies no credential)
-- `POST /api/v1/admin/routing-policies/import` — `import`
-- `DELETE /api/v1/admin/routing-policies/:id` — `deleteById`
-
-### RateLimitAdminController
-
-- **File:** `src/modules/admin-rate-limit/rate-limit-admin.controller.ts`
-- **Prefix:** `admin/rate-limit` → `api/v1/admin/rate-limit`
-- **api_count:** 4
-- **Auth model:** JWT + API key
-- **API key:** `admin:rate-limit:manage`
-- **JWT / other:** manage:all
-- **Notes:** SUPER_ADMIN policy editor.
-
-- `GET /api/v1/admin/rate-limit` — jwt manage:all — apikey yes — getPolicy
-- `PUT /api/v1/admin/rate-limit/enabled` — jwt manage:all — apikey yes — setEnabled
-- `PUT /api/v1/admin/rate-limit/tiers/:tier` — jwt manage:all — apikey yes — setTier
-- `PUT /api/v1/admin/rate-limit/routes/:routeId` — jwt manage:all — apikey yes — setRoute
-
-### UserDepartmentsController
-
-- **File:** `src/modules/user/controllers/user-departments.controller.ts`
-- **Prefix:** `admin/users` → `api/v1/admin/users`
-- **api_count:** 4
-- **Auth model:** JWT + API key
-- **API key:** `admin:user:write`
-- **JWT / other:** manage:User
-- **Notes:** :id/departments assign/unassign.
-
-- `GET /api/v1/admin/users/:id/departments` — jwt manage:User — apikey yes — list
-- `POST /api/v1/admin/users/:id/departments` — jwt manage:User — apikey yes — assign
-- `PATCH /api/v1/admin/users/:id/departments/:assignmentId` — jwt manage:User — apikey yes — update — extras: `@RequiresIfMatch`
-- `DELETE /api/v1/admin/users/:id/departments/:assignmentId` — jwt manage:User — apikey yes — unassign
-
-### WorkflowSandboxRunController
-
-- **File:** `src/modules/workflow-sandbox-run/workflow-sandbox-run.controller.ts`
-- **Prefix:** `admin/workflow-definitions/:definitionId/sandbox-runs` → `api/v1/admin/workflow-definitions/:definitionId/sandbox-runs`
-- **api_count:** 4
-- **Auth model:** JWT + API key
-- **API key:** `admin:workflow-definition:manage`
-- **JWT / other:** per-method WorkflowRun Can*
-- **Notes:** Hand-rolled SSE + StreamScope workflow_run.
-
-- `POST /api/v1/admin/workflow-definitions/:definitionId/sandbox-runs` — jwt create:WorkflowRun — apikey yes — start
-- `GET /api/v1/admin/workflow-definitions/:definitionId/sandbox-runs/:runId` — jwt read:WorkflowRun — apikey yes — getStatus
-- `POST /api/v1/admin/workflow-definitions/:definitionId/sandbox-runs/:runId/cancel` — jwt update:WorkflowRun — apikey yes — cancel
-- `GET /api/v1/admin/workflow-definitions/:definitionId/sandbox-runs/:runId/stream` — jwt read:WorkflowRun — apikey yes — stream — extras: SSE via `@Res()`; `@StreamScope({namespace:'workflow_run'})`
-
-### AdminConsultationController
-
-- **File:** `src/modules/consultation/admin-consultation.controller.ts`
-- **Prefix:** `admin/consultations` → `api/v1/admin/consultations`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:consultation-admin:manage`
-- **JWT / other:** manage:Consultation
-- **Notes:** Tenant-wide list/aggregate.
-
-- `GET /api/v1/admin/consultations` — jwt `CanManage(Consultation)` — apikey yes `admin:consultation-admin:manage` — `list`
-- `GET /api/v1/admin/consultations/aggregate` — jwt `CanManage(Consultation)` — apikey yes `admin:consultation-admin:manage` — `aggregate`
-- `GET /api/v1/admin/consultations/:id` — jwt `CanManage(Consultation)` — apikey yes `admin:consultation-admin:manage` — `getById`
-
-### AdminReconciliationController — REMOVED (TASK-862)
-
-Provider Reconciliation was removed outright (owner directive 2026-09-04): `admin/usage/reconciliation/{runs,run,latest}`, the `ProviderReconciliationRun` table and the vendor reconciler registry no longer exist. The shadow-metering (internal ledger-vs-meter) sweep is unaffected.
-
-### AdminTranscriptionJobController
-
-- **File:** `src/modules/streaming/admin-transcription-job.controller.ts`
-- **Prefix:** `admin/audio/transcription-jobs` → `api/v1/admin/audio/transcription-jobs`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:transcription-job:read`
-- **JWT / other:** class manage:Tenant; handlers read:TranscriptionJob
-
-- `GET /api/v1/admin/audio/transcription-jobs` — jwt `CanRead(TranscriptionJob)` — apikey yes `admin:transcription-job:read` — `list`
-- `GET /api/v1/admin/audio/transcription-jobs/stats` — jwt `CanRead(TranscriptionJob)` — apikey yes `admin:transcription-job:read` — `getStats`
-- `GET /api/v1/admin/audio/transcription-jobs/status/:status` — jwt `CanRead(TranscriptionJob)` — apikey yes `admin:transcription-job:read` — `getByStatus`
-
-### AgentPromotionController
-
-- **File:** `src/modules/agent-promotion/agent-promotion.controller.ts`
-- **Prefix:** `admin/agent-promotions` → `api/v1/admin/agent-promotions`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:agent-promotion:manage`
-- **JWT / other:** manage:DepartmentAgent
-- **Notes:** POST requires manage in both tenants (service).
-
-- `POST /api/v1/admin/agent-promotions` — jwt manage DepartmentAgent + dual-tenant in service — apikey yes `admin:agent-promotion:manage` — `promote`
-- `GET /api/v1/admin/agent-promotions` — jwt manage DepartmentAgent — apikey yes `admin:agent-promotion:manage` — `list`
-- `GET /api/v1/admin/agent-promotions/:id` — jwt manage DepartmentAgent — apikey yes `admin:agent-promotion:manage` — `getById`
-
-### AgentTrajectoryController
-
-- **File:** `src/modules/agent-trajectory/agent-trajectory.controller.ts`
-- **Prefix:** `admin/agent-trajectory` → `api/v1/admin/agent-trajectory`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:agent-trajectory:read`
-- **JWT / other:** read:AgentTrajectory
-
-- `GET /api/v1/admin/agent-trajectory/metrics/generation` — jwt `CanRead(AgentTrajectory)` — apikey yes `admin:agent-trajectory:read` — `aggregateGenerationStats`
-- `GET /api/v1/admin/agent-trajectory/sessions` — jwt `CanRead(AgentTrajectory)` — apikey yes `admin:agent-trajectory:read` — `listSessions`
-- `GET /api/v1/admin/agent-trajectory/sessions/:sessionId/steps` — jwt `CanRead(AgentTrajectory)` — apikey yes `admin:agent-trajectory:read` — `listSteps`
-
-### AiServiceAdminController
-
-- **File:** `src/modules/ai-service-admin/ai-service-admin.controller.ts`
-- **Prefix:** `admin/ai-services` → `api/v1/admin/ai-services`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:ai-service:manage`
-- **JWT / other:** manage:all
-- **Notes:** Read-only guardrail/NLP status proxy.
-
-- `GET /api/v1/admin/ai-services/guardrail/status` — jwt manage:all — apikey yes `admin:ai-service:manage` — `guardrailStatus`
-- `GET /api/v1/admin/ai-services/guardrail/config` — jwt manage:all — apikey yes `admin:ai-service:manage` — `guardrailConfig`
-- `GET /api/v1/admin/ai-services/nlp/status` — jwt manage:all — apikey yes `admin:ai-service:manage` — `nlpStatus`
-
-### ChangelogAdminController
-
-- **File:** `src/modules/changelog/changelog-admin.controller.ts`
-- **Prefix:** `admin/changelog` → `api/v1/admin/changelog`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:changelog:manage`
-- **JWT / other:** manage:ChangelogEntry
-- **Notes:** SUPER_ADMIN in service.
-
-- `POST /api/v1/admin/changelog` — jwt `CanManage(ChangelogEntry)` + SUPER_ADMIN in service — apikey yes `admin:changelog:manage` — `create`
-- `PATCH /api/v1/admin/changelog/:id` — jwt `CanManage(ChangelogEntry)` + SUPER_ADMIN in service — apikey yes `admin:changelog:manage` — OCC — `update`
-- `POST /api/v1/admin/changelog/:id/publish` — jwt `CanManage(ChangelogEntry)` + SUPER_ADMIN in service — apikey yes `admin:changelog:manage` — OCC — `publish`
-
-### ChangelogController
-
-- **File:** `src/modules/changelog/changelog.controller.ts`
-- **Prefix:** `changelog` → `api/v1/changelog`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `platform:changelog:read`
-- **JWT / other:** @Authorize() (any authenticated user)
-- **Notes:** Reader plane.
-
-- `GET /api/v1/changelog` — jwt `@Authorize()` — apikey no ForbidApiKey — `list`
-- `GET /api/v1/changelog/unseen` — jwt `@Authorize()` — apikey no ForbidApiKey — `listUnseen`
-- `POST /api/v1/changelog/acknowledge` — jwt `@Authorize()` — apikey no ForbidApiKey — `acknowledge`
-
-### ConsentGrantController
-
-- **File:** `src/modules/consent/consent.controller.ts`
-- **Prefix:** `admin/consent-grants` → `api/v1/admin/consent-grants`
-- **api_count:** 3
-- **Auth model:** JWT only
-- **API key:** `forbidden`
-- **JWT / other:** manage:ConsentGrant
-- **Notes:** Human-only consent admin. `@ForbidApiKey()`.
-
-- `POST /api/v1/admin/consent-grants` — jwt `CanManage(ConsentGrant)` — apikey no ForbidApiKey — `create`
-- `GET /api/v1/admin/consent-grants` — jwt `CanManage(ConsentGrant)` — apikey no ForbidApiKey — `getByPatient`
-- `PATCH /api/v1/admin/consent-grants/:id/revoke` — jwt `CanManage(ConsentGrant)` — apikey no ForbidApiKey — OCC — `revoke`
-
-### ConsultationJobController
-
-- **File:** `src/modules/consultation/consultation-job.controller.ts`
-- **Prefix:** `consultations/jobs` → `api/v1/consultations/jobs`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `consultation:session:read`
-- **JWT / other:** @Authorize()
-- **Notes:** 1 SSE + TenantOwnedResource.
-
-- `GET /api/v1/consultations/jobs/:jobId` — jwt `@Authorize()` — apikey yes `consultation:session:read` — `@TenantOwnedResource(ConsultationJob)` — `getJob`
-- `PATCH /api/v1/consultations/jobs/:jobId/cancel` — jwt `@Authorize()` — apikey yes `consultation:session:read` — TenantOwnedResource `scope:creator` — `cancelJob`
-- `GET /api/v1/consultations/jobs/:jobId/stream` — SSE — apikey yes `consultation:session:read` — same + `@StreamScope(consultation_job)` — `streamJob`
-
-### MyBillingController
-
-- **File:** `src/modules/billing/my-billing.controller.ts`
-- **Prefix:** `tenants/me` → `api/v1/tenants/me` (invoices/spend)
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `tenant:account:read`
-- **JWT / other:** read:Tenant
-- **Notes:** CLS tenant only. 404-over-403 on foreign invoice.
-
-- `GET /api/v1/tenants/me/invoices` — jwt `read:Tenant` — apikey `tenant:account:read` — CLS tenant
-- `GET /api/v1/tenants/me/invoices/:id` — jwt `read:Tenant` — apikey `tenant:account:read` — 404-over-403
-- `GET /api/v1/tenants/me/spend` — jwt `read:Tenant` — apikey `tenant:account:read` — optional `?period=`
-
-### MyTenantController
-
-- **File:** `src/modules/tenant/my-tenant.controller.ts`
-- **Prefix:** `tenants/me` → `api/v1/tenants/me`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `tenant:profile:read`
-- **JWT / other:** @Authorize(); PATCH update:Tenant
-
-- `GET /api/v1/tenants/me` — jwt authenticated — apikey `tenant:profile:read` — CLS tenant
-- `GET /api/v1/tenants/me/config` — jwt authenticated — apikey `tenant:profile:read` — appends synthetic `enable-local-raw-capture`
-- `PATCH /api/v1/tenants/me/config` — jwt **`update:Tenant`** — apikey `tenant:profile:read` — `@RequiresIfMatch` OCC
-
-### PermissionCheckController
-
-- **File:** `src/modules/rbac/permission-check.controller.ts`
-- **Prefix:** `users/me/permission-checks` + `users/:id/permission-checks`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `user:profile:read`
-- **JWT / other:** @Authorize(); other-user checks need manage:User
-
-- `POST /api/v1/users/:id/permission-checks` — jwt authenticated — apikey `user:profile:read` — checking another `userId` requires `manage:User` (imperative)
-- `POST /api/v1/users/:id/permission-checks/bulk` — jwt authenticated — apikey `user:profile:read` — same other-user gate
-- `POST /api/v1/users/me/permission-checks` — jwt authenticated — apikey `user:profile:read`
-
-### PlatformMetricsController
-
-- **File:** `src/modules/platform-metrics/platform-metrics.controller.ts`
-- **Prefix:** `admin/platform` → `api/v1/admin/platform`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:platform-metrics:read`
-- **JWT / other:** manage:PlatformMetrics
-- **Notes:** SUPER_ADMIN via manage:all.
-
-- `GET /api/v1/admin/platform/metrics` — jwt `manage:PlatformMetrics` — apikey `admin:platform-metrics:read`
-- `GET /api/v1/admin/platform/sockets` — jwt `manage:PlatformMetrics` — apikey same
-- `GET /api/v1/admin/platform/consumption` — jwt `manage:PlatformMetrics` — apikey same — optional `?tenantId=`
-
-### RateCardAdminController
-
-- **File:** `src/modules/billing/rate-card-admin.controller.ts`
-- **Prefix:** `admin/billing/rate-card` → `api/v1/admin/billing/rate-card`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:billing:manage`
-- **JWT / other:** manage:AiPriceBook
-- **Notes:** Mutations SUPER_ADMIN in service.
-
-- `GET /api/v1/admin/billing/rate-card` — jwt manage:AiPriceBook — apikey yes — list
-- `POST /api/v1/admin/billing/rate-card` — jwt manage:AiPriceBook — create — extras: SUPER_ADMIN in service
-- `POST /api/v1/admin/billing/rate-card/:id/supersede` — jwt manage:AiPriceBook — supersede — extras: `@RequiresIfMatch`; SUPER_ADMIN in service
-
-### ServiceReleaseAdminController
-
-- **File:** `src/modules/service-release/service-release-admin.controller.ts`
-- **Prefix:** `admin/service-releases` → `api/v1/admin/service-releases`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:service-release:manage`
-- **JWT / other:** CanAny manage:all | read:TenantTelemetry
-
-- `GET /api/v1/admin/service-releases` — jwt manage:all OR read:TenantTelemetry — apikey yes — list
-- `GET /api/v1/admin/service-releases/current` — jwt manage:all OR read:TenantTelemetry — apikey yes — current
-- `GET /api/v1/admin/service-releases/:serviceName/history` — jwt manage:all OR read:TenantTelemetry — apikey yes — history
-
-### StorageAccessKeyController
-
-- **File:** `src/modules/storage-access-key/storage-access-key.controller.ts`
-- **Prefix:** `admin/tenants/storage/keys` → `api/v1/admin/tenants/storage/keys`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:storage-key:manage`
-- **JWT / other:** class manage:Tenant; methods Can*:Storage
-
-- `GET /api/v1/admin/tenants/storage/keys` — jwt read:Storage — apikey yes — listKeys
-- `POST /api/v1/admin/tenants/storage/keys` — jwt create:Storage — apikey yes — generateKey
-- `DELETE /api/v1/admin/tenants/storage/keys/:id` — jwt delete:Storage — apikey yes — revokeKey
-
-### WorkflowRunController
-
-- **File:** `src/modules/workflow-run/workflow-run.controller.ts`
-- **Prefix:** `admin/workflow-runs` → `api/v1/admin/workflow-runs`
-- **api_count:** 3
-- **Auth model:** JWT + API key
-- **API key:** `admin:workflow-run:read`
-- **JWT / other:** read:WorkflowRun
-- **Notes:** Working-tenant CLS required.
-
-- `GET /api/v1/admin/workflow-runs` — jwt read:WorkflowRun — apikey yes — listRuns — extras: working-tenant required
-- `GET /api/v1/admin/workflow-runs/:runId` — jwt read:WorkflowRun — apikey yes — getRun
-- `GET /api/v1/admin/workflow-runs/:runId/trace` — jwt read:WorkflowRun — apikey yes — getRunTrace
-
-### AiModelDiscoveryController
-
-- **File:** `src/modules/ai-model/ai-model-discovery.controller.ts`
-- **Prefix:** `admin/ai-models` → `api/v1/admin/ai-models`
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `admin:ai-model:manage`
-- **JWT / other:** manage:all
-
-- `GET /api/v1/admin/ai-models/discovery` — jwt manage:all — apikey yes `admin:ai-model:manage` — `discover`
-- `POST /api/v1/admin/ai-models/discovery/register` — jwt manage:all — apikey yes `admin:ai-model:manage` — `register`
-
-### MyUsageController
-
-- **File:** `src/modules/admin-usage/my-usage.controller.ts`
-- **Prefix:** `tenants/me` → `api/v1/tenants/me` (usage-summary/usage-burndown)
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `tenant:account:read`
-- **JWT / other:** read:Tenant
-- **Notes:** No tenantId override.
-
-- `GET /api/v1/tenants/me/usage-summary` — jwt `read:Tenant` — apikey `tenant:account:read` — CLS tenant (no override)
-- `GET /api/v1/tenants/me/usage-burndown` — jwt `read:Tenant` — apikey `tenant:account:read` — CLS tenant
-
-### NlpTaskInstructionsAdminController
-
-- **File:** `src/modules/nlp-task-instructions/nlp-task-instructions-admin.controller.ts`
-- **Prefix:** `admin/nlp-task-instructions` → `api/v1/admin/nlp-task-instructions`
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `admin:nlp-task-instructions:manage`
-- **JWT / other:** read/manage:TenantNlpTaskInstructions
-- **Notes:** No class @Authorize; per-handler CASL.
-
-- `GET /api/v1/admin/nlp-task-instructions/row` — jwt `read:TenantNlpTaskInstructions` — apikey that scope — `?taskKey=` required; `?tenantId=` super-admin
-- `PUT /api/v1/admin/nlp-task-instructions/row` — jwt `manage:TenantNlpTaskInstructions` — apikey same — `@RequiresIfMatch`
-
-### PrismaStudioController
-
-- **File:** `src/modules/pstudio/pstudio.controller.ts`
-- **Prefix:** `admin/pstudio` → `api/v1/admin/pstudio`
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `admin:pstudio:manage`
-- **JWT / other:** manage:PrismaStudio
-- **Notes:** HTML shell + BFF POST. Not public.
-
-- `GET /api/v1/admin/pstudio` — jwt `manage:PrismaStudio` — apikey that scope — HTML shell (`@ApiExcludeEndpoint`); no-store
-- `POST /api/v1/admin/pstudio` — jwt `manage:PrismaStudio` — apikey same — Studio query/sequence BFF; audited
-
-### RegisterController
-
-- **File:** `src/modules/auth/register.controller.ts`
-- **Prefix:** `auth` → `api/v1/auth`
-- **api_count:** 2
-- **Auth model:** Public
-- **API key:** `n/a`
-- **JWT / other:** none
-- **Notes:** 404 if self-signup flag off. Throttled.
-
-- `POST /api/v1/auth/register` — public — apikey no — register — extras: `@Throttle` 5/60s; feature flag
-- `POST /api/v1/auth/register/verify` — public — apikey no — verify — extras: `@Throttle` 10/60s
-
-### ServiceReleaseInternalController
-
-- **File:** `src/modules/service-release/service-release-internal.controller.ts`
-- **Prefix:** `internal/service-releases` → `api/v1/internal/service-releases`
-- **api_count:** 2
-- **Auth model:** Service token
-- **API key:** `n/a — X-Service-Token (any known service secret)`
-- **JWT / other:** skipped (@Public)
-
-- `POST /api/v1/internal/service-releases` — public (skip JWT) — apikey no — register — extras: `X-Service-Token`
-- `POST /api/v1/internal/service-releases/digest` — public (skip JWT) — apikey no — attachDigest
-
-### SettingsCatalogController
-
-- **File:** `src/modules/settings-catalog/settings-catalog.controller.ts`
-- **Prefix:** `admin/settings` → `api/v1/admin/settings`
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `admin:settings:manage`
-- **JWT / other:** read:GlobalSetting
-
-- `GET /api/v1/admin/settings/catalog` — jwt read:GlobalSetting — apikey yes — getCatalog
-- `GET /api/v1/admin/settings/effective` — jwt read:GlobalSetting — apikey yes — getEffective — extras: `resolveScopedTenantId`
-
-### SettingsRegistryWriteController
-
-- **File:** `src/modules/settings-catalog/settings-registry-write.controller.ts`
-- **Prefix:** `admin/settings` → `api/v1/admin/settings`
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `admin:settings:manage`
-- **JWT / other:** read/manage:GlobalSetting
-- **Notes:** PUT uses ExpectedVersion, not RequiresIfMatch.
-
-- `GET /api/v1/admin/settings/registry/:key` — jwt read:GlobalSetting — apikey yes — getSetting
-- `PUT /api/v1/admin/settings/registry/:key` — jwt manage:GlobalSetting — apikey yes — putSetting — extras: ExpectedVersion (not RequiresIfMatch); `globalOnly` 403 in service
-
-### SpeechProxyController
-
-- **File:** `src/modules/speech/speech-proxy.controller.ts`
-- **Prefix:** `speech` → `api/v1/speech`
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `tts:speech:write`
-- **JWT / other:** @Authorize()
-- **Notes:** Synthesize may be SSE or audio bytes.
-
-- `POST /api/v1/speech/synthesize` — jwt (empty `@Authorize()`) — apikey yes — synthesize
-- `GET /api/v1/speech/voices` — jwt (empty `@Authorize()`) — apikey yes — voices
-
-### TenantFrontendConfigAdminController
-
-- **File:** `src/modules/tenant-frontend-config/tenant-frontend-config-admin.controller.ts`
-- **Prefix:** `admin/tenant-frontend-config` → `api/v1/admin/tenant-frontend-config`
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `admin:tenant-frontend-config:manage`
-- **JWT / other:** manage|update:Tenant
-
-- `GET /api/v1/admin/tenant-frontend-config` — jwt manage\|update:Tenant — apikey yes — get
-- `PUT /api/v1/admin/tenant-frontend-config` — jwt manage\|update:Tenant — upsert — extras: ExpectedVersion (not RequiresIfMatch)
-
-### UserPreferencesController
-
-- **File:** `src/modules/user/controllers/user-preferences.controller.ts`
-- **Prefix:** `users/me/preferences` → `api/v1/users/me/preferences`
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `user:preferences:write`
-- **JWT / other:** @Authorize()
-- **Notes:** Self CLS user.
-
-- `GET /api/v1/users/me/preferences` — jwt auth — apikey yes — getPreferences
-- `PATCH /api/v1/users/me/preferences` — jwt auth — apikey yes — updatePreferences
-
-### UserSettingsController
-
-- **File:** `src/modules/user/controllers/user-settings.controller.ts`
-- **Prefix:** `users/me/settings` → `api/v1/users/me/settings`
-- **api_count:** 2
-- **Auth model:** JWT + API key
-- **API key:** `user:settings:read`
-- **JWT / other:** @Authorize()
-
-- `GET /api/v1/users/me/settings` — jwt auth — apikey no — getMySettings
-- `PATCH /api/v1/users/me/settings/:namespace/:key` — jwt auth — apikey no — updateSetting
-
-### AdminImpersonationController
-
-- **File:** `src/modules/auth/admin-impersonation.controller.ts`
-- **Prefix:** `admin/users` → `api/v1/admin/users`
-- **api_count:** 1
-- **Auth model:** JWT only
-- **API key:** `forbidden`
-- **JWT / other:** manage:all
-- **Notes:** SUPER_ADMIN impersonation. Throttled.
-
-- `POST /api/v1/admin/users/:id/impersonate` — jwt `manage:all` — apikey no ForbidApiKey — throttle 10/min — `impersonate`
-
-### AgenticAdminController
-
-- **File:** `src/modules/agentic-admin/agentic-admin.controller.ts`
-- **Prefix:** `admin/agentic` → `api/v1/admin/agentic`
-- **api_count:** 1
-- **Auth model:** JWT + API key
-- **API key:** `admin:agentic:manage`
-- **JWT / other:** @Authorize() + manage:HarnessPolicy
-- **Notes:** GET instructions.
-
-- `GET /api/v1/admin/agentic/instructions` — jwt `@Authorize()` + `@CanManage(HarnessPolicy)` — apikey yes `admin:agentic:manage` — `getInstructions`
-
-### ConsentInternalController
-
-- **File:** `src/modules/consultation/consent-internal.controller.ts`
-- **Prefix:** `internal/consent` → `api/v1/internal/consent`
-- **api_count:** 1
-- **Auth model:** Service token
-- **API key:** `n/a — X-Service-Token (HarnessServiceTokenGuard)`
-- **JWT / other:** skipped (@Public)
-- **Notes:** POST assert.
-
-- `POST /api/v1/internal/consent/assert` — public + `HarnessServiceTokenGuard` — apikey n/a — `assert`
-
-### DepartmentAgentResyncController
-
-- **File:** `src/modules/department-agent/department-agent-resync.controller.ts`
-- **Prefix:** `admin/department-agents` → `api/v1/admin/department-agents`
-- **api_count:** 1
-- **Auth model:** JWT + API key
-- **API key:** `admin:department-agent:manage`
-- **JWT / other:** manage:Tenant
-- **Notes:** SUPER_ADMIN resync.
-
-- `POST /api/v1/admin/department-agents/resync` — jwt `CanManage(Tenant)` — apikey yes `admin:department-agent:manage` — `resync`
-
-### EffectiveConfigController
-
-- **File:** `src/modules/internal/effective-config.controller.ts`
-- **Prefix:** `internal/effective-config` → `api/v1/internal/effective-config`
-- **api_count:** 1
-- **Auth model:** Service token
-- **API key:** `n/a — X-Service-Token (InternalServiceTokenGuard)`
-- **JWT / other:** skipped (@Public)
-
-- `GET /api/v1/internal/effective-config` — public + `InternalServiceTokenGuard` — apikey n/a — `getEffectiveConfig`
-
-### ForgotPasswordController
-
-- **File:** `src/modules/user/controllers/forgot-password.controller.ts`
-- **Prefix:** `auth` → `api/v1/auth`
-- **api_count:** 1
-- **Auth model:** Public
-- **API key:** `n/a`
-- **JWT / other:** none
-- **Notes:** Throttled 5/min.
-
-- `POST /api/v1/auth/forgot-password` — public — n/a — throttle 5/min — `request`
-
-### MyEntitlementsController
-
-- **File:** `src/modules/entitlements/my-entitlements.controller.ts`
-- **Prefix:** `tenants/me` → `api/v1/tenants/me` (entitlements)
-- **api_count:** 1
-- **Auth model:** JWT + API key
-- **API key:** `tenant:account:read`
-- **JWT / other:** read:Tenant
-
-- `GET /api/v1/tenants/me/entitlements` — jwt `read:Tenant` — apikey `tenant:account:read` — CLS tenant
-
-### MyTenantContextSchemaController
-
-- **File:** `src/modules/consultation-context-schema/consultation-context-schema.controller.ts`
-- **Prefix:** `tenants/me/context-schema` → `api/v1/tenants/me/context-schema`
-- **api_count:** 1
-- **Auth model:** JWT + API key
-- **API key:** `tenant:context-schema:read`
-- **JWT / other:** @Authorize()
-- **Notes:** Same file as ConsultationContextSchemaAdminController.
-
-- `GET /api/v1/tenants/me/context-schema` — jwt `@Authorize()` — apikey no ForbidApiKey — `getEffective`
-
-### PasswordResetController
-
-- **File:** `src/modules/user/controllers/password-reset.controller.ts`
-- **Prefix:** `users/password-reset` → `api/v1/users/password-reset`
-- **api_count:** 1
-- **Auth model:** Public
-- **API key:** `n/a`
-- **JWT / other:** none
-- **Notes:** POST complete. Token in body.
-
-- `POST /api/v1/users/password-reset/complete` — **public** — apikey no — single-use token in body; 400 on invalid/expired (no user enum)
-
-### PrismaStudioStatusController
-
-- **File:** `src/modules/pstudio/pstudio-status.controller.ts`
-- **Prefix:** `admin/pstudio/status` → `api/v1/admin/pstudio/status`
-- **api_count:** 1
-- **Auth model:** JWT + API key
-- **API key:** `admin:pstudio:manage`
-- **JWT / other:** manage:PrismaStudio
-
-- `GET /api/v1/admin/pstudio/status` — jwt `manage:PrismaStudio` — apikey `admin:pstudio:manage` — `{ enabled }` from `ENABLE_PRISMA_STUDIO`
-
-### TenantProvisionController
-
-- **File:** `src/modules/tenant/tenant-provision.controller.ts`
-- **Prefix:** `admin/tenants` → `api/v1/admin/tenants`
-- **api_count:** 1
-- **Auth model:** JWT + API key
-- **API key:** `admin:tenant:write`
-- **JWT / other:** manage:Tenant
-- **Notes:** SUPER_ADMIN.
-
-- `POST /api/v1/admin/tenants/provision` — jwt manage:Tenant — apikey yes (`admin:tenant:write`) — provision
-
-### UserDepartmentsMeController
-
-- **File:** `src/modules/user/controllers/user-departments-me.controller.ts`
-- **Prefix:** `users/me/departments` → `api/v1/users/me/departments`
-- **api_count:** 1
-- **Auth model:** JWT + API key
-- **API key:** `user:profile:read`
-- **JWT / other:** @Authorize()
-
-- `GET /api/v1/users/me/departments` — jwt auth — apikey no (ForbidApiKey) — myDepartments
-
-### UserRolesController
-
-- **File:** `src/modules/user/controllers/user-roles.controller.ts`
-- **Prefix:** `users` → `api/v1/users`
-- **api_count:** 1
-- **Auth model:** JWT + API key
-- **API key:** `user:profile:read`
-- **JWT / other:** @Authorize(); :id must equal caller
-
-- `GET /api/v1/users/:id/roles` — jwt auth — apikey no — listMyRoleAssignments — extras: `:id` must equal caller (403 else)
-
-### WorkflowNodeController
-
-- **File:** `src/modules/workflow-node/workflow-node.controller.ts`
-- **Prefix:** `admin/workflow-nodes` → `api/v1/admin/workflow-nodes`
-- **api_count:** 1
-- **Auth model:** JWT + API key
-- **API key:** `admin:workflow-node:read`
-- **JWT / other:** read:WorkflowDefinition
-- **Notes:** Read-only registry.
-
-- `GET /api/v1/admin/workflow-nodes` — jwt read:WorkflowDefinition — apikey yes (`admin:workflow-node:read`) — fetchAll
-
----
-
-## 5. WebSocket gateways
-
-No GraphQL. No `@SubscribeMessage`. Both gateways use native `WsAdapter` + raw `client.on('message')`. Nest `APP_GUARD` / `UnifiedAuthGuard` **do not run**. Paths are **not** under `api/v1`. `handleDisconnect` is teardown and is not counted as an API.
-
-### SttWsGateway
-
-- **File:** `src/modules/streaming/stt-ws.gateway.ts`
-- **Path:** `/ws/stt/stream (no api/v1)`
-- **api_count:** 6 (handshake + inbound protocol types)
-- **Auth model:** Stream ticket
-- **API key:** no — ?ticket= scoped stt_session:<id>
-- **JWT / other:** n/a — Nest APP_GUARD does not run
-- **Notes:** Raw ws. Origin check + Redis tenant binding. Binary + JSON audio/stop/resume/close.
-
-### TtsWsGateway
-
-- **File:** `src/modules/speech/tts-ws.gateway.ts`
-- **Path:** `/ws/tts/stream (no api/v1)`
-- **api_count:** 5 (handshake + inbound protocol types)
-- **Auth model:** Stream ticket
-- **API key:** no — ?ticket= scoped tts_session:<id>
-- **JWT / other:** n/a — APP_GUARD does not run
-- **Notes:** No Redis tenant-binding cross-check. Quota close 4429.
-
-#### SttWsGateway inbound
-
-**Connect:** `/ws/stt/stream?sessionId=&ticket=`
-
-1. CSWSH: if `Origin` is present and enforcement is on → `IOriginRegistry.has()` (fail-closed). Missing Origin is allowed (non-browser).
-2. Consume single-use `ticket` via `StreamTicketService`.
-3. Scope must be `stt_session:<sessionId>`.
-4. Ticket `tenantId` must match Redis session binding (`StreamSessionTenantBindingService.lookupBinding`). Fail-closed, generic close `4401 Authentication failed`.
-
-| Handler                               | Client-facing         | Protocol                         |
-| ------------------------------------- | --------------------- | -------------------------------- |
-| `handleConnection`                    | yes                   | handshake                        |
-| `handleDisconnect`                    | no (15s resume grace) | teardown                         |
-| inbound binary                        | yes                   | PCM audio → Redis bridge         |
-| `{type:'audio', seq, data}`           | yes                   | JSON base64 audio                |
-| `{type:'stop'}`                       | yes                   | finalize upstream                |
-| `{type:'resume', sessionId, lastSeq}` | yes                   | replay buffer                    |
-| `{type:'close'}`                      | yes                   | finalize immediately, close 1000 |
-
-Server→client: `ready`, `resumed` / `resume_failed`, `transcript` (+`seq`), `status`, `gap`, `error`.
-
-#### TtsWsGateway inbound
-
-**Connect:** `/ws/tts/stream?sessionId=&ticket=`
-
-Connect sequence, in order:
-
-1. **Origin / CSWSH check** — runs FIRST, before `sessionId`/`ticket` parsing, so a hostile origin never burns a ticket. Registry-backed (`IOriginRegistry`), fail-CLOSED on an absent / empty / throwing registry under the greppable `origin_registry_unavailable` reason; an ordinary refusal logs `origin_registry_miss`. The enforcement switch is read from `cors.config.ts#isOriginEnforcementEnabled` — never re-resolved locally, so the WS gate can never disagree with the HTTP gate. A **missing/empty** `Origin` header is ALLOWED (non-browser caller). Rejection closes with the gateway's existing generic `4401`, byte-identical to every other handshake rejection.
-2. **Ticket consumption** — scope `tts_session:<sessionId>`. **No** Redis tenant-binding cross-check, and this is not a gap: there is no server-side TTS session resource to bind. Each connect opens its own socket-keyed bridge, so two connections sharing a `sessionId` cannot see or displace each other. If TTS ever gains a session-create route, this note expires and the STT binding must be mirrored here.
-3. **Quota pre-flight** — `assertMeterQuota(monthlyTtsCharacters, 0)` → close `4429` if over.
-
-Upstream hop injects `X-Service-Token`.
-
-| Handler                                 | Client-facing | Protocol                             |
-| --------------------------------------- | ------------- | ------------------------------------ |
-| `handleConnection`                      | yes           | handshake                            |
-| `handleDisconnect`                      | no            | teardown bridge                      |
-| inbound `{type:'init'}`                 | yes           | enriched with tenant TTS config once |
-| inbound `{type:'text'\|'flush'\|'end'}` | yes           | relayed verbatim (3 types)           |
-
-Server→client: binary PCM + JSON control. Upstream `{type:'usage'}` is consumed for the ledger and **not** forwarded.
-
----
-
-## 6. SSE inventory
-
-Nine `@Sse()` handlers (always paired with `@Get`, counted as one HTTP handler each) plus hand-rolled `text/event-stream` routes that are **not** `@Sse()` (so `TenantOwnedResourceSseGuard` metadata does not apply). Global `TenantOwnedResourceSseGuard` (after `UnifiedAuthGuard`) pre-asserts `@TenantOwnedResource` on `@Sse()` routes and re-checks while the stream is open.
-
-### `@Sse()` (9)
-
-| Controller                     | Method | Path                                                  | StreamScope                           | Extra                                  |
-| ------------------------------ | ------ | ----------------------------------------------------- | ------------------------------------- | -------------------------------------- |
-| ConsultationController         | GET    | `/api/v1/consultations/:id/live-summary/stream`       | `consultation_live_summary:<id>`      | Redis `consultation:live-summary:{id}` |
-| ConsultationController         | GET    | `/api/v1/consultations/:id/harness-progress/stream`   | `consultation_harness_progress:<id>`  | Redis harness-progress                 |
-| ConsultationController         | GET    | `/api/v1/consultations/:id/harness-assurance/stream`  | `consultation_harness_assurance:<id>` | Redis harness-assurance                |
-| ConsultationController         | GET    | `/api/v1/consultations/:id/trajectory/stream`         | `consultation_trajectory:<id>`        | Redis + heartbeat                      |
-| ConsultationController         | GET    | `/api/v1/consultations/:id/loop/stream`               | `consultation_loop:<id>`              | Redis + heartbeat                      |
-| ConsultationJobController      | GET    | `/api/v1/consultations/jobs/:jobId/stream`            | `consultation_job:<jobId>`            | job status SSE                         |
-| TranscriptionJobController     | GET    | `/api/v1/audio/transcription-jobs/:id/stream`         | `transcription_job:<id>`              | job events                             |
-| DnaWritingStyleController      | GET    | `/api/v1/dna-writing-styles/jobs/:jobId/stream`       | **none** (ticket will 401)            | JWT only; `@ForbidApiKey()`            |
-| DnaWritingStyleAdminController | GET    | `/api/v1/admin/dna-writing-styles/jobs/:jobId/stream` | `dna_job:<jobId>`                     | admin                                  |
-
-### Hand-rolled streams (not `@Sse()`)
-
-| Controller                   | Method | Path                                                                          | Auth                                                                | Implementation                          |
-| ---------------------------- | ------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------- |
-| WorkflowsController          | GET    | `/api/v1/workflows/:slug/runs/:runId/stream`                                  | JWT/API-key `workflow:run:read` or ticket `workflow_run:<runId>`    | poll `getRunStatus` every 2s            |
-| WorkflowSandboxRunController | GET    | `/api/v1/admin/workflow-definitions/:definitionId/sandbox-runs/:runId/stream` | JWT admin scope or ticket `workflow_run:<runId>`                    | same poll pattern                       |
-| TextProxyController          | GET    | `/api/v1/text-generations/tasks/:taskId/stream`                               | JWT/ticket `text_task:<taskId>` + class `consultation:report:write` | byte-pipe to text service SSE           |
-| SpeechProxyController        | POST   | `/api/v1/speech/synthesize`                                                   | JWT/API-key `tts:speech:write`                                      | may be SSE or audio bytes               |
-
-`POST /api/v1/auth/stream-ticket` (AuthController, JWT, `@ForbidApiKey()`) mints the one-shot tickets used by `@StreamScope` SSE/WS routes. TTL ~30s, Redis GET+DEL.
-
----
-
-## 7. Completeness
-
-| Check                                  | Result                                                                                                                                                                                                                                                                                                                                                         |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP `@Controller` classes             | **102**, all present in module `controllers: [...]` arrays                                                                                                                                                                                                                                                                                                     |
-| Live controller files                  | **100** under `apps/api/src`                                                                                                                                                                                                                                                                                                                                   |
-| Dual-class files (do not double-count) | `src/modules/consultation-context-schema/consultation-context-schema.controller.ts` → `ConsultationContextSchemaAdminController` + `MyTenantContextSchemaController` |
-| Unused abstract                        | `BaseProxyController` in `src/shared/base-proxy.controller.ts` — no `@Controller()`, unused by live controllers, not registered                                                                                                                                                                                                                                |
-| HTTP/SSE handler sum                   | **600** (this document’s `api_count` column and per-controller bullets)                                                                                                                                                                                                                                                                                        |
-| `SttInternalController`                | **10** handlers (not 9): transcripts, streaming/usage, jobs start/progress/complete/fail/status, audio-records, media, provider-overrides                                                                                                                                                                                                                      |
-| `ConsentGrantController`               | JWT-only (`@ForbidApiKey()`); **not** API-key reachable                                                                                                                                                                                                                                                                                                        |
-| WebSocket gateways                     | **2**, all registered as module `providers`                                                                                                                                                                                                                                                                                                                    |
-| GraphQL                                | none                                                                                                                                                                                                                                                                                                                                                           |
-| Duplicate class names                  | none. Shared prefixes are intentional splits (different methods)                                                                                                                                                                                                                                                                                               |
-
-### Global prefix exclusions (`main.ts`)
-
-TASK-1004 removed the only route-level exclusions (`TextCompatController`'s `/api/smr/api/v1/*`
-and `SttCompatController`'s `/api/stt/*`); the exclude list carries only `/metrics` now.
-
-| Path        | Method | Controller                      |
-| ----------- | ------ | -------------------------------- |
-| `/metrics`  | GET    | vendored `PrometheusController` |
-
-WebSocket paths (never under `api/v1`): `/ws/stt/stream`, `/ws/tts/stream`.
-
-### Vendored Prometheus
-
-- **Class:** `PrometheusController` (`@willsoto/nestjs-prometheus`)
-- **Path:** `GET /metrics` (prefix-excluded)
-- **Auth:** `@Public()` via `SKIP_AUTH_KEY` patch in `src/bootstrap/third-party-public-routes.ts` (`PrometheusController.prototype.index`)
-- **API key:** n/a
-- **Notes:** scrape surface registered by `ObservabilityModule`. Not an `apps/api` controller file.
-
-Swagger `/api/v1/docs` is Express setup in non-production only — not a Nest controller, not in the route-permission audit.
-
-### Shared HTTP prefixes (intentional splits)
-
-| Prefix                    | Classes                                                                                   |
-| ------------------------- | ----------------------------------------------------------------------------------------- |
-| `admin/ai-models`         | `AiModelDiscoveryController`, `AiModelAdminController`                                    |
-| `admin/department-agents` | `DepartmentAgentController`, `DepartmentAgentResyncController`                            |
-| `admin/settings`          | `GlobalSettingController`, `SettingsCatalogController`, `SettingsRegistryWriteController` |
-| `admin/tenants`           | `TenantController`, `TenantProvisionController`                                           |
-| `admin/users`             | `UserController`, `UserDepartmentsController`, `AdminImpersonationController`             |
-| `auth`                    | `AuthController`, `RegisterController`, `ForgotPasswordController`                        |
-
-### Recount (this file)
-
-- HTTP controller headings (`### *Controller` in §4): **104**
-- HTTP endpoint bullets in §4: **605**
-- WebSocket gateway headings (`### *Gateway` in §5): **3**
-- Vendored Prometheus: completeness §7 only
+The global prefix is `api/v1` (`API_GLOBAL_PREFIX` in [`global-prefix.config.ts`](../../apps/api/src/global-prefix.config.ts)); only `/metrics` is excluded. WebSocket paths are not under `api/v1`.
+
+## How to read auth
+
+Routes are authenticated by default: the global `UnifiedAuthGuard` ([`unified-auth.guard.ts`](../../packages/applications/src/authorization/unified-auth.guard.ts)) denies anything that is not `@Public()`. Nest metadata is method over class (`Reflector.getAllAndOverride([handler, class])`): a method decorator replaces the class value for the same key.
+
+| Signal | Meaning |
+|---|---|
+| `@Public()` | `UnifiedAuthGuard` returns immediately. Internal controllers pair it with a token guard (`InternalServiceTokenGuard`, `HarnessServiceTokenGuard`, `ServiceReleaseTokenGuard`, `ServiceAccountTokenGuard`, `AlertmanagerWebhookTokenGuard`). |
+| `@Authorize` / `@CanXxx` | JWT (or stream ticket) required; CASL is checked when the permission list is non-empty. An empty `@Authorize()` means any authenticated user. |
+| `@RequiredScopes('…')` | API keys may call the route if they hold a matching scope and the key's bound user passes the same CASL check. |
+| `@ForbidApiKey()` | API keys never reach the route. Every `/admin/*` controller carries it (policy A2). |
+| `@RequiredSvcScopes('…')` / `@ForbidServiceAccount()` | The service-account credential class (`svc:*` scopes). |
+| `// AUTH-NOTE:` | The decorator understates the real gate (super-admin-only action, owner-scoped write, SYSTEM vs tenant row). Read the service before widening the route. |
+
+Decorators are defined in [`decorators.ts`](../../packages/applications/src/authorization/decorators.ts) and re-exported by [`apps/api/src/decorators/index.ts`](../../apps/api/src/decorators/index.ts).
+
+**API key vs JWT.** If an API-key header is present (`apikey` / `api-key` / `x-api-key`), JWT is not tried; a bad key is 401.
+
+**The STT worker carve-out.** `/internal/*` is `@Public()` plus a service-token guard, except [`SttInternalController`](../../apps/api/src/modules/internal/stt-internal.controller.ts), which stays on the API-key path with the reserved scope `internal:stt:worker` (`X-Internal-Service-Key`). This is the settled design, policed at boot by `RESERVED_INTERNAL_SCOPE_CONTROLLERS` in [`api-key-scope-audit.ts`](../../apps/api/src/bootstrap/api-key-scope-audit.ts); the controller carries an `// API-KEY-NOTE`. Do not "fix" it.
+
+**Human-only business-plane controllers.** Outside `/admin/*`, only `AuthController`, `VoiceProfileController` and `DnaWritingStyleController` carry `@ForbidApiKey()`. The list is `BUSINESS_PLANE_KEY_FORBIDDEN` in [`business-plane-apikey-exemptions-audit.ts`](../../apps/api/src/bootstrap/business-plane-apikey-exemptions-audit.ts); an unlisted controller fails the boot.
+
+**SSE** is still HTTP: Bearer JWT, or `?ticket=` when the handler has `@StreamScope`. Tickets are minted at `POST /api/v1/auth/stream-ticket` (`AuthController.issueStreamTicket`).
+
+**WebSockets.** Nest `APP_GUARD` does not run; each gateway redeems a single-use stream ticket itself.
+
+## Headline stats
+
+| Stat | Count |
+|---|--:|
+| HTTP controller classes | 173 (in 166 `*.controller.ts` files) |
+| Routes in `route-manifest.json` | 937 (incl. the vendored `PrometheusController` `GET /metrics`) |
+| Dev-only routes outside the manifest | 2 (`PrismaStudioController`, mounted only when `shouldEnablePrismaStudio` allows it) |
+| `@Sse()` handlers | 15 (plus hand-rolled streams, see [SSE routes](#sse-routes)) |
+| API-key-reachable routes | 212 |
+| `@Public()` routes (incl. service-token internal routes) | 64 |
+| Routes with `@RequiresIfMatch` | 81 |
+| Controllers whose file carries an `AUTH-NOTE` | 63 |
+| WebSocket gateways | 3 |
+
+By plane (classified from route paths): ADMIN 107 controllers / 637 routes · BUSINESS 40 controllers / 227 routes · MACHINE 18 controllers / 59 routes · PUBLIC 8 controllers / 16 routes.
+
+`BaseProxyController` ([`base-proxy.controller.ts`](../../apps/api/src/shared/base-proxy.controller.ts)) is an abstract helper with no routes and no subclass outside its test.
+
+## WebSocket gateways
+
+| Gateway | Path | Ticket scope |
+|---|---|---|
+| [`SttWsGateway`](../../apps/api/src/modules/streaming/stt-ws.gateway.ts) | `/ws/stt/stream` | `stt_session:<sessionId>` (session from `POST /audio/transcription-jobs/stream/session`) |
+| [`TtsWsGateway`](../../apps/api/src/modules/speech/tts-ws.gateway.ts) | `/ws/tts/stream` | single-use stream ticket bound to the caller's tenant; every rejection closes `4401` |
+| [`WorkflowWsGateway`](../../apps/api/src/modules/streaming/workflow-ws.gateway.ts) | `/ws/workflows?slug=&runId=&ticket=` | `workflow_run:<runId>`; same frames as the run SSE route |
+
+## SSE routes
+
+`@Sse()` handlers (all `GET`, under `/api/v1`):
+
+| Controller | Path | `@StreamScope` namespace |
+|---|---|---|
+| `ConsultationController` | `/consultations/{id}/{live-summary,live-assist,harness-progress,harness-assurance,trajectory,loop}/stream` | `consultation_<stream>` per stream |
+| `ConsultationLifecycleEventsController` | `/consultations/{id}/events` | `consultation_lifecycle` |
+| `ConsultationJobController` | `/consultations/jobs/{jobId}/stream` | `consultation_job` |
+| `AdminConsultationLiveController` | `/admin/consultations/live/events`, `/admin/consultations/{id}/transcript/live` | live and live-transcript namespaces |
+| `TranscriptionJobController` | `/audio/transcription-jobs/{id}/stream` | `transcription_job` |
+| `DnaWritingStyleController`, `DnaWritingStyleAdminController` | `/dna-writing-styles/jobs/{jobId}/stream`, `/admin/dna-writing-styles/jobs/{jobId}/stream` | `dna_job` |
+| `NotificationInboxController` | `/notifications/stream`, `/notifications/stream/{userId}` | none / `user_notifications` |
+
+Hand-rolled streams (plain `@Get`, written as SSE): `TextProxyController.streamTaskEvents` (`/text-generations/tasks/{taskId}/stream`), `WorkflowsController.streamRunStatus` (`/workflows/{slug}/runs/{runId}/stream`), and the admin `WorkflowRunTraceController.streamTrace` and `WorkflowSandboxRunController.stream`. SSE ownership is re-checked by `TenantOwnedResourceSseGuard` (see [api-request-pipeline.md](./api-request-pipeline.md#32-guards)).
+
+## Controllers
+
+One row per controller, sorted by prefix. API key: `forbidden`, `public`, or the scopes that reach it. JWT permission: the CASL `action:Subject` most routes require. Notes: SSE handler count, `If-Match` route count, `AUTH-NOTE` present.
+
+| Controller | Prefix (after `/api/v1`) | Routes | Plane | API key | Service account | JWT permission | Notes |
+|---|---|--:|---|---|---|---|---|
+| [`AgentAssignmentAdminController`](../../apps/api/src/modules/agent-admin/agent-assignment-admin.controller.ts) | `/admin/agent-assignments` | 5 | ADMIN | forbidden | `svc:admin:agent:manage` | manage:Agent | 2 If-Match |
+| [`AgentPromotionController`](../../apps/api/src/modules/agent-promotion/agent-promotion.controller.ts) | `/admin/agent-promotions` | 3 | ADMIN | forbidden | `svc:admin:agent-promotion:manage` | manage:WorkflowDefinition | AUTH-NOTE |
+| [`AgentTrajectoryController`](../../apps/api/src/modules/agent-trajectory/agent-trajectory.controller.ts) | `/admin/agent-trajectory` | 3 | ADMIN | forbidden | `svc:admin:agent-trajectory:read` | read:AgentTrajectory |  |
+| [`AgenticAdminController`](../../apps/api/src/modules/agentic-admin/agentic-admin.controller.ts) | `/admin/agentic` | 1 | ADMIN | forbidden | `svc:admin:agentic:manage` | manage:HarnessPolicy |  |
+| [`AgentAdminController`](../../apps/api/src/modules/agent-admin/agent-admin.controller.ts) | `/admin/agents` | 22 | ADMIN | forbidden | `svc:admin:agent:manage` | manage:Agent | 1 If-Match, AUTH-NOTE |
+| [`AgentRunHistoryController`](../../apps/api/src/modules/agent-admin/agent-run-history.controller.ts) | `/admin/agents` | 2 | ADMIN | forbidden | `svc:admin:agent:manage` | manage:Agent |  |
+| [`AgentPromoteToSystemController`](../../apps/api/src/modules/agent-promotion/agent-promote-to-system.controller.ts) | `/admin/agents` | 1 | ADMIN | forbidden | `svc:admin:agent:manage` | manage:Agent | AUTH-NOTE |
+| [`AiModelAdminController`](../../apps/api/src/modules/ai-model/ai-model-admin.controller.ts) | `/admin/ai-models` | 19 | ADMIN | forbidden | `svc:admin:ai-model:manage` | manage:all | 3 If-Match, AUTH-NOTE |
+| [`AiModelJobsController`](../../apps/api/src/modules/ai-model/ai-model-jobs.controller.ts) | `/admin/ai-models` | 2 | ADMIN | forbidden | `svc:admin:ai-model:manage` | manage:all | AUTH-NOTE |
+| [`AiModelCatalogueController`](../../apps/api/src/modules/ai-model/ai-model-catalogue.controller.ts) | `/admin/ai-models` | 5 | ADMIN | forbidden | `svc:admin:ai-model:manage`, `svc:admin:ai-model:read` | read:AiModel (most routes; per-handler overrides) | AUTH-NOTE |
+| [`AiModelDiscoveryController`](../../apps/api/src/modules/ai-model/ai-model-discovery.controller.ts) | `/admin/ai-models` | 2 | ADMIN | forbidden | `svc:admin:ai-model:manage` | manage:all |  |
+| [`AiModelRegistrationController`](../../apps/api/src/modules/ai-model/ai-model-registration.controller.ts) | `/admin/ai-models` | 3 | ADMIN | forbidden | `svc:admin:ai-model:manage` | manage:all | AUTH-NOTE |
+| [`AiServiceAdminController`](../../apps/api/src/modules/ai-service-admin/ai-service-admin.controller.ts) | `/admin/ai-services` | 10 | ADMIN | forbidden | `svc:admin:ai-service:manage` | manage:all |  |
+| [`TenantAllowedOriginController`](../../apps/api/src/modules/tenant-allowed-origin/tenant-allowed-origin.controller.ts) | `/admin/allowed-origins` | 6 | ADMIN | forbidden | `svc:admin:allowed-origin:manage` | manage:TenantAllowedOrigin | 1 If-Match, AUTH-NOTE |
+| [`ApiKeyController`](../../apps/api/src/modules/api-key/api-key.controller.ts) | `/admin/api-keys` | 9 | ADMIN | forbidden | `svc:admin:apikey:read`, `svc:admin:apikey:write` | read:ApiKey (most routes; per-handler overrides) | AUTH-NOTE |
+| [`AdminTranscriptionJobController`](../../apps/api/src/modules/streaming/admin-transcription-job.controller.ts) | `/admin/audio/transcription-jobs` | 4 | ADMIN | forbidden | `svc:admin:transcription-job:read` | read:TranscriptionJob |  |
+| [`AuditLogController`](../../apps/api/src/modules/audit-log/audit-log.controller.ts) | `/admin/audit-logs` | 6 | ADMIN | forbidden | `svc:admin:audit:read` | read:AuditLog |  |
+| [`BillingAdminController`](../../apps/api/src/modules/billing/billing-admin.controller.ts) | `/admin/billing/invoices` | 7 | ADMIN | forbidden | `svc:admin:billing:manage` | manage:BillingInvoice | 2 If-Match, AUTH-NOTE |
+| [`RateCardAdminController`](../../apps/api/src/modules/billing/rate-card-admin.controller.ts) | `/admin/billing/rate-card` | 3 | ADMIN | forbidden | `svc:admin:billing:manage` | manage:AiPriceBook | 1 If-Match, AUTH-NOTE |
+| [`ChangelogAdminController`](../../apps/api/src/modules/changelog/changelog-admin.controller.ts) | `/admin/changelog` | 4 | ADMIN | forbidden | `svc:admin:changelog:manage` | manage:ChangelogEntry | 2 If-Match, AUTH-NOTE |
+| [`ComposedPromptAdminController`](../../apps/api/src/modules/prompt-inspector/composed-prompt-admin.controller.ts) | `/admin/composed-prompts` | 2 | ADMIN | forbidden | `svc:admin:consultation-admin:manage` | read:Consultation | AUTH-NOTE |
+| [`ConsentGrantController`](../../apps/api/src/modules/consent/consent.controller.ts) | `/admin/consent-grants` | 3 | ADMIN | forbidden | forbidden | manage:ConsentGrant (most routes; per-handler overrides) | 1 If-Match, AUTH-NOTE |
+| [`ConsultationContextSchemaAdminController`](../../apps/api/src/modules/consultation-context-schema/consultation-context-schema.controller.ts) | `/admin/consultation-context-schemas` | 9 | ADMIN | forbidden | `svc:admin:consultation-context-schema:manage` | manage:ConsultationContextSchema | 1 If-Match |
+| [`AdminConsultationController`](../../apps/api/src/modules/consultation/admin-consultation.controller.ts) | `/admin/consultations` | 3 | ADMIN | forbidden | `svc:admin:consultation-admin:manage` | manage:Consultation |  |
+| [`PromptPreviewController`](../../apps/api/src/modules/prompt-inspector/prompt-preview.controller.ts) | `/admin/consultations` | 1 | ADMIN | forbidden | `svc:admin:consultation-admin:manage` | read:Consultation | AUTH-NOTE |
+| [`AdminConsultationHistoryController`](../../apps/api/src/modules/consultation-history/admin-consultation-history.controller.ts) | `/admin/consultations` | 12 | ADMIN | forbidden | `svc:admin:consultation-admin:manage` | read:Consultation | AUTH-NOTE |
+| [`AdminGuardrailEvaluationController`](../../apps/api/src/modules/guardrail-notice/admin-guardrail-evaluation.controller.ts) | `/admin/consultations` | 3 | ADMIN | forbidden | `svc:admin:consultation-admin:manage` | read:Consultation | AUTH-NOTE |
+| [`ConsultationTelemetryController`](../../apps/api/src/modules/consultation/consultation-telemetry.controller.ts) | `/admin/consultations` | 1 | ADMIN | forbidden | `svc:admin:consultation-admin:manage` | manage:Consultation |  |
+| [`AdminConsultationLiveController`](../../apps/api/src/modules/consultation/admin-consultation-live.controller.ts) | `/admin/consultations` | 3 | ADMIN | forbidden | forbidden | read:Consultation | 2 SSE, AUTH-NOTE |
+| [`DepartmentController`](../../apps/api/src/modules/department/department.controller.ts) | `/admin/departments` | 11 | ADMIN | forbidden | `svc:admin:department:manage` | manage:Department (most routes; per-handler overrides) | 3 If-Match, AUTH-NOTE |
+| [`DnaWritingStyleAdminController`](../../apps/api/src/modules/dna-writing-style/dna-writing-style-admin.controller.ts) | `/admin/dna-writing-styles` | 9 | ADMIN | forbidden | `svc:admin:dna-writing-style:manage` | manage:DnaWritingStyleReport | 1 SSE, 1 If-Match |
+| [`DnaWritingStyleMemoryAdminController`](../../apps/api/src/modules/dna-writing-style/dna-writing-style-memory-admin.controller.ts) | `/admin/dna-writing-styles` | 6 | ADMIN | forbidden | `svc:admin:dna-writing-style:manage` | read:DnaWritingStyleReport (most routes; per-handler overrides) |  |
+| [`DnaHouseStyleController`](../../apps/api/src/modules/dna-writing-style/house-style.controller.ts) | `/admin/dna-writing-styles/house-styles` | 6 | ADMIN | forbidden | `svc:admin:dna-writing-style:manage` | manage:DnaHouseStyle | 3 If-Match, AUTH-NOTE |
+| [`AdminDocumentTemplateAssignmentController`](../../apps/api/src/modules/document-template-assignment/admin-document-template-assignment.controller.ts) | `/admin/document-template-assignments` | 6 | ADMIN | forbidden | `svc:admin:document-template:manage` | manage:DocumentTemplateAssignment | 2 If-Match |
+| [`DocumentTemplateAdminController`](../../apps/api/src/modules/document-template/document-template.controller.ts) | `/admin/document-templates` | 10 | ADMIN | forbidden | `svc:admin:document-template:manage` | manage:DocumentTemplate | 1 If-Match |
+| [`EntitlementsAdminController`](../../apps/api/src/modules/entitlements/entitlements-admin.controller.ts) | `/admin/entitlements` | 10 | ADMIN | forbidden | `svc:admin:entitlement:manage` | manage:all | 2 If-Match |
+| [`AdminFeedbackRollupController`](../../apps/api/src/modules/consultation/admin-feedback-rollup.controller.ts) | `/admin/feedback` | 1 | ADMIN | forbidden | `svc:admin:consultation-admin:manage` | read:Consultation |  |
+| [`GuardrailPolicyController`](../../apps/api/src/modules/guardrail-policy/guardrail-policy.controller.ts) | `/admin/guardrail` | 13 | ADMIN | forbidden | `svc:admin:guardrail:manage` | update:AiModel (most routes; per-handler overrides) | 2 If-Match, AUTH-NOTE |
+| [`GuardrailRuleTestController`](../../apps/api/src/modules/guardrail-tenant-policy/guardrail-rule-test.controller.ts) | `/admin/guardrail` | 1 | ADMIN | forbidden | forbidden | read:TenantGuardrailPolicy | AUTH-NOTE |
+| [`GuardrailAvailabilityController`](../../apps/api/src/modules/guardrail-availability/guardrail-availability.controller.ts) | `/admin/guardrail/availability` | 4 | ADMIN | forbidden | forbidden | read:Tenant (most routes; per-handler overrides) | 1 If-Match, AUTH-NOTE |
+| [`GuardrailMetricsController`](../../apps/api/src/modules/guardrail-policy/guardrail-metrics.controller.ts) | `/admin/guardrail/metrics` | 5 | ADMIN | forbidden | `svc:admin:guardrail:manage` | read:AiModel | AUTH-NOTE |
+| [`GuardrailModelSelectionController`](../../apps/api/src/modules/guardrail-policy/guardrail-model-selection.controller.ts) | `/admin/guardrail/model-selection` | 4 | ADMIN | forbidden | `svc:admin:guardrail:manage` | read:AiModel (most routes; per-handler overrides) | AUTH-NOTE |
+| [`GuardrailTenantPolicyController`](../../apps/api/src/modules/guardrail-tenant-policy/guardrail-tenant-policy.controller.ts) | `/admin/guardrail/policy` | 2 | ADMIN | forbidden | forbidden | read:TenantGuardrailPolicy (most routes; per-handler overrides) | 1 If-Match, AUTH-NOTE |
+| [`HarnessAdminController`](../../apps/api/src/modules/harness-admin/harness-admin.controller.ts) | `/admin/harness` | 29 | ADMIN | forbidden | `svc:admin:harness:manage` | manage:HarnessPolicy (most routes; per-handler overrides) | 2 If-Match |
+| [`AdminHealthServicesController`](../../apps/api/src/modules/health/admin-health-services.controller.ts) | `/admin/health/services` | 2 | ADMIN | forbidden | forbidden | manage:all + read:TenantTelemetry |  |
+| [`InferenceActivityController`](../../apps/api/src/modules/ai-inference-activity/ai-inference-activity.controller.ts) | `/admin/inference-activity` | 4 | ADMIN | forbidden | `svc:admin:agent-trajectory:read` | read:AgentTrajectory |  |
+| [`AiInferenceAttemptController`](../../apps/api/src/modules/ai-inference-attempt/ai-inference-attempt.controller.ts) | `/admin/inference-attempts` | 1 | ADMIN | forbidden | `svc:admin:agent-trajectory:read` | read:AgentTrajectory |  |
+| [`InferenceEngineRegistryController`](../../apps/api/src/modules/inference-engines/inference-engine-registry.controller.ts) | `/admin/inference-engines` | 5 | ADMIN | forbidden | `svc:admin:ai-model:manage` | read:AiModel | 1 If-Match, AUTH-NOTE |
+| [`InferenceEnginesController`](../../apps/api/src/modules/inference-engines/inference-engines.controller.ts) | `/admin/inference-engines/lm-studio` | 2 | ADMIN | forbidden | `svc:admin:ai-model:manage` | manage:AiModel | AUTH-NOTE |
+| [`InferenceRequestController`](../../apps/api/src/modules/ai-inference-activity/ai-inference-activity.controller.ts) | `/admin/inference-requests` | 2 | ADMIN | forbidden | `svc:admin:agent-trajectory:read` | read:AgentTrajectory |  |
+| [`KnowledgeController`](../../apps/api/src/modules/knowledge/knowledge.controller.ts) | `/admin/knowledge/documents` | 5 | ADMIN | forbidden | `svc:admin:knowledge:manage` | manage:KnowledgeDocument (most routes; per-handler overrides) |  |
+| [`McpAdminController`](../../apps/api/src/modules/mcp-admin/mcp-admin.controller.ts) | `/admin/mcp-servers` | 5 | ADMIN | forbidden | `svc:admin:mcp-server:manage` | manage:McpServer (most routes; per-handler overrides) | 2 If-Match, AUTH-NOTE |
+| [`ModelResidencyController`](../../apps/api/src/modules/model-residency/model-residency.controller.ts) | `/admin/model-residency` | 14 | ADMIN | forbidden | `svc:admin:model-residency:manage` | manage:ModelResidencyPolicy | 1 If-Match, AUTH-NOTE |
+| [`ModelResidencyOverviewController`](../../apps/api/src/modules/model-residency/model-residency-overview.controller.ts) | `/admin/model-residency` | 2 | ADMIN | forbidden | `svc:admin:model-residency:manage` | manage:ModelResidencyPolicy | AUTH-NOTE |
+| [`ModelResidencyHistoryController`](../../apps/api/src/modules/model-residency/model-residency-history.controller.ts) | `/admin/model-residency` | 1 | ADMIN | forbidden | `svc:admin:model-residency:manage` | manage:ModelResidencyPolicy | AUTH-NOTE |
+| [`VllmResidencyController`](../../apps/api/src/modules/model-residency/vllm-residency.controller.ts) | `/admin/model-residency/vllm` | 10 | ADMIN | forbidden | `svc:admin:model-residency:manage` | manage:ModelResidencyPolicy | AUTH-NOTE |
+| [`MonitoringController`](../../apps/api/src/modules/monitoring/monitoring.controller.ts) | `/admin/monitoring` | 4 | ADMIN | forbidden | forbidden | manage:all + read:TenantTelemetry |  |
+| [`NlpTaskInstructionsAdminController`](../../apps/api/src/modules/nlp-task-instructions/nlp-task-instructions-admin.controller.ts) | `/admin/nlp-task-instructions` | 2 | ADMIN | forbidden | `svc:admin:nlp-task-instructions:manage` | read:TenantNlpTaskInstructions (most routes; per-handler overrides) | 1 If-Match |
+| [`NotificationController`](../../apps/api/src/modules/notification/notification.controller.ts) | `/admin/notifications` | 4 | ADMIN | forbidden | `svc:admin:notification:manage` | manage:Notification |  |
+| [`PlatformMetricsController`](../../apps/api/src/modules/platform-metrics/platform-metrics.controller.ts) | `/admin/platform` | 3 | ADMIN | forbidden | `svc:admin:platform-metrics:read` | manage:PlatformMetrics |  |
+| [`PromptManagementController`](../../apps/api/src/modules/prompt-management/prompt-management.controller.ts) | `/admin/prompt-templates` | 18 | ADMIN | forbidden | `svc:admin:prompt-template:manage` | manage:PromptTemplate (most routes; per-handler overrides) | 3 If-Match, AUTH-NOTE |
+| [`ProviderConnectionController`](../../apps/api/src/modules/ai-provider-connection/ai-provider-connection.controller.ts) | `/admin/providers` | 9 | ADMIN | forbidden | `svc:admin:ai-provider:manage` | manage:GlobalSetting (most routes; per-handler overrides) | 1 If-Match, AUTH-NOTE |
+| [`ProviderGovernanceController`](../../apps/api/src/modules/ai-provider-governance/ai-provider-governance.controller.ts) | `/admin/providers` | 3 | ADMIN | forbidden | `svc:admin:ai-provider:manage` | manage:GlobalSetting (most routes; per-handler overrides) | AUTH-NOTE |
+| [`PrismaStudioController`](../../apps/api/src/modules/pstudio/pstudio.controller.ts) | `/admin/pstudio` | 2 | ADMIN | forbidden | — | manage:PrismaStudio | dev-only, not in manifest |
+| [`PrismaStudioStatusController`](../../apps/api/src/modules/pstudio/pstudio-status.controller.ts) | `/admin/pstudio/status` | 1 | ADMIN | forbidden | `svc:admin:pstudio:manage` | manage:PrismaStudio |  |
+| [`QueueAdminController`](../../apps/api/src/modules/queue-admin/queue-admin.controller.ts) | `/admin/queues` | 12 | ADMIN | forbidden | `svc:admin:queue:manage` | manage:all |  |
+| [`RateLimitAdminController`](../../apps/api/src/modules/admin-rate-limit/rate-limit-admin.controller.ts) | `/admin/rate-limit` | 13 | ADMIN | forbidden | `svc:admin:rate-limit:manage` | manage:all | 1 If-Match |
+| [`PoliciesController`](../../apps/api/src/modules/rbac/policies.controller.ts) | `/admin/rbac/policies` | 7 | ADMIN | forbidden | `svc:admin:rbac-policy:write` | manage:Policy (most routes; per-handler overrides) |  |
+| [`RolesController`](../../apps/api/src/modules/rbac/roles.controller.ts) | `/admin/rbac/roles` | 10 | ADMIN | forbidden | `svc:admin:role:read`, `svc:admin:role:write` | read:Role + manage:Role (most routes; per-handler overrides) | AUTH-NOTE |
+| [`ResourceSubscriptionController`](../../apps/api/src/modules/resource-subscription/resource-subscription.controller.ts) | `/admin/resource-subscriptions` | 6 | ADMIN | forbidden | `svc:admin:resource-subscription:manage` | manage:ResourceSubscription |  |
+| [`AiRoutingPolicyAdminController`](../../apps/api/src/modules/ai-routing-policy/ai-routing-policy-admin.controller.ts) | `/admin/routing-policies` | 16 | ADMIN | forbidden | forbidden | manage:GlobalSetting (most routes; per-handler overrides) | 4 If-Match, AUTH-NOTE |
+| [`SchedulerAdminController`](../../apps/api/src/modules/queue-admin/scheduler-admin.controller.ts) | `/admin/schedulers` | 5 | ADMIN | forbidden | `svc:admin:scheduler:manage` | manage:all |  |
+| [`SecurityPolicyController`](../../apps/api/src/modules/security-policy/security-policy.controller.ts) | `/admin/security` | 2 | ADMIN | forbidden | `svc:admin:settings:manage` | read:GlobalSetting (most routes; per-handler overrides) | AUTH-NOTE |
+| [`ServiceAccountController`](../../apps/api/src/modules/service-account/service-account.controller.ts) | `/admin/service-accounts` | 7 | ADMIN | forbidden | forbidden | manage:ServiceAccount (most routes; per-handler overrides) | 1 If-Match, AUTH-NOTE |
+| [`ServiceReleaseAdminController`](../../apps/api/src/modules/service-release/service-release-admin.controller.ts) | `/admin/service-releases` | 3 | ADMIN | forbidden | `svc:admin:service-release:manage` | manage:all + read:TenantTelemetry |  |
+| [`GlobalSettingController`](../../apps/api/src/modules/global-setting/global-setting.controller.ts) | `/admin/settings` | 8 | ADMIN | forbidden | `svc:admin:settings:manage` | read:GlobalSetting (most routes; per-handler overrides) | 2 If-Match |
+| [`SettingsActionConfirmationsController`](../../apps/api/src/modules/settings-catalog/settings-action-confirmations.controller.ts) | `/admin/settings` | 3 | ADMIN | forbidden | `svc:admin:settings:manage` | read:GlobalSetting (most routes; per-handler overrides) | AUTH-NOTE |
+| [`SettingsCatalogController`](../../apps/api/src/modules/settings-catalog/settings-catalog.controller.ts) | `/admin/settings` | 2 | ADMIN | forbidden | `svc:admin:settings:manage` | read:GlobalSetting |  |
+| [`SettingsFeaturesController`](../../apps/api/src/modules/settings-catalog/settings-features.controller.ts) | `/admin/settings` | 3 | ADMIN | forbidden | `svc:admin:settings:manage` | read:GlobalSetting (most routes; per-handler overrides) | AUTH-NOTE |
+| [`SettingsNoteParallelController`](../../apps/api/src/modules/settings-catalog/settings-note-parallel.controller.ts) | `/admin/settings` | 1 | ADMIN | forbidden | `svc:admin:settings:manage` | read:GlobalSetting | AUTH-NOTE |
+| [`SettingsRegistryWriteController`](../../apps/api/src/modules/settings-catalog/settings-registry-write.controller.ts) | `/admin/settings` | 3 | ADMIN | forbidden | `svc:admin:settings:manage` | manage:GlobalSetting (most routes; per-handler overrides) |  |
+| [`SettingsSummaryTriggerController`](../../apps/api/src/modules/settings-catalog/settings-summary-trigger.controller.ts) | `/admin/settings` | 3 | ADMIN | forbidden | `svc:admin:settings:manage` | manage:GlobalSetting + manage:Agent + manage:WorkflowDefinition (most routes; per-handler overrides) |  |
+| [`TenantCheckpointPlatformController`](../../apps/api/src/modules/tenant-checkpoint/tenant-checkpoint-platform.controller.ts) | `/admin/tenant-checkpoints` | 7 | ADMIN | forbidden | forbidden | manage:Tenant |  |
+| [`TenantFrontendConfigAdminController`](../../apps/api/src/modules/tenant-frontend-config/tenant-frontend-config-admin.controller.ts) | `/admin/tenant-frontend-config` | 2 | ADMIN | forbidden | `svc:admin:tenant-frontend-config:manage` | manage:Tenant + update:Tenant |  |
+| [`TenantIdpConfigAdminController`](../../apps/api/src/modules/tenant-idp-config/tenant-idp-config-admin.controller.ts) | `/admin/tenant-idp-config` | 8 | ADMIN | forbidden | `svc:admin:tenant-idp-config:manage` | manage:TenantIdentityProvider (most routes; per-handler overrides) | 2 If-Match |
+| [`TenantController`](../../apps/api/src/modules/tenant/tenant.controller.ts) | `/admin/tenants` | 15 | ADMIN | forbidden | `svc:admin:tenant:read`, `svc:admin:tenant:write` | manage:Tenant + update:Tenant + read:AdminTenantDirectory (most routes; per-handler overrides) | 2 If-Match, AUTH-NOTE |
+| [`TenantReferenceSetController`](../../apps/api/src/modules/tenant/tenant-reference-set.controller.ts) | `/admin/tenants` | 1 | ADMIN | forbidden | `svc:admin:tenant:write` | manage:Tenant |  |
+| [`TenantProvisionController`](../../apps/api/src/modules/tenant/tenant-provision.controller.ts) | `/admin/tenants` | 1 | ADMIN | forbidden | `svc:admin:tenant:write` | manage:Tenant |  |
+| [`TenantCheckpointController`](../../apps/api/src/modules/tenant-checkpoint/tenant-checkpoint.controller.ts) | `/admin/tenants/:tenantId/checkpoints` | 12 | ADMIN | forbidden | forbidden | read:TenantCheckpoint (most routes; per-handler overrides) | AUTH-NOTE |
+| [`ProviderSpendCapAdminController`](../../apps/api/src/modules/provider-spend-cap/provider-spend-cap-admin.controller.ts) | `/admin/tenants/:tenantId/spend-caps` | 5 | ADMIN | forbidden | `svc:admin:entitlement:manage` | manage:ProviderSpendCap (most routes; per-handler overrides) | 1 If-Match, AUTH-NOTE |
+| [`TenantBucketController`](../../apps/api/src/modules/tenant-bucket/tenant-bucket.controller.ts) | `/admin/tenants/storage/buckets` | 13 | ADMIN | forbidden | `svc:admin:tenant-storage:manage` | read:Storage (most routes; per-handler overrides) |  |
+| [`TenantStorageConfigAdminController`](../../apps/api/src/modules/tenant-storage-config/tenant-storage-config-admin.controller.ts) | `/admin/tenants/storage/config` | 6 | ADMIN | forbidden | `svc:admin:tenant-storage:manage` | read:Storage (most routes; per-handler overrides) | 1 If-Match, AUTH-NOTE |
+| [`StorageAccessKeyController`](../../apps/api/src/modules/storage-access-key/storage-access-key.controller.ts) | `/admin/tenants/storage/keys` | 3 | ADMIN | forbidden | `svc:admin:storage-key:manage` | read:Storage (most routes; per-handler overrides) |  |
+| [`TextGenerationAdminController`](../../apps/api/src/modules/streaming/text-generation-admin.controller.ts) | `/admin/text-generations` | 2 | ADMIN | forbidden | forbidden | manage:all | AUTH-NOTE |
+| [`AdminUsageController`](../../apps/api/src/modules/admin-usage/admin-usage.controller.ts) | `/admin/usage` | 6 | ADMIN | forbidden | `svc:admin:usage:manage` | manage:UsageAnalytics |  |
+| [`UserController`](../../apps/api/src/modules/user/user.controller.ts) | `/admin/users` | 21 | ADMIN | forbidden | `svc:admin:user:read`, `svc:admin:user:write` | manage:User (most routes; per-handler overrides) |  |
+| [`UserDepartmentsController`](../../apps/api/src/modules/user/controllers/user-departments.controller.ts) | `/admin/users` | 4 | ADMIN | forbidden | `svc:admin:user:write` | manage:User | 1 If-Match |
+| [`AdminImpersonationController`](../../apps/api/src/modules/auth/admin-impersonation.controller.ts) | `/admin/users` | 1 | ADMIN | forbidden | forbidden | manage:all |  |
+| [`WebhookController`](../../apps/api/src/modules/webhook/webhook.controller.ts) | `/admin/webhooks` | 7 | ADMIN | forbidden | `svc:webhook:event:read`, `svc:webhook:event:write` | manage:Webhook (most routes; per-handler overrides) | 2 If-Match |
+| [`WorkflowAssignmentController`](../../apps/api/src/modules/workflow-assignment/workflow-assignment.controller.ts) | `/admin/workflow-assignments` | 6 | ADMIN | forbidden | `svc:admin:workflow-definition:manage` | manage:WorkflowAssignment | 3 If-Match, AUTH-NOTE |
+| [`WorkflowDefinitionController`](../../apps/api/src/modules/workflow-definition/workflow-definition.controller.ts) | `/admin/workflow-definitions` | 22 | ADMIN | forbidden | `svc:admin:workflow-definition:manage` | manage:WorkflowDefinition | 2 If-Match, AUTH-NOTE |
+| [`WorkflowSandboxRunController`](../../apps/api/src/modules/workflow-sandbox-run/workflow-sandbox-run.controller.ts) | `/admin/workflow-definitions/:definitionId/sandbox-runs` | 4 | ADMIN | forbidden | `svc:admin:workflow-definition:manage` | read:WorkflowRun (most routes; per-handler overrides) |  |
+| [`WorkflowInvariantRuleController`](../../apps/api/src/modules/workflow-invariant-rule/workflow-invariant-rule.controller.ts) | `/admin/workflow-invariant-rules` | 5 | ADMIN | forbidden | forbidden | manage:WorkflowInvariantRule | 1 If-Match, AUTH-NOTE |
+| [`WorkflowNodeController`](../../apps/api/src/modules/workflow-node/workflow-node.controller.ts) | `/admin/workflow-nodes` | 1 | ADMIN | forbidden | `svc:admin:workflow-node:read` | read:WorkflowDefinition |  |
+| [`WorkflowRunController`](../../apps/api/src/modules/workflow-run/workflow-run.controller.ts) | `/admin/workflow-runs` | 5 | ADMIN | forbidden | `svc:admin:workflow-run:read` | read:WorkflowRun (most routes; per-handler overrides) | AUTH-NOTE |
+| [`WorkflowRunTraceController`](../../apps/api/src/modules/workflows/workflow-run-trace.controller.ts) | `/admin/workflow-runs` | 1 | ADMIN | forbidden | forbidden | read:WorkflowRun | AUTH-NOTE |
+| [`WorkflowTestFixtureController`](../../apps/api/src/modules/workflow-test-fixture/workflow-test-fixture.controller.ts) | `/admin/workflow-test-fixtures` | 5 | ADMIN | forbidden | `svc:admin:workflow-test-fixture:manage` | manage:WorkflowTestFixture | 1 If-Match |
+| [`AgentController`](../../apps/api/src/modules/agent/agent.controller.ts) | `/agents` | 11 | BUSINESS | `agent:definition:read`, `agent:invocation:write` | `svc:agent:definition:read`, `svc:agent:invocation:write` | any authenticated |  |
+| [`TranscriptionJobController`](../../apps/api/src/modules/streaming/transcription-job.controller.ts) | `/audio/transcription-jobs` | 19 | BUSINESS | `stt:transcription:write` | `svc:stt:transcription:write` | any authenticated | 1 SSE, AUTH-NOTE |
+| [`ForgotPasswordController`](../../apps/api/src/modules/user/controllers/forgot-password.controller.ts) | `/auth` | 1 | PUBLIC | public | — | `@Public()` |  |
+| [`AuthController`](../../apps/api/src/modules/auth/auth.controller.ts) | `/auth` | 8 | BUSINESS | forbidden | — | any authenticated; some `@Public()` |  |
+| [`RegisterController`](../../apps/api/src/modules/auth/register.controller.ts) | `/auth` | 2 | PUBLIC | public | — | `@Public()` |  |
+| [`ServiceAccountTokenController`](../../apps/api/src/modules/service-account/service-account-token.controller.ts) | `/auth` | 1 | PUBLIC | public | — | `@Public()` |  |
+| [`AuthSsoController`](../../apps/api/src/modules/auth/auth-sso.controller.ts) | `/auth/sso` | 5 | PUBLIC | public | — | `@Public()` |  |
+| [`ChangelogController`](../../apps/api/src/modules/changelog/changelog.controller.ts) | `/changelog` | 3 | BUSINESS | `platform:changelog:read` | — | any authenticated |  |
+| [`ConsultationController`](../../apps/api/src/modules/consultation/consultation.controller.ts) | `/consultations` | 65 | BUSINESS | `consultation:report:read`, `consultation:report:write`, `consultation:session:read`, `consultation:session:write` | `svc:consultation:report:read`, `svc:consultation:report:write`, `svc:consultation:session:read`, `svc:consultation:session:write` | any authenticated (most routes; per-handler overrides) | 6 SSE, 9 If-Match, AUTH-NOTE |
+| [`ConsultationAttachmentController`](../../apps/api/src/modules/consultation/consultation-attachment.controller.ts) | `/consultations` | 5 | BUSINESS | `consultation:session:write` | `svc:consultation:session:read`, `svc:consultation:session:write` | any authenticated | AUTH-NOTE |
+| [`ConsultationHistoryController`](../../apps/api/src/modules/consultation-history/consultation-history.controller.ts) | `/consultations` | 4 | BUSINESS | `consultation:report:read`, `consultation:session:read` | `svc:consultation:report:read`, `svc:consultation:session:read` | any authenticated |  |
+| [`ConsultationLifecycleEventsController`](../../apps/api/src/modules/consultation/consultation-lifecycle-events.controller.ts) | `/consultations` | 1 | BUSINESS | `consultation:session:write` | `svc:consultation:session:write` | any authenticated | 1 SSE |
+| [`ConsultationFeedbackController`](../../apps/api/src/modules/consultation/consultation-feedback.controller.ts) | `/consultations` | 3 | BUSINESS | `consultation:session:write` | `svc:consultation:session:read`, `svc:consultation:session:write` | any authenticated |  |
+| [`GuardrailNoticeController`](../../apps/api/src/modules/guardrail-notice/guardrail-notice.controller.ts) | `/consultations` | 3 | BUSINESS | `consultation:session:read`, `consultation:session:write` | `svc:consultation:session:read`, `svc:consultation:session:write` | any authenticated | 2 If-Match, AUTH-NOTE |
+| [`ConsultationWorkflowRunsController`](../../apps/api/src/modules/workflows/consultation-workflow-runs.controller.ts) | `/consultations/:consultationId/workflows` | 2 | BUSINESS | `workflows:execute` | `svc:workflows:execute` | execute:ConsultationWorkflow |  |
+| [`ConsultationJobController`](../../apps/api/src/modules/consultation/consultation-job.controller.ts) | `/consultations/jobs` | 3 | BUSINESS | `consultation:session:read` | `svc:consultation:report:read`, `svc:consultation:session:write` | any authenticated | 1 SSE |
+| [`DnaWritingStyleController`](../../apps/api/src/modules/dna-writing-style/dna-writing-style.controller.ts) | `/dna-writing-styles` | 14 | BUSINESS | forbidden | — | any authenticated | 1 SSE, 3 If-Match, AUTH-NOTE |
+| [`DnaWritingStyleIngestController`](../../apps/api/src/modules/dna-writing-style/dna-writing-style-ingest.controller.ts) | `/dna-writing-styles/ingest` | 2 | BUSINESS | `dna-writing-style:ingest` | `svc:dna-writing-style:ingest` | any authenticated | AUTH-NOTE |
+| [`ApiHealthController`](../../apps/api/src/modules/health/health.controller.ts) | `/health` | 4 | PUBLIC | public | — | `@Public()` |  |
+| [`WorkflowHooksController`](../../apps/api/src/modules/workflows/workflow-hooks.controller.ts) | `/hooks/workflows` | 1 | PUBLIC | public | — | `@Public()` |  |
+| [`ModelRegistryInternalController`](../../apps/api/src/modules/internal/model-registry-internal.controller.ts) | `/internal` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`AgentVersionInternalController`](../../apps/api/src/modules/internal/agent-version-internal.controller.ts) | `/internal/agents` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`AgentInternalController`](../../apps/api/src/modules/internal/agent-internal.controller.ts) | `/internal/agents` | 2 | MACHINE | public | — | `@Public()` |  |
+| [`PlatformAlertInternalController`](../../apps/api/src/modules/platform-alert/platform-alert-internal.controller.ts) | `/internal/alerts` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`ComposedPromptInternalController`](../../apps/api/src/modules/internal/composed-prompt-internal.controller.ts) | `/internal/composed-prompts` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`ConsentInternalController`](../../apps/api/src/modules/consultation/consent-internal.controller.ts) | `/internal/consent` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`HarnessNotePlanController`](../../apps/api/src/modules/consultation/harness-internal.controller.ts) | `/internal/consultations` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`ConsultationReadInternalController`](../../apps/api/src/modules/consultation/consultation-read-internal.controller.ts) | `/internal/consultations` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`EffectiveConfigController`](../../apps/api/src/modules/internal/effective-config.controller.ts) | `/internal/effective-config` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`GovernedPromptInternalController`](../../apps/api/src/modules/governed-prompt/governed-prompt-internal.controller.ts) | `/internal/governed-prompts` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`GuardrailEvaluationInternalController`](../../apps/api/src/modules/guardrail-evaluation-internal/guardrail-evaluation-internal.controller.ts) | `/internal/guardrail/evaluations` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`HarnessInternalController`](../../apps/api/src/modules/consultation/harness-internal.controller.ts) | `/internal/harness` | 28 | MACHINE | public | — | `@Public()` |  |
+| [`HarnessTtsInternalController`](../../apps/api/src/modules/speech/harness-tts-internal.controller.ts) | `/internal/harness/tts` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`InferenceAttemptInternalController`](../../apps/api/src/modules/internal/inference-attempt-internal.controller.ts) | `/internal/inference-attempts` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`ModelServingInternalController`](../../apps/api/src/modules/internal/model-serving-internal.controller.ts) | `/internal/models` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`ServiceReleaseInternalController`](../../apps/api/src/modules/service-release/service-release-internal.controller.ts) | `/internal/service-releases` | 2 | MACHINE | public | — | `@Public()` |  |
+| [`SttInternalController`](../../apps/api/src/modules/internal/stt-internal.controller.ts) | `/internal/stt` | 13 | MACHINE | `internal:stt:worker` | — | any authenticated | AUTH-NOTE |
+| [`SttSessionTranscriptInternalController`](../../apps/api/src/modules/internal/stt-session-transcript-internal.controller.ts) | `/internal/stt/sessions` | 1 | MACHINE | public | — | `@Public()` |  |
+| [`MediaController`](../../apps/api/src/modules/media/media.controller.ts) | `/media` | 2 | BUSINESS | `media:write` | `svc:media:write` | create:Media (most routes; per-handler overrides) |  |
+| `PrometheusController` | `/metrics` | 1 | PUBLIC | public | — | `@Public()` |  |
+| [`NotificationInboxController`](../../apps/api/src/modules/notification/notification-inbox.controller.ts) | `/notifications` | 6 | BUSINESS | `notification:inbox:read`, `notification:inbox:write` | `svc:notification:inbox:read`, `svc:notification:inbox:write` | read:Notification (most routes; per-handler overrides) | 2 SSE, AUTH-NOTE |
+| [`PromptTemplateController`](../../apps/api/src/modules/prompt-management/prompt-template.controller.ts) | `/prompt-templates` | 5 | BUSINESS | `prompt:template:read` | — | read:PromptTemplate | 1 If-Match, AUTH-NOTE |
+| [`SafetyCheckController`](../../apps/api/src/modules/ai-inference/safety-check.controller.ts) | `/safety-checks` | 1 | BUSINESS | `ai:inference:write` | — | any authenticated |  |
+| [`SpeechProxyController`](../../apps/api/src/modules/speech/speech-proxy.controller.ts) | `/speech` | 2 | BUSINESS | `tts:speech:write` | — | any authenticated |  |
+| [`StorageController`](../../apps/api/src/modules/storage/storage.controller.ts) | `/storage` | 10 | BUSINESS | `media:file:write` | — | read:Storage (most routes; per-handler overrides) |  |
+| [`TelemetryController`](../../apps/api/src/modules/telemetry/telemetry.controller.ts) | `/telemetry` | 2 | BUSINESS | `telemetry:write` | `svc:telemetry:write` | any authenticated |  |
+| [`MyTenantController`](../../apps/api/src/modules/tenant/my-tenant.controller.ts) | `/tenants/me` | 3 | BUSINESS | `tenant:profile:read`, `tenant:profile:write` | — | any authenticated (most routes; per-handler overrides) | 1 If-Match |
+| [`MyUsageController`](../../apps/api/src/modules/admin-usage/my-usage.controller.ts) | `/tenants/me` | 4 | BUSINESS | `tenant:account:read` | — | read:Tenant |  |
+| [`MyEntitlementsController`](../../apps/api/src/modules/entitlements/my-entitlements.controller.ts) | `/tenants/me` | 1 | BUSINESS | `tenant:account:read` | — | read:Tenant |  |
+| [`MyBillingController`](../../apps/api/src/modules/billing/my-billing.controller.ts) | `/tenants/me` | 3 | BUSINESS | `tenant:account:read` | — | read:Tenant |  |
+| [`MySpendCapsController`](../../apps/api/src/modules/provider-spend-cap/my-spend-caps.controller.ts) | `/tenants/me` | 1 | BUSINESS | `tenant:account:read` | — | read:Tenant |  |
+| [`MyTenantContextSchemaController`](../../apps/api/src/modules/consultation-context-schema/consultation-context-schema.controller.ts) | `/tenants/me/context-schema` | 1 | BUSINESS | `tenant:context-schema:read` | `svc:tenant:context-schema:read` | any authenticated |  |
+| [`MyTenantDocumentTemplateController`](../../apps/api/src/modules/document-template/document-template.controller.ts) | `/tenants/me/document-template` | 1 | BUSINESS | `tenant:document-template:read` | `svc:tenant:document-template:read` | any authenticated |  |
+| [`MyTenantDocumentTemplatesController`](../../apps/api/src/modules/document-template/document-template.controller.ts) | `/tenants/me/document-templates` | 1 | BUSINESS | `tenant:document-template:read` | `svc:tenant:document-template:read` | any authenticated |  |
+| [`AiInferenceController`](../../apps/api/src/modules/ai-inference/ai-inference.controller.ts) | `/text-analyses` | 4 | BUSINESS | `ai:inference:write` | — | any authenticated |  |
+| [`TextProxyController`](../../apps/api/src/modules/streaming/text-proxy.controller.ts) | `/text-generations` | 7 | BUSINESS | `consultation:report:write` | `svc:consultation:report:write` | any authenticated |  |
+| [`UserRolesController`](../../apps/api/src/modules/user/controllers/user-roles.controller.ts) | `/users` | 1 | BUSINESS | `user:profile:read` | — | any authenticated |  |
+| [`UserPermissionCheckController`](../../apps/api/src/modules/rbac/permission-check.controller.ts) | `/users/:id/permission-checks` | 2 | BUSINESS | `user:profile:read` | — | any authenticated |  |
+| [`UserDepartmentsMeController`](../../apps/api/src/modules/user/controllers/user-departments-me.controller.ts) | `/users/me/departments` | 1 | BUSINESS | `user:profile:read` | — | any authenticated |  |
+| [`DocumentTemplatePreferenceController`](../../apps/api/src/modules/document-template-preference/document-template-preference.controller.ts) | `/users/me/document-template-assignments` | 4 | BUSINESS | `document-template:preference:read`, `document-template:preference:write` | `svc:document-template:preference:read`, `svc:document-template:preference:write` | read:DocumentTemplate | AUTH-NOTE |
+| [`PermissionCheckController`](../../apps/api/src/modules/rbac/permission-check.controller.ts) | `/users/me/permission-checks` | 1 | BUSINESS | `user:profile:read` | — | any authenticated |  |
+| [`UserPreferencesController`](../../apps/api/src/modules/user/controllers/user-preferences.controller.ts) | `/users/me/preferences` | 2 | BUSINESS | `user:preferences:write` | — | any authenticated |  |
+| [`UserSettingsController`](../../apps/api/src/modules/user/controllers/user-settings.controller.ts) | `/users/me/settings` | 2 | BUSINESS | `user:settings:read`, `user:settings:write` | — | any authenticated |  |
+| [`PasswordResetController`](../../apps/api/src/modules/user/controllers/password-reset.controller.ts) | `/users/password-reset` | 1 | PUBLIC | public | — | `@Public()` |  |
+| [`VoiceProfileController`](../../apps/api/src/modules/voice-profile/voice-profile.controller.ts) | `/voice-profiles` | 6 | BUSINESS | forbidden | — | read:UserVoiceProfile (most routes; per-handler overrides) |  |
+| [`WorkflowsController`](../../apps/api/src/modules/workflows/workflows.controller.ts) | `/workflows` | 11 | BUSINESS | `workflow:definition:read`, `workflow:run:read`, `workflow:run:write` | `svc:workflow:definition:read`, `svc:workflow:run:read`, `svc:workflow:run:write` | read:WorkflowRun (most routes; per-handler overrides) |  |

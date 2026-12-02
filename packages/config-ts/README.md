@@ -4,6 +4,8 @@ Shared TypeScript compiler configurations for the HOPE monorepo. Every app and T
 extends one of these JSON presets from its `tsconfig.json`, keeping strictness, module resolution,
 and emit settings consistent.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
@@ -20,9 +22,9 @@ and emit settings consistent.
 
 | Preset | Consumers |
 |---|---|
-| `base.json` | root `tsconfig.json`, `packages/database`, `exceptions`, `logger`, `pipeline`, `types`, `utils`, `stt`, `room`, `vox-node`, `vox-codegen`, `vox-node-codegen`, `workflow-contract`, `json-schema-subset`, `async-contract` |
+| `base.json` | root `tsconfig.json`, `packages/database`, `apps/mcp`, `exceptions`, `pipeline`, `types`, `utils`, `stt`, `room`, `vox-node`, `vox-codegen`, `vox-node-codegen`, `workflow-contract`, `json-schema-subset`, `async-contract` |
 | `nestjs.json` | `apps/api`, `packages/applications`, `packages/domains` |
-| `react-library.json` | `packages/agentic-sdk-v2`, `config-tailwind`, `med-ner`, `noise-filter`, `ui`, `vad` |
+| `react-library.json` | `packages/agentic-sdk-v2`, `config-tailwind`, `ui` |
 | `nextjs.json` | `apps/admin-console` |
 | `vite.json` | none currently |
 

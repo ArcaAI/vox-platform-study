@@ -60,6 +60,8 @@ export interface IAiProviderConnectionEntity extends IBaseTenantEntity {
   healthStatus?: string;
   healthCheckedAt?: Date | null;
   healthDetail?: Record<string, unknown> | null;
+  // TASK-1188 C-3 — tenants this SYSTEM connection is published to; empty = every tenant.
+  limitedToTenants?: string[];
 }
 
 export class AiProviderConnectionEntity extends BaseTenantEntity {
@@ -87,6 +89,7 @@ export class AiProviderConnectionEntity extends BaseTenantEntity {
   private _healthStatus: string;
   private _healthCheckedAt?: IAiProviderConnectionEntity['healthCheckedAt'];
   private _healthDetail?: IAiProviderConnectionEntity['healthDetail'];
+  private _limitedToTenants: string[];
 
   constructor(init: IAiProviderConnectionEntity) {
     super(init);
@@ -111,6 +114,7 @@ export class AiProviderConnectionEntity extends BaseTenantEntity {
     this._healthStatus = init.healthStatus ?? 'NOT_TESTED';
     this._healthCheckedAt = init.healthCheckedAt;
     this._healthDetail = init.healthDetail;
+    this._limitedToTenants = init.limitedToTenants ?? [];
   }
 
   get service(): IAiProviderConnectionEntity['service'] {
@@ -261,6 +265,14 @@ export class AiProviderConnectionEntity extends BaseTenantEntity {
 
   set providerType(value: IAiProviderConnectionEntity['providerType']) {
     this.setProperty('providerType', value);
+  }
+
+  get limitedToTenants(): string[] {
+    return this._limitedToTenants;
+  }
+
+  set limitedToTenants(value: string[]) {
+    this.setProperty('limitedToTenants', [...new Set(value)]);
   }
 
   get healthStatus(): string {

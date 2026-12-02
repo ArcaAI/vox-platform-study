@@ -36,7 +36,8 @@ export const aiModelKeys = {
   /** TASK-1166 — the caller tenant's switched-off built-in models and providers. */
   optOuts: () => [...aiModelKeys.root, 'opt-outs'] as const,
   /** TASK-1166 — one model's availability impact for a candidate plan set (dry run). */
-  availabilityImpact: (id: string, plans: readonly string[]) => [...aiModelKeys.root, 'availability-impact', id, [...plans].sort().join(',')] as const,
+  availabilityImpact: (id: string, plans: readonly string[], tenants?: readonly string[]) =>
+    [...aiModelKeys.root, 'availability-impact', id, [...plans].sort().join(','), tenants === undefined ? '*' : [...tenants].sort().join(',')] as const,
   /** TASK-1166 — one model's last-7-days usage (inference activity summary). */
   usage7d: (model: string) => [...aiModelKeys.root, 'usage-7d', model] as const,
 };

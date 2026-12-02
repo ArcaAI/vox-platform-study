@@ -115,12 +115,15 @@ async def test_the_override_maps_to_a_vllm_asr_config() -> None:
     )
 
 
-async def test_timeout_and_unbounded_concurrency_come_from_the_entry() -> None:
+async def test_timeout_comes_from_the_entry_and_concurrency_is_never_unbounded() -> None:
+    # TASK-1184 W4 (F-15) — no declared `max_concurrent` no longer means unbounded: the
+    # process's own governed capacity bounds it (`test_task1184_vllm_bound.py`).
     entry = _entry(timeout_s=12.5)
     entry.pop("max_concurrent")
     loaded = await VllmLoader().load(_config(), provider_overrides={"vllm": entry})
 
-    assert loaded.model.max_concurrent is None
+    assert isinstance(loaded.model.max_concurrent, int)
+    assert loaded.model.max_concurrent >= 1
     assert loaded.model.timeout_s == 12.5
 
 

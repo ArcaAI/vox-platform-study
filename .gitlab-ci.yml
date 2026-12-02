@@ -22,15 +22,12 @@
 #                          promotes the digest a dev-*/staging-* pipeline
 #                          already built — see promote-prod in deploy.yml.
 #
-# Image versioning (NO `latest` tag):
-#   Tags:      <semver>, <major>.<minor>, <major>   (e.g. 1.2.3, 1.2, 1)
-#   staging:   staging-<sha8>
-#   dev:       dev-<sha8>
-#   cicd:      cicd-<sha8>
-#   feature:   <branch>-<sha8>
-#   All:       sha-<sha8>  (immutable audit trail)
-#   prod:      environment tag == the release tag itself (vX.Y.Z) — see
-#              promote.sh; never rebuilt, only re-tagged from sha-<sha8>
+# Image versioning (NO `latest` tag; TASK-1189, .gitlab/ci/lib/image-tags.sh):
+#   Every build:   sha-<sha8>   (ONE tag per build)
+#   Release build: <SVC>-x.y.z / ALL-x.y.z, plus sha-<sha8>
+#   Promote:       dev/staging pin the digest of sha-<sha8>, no new tag; prod
+#                  adds the release tag (vX.Y.Z); never rebuilt
+#   Retention:     5 newest tags per repo (GitLab policy)
 #
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -140,7 +137,6 @@ variables:
   REGISTRY: 10.10.1.110:5050
   # GITHUB_REPO_URL removed: nothing read it. The
   # github-backup job builds its remote URL from a literal in .gitlab/ci/notify.yml.
-  GITHUB_BACKUP_BRANCH: "back-up"
   # ── Deployment identity (TASK-1184) ────────────────────────────────────────
   # Defaults only. A project/group CI/CD variable of the same name overrides
   # every value below without a YAML edit (GitLab variable precedence), and an
@@ -148,7 +144,7 @@ variables:
   # docs/operations/ci-cd-variables/README.md.
   #
   # GitHub repository (host/owner/name, no scheme, no credentials) that
-  # github-backup force-pushes $GITHUB_BACKUP_BRANCH to.
+  # github-backup mirrors every branch and tag to.
   GITHUB_BACKUP_REPO: "github.com/4bits-vn/project-hope-v2.git"
   # Registry host the CLUSTER pulls from, pinned into the overlays by
   # promote.sh. It can differ from $REGISTRY, which is where CI pushes.
@@ -263,4 +259,5 @@ include:
   - local: .gitlab/ci/publish.yml
   - local: .gitlab/ci/deploy.yml
   - local: .gitlab/ci/mirror.yml
+  - local: .gitlab/ci/lab-sync.yml
   - local: .gitlab/ci/notify.yml

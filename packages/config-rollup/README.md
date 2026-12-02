@@ -4,6 +4,8 @@ Shared Rollup configuration factory for bundling TypeScript packages in the HOPE
 `createConfig()` (a full CJS bundle pipeline with TypeScript, Babel, minification, and code
 obfuscation) and `createEntriesFromDirectories()` (multi-entry discovery) from `base.js`.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |
@@ -15,7 +17,7 @@ obfuscation) and `createEntriesFromDirectories()` (multi-entry discovery) from `
 ### Status: available but dormant
 
 No workspace package currently ships a `rollup.config.*` that imports this package — the bundled
-packages (`room`, `vad`, `noise-filter`, `stt`, `agentic-sdk-v2`, `ui`) all build with tsup instead.
+packages (`room`, `stt`, `agentic-sdk-v2`, `ui`) all build with tsup instead.
 The package remains a devDependency of the repo root (alongside `rollup ^4`) and is copied in the
 `apps/api` Dockerfile for workspace installs. Treat it as available-but-dormant infrastructure, not
 dead code to delete casually — it was smoke-tested and kept installable as recently as TASK-936.
@@ -62,6 +64,10 @@ Builds an entry map from `srcDir/index.ts` plus every first-level directory cont
   `> crypto-browserify > browserify-sign`. Do not reintroduce either package.
 - The package ships no type declarations for the factory (JS only) — add them if it is revived for
   new consumers.
+
+## Used by
+
+The repo root `package.json` only (devDependency); no workspace package ships a rollup config.
 
 ## Related
 

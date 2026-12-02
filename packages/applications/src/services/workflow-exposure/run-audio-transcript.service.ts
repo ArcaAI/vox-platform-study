@@ -4,6 +4,7 @@ import { IRedisCacheService } from '../baseServices/redis';
 import { WORKFLOW_RUNS_DEFAULTS, WORKFLOW_RUNS_LIVE_AUDIO_MAX_SECONDS_KEY } from '../settings-registry/descriptors/workflow-runs.descriptors';
 import { TenantSettingsService } from '../settings-registry/tenant-settings.service';
 import { isLiveStreamJob, liveAudioMaxSecondsOf } from './run-audio-binding.service';
+import { sttStreamKeys } from '../stt/streaming/stt-stream-keys';
 import { readBoundRun } from './run-audio-metadata';
 
 /**
@@ -192,7 +193,13 @@ export class RunAudioTranscriptService {
       throw new NotFoundException(`STT session '${input.sttSessionId}' is not bound to run '${input.runId}'.`);
     }
 
-    const snapshot = parseSnapshot(await this.redis?.eval(RESULT_STREAM_SNAPSHOT_SCRIPT, 1, `stt:result:${input.sttSessionId}`));
+    // TASK-1184 W5b — the tagged result stream first; a session that was live across the W5b deploy
+    // still has its pre-W5b stream (W5B-LEGACY-KEYS). Two single-key reads, never one over two slots.
+    let snapshot = parseSnapshot(await this.redis?.eval(RESULT_STREAM_SNAPSHOT_SCRIPT, 1, sttStreamKeys(input.sttSessionId).result));
+    if (snapshot && !snapshot.exists) {
+      const legacy = parseSnapshot(await this.redis?.eval(RESULT_STREAM_SNAPSHOT_SCRIPT, 1, sttStreamKeys(input.sttSessionId, 'legacy').result));
+      if (legacy?.exists) snapshot = legacy;
+    }
     if (!snapshot) throw new ServiceUnavailableException('The live transcript cannot be read right now; retry.');
 
     const { finals, terminal } = liveTranscriptFinalsOf(snapshot.entries);

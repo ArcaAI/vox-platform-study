@@ -1,0 +1,101 @@
+# TASK-1184 W7: lab-only patches shared by hope-s and hope-m (the HOPE app on the lab k3s cluster).
+# Lab only: never referenced by an Argo Application and not in .gitlab-ci.yml OVERLAYS.
+# What it changes, and why:
+#   - OD-W7-10 (owner, 2026-11-21): lmstudio, vllm, tts, text, nlp at 0 in the CPU phase; OD-W7-11/12 (same day)
+#     overrides it: text, nlp, tts at 2 (scale.yaml); lmstudio waits for its image; vllm stays 0 (GPU day).
+#   - E-18: guardrail, harness and harness-worker at >= 2 (HPA minReplicas 2).
+#   - cloudflared at 0: the lab has no tunnel and must never be published through dev's.
+#   - stt-worker at 0: it is the GPU batch worker; the CPU phase has no GPU and the synthetic
+#     engine refuses batch by name (hope-v2 apps/stt/README.md "Test-only synthetic ASR engine").
+#   - hope-stt runs the synthetic engine on CPU: no nvidia RuntimeClass, no GPU request,
+#     NODE_ENV=development + DEPLOYMENT_ENVIRONMENT=lab (the engine refuses "production").
+#   - The HPAs of the zeroed Deployments are removed so nothing scales them back up.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+labels:
+  - pairs:
+      hope.arcaai/env: lab
+    includeSelectors: false
+
+# Images: GitLab `cicd` pipeline 1742 (tree = dev-2.3 5138a9af8), tag sha-2f9ab377, copied into the lab
+# registry (10.10.1.80:5000) by CI's `lab-image-sync` (job 33609, digest kept) and pulled through the
+# registries.yaml mirror for registry.taphuynh.dev (OD-W7-2 amended: no credential in the lab). Digests
+# verified by a manifest HEAD on the lab registry, 2026-11-21. The profiles already renamed hope-v2/* to
+# registry.taphuynh.dev/arca/hope-v2/*, so these match the new names. lmstudio, vllm (upstream image in the
+# profiles) and gpu-process-exporter keep the profile pins (0 replicas / no GPU node). GPU day (E-1):
+# hope-v2/vllm sha-2f9ab377 = sha256:2d98af97d2684b9178497c14879e7eddb71a021a072dd8e0ca09231f2a7fdf06.
+images:
+  - name: hope-v2/lmstudio
+    newName: registry.taphuynh.dev/arca/hope-v2/lmstudio
+    digest: sha256:5b1204c2314b9c3411e30229d99e4d4bebe53cac9ddf64e46ce68824adca978b
+  - name: registry.taphuynh.dev/arca/hope-v2/admin-console
+    digest: sha256:af3c91f79190dc7531dd7c0ac7fed120b9aed649e9f308407c888d476fc502bf  # sha-b8eb99e5 (lab-image-sync job 35137, cicd b8eb99e5d = dev-2.3 dd97e64f6+: E-19 F1-F3 + E6/E7, E-20 F4 producer lease, env dead-setting fix, TASK-1188 Phase 3 incl. C-4 ProviderSpendCap + lane 3g engine seeds)
+  - name: registry.taphuynh.dev/arca/hope-v2/api
+    digest: sha256:b2b738e4fab28527843660cfa615648d167d2ae8c7737fe95fa8e3094a30e61f  # sha-23032849 PARTIAL PIN (pipeline 1799, build-api 36495, sync 36531, cicd 23032849 = dev-2.3 0006a3ec4: F-E13-16 fix 5f53865f6); rolled out 2026-11-29T12:28-12:30Z by deploy-build.sh with KEEP=every image but api; api / checkpoint-worker / model-publisher only
+  - name: registry.taphuynh.dev/arca/hope-v2/database
+    digest: sha256:426e596fbba2b17745ec2458b4fad7e8894e08d744100f18180ff081e021a67c  # sha-b8eb99e5 (lab-image-sync job 35137, cicd b8eb99e5d = dev-2.3 dd97e64f6+: E-19 F1-F3 + E6/E7, E-20 F4 producer lease, env dead-setting fix, TASK-1188 Phase 3 incl. C-4 ProviderSpendCap + lane 3g engine seeds)
+  - name: registry.taphuynh.dev/arca/hope-v2/guardrail
+    digest: sha256:0600fdd3893af07b5c1ee85fea14252f13becd62068d1fb0ded7f4df35e4e240  # sha-b8eb99e5 (lab-image-sync job 35137, cicd b8eb99e5d = dev-2.3 dd97e64f6+: E-19 F1-F3 + E6/E7, E-20 F4 producer lease, env dead-setting fix, TASK-1188 Phase 3 incl. C-4 ProviderSpendCap + lane 3g engine seeds)
+  - name: registry.taphuynh.dev/arca/hope-v2/harness
+    digest: sha256:47e8c45ab7126507cdd5a81ece95bf90529fe1145037a545542049bd4f97d064  # sha-b8eb99e5 (lab-image-sync job 35137, cicd b8eb99e5d = dev-2.3 dd97e64f6+: E-19 F1-F3 + E6/E7, E-20 F4 producer lease, env dead-setting fix, TASK-1188 Phase 3 incl. C-4 ProviderSpendCap + lane 3g engine seeds)
+  - name: registry.taphuynh.dev/arca/hope-v2/harness-worker
+    digest: sha256:75edcbfa5dbffe604c4085ad8dfedbabb87b95ed8b7c2620e67a384e134c67f7  # sha-b8eb99e5 (lab-image-sync job 35137, cicd b8eb99e5d = dev-2.3 dd97e64f6+: E-19 F1-F3 + E6/E7, E-20 F4 producer lease, env dead-setting fix, TASK-1188 Phase 3 incl. C-4 ProviderSpendCap + lane 3g engine seeds)
+  - name: registry.taphuynh.dev/arca/hope-v2/nlp
+    digest: sha256:5f6b6288166db4ba89282101ec652baea08c93c5265131999208b8aee29b2e61  # sha-b8eb99e5 (lab-image-sync job 35137, cicd b8eb99e5d = dev-2.3 dd97e64f6+: E-19 F1-F3 + E6/E7, E-20 F4 producer lease, env dead-setting fix, TASK-1188 Phase 3 incl. C-4 ProviderSpendCap + lane 3g engine seeds)
+  - name: registry.taphuynh.dev/arca/hope-v2/qdrant-init
+    digest: sha256:e043d55a3404d55ff5ae1921e357cbfe8b334710374ab0f23cbd5c5c1438d7ed  # sha-b8eb99e5 (lab-image-sync job 35137, cicd b8eb99e5d = dev-2.3 dd97e64f6+: E-19 F1-F3 + E6/E7, E-20 F4 producer lease, env dead-setting fix, TASK-1188 Phase 3 incl. C-4 ProviderSpendCap + lane 3g engine seeds)
+  - name: registry.taphuynh.dev/arca/hope-v2/stt-ml-runtime
+    digest: sha256:f10729ccb43bf1c422af0934c55941e65fe82d3e7f589d1a3e050142aff4e25a  # sha-fbd11920 PARTIAL PIN (same rollout as api; F-E13-1 fix). Previous pin f34f7dac (sha-fa0419f1) had already drifted: live was e8790ffd before this rollout. STT_SYNTHETIC_ASR still set by hand
+  - name: registry.taphuynh.dev/arca/hope-v2/stt-worker
+    digest: sha256:5da1acc5397fa92212084c1006f4cfbf34151c099f958b64b3be7741fe1a8b4c  # sha-b8eb99e5 (lab-image-sync job 35137, cicd b8eb99e5d = dev-2.3 dd97e64f6+: E-19 F1-F3 + E6/E7, E-20 F4 producer lease, env dead-setting fix, TASK-1188 Phase 3 incl. C-4 ProviderSpendCap + lane 3g engine seeds)
+  - name: registry.taphuynh.dev/arca/hope-v2/text
+    digest: sha256:e5c43ef52339e314eaf37cb71bc358b417abf304d3c54e6e0c2f12efd04a09d0  # sha-3ff006ea PARTIAL PIN (lab-image-sync job 35192, cicd 3ff006ea3: W8 F5 text lease sweep + F6 gateway text-relay idle timeout; OD-W7-44); every other image stays on sha-b8eb99e5
+  - name: registry.taphuynh.dev/arca/hope-v2/tts
+    digest: sha256:741c4ddc144327c885aeb4abe306bd52fb85e5e63463d33b24bcc63178222463  # sha-b8eb99e5 (lab-image-sync job 35137, cicd b8eb99e5d = dev-2.3 dd97e64f6+: E-19 F1-F3 + E6/E7, E-20 F4 producer lease, env dead-setting fix, TASK-1188 Phase 3 incl. C-4 ProviderSpendCap + lane 3g engine seeds)
+
+patches:
+  - path: zero-replicas.yaml
+  - path: stt-synthetic.yaml
+  - path: scale.yaml
+  - path: lmstudio-gpu.yaml
+  # OD-W7-37 (W8 E2): base names the dev transport (hope-v2-dev-hope-api-dial); the lab namespace is
+  # hope-v2, so Traefik's CRD name is hope-v2-hope-api-dial. Without this patch Traefik cannot build a
+  # proxy ("servers transport not found"). Only hope-minio still carries a base transport annotation (caveat #87).
+  - target: { kind: Service, name: hope-minio }
+    patch: |
+      - op: replace
+        path: /metadata/annotations/traefik.ingress.kubernetes.io~1service.serverstransport
+        value: hope-v2-hope-minio-tls@kubernetescrd
+  # OD-W7-41/43 (w8c 9a17340): hope-api is a base IngressRoute that references hope-api-retry and hope-api-dial by plain
+  # name, so the lab needs no hope-api patch any more (the Service and Ingress annotation patches are dropped).
+  - target: { kind: HorizontalPodAutoscaler, name: "hope-(guardrail|harness|harness-worker)" }
+    patch: |
+      - { op: replace, path: /spec/minReplicas, value: 2 }
+  # OD-W7-5: the lab trusts the lab-only CA. Base ships ConfigMap arcaai-internal-ca with the ARCAAI dev
+  # estate's CA certificate; the lab's copy is created from /root/lab-secrets/ca/ca.crt by
+  # bootstrap/guest/lab-secrets.sh apply, so the base one is removed from the lab render.
+  # The lab's kube-prometheus-stack (W0) already runs node-exporter on hostNetwork :9100 on all 7 nodes, so
+  # base's node-exporter DaemonSet cannot schedule anywhere (port clash). Removed from the lab render; node
+  # metrics come from the lab monitoring stack, etcd fsync for preflight from its Prometheus (--prom-url).
+  - target: { kind: DaemonSet, name: node-exporter }
+    patch: |
+      $patch: delete
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata:
+        name: ignored
+  - target: { kind: ConfigMap, name: arcaai-internal-ca }
+    patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: ignored
+  - target: { kind: HorizontalPodAutoscaler, name: "hope-(lmstudio|vllm|tts|text|nlp|stt-worker)" }
+    patch: |
+      $patch: delete
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: ignored

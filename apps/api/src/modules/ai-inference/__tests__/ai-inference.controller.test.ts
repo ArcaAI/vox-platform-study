@@ -13,7 +13,7 @@ import { SafetyCheckController } from '../safety-check.controller';
 const CONNECTION = { api_key: 'keyless-local', base_url: 'http://localhost:1234/v1' };
 
 function makeController(
-  routingPolicies?: { resolveDefault: ReturnType<typeof vi.fn> },
+  routingPolicies?: { resolveDefault: ReturnType<typeof vi.fn>; openPlatformTaskGate?: ReturnType<typeof vi.fn> },
   cls?: { get: ReturnType<typeof vi.fn> },
   usageLedgerService?: { recordUsage: ReturnType<typeof vi.fn> },
   tenantNlpTaskInstructionsService?: { getRow: ReturnType<typeof vi.fn> },
@@ -103,7 +103,7 @@ describe('AiInferenceController — NER entities', () => {
   // `nlp.ner` at a checkpoint with different conventions had no effect. Absent a
   // caller value the field is omitted and the row's declaration governs.
   it('forwards aggregationStrategy when given, and omits it entirely when not', async () => {
-    const routingPolicies = { resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) };
+    const routingPolicies = { openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) };
     const { controller, client } = makeController(routingPolicies);
     const entities = { entities: [], model_version: 'v1' };
     client.classifyTokens.mockResolvedValue(entities);
@@ -118,7 +118,7 @@ describe('AiInferenceController — NER entities', () => {
   });
 
   it('forwards language and a custom aggregation strategy when supplied', async () => {
-    const routingPolicies = { resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) };
+    const routingPolicies = { openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) };
     const { controller, client } = makeController(routingPolicies);
     client.classifyTokens.mockResolvedValue({});
     await controller.extractEntities({ text: 'x', aggregationStrategy: 'max', language: 'vi' });
@@ -131,7 +131,7 @@ describe('AiInferenceController — NER entities', () => {
   });
 
   it('injects model_name from the effective nlp.ner default when the caller supplies no model', async () => {
-    const routingPolicies = { resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) };
+    const routingPolicies = { openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) };
     const { controller, client } = makeController(routingPolicies);
     client.classifyTokens.mockResolvedValue({});
 
@@ -145,7 +145,7 @@ describe('AiInferenceController — NER entities', () => {
   // the `nlp.ner` routing election, full stop (the DTO no longer declares `modelName`, so the
   // global pipe 400s it). A value smuggled past the pipe is ignored, never validated or forwarded.
   it('ignores a smuggled modelName and serves the nlp.ner selection (no caller override lane)', async () => {
-    const routingPolicies = { resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) };
+    const routingPolicies = { openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) };
     const { controller, client } = makeController(routingPolicies);
     client.classifyTokens.mockResolvedValue({});
 
@@ -158,7 +158,7 @@ describe('AiInferenceController — NER entities', () => {
   it('FAILS CLOSED: null SYSTEM default → 503, never forwards without model_name', async () => {
     const { ServiceUnavailableException } = await import('@nestjs/common');
     const routingPolicies = {
-      resolveDefault: vi.fn().mockResolvedValue({ tenantId: 't1', taskKey: 'nlp.ner', modelSlug: null, source: null, configJson: null, model: null }),
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue({ tenantId: 't1', taskKey: 'nlp.ner', modelSlug: null, source: null, configJson: null, model: null }),
     };
     const { controller, client } = makeController(routingPolicies);
 
@@ -168,7 +168,7 @@ describe('AiInferenceController — NER entities', () => {
 
   it('FAILS CLOSED when default resolution throws → 503', async () => {
     const { ServiceUnavailableException } = await import('@nestjs/common');
-    const routingPolicies = { resolveDefault: vi.fn().mockRejectedValue(new Error('db down')) };
+    const routingPolicies = { openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockRejectedValue(new Error('db down')) };
     const { controller, client } = makeController(routingPolicies);
 
     await expect(controller.extractEntities({ text: 'x' })).rejects.toBeInstanceOf(ServiceUnavailableException);
@@ -186,7 +186,7 @@ describe('AiInferenceController — NER entities', () => {
 
 //  — playground NER usage-ledger emission.
 describe('AiInferenceController — NER usage-ledger emission', () => {
-  const routingPolicies = () => ({ resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) });
+  const routingPolicies = () => ({ openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue(effectiveWithModel('nlp.ner', 'blaze999/Medical-NER')) });
   const clsFor = (user: { id: string; roles?: string[] } | undefined, tenantId = 't1') => ({
     get: vi.fn((key: string) => (key === 'tenantId' ? tenantId : key === 'user' ? user : undefined)),
   });
@@ -206,10 +206,13 @@ describe('AiInferenceController — NER usage-ledger emission', () => {
     expect(input.common.idempotencyKey).not.toBe('nlp:'); // a real id was generated, not blank
     expect(input.common.tenantId).toBe('t1');
     expect(input.common.model).toBe('blaze999/Medical-NER');
-    expect(input.units).toEqual([
+    // TASK-1188 H1 — updated deliberately: the gateway ↔ nlp hop bytes now ride the same batch
+    // (pinned in `ai-inference.hop-bytes.task1188.test.ts`); the text-unit and request rows are unchanged.
+    expect(input.units.slice(0, 2)).toEqual([
       { unit: 'TEXT_UNIT', quantity: 0.13 },
       { unit: 'REQUEST', quantity: 1 },
     ]);
+    expect(input.units.slice(2).map((line: { unit: string }) => line.unit)).toEqual(['EGRESS_BYTE', 'INGRESS_BYTE']);
   });
 
   it('attributes doctorId when the CLS user is a clinician (DOCTOR/SPECIALIST/CONSULTANT)', async () => {
@@ -282,7 +285,7 @@ const DIAGNOSIS_KEYS = {
 
 describe('AiInferenceController — diagnosis suggestions', () => {
   it('maps minConfidence → min_confidence, forwards language, injects BOTH model selections', async () => {
-    const routingPolicies = { resolveDefault: effectiveByKey(DIAGNOSIS_KEYS) };
+    const routingPolicies = { openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: effectiveByKey(DIAGNOSIS_KEYS) };
     const { controller, client } = makeController(routingPolicies);
     const suggestions = { suggestions: [{ diagnosis: 'flu', confidence: 0.8 }] };
     client.suggestDiagnosis.mockResolvedValue(suggestions);
@@ -303,7 +306,7 @@ describe('AiInferenceController — diagnosis suggestions', () => {
 
   it('forwards ner_model_path derived from the NER registry row own bucket identity', async () => {
     const routingPolicies = {
-      resolveDefault: effectiveByKey({
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: effectiveByKey({
         'nlp.diagnosis': effectiveWithModel('nlp.diagnosis', 'shanover/symps_disease_bert_v3_c41', 'symps/1'),
         'nlp.ner': effectiveWithModel('nlp.ner', 'blaze999/Medical-NER', 'medical-ner/1'),
       }),
@@ -325,7 +328,7 @@ describe('AiInferenceController — diagnosis suggestions', () => {
   it('FAILS CLOSED when the NER half is unresolved → 503, never a partial call', async () => {
     const { ServiceUnavailableException } = await import('@nestjs/common');
     const routingPolicies = {
-      resolveDefault: effectiveByKey({
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: effectiveByKey({
         'nlp.diagnosis': effectiveWithModel('nlp.diagnosis', 'shanover/symps_disease_bert_v3_c41'),
         // Row exists but has no ENABLED model — the fail-closed case.
         'nlp.ner': { ...effectiveWithModel('nlp.ner', 'x'), model: null },
@@ -340,7 +343,7 @@ describe('AiInferenceController — diagnosis suggestions', () => {
   it('FAILS CLOSED when NER resolution throws → 503', async () => {
     const { ServiceUnavailableException } = await import('@nestjs/common');
     const routingPolicies = {
-      resolveDefault: vi.fn(async (_tenantId: string, taskKey: string) => {
+      openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn(async (_tenantId: string, taskKey: string) => {
         if (taskKey === 'nlp.ner') throw new Error('resolver down');
         return effectiveWithModel('nlp.diagnosis', 'shanover/symps_disease_bert_v3_c41');
       }),
@@ -353,7 +356,7 @@ describe('AiInferenceController — diagnosis suggestions', () => {
 
   it('FAILS CLOSED on resolution error for diagnosis → 503', async () => {
     const { ServiceUnavailableException } = await import('@nestjs/common');
-    const routingPolicies = { resolveDefault: vi.fn().mockRejectedValue(new Error('resolver down')) };
+    const routingPolicies = { openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockRejectedValue(new Error('resolver down')) };
     const { controller, client } = makeController(routingPolicies);
 
     await expect(controller.suggestDiagnosis({ text: 'headache' })).rejects.toBeInstanceOf(ServiceUnavailableException);
@@ -361,7 +364,7 @@ describe('AiInferenceController — diagnosis suggestions', () => {
   });
 
   it('forwards minConfidence: 0 (falsy but valid) when SYSTEM default resolves', async () => {
-    const routingPolicies = { resolveDefault: effectiveByKey(DIAGNOSIS_KEYS) };
+    const routingPolicies = { openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: effectiveByKey(DIAGNOSIS_KEYS) };
     const { controller, client } = makeController(routingPolicies);
     client.suggestDiagnosis.mockResolvedValue({});
     await controller.suggestDiagnosis({ text: 'x', minConfidence: 0 });
@@ -378,7 +381,7 @@ describe('AiInferenceController — diagnosis suggestions', () => {
 describe('AiInferenceController — nlp/topic, nlp/intent ', () => {
   const clsFor = (tenantId?: string) => ({ get: vi.fn((k: string) => (k === 'tenantId' ? tenantId : undefined)) });
   // TASK-1016 (OD-1a) — the SYSTEM nlp.topic / nlp.intent election every delegated call now carries.
-  const textElection = () => ({ resolveDefault: vi.fn().mockResolvedValue({ model: { provider: 'lm-studio', wireModelId: 'gemma-4-e2b-it-qat', sourceUri: 'gemma-4-e2b-it-qat', metaData: null } }) });
+  const textElection = () => ({ openPlatformTaskGate: vi.fn(async () => ({ check: vi.fn(async () => ({ available: true })) })), resolveDefault: vi.fn().mockResolvedValue({ model: { provider: 'lm-studio', wireModelId: 'gemma-4-e2b-it-qat', sourceUri: 'gemma-4-e2b-it-qat', metaData: null } }) });
   const SELECTION = { text_provider: 'lm-studio', text_model: 'gemma-4-e2b-it-qat', text_provider_overrides: CONNECTION };
 
   it('classifyTopic FAILS CLOSED with 503 when there is no CLS tenant', async () => {

@@ -19,6 +19,7 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { HARNESS_POLICY_DEFAULTS, HarnessPolicyFactory, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { OptimisticConcurrencyException } from '@arcaai/exceptions';
 import { HarnessPolicyService } from '../harness-policy.service';
+import { permissivePlatformTaskGate } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = 'tenant-1';
 const USER = 'user-1';
@@ -54,6 +55,7 @@ function makeService(): HarnessPolicyService {
 
 // service with the routing-policy (judge election) resolver wired.
 const routingPolicies = {
+  openPlatformTaskGate: permissivePlatformTaskGate(),
   resolveDefault: vi.fn(),
 };
 
@@ -200,6 +202,32 @@ describe('HarnessPolicyService', () => {
 
       expect(result.judgeProvider).toBe('bedrock');
       expect(result.judgeModel).toBe('anthropic.claude-3-5-haiku-20241022-v1:0');
+    });
+
+    // TASK-1188 J2 / C-6 — the harness screens judge PHI by the candidate's locality and derives
+    // nothing itself, so the elected model's deployment kind must reach it.
+    it('carries the elected judge model deploymentKind (SELF_HOSTED / CLOUD) to the harness', async () => {
+      const svc = makeServiceWithRoutingPolicies();
+      policyRepository.findForExactTenant.mockResolvedValue(null);
+      policyRepository.findSystemDefault.mockResolvedValue(null);
+      routingPolicies.resolveDefault.mockResolvedValueOnce({
+        model: { provider: 'lm-studio', sourceUri: 'google/gemma-4-e4b', deploymentKind: 'SELF_HOSTED' },
+      });
+      expect((await svc.getEffectivePolicy('tenant-1')).judgeDeploymentKind).toBe('SELF_HOSTED');
+
+      routingPolicies.resolveDefault.mockResolvedValueOnce({
+        model: { provider: 'bedrock', sourceUri: 'anthropic.claude-3-5-haiku-20241022-v1:0', deploymentKind: 'CLOUD' },
+      });
+      expect((await svc.getEffectivePolicy('tenant-1')).judgeDeploymentKind).toBe('CLOUD');
+    });
+
+    it('leaves judgeDeploymentKind null (harness treats unknown as cloud) when no judge is elected', async () => {
+      const svc = makeServiceWithRoutingPolicies();
+      policyRepository.findForExactTenant.mockResolvedValue(null);
+      policyRepository.findSystemDefault.mockResolvedValue(null);
+      routingPolicies.resolveDefault.mockRejectedValue(new Error('unknown task key'));
+
+      expect((await svc.getEffectivePolicy('tenant-1')).judgeDeploymentKind).toBeNull();
     });
 
     it('leaves judge null (fail-safe) when the routing-election lookup throws', async () => {

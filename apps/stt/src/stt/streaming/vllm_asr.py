@@ -33,6 +33,7 @@ server being OUR hardware rather than a vendor's:
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import contextvars
 import functools
@@ -41,7 +42,7 @@ import math
 import ssl
 import time
 import weakref
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from time import perf_counter as _wait_clock  # slot-wait timing; apart from the retry clock
 from typing import Any
@@ -55,6 +56,7 @@ from hope_otel.trace_propagation import inject_trace_carrier
 from opentelemetry.trace import SpanKind, StatusCode
 
 from stt.core.exceptions import CloudASRError, CloudASRTranscriptionError
+from stt.core.metering import BYTE_SOURCE_WIRE
 from stt.core.metrics import observe_vllm_slot_wait, record_partial_skipped
 from stt.models.cloud_asr import (
     raise_for_cloud_status,
@@ -118,6 +120,165 @@ _SEMAPHORES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, _Poo
 )
 
 
+#: TASK-1184 W8 lane D — the in-flight cap is per process, so it multiplies with STT replicas.
+#: A declared pool-wide cap is divided by the live STT workers, read from the admission
+#: ``workers`` ZSET (``{stt:admission}:workers``, score = heartbeat expiry in ms). The count is
+#: cached and refreshed in the background: a request NEVER waits on Redis, and an unreadable
+#: count keeps the last value (1 until the first read).
+_WORKERS_ZSET = "{stt:admission}:workers"
+_WORKER_COUNT_TTL_S = 5.0
+_WORKER_COUNT_TIMEOUT_S = 1.0
+
+#: TASK-1184 W8 D2 (E-7) — the connect phase has its own short timeout, apart from the read
+#: timeout: a node that is gone leaves its endpoint "ready" in the Service for ~48 s, and a
+#: 30 s connect wait per attempt silently dropped utterances. A transport constant, like the
+#: worker-count timeout above; capped at ``timeout_s`` when that is smaller.
+_CONNECT_TIMEOUT_S = 2.0
+#: TASK-1184 OD-W7-33 (lab E-7 repeat): free retries of a request that never reached vLLM. A retry goes
+#: back through the same Service, which lists a lost node's pod for ~45 s, so one retry hit it again
+#: about half the time; with two pods, four leave ~3 % of requests on the dead pod (worst case +8 s).
+MAX_CONNECT_RETRIES = 4
+#: OD-W7-33 + D3b (lab E-7 on 1757): a request in flight when its GPU died ends in one of these
+#: (ReadTimeout waiting for the answer, WriteTimeout uploading on a pooled connection); a final
+#: gets ONE free retry for either, shared.
+_IN_FLIGHT_TIMEOUTS = frozenset({"ReadTimeout", "WriteTimeout"})
+
+
+def split_timeout(timeout_s: float) -> httpx.Timeout:
+    """``timeout_s`` for read/write/pool, a short connect timeout (never above ``timeout_s``)."""
+    return httpx.Timeout(timeout_s, connect=min(_CONNECT_TIMEOUT_S, timeout_s))
+
+
+def is_connect_failure(exc: BaseException) -> bool:
+    """The request never reached the server (connect refused or timed out): a retry is safe."""
+    return isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
+
+
+_worker_counter: Callable[[], Awaitable[int]] | None = None
+_worker_count = 1
+_worker_count_at = -math.inf
+_worker_count_refreshing = False
+_REFRESH_TASKS: set[asyncio.Task[int]] = set()
+
+
+def configure_live_worker_counter(counter: Callable[[], Awaitable[int]] | None) -> None:
+    """Install (or, with ``None``, remove) the live-STT-worker counter; resets the cache."""
+    global _worker_counter, _worker_count, _worker_count_at
+    _worker_counter = counter
+    _worker_count = 1
+    _worker_count_at = -math.inf
+
+
+def redis_live_worker_counter(
+    redis: Any, *, clock: Callable[[], float] = time.time, key: str = _WORKERS_ZSET
+) -> Callable[[], Awaitable[int]]:
+    """A counter of workers whose heartbeat expiry is still in the future (alive: score > now)."""
+
+    async def count() -> int:
+        return int(await redis.zcount(key, f"({int(clock() * 1000)}", "+inf"))
+
+    return count
+
+
+async def refresh_live_worker_count() -> int:
+    """Read the count now (bounded) and cache it; a failure keeps the previous value."""
+    global _worker_count, _worker_count_at, _worker_count_refreshing
+    counter = _worker_counter
+    if counter is None:
+        return _worker_count
+    _worker_count_refreshing = True
+    try:
+        value = await asyncio.wait_for(counter(), timeout=_WORKER_COUNT_TIMEOUT_S)
+        if counter is _worker_counter:
+            _worker_count = max(1, int(value))
+    except Exception as exc:  # noqa: BLE001 — never fatal: the last count keeps serving
+        logger.warning("stt.vllm.live_worker_count_failed", error_type=type(exc).__name__)
+    finally:
+        _worker_count_at = time.monotonic()
+        _worker_count_refreshing = False
+    return _worker_count
+
+
+def live_worker_count() -> int:
+    """The cached live-worker count (>= 1); schedules a refresh when stale, never awaits."""
+    if (
+        _worker_counter is not None
+        and not _worker_count_refreshing
+        and time.monotonic() - _worker_count_at > _WORKER_COUNT_TTL_S
+    ):
+        try:
+            task = asyncio.get_running_loop().create_task(refresh_live_worker_count())
+        except RuntimeError:
+            return _worker_count
+        _REFRESH_TASKS.add(task)
+        task.add_done_callback(_REFRESH_TASKS.discard)
+    return _worker_count
+
+
+def effective_cap(config: VllmAsrConfig) -> int | None:
+    """``config.max_concurrent`` divided by the live STT workers (min 1) unless per-process."""
+    cap = config.max_concurrent
+    if cap is None or config.per_process_cap:
+        return cap
+    return max(1, cap // live_worker_count())
+
+
+class _ResizableSemaphore:
+    """A FIFO counting semaphore whose limit can change while requests hold slots.
+
+    A cap change (a connection edit, a worker-count change) resizes THIS object instead of
+    replacing it, so requests already in flight keep counting against the new cap: a
+    lowered cap admits nothing until in-flight falls below it. Single event loop, no
+    ``await`` between a check and its take.
+    """
+
+    def __init__(self, limit: int) -> None:
+        self._limit = limit
+        self._in_flight = 0
+        self._waiters: collections.deque[asyncio.Future[None]] = collections.deque()
+
+    def locked(self) -> bool:
+        return self._in_flight >= self._limit or bool(self._waiters)
+
+    def resize(self, limit: int) -> None:
+        self._limit = limit
+        self._wake()
+
+    def _wake(self) -> None:
+        while self._waiters and self._in_flight < self._limit:
+            waiter = self._waiters.popleft()
+            if not waiter.done():
+                self._in_flight += 1  # handed to the waiter before it runs
+                waiter.set_result(None)
+
+    async def acquire(self) -> None:
+        if self._in_flight < self._limit and not self._waiters:
+            self._in_flight += 1
+            return
+        waiter: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._waiters.append(waiter)
+        try:
+            await waiter
+        except asyncio.CancelledError:
+            if waiter.done() and not waiter.cancelled():
+                self.release()  # the slot was already handed over
+            else:
+                with contextlib.suppress(ValueError):
+                    self._waiters.remove(waiter)
+                self._wake()
+            raise
+
+    def release(self) -> None:
+        self._in_flight -= 1
+        self._wake()
+
+    async def __aenter__(self) -> None:
+        await self.acquire()
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        self.release()
+
+
 @dataclass
 class _PoolSlots:
     """One pool's in-flight bound on one event loop.
@@ -128,7 +289,7 @@ class _PoolSlots:
     """
 
     max_concurrent: int
-    semaphore: asyncio.Semaphore
+    semaphore: _ResizableSemaphore
     partials_in_flight: int = 0
 
 
@@ -210,17 +371,20 @@ def _http_client(timeout_s: float) -> httpx.AsyncClient:
     The client and its connection stay per request: a ``draining`` retry must be able
     to reach a sibling replica, which a kept-alive connection would not.
     """
-    return httpx.AsyncClient(timeout=timeout_s, verify=_tls_context())
+    return httpx.AsyncClient(timeout=split_timeout(timeout_s), verify=_tls_context())
 
 
 def _pool_slots(config: VllmAsrConfig, max_concurrent: int) -> _PoolSlots:
     per_loop = _SEMAPHORES.setdefault(asyncio.get_running_loop(), {})
     current = per_loop.get(config.base_url)
-    if current is None or current.max_concurrent != max_concurrent:
-        # A changed cap (a connection edit) takes a fresh semaphore; requests holding
-        # the old one release it (and its partial count) as they finish.
-        current = _PoolSlots(max_concurrent, asyncio.Semaphore(max_concurrent))
+    if current is None:
+        current = _PoolSlots(max_concurrent, _ResizableSemaphore(max_concurrent))
         per_loop[config.base_url] = current
+    elif current.max_concurrent != max_concurrent:
+        # A changed cap resizes the ONE limiter: in-flight requests still count against it,
+        # so a lowered cap never lets more than the new cap through.
+        current.max_concurrent = max_concurrent
+        current.semaphore.resize(max_concurrent)
     return current
 
 
@@ -242,7 +406,7 @@ async def _slot(
     between the check and the take (an unlocked ``Semaphore.acquire`` does not yield),
     so the check cannot go stale.
     """
-    cap = config.max_concurrent
+    cap = effective_cap(config)
     if cap is None:
         yield
         return
@@ -340,6 +504,16 @@ def temperature_field(temperature: float) -> str:
     return f"{min(max(float(temperature), 0.0), 1.0):g}"
 
 
+class _TransportFailure(Exception):  # noqa: N818 — internal signal, converted at the retry loop
+    """A connect/reset/read failure (a pod died): the window is idempotent, so it is retried."""
+
+    def __init__(self, name: str, *, connect: bool = False) -> None:
+        super().__init__(name)
+        self.name = name
+        #: The request never reached the server (connect phase), so a retry is always safe.
+        self.connect = connect
+
+
 #: The span around one engine attempt (TASK-1176, standard W-35).
 ENGINE_SPAN_NAME = "stt.vllm.transcribe"
 
@@ -392,7 +566,7 @@ async def _send_attempt(
                 )
         except httpx.RequestError as exc:
             span.set_status(StatusCode.ERROR, type(exc).__name__)
-            raise_for_cloud_transport(PROVIDER, type(exc).__name__)
+            raise _TransportFailure(type(exc).__name__, connect=is_connect_failure(exc)) from None
         span.set_attribute("http.response.status_code", response.status_code)
         if response.status_code >= 400:
             span.set_status(StatusCode.ERROR)
@@ -420,10 +594,13 @@ async def vllm_recognize_utterance(
     Returns ``{"text", "word_timestamps": [], "language", "truncation",
     "request_bytes", "response_bytes", "byte_source"}`` — the keys of
     :func:`~stt.streaming.openai_asr.openai_recognize_utterance` plus
-    ``truncation`` (the server's ``x_hope.truncation``, or ``None``).
-    ``byte_source`` is ``None``: the `vllm` service is platform hardware, so these
-    bytes are not third-party egress (TASK-959 §4.2 — the absence is the signal
-    that keeps a self-hosted engine out of the egress sums).
+    ``truncation`` (the server's ``x_hope.truncation``, or ``None``) and ``engine_ms``.
+    ``byte_source`` is ``wire``: TASK-1188 P3-OD-1 meters the network of an internal
+    self-hosted call too, and these are the body bytes this request put on the wire and
+    read back (the whole multipart body, not just the WAV inside it). The gateway's egress
+    sums stay third-party only by filtering on the row's deployment, not on this label.
+    ``engine_ms`` is vLLM's OWN ``x_hope.decode_ms`` (P3-OD-2): the measured GPU time of
+    this decode, ``None`` when the server reported none (never ``0``).
 
     ``prompt`` is the agent's configured initial prompt, passed through unchanged;
     this client never adds prior-transcript context (TASK-994).
@@ -482,25 +659,81 @@ async def vllm_recognize_utterance(
     max_retries, budget_s = retry if retry is not None else (_MAX_RETRIES, None)
     started = time.monotonic() if started_at is None else started_at
     attempt = 0
+    connect_retries = 0
+    read_retried = False
     while True:
         waiting_since = _wait_clock()
-        async with _slot(config, kind, retrying=attempt > 0):
+        async with _slot(config, kind, retrying=attempt > 0 or connect_retries > 0 or read_retried):
             if abandoned is not None and abandoned.is_set():
                 # The failing window released this slot just before its error reached
                 # the TaskGroup, so its cancellation of us has not landed yet.
                 raise asyncio.CancelledError
             observe_vllm_slot_wait(pool=pool, decode=kind, seconds=_wait_clock() - waiting_since)
-            response = await _send_attempt(
-                config,
-                url,
-                data,
-                wav,
-                headers,
-                pool=pool,
-                kind=kind,
-                attempt=attempt,
-                audio_seconds=audio_seconds,
-            )
+            transport_failure: str | None = None
+            connect_failed = False
+            try:
+                response = await _send_attempt(
+                    config,
+                    url,
+                    data,
+                    wav,
+                    headers,
+                    pool=pool,
+                    kind=kind,
+                    attempt=attempt,
+                    audio_seconds=audio_seconds,
+                )
+            except _TransportFailure as failure:
+                transport_failure = failure.name
+                connect_failed = failure.connect
+        if transport_failure is not None:
+            if connect_failed and connect_retries < MAX_CONNECT_RETRIES:
+                # TASK-1184 W8 D2 + OD-W7-33: the request never reached vLLM (a lost node), so an
+                # immediate retry on a fresh connection is safe with or without a budget and is
+                # separate from the budget's attempts; up to MAX_CONNECT_RETRIES of them.
+                connect_retries += 1
+                logger.info(
+                    "stt.vllm.connect_retry",
+                    model_slug=config.model_slug,
+                    transport_error=transport_failure,
+                    retry=connect_retries,
+                )
+                continue
+            if (
+                transport_failure in _IN_FLIGHT_TIMEOUTS
+                and kind == DECODE_FINAL
+                and not read_retried
+            ):
+                # OD-W7-33 + D3b: a final in flight on a GPU that died ends in Read- or
+                # WriteTimeout. A transcription has no side effects, so a final gets ONE free
+                # retry; a partial is superseded by the next one and is not retried here.
+                read_retried = True
+                logger.info(
+                    "stt.vllm.read_timeout_retry",
+                    model_slug=config.model_slug,
+                    transport_error=transport_failure,
+                )
+                continue
+            delay = _DEFAULT_RETRY_AFTER_S
+            # Only under the governed budget (``retry`` given); with none, a transport
+            # failure fails at once, as before.
+            if (
+                retry is not None
+                and attempt < max_retries
+                and (budget_s is None or time.monotonic() - started + delay < budget_s)
+            ):
+                attempt += 1
+                logger.info(
+                    "stt.vllm.retry",
+                    model_slug=config.model_slug,
+                    status=None,
+                    transport_error=transport_failure,
+                    attempt=attempt,
+                    delay_s=delay,
+                )
+                await asyncio.sleep(delay)
+                continue
+            raise_for_cloud_transport(PROVIDER, transport_failure)
         if attempt < max_retries and _is_retryable(response):
             delay = _retry_after_s(response)
             if budget_s is not None and time.monotonic() - started + delay >= budget_s:
@@ -550,10 +783,35 @@ async def vllm_recognize_utterance(
         "word_timestamps": [],
         "language": payload.get("language") or primary,
         "truncation": truncation if isinstance(truncation, dict) else None,
-        "request_bytes": len(wav),
+        "request_bytes": _request_wire_bytes(response, fallback=len(wav)),
         "response_bytes": len(response.content),
-        "byte_source": None,
+        "byte_source": BYTE_SOURCE_WIRE,
+        "engine_ms": _decode_ms(x_hope),
     }
+
+
+def _request_wire_bytes(response: httpx.Response, *, fallback: int) -> int:
+    """The body bytes the answered request put on the wire (TASK-1188 P3-OD-1).
+
+    The multipart body is built from bytes, so httpx states its ``Content-Length``; the WAV
+    length is only the fallback for a request that somehow carries none.
+    """
+    try:
+        length = response.request.headers.get("content-length")
+    except RuntimeError:  # a Response built without a request
+        return fallback
+    try:
+        return int(length) if length is not None else fallback
+    except ValueError:
+        return fallback
+
+
+def _decode_ms(x_hope: Any) -> float | None:
+    """vLLM's measured decode time for this request (P3-OD-2), or ``None`` if it gave none."""
+    value = x_hope.get("decode_ms") if isinstance(x_hope, dict) else None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
 
 
 #: The route's hard ceiling (C-3: ``file`` ≤ 30 s). A window never exceeds it.
@@ -695,5 +953,12 @@ async def vllm_recognize_windows(
         ),
         "request_bytes": sum(int(r["request_bytes"]) for r in results),
         "response_bytes": sum(int(r["response_bytes"]) for r in results),
-        "byte_source": None,
+        "byte_source": BYTE_SOURCE_WIRE,
+        # P3-OD-2 — the windows' measured GPU time; None when no window reported one.
+        "engine_ms": _sum_engine_ms(results),
     }
+
+
+def _sum_engine_ms(results: list[dict[str, Any]]) -> float | None:
+    measured = [r["engine_ms"] for r in results if isinstance(r.get("engine_ms"), int | float)]
+    return float(sum(measured)) if measured else None

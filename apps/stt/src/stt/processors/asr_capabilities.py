@@ -12,6 +12,10 @@ registry keys stay one vocabulary.
 
 from __future__ import annotations
 
+import os
+
+from stt.streaming.synthetic_asr import ENV_VAR as SYNTHETIC_ASR_ENV_VAR
+
 from .base import Capability
 from .registry import register_processor
 
@@ -153,6 +157,26 @@ register_processor(
     capabilities=[Capability(device="remote", streaming=True, batch=True)],
     traits=("initial_prompt",),
 )
+
+
+# TASK-1184 — TEST-ONLY synthetic engine for the CPU-only lab. `remote`: no local device, no
+# weights. Dispatch stays registry-driven, but the spec is registered ONLY when the deployment
+# switch is present at import: `/health` lists every registered engine, and a production pod
+# must not advertise a test engine it can never run. Nothing maps a spec or catalogue row to it;
+# only `STT_SYNTHETIC_ASR` does, and the engine, the session manager and startup all refuse it in
+# a deployed environment.
+def register_synthetic_engine() -> None:
+    register_processor(
+        kind="asr",
+        name="synthetic",
+        lazy_target="stt.processors.asr_engines:SyntheticEngine",
+        capabilities=[Capability(device="remote", streaming=True, batch=False)],
+        traits=(),
+    )
+
+
+if os.environ.get(SYNTHETIC_ASR_ENV_VAR, "").strip():
+    register_synthetic_engine()
 
 register_processor(
     kind="asr",

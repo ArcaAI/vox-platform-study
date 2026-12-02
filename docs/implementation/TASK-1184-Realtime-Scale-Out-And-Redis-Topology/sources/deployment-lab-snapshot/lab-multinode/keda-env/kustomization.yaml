@@ -1,0 +1,25 @@
+# TASK-1184 W7: the lab's KEDA environment (components/keda/README.md "Install" step 3).
+# Applied by hand on lab-srv-1: kubectl apply -k keda-env (after the helm install, step 2).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - keda-environment.yaml
+components:
+  - ../../../components/keda/install
+# Multi-node k3s + flannel VXLAN: the API server reaches the metrics apiserver pod on another
+# node FROM ITS OWN flannel.1 address (10.42.<n>.0/32), not from the node IP in controlPlaneCidr
+# (measured 2026-11-21: APIService v1beta1.external.metrics.k8s.io timed out, so namespace
+# deletion hung on discovery). The three server flannel addresses (podCIDR .0 of lab-srv-1..3:
+# 10.42.0.0, 10.42.1.0, 10.42.3.0) are admitted here. They change only if a server re-joins.
+patches:
+  - target: { kind: NetworkPolicy, name: keda-operator-metrics-apiserver }
+    patch: |
+      - op: add
+        path: /spec/ingress/0/from/-
+        value: { ipBlock: { cidr: 10.42.0.0/32 } }
+      - op: add
+        path: /spec/ingress/0/from/-
+        value: { ipBlock: { cidr: 10.42.1.0/32 } }
+      - op: add
+        path: /spec/ingress/0/from/-
+        value: { ipBlock: { cidr: 10.42.3.0/32 } }

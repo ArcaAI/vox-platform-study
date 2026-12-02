@@ -1,33 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { citationsOpinionOf, noteAgentRefOf, stripNoteCitations } from '../note-switches';
+import { citationsOpinionOf, stripNoteCitations } from '../note-switches';
 
-/** TASK-1183 — the finalizer agent of a compiled workflow, the workflow's citations opinion, and the strip (B-1). */
+/** TASK-1183 — the workflow's citations opinion and the strip (B-1). */
 
-const node = (type: string, config: Record<string, unknown>) => ({ nodeId: `n-${type}`, type, config });
-
-describe('noteAgentRefOf (OD-2)', () => {
-  it('is the onEnd core.agent, with its frozen version', () => {
-    const compiledConfig = {
-      stages: [
-        { nodes: [node('core.agent', { agentRef: { slug: 'live-note' }, execution: { cadence: 'perTurn' } })] },
-        { nodes: [node('core.agent', { agentRef: { slug: 'casenote-finalization', versionNumber: 3 }, execution: { cadence: 'onEnd' } })] },
-      ],
-    };
-    expect(noteAgentRefOf({ compiledConfig })).toEqual({ slug: 'casenote-finalization', versionNumber: 3 });
-  });
-
-  it('no version ⇒ null (the active version)', () => {
-    const compiledConfig = { stages: [{ nodes: [node('core.agent', { agentRef: { slug: 'x' }, execution: { cadence: 'onEnd' } })] }] };
-    expect(noteAgentRefOf({ compiledConfig })).toEqual({ slug: 'x', versionNumber: null });
-  });
-
-  it('no compiled config, no onEnd agent, or a malformed ref ⇒ null', () => {
-    expect(noteAgentRefOf(null)).toBeNull();
-    expect(noteAgentRefOf({ compiledConfig: { stages: 'x' } })).toBeNull();
-    expect(noteAgentRefOf({ compiledConfig: { stages: [{ nodes: [node('core.action', { execution: { cadence: 'onEnd' } })] }] } })).toBeNull();
-    expect(noteAgentRefOf({ compiledConfig: { stages: [{ nodes: [node('core.agent', { agentRef: {}, execution: { cadence: 'onEnd' } })] }] } })).toBeNull();
-  });
-});
+// `noteAgentRefOf` (OD-2, finalizer only) was replaced by `noteAgentRefsOf` (OD-6/OD-7, 2026-11-24):
+// see note-agent-switches.od6-od7.task1183.test.ts.
 
 describe('citationsOpinionOf (graph.settings.citations)', () => {
   it('reads on / off; anything else is inherit', () => {

@@ -1,10 +1,10 @@
-import { ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { SKIP_AUTH_KEY, type UserSession } from '@arcaai/applications';
 import { ClsService } from 'nestjs-cls';
 import { STREAM_SCOPE_METADATA, type StreamScopeConfig } from '../modules/auth/decorators/stream-scope.decorator';
-import { StreamTicketService } from '../modules/auth/stream-ticket.service';
+import { StreamTicketService, redeemStreamTicket } from '../modules/auth/stream-ticket.service';
 import type { RequestWithAuth } from '../types/request-with-auth';
 import { attachFailureLogContext } from '../filters/failure-log';
 
@@ -92,12 +92,29 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       return true;
     }
 
-    const stored = await this.streamTicketService.consumeTicket(ticket);
+    // TASK-1184 W8 F8 (OD-W7-46) — a ticket-store outage (before or during the consume) is a
+    // retryable 503, not a 401: the client re-mints and retries instead of giving up. With the store
+    // up an unknown ticket stays the generic 401 (no enumeration oracle).
+    const redemption = await redeemStreamTicket(this.streamTicketService, ticket);
+    if (redemption.status === 'store_unavailable') {
+      // Guards run BEFORE interceptors, so `ExceptionInterceptor`'s 503 → `Retry-After` never sees
+      // this rejection; the header is written here and the envelope filter keeps it.
+      this.setRetryAfter(context, redemption.retryAfterSeconds);
+      throw attachFailureLogContext(
+        new ServiceUnavailableException({
+          statusCode: 503,
+          message: 'Stream ticket store is unavailable; retry shortly.',
+          retryAfterSeconds: redemption.retryAfterSeconds,
+        }),
+        { reason: 'stream_ticket_store_unavailable' },
+      );
+    }
     // TASK-1180 TS-7: each rejection attaches its reason to the 401; the
     // terminal filter writes the one failure line. No log-and-throw here.
-    if (!stored) {
+    if (redemption.status === 'invalid') {
       throw attachFailureLogContext(new UnauthorizedException('Invalid or expired stream ticket'), { reason: 'stream_ticket_invalid' });
     }
+    const stored = redemption.ticket;
 
     const scopeConfig = this.reflector.getAllAndOverride<StreamScopeConfig | undefined>(STREAM_SCOPE_METADATA, [
       context.getHandler(),
@@ -168,5 +185,16 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     }
 
     return true;
+  }
+
+  /** `Retry-After` on the HTTP response, unless an upstream layer already chose one. */
+  private setRetryAfter(context: ExecutionContext, seconds: number): void {
+    const http = context.switchToHttp();
+    // A unit double may carry no response; there is then no header to write.
+    const response = (typeof http.getResponse === 'function' ? http.getResponse() : undefined) as
+      { setHeader?: (name: string, value: string) => void; getHeader?: (name: string) => unknown } | undefined;
+    if (typeof response?.setHeader !== 'function') return;
+    if (response.getHeader?.('Retry-After') !== undefined) return;
+    response.setHeader('Retry-After', String(seconds));
   }
 }

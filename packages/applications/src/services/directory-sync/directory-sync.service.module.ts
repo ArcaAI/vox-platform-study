@@ -12,6 +12,7 @@ import { DirectorySyncProcessor } from './directory-sync.processor';
 import { MsGraphDirectoryProvider } from './ms-graph-directory.provider';
 import { GoogleDirectoryProvider } from './google-directory.provider';
 import { TenantLockModule } from '../tenant-checkpoint/lock/tenant-lock.module';
+import { queueRegistration } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * DirectorySyncServiceModule — admin-triggered directory
@@ -36,7 +37,7 @@ import { TenantLockModule } from '../tenant-checkpoint/lock/tenant-lock.module';
     // @Optional injection is undefined and every sync DENIES — fail-closed, but
     // silently, so the import is load-bearing rather than decorative.
     EffectiveSettingsModule,
-    BullModule.registerQueue({ name: JobQueue.SyncTenantDirectoryUsers }),
+    BullModule.registerQueue(queueRegistration(JobQueue.SyncTenantDirectoryUsers)),
   ],
   providers: [DirectorySyncService, DirectorySyncProcessor, MsGraphDirectoryProvider, GoogleDirectoryProvider],
   exports: [DirectorySyncService],

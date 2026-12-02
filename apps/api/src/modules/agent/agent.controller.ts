@@ -92,7 +92,6 @@ import type { AxiosError } from 'axios';
 import type { Request, Response } from 'express';
 import type { Readable } from 'node:stream';
 import {
-  RUN_EVENTS_KEY,
   RUN_PROTOCOL_HEADER,
   RUN_PROTOCOL_QUERY_PARAM,
   TERMINAL_RUN_EVENT_TYPES,
@@ -1409,7 +1408,8 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       return;
     }
 
-    const key = RUN_EVENTS_KEY(runId);
+    // TASK-1184 W5b — the run's own key layout (tagged, or W5B-LEGACY-KEYS for a run started before).
+    const key = await hub.eventsKeyFor(runId);
     const lastSeq = await runs.events.lastSeq(runId);
     const oldestSeq = await runs.events.oldestSeq(runId);
     const plan = planRunResume({ after: cursor.after, oldestSeq, lastSeq });

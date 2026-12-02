@@ -35,6 +35,7 @@
 import type { PoolConfig as PgPoolConfig } from 'pg';
 import { PrismaClient } from './generated/core-prisma-client/client.js';
 import { createObservedPgAdapter } from './pool-observability.js';
+import { resolvePgPoolResilienceOptions, type PgPoolResilienceOptions } from './pool-resilience.js';
 
 /** Shape returned by Vault's database/creds/<role>. */
 export interface DbCredential {
@@ -71,13 +72,11 @@ export interface VaultPrismaClientOpts {
  * into PrismaPg's constructor without colliding with the duplicate
  * `@types/pg` declarations that ship inside @prisma/adapter-pg.
  */
-interface ResolvedBaseConfig {
+interface ResolvedBaseConfig extends PgPoolResilienceOptions {
   host: string;
   port: number;
   database: string;
   max: number;
-  connectionTimeoutMillis: number;
-  idleTimeoutMillis: number;
   ssl?: PgPoolConfig['ssl'];
 }
 
@@ -90,13 +89,17 @@ function resolveBaseConfig(opts: VaultPrismaClientOpts): ResolvedBaseConfig {
   if (!Number.isInteger(rawMax) || rawMax <= 0) {
     throw new Error(`VaultPrismaClient: max must be a positive integer; got ${JSON.stringify(rawMax)}`);
   }
+  // TASK-1184 W11a (F-E14-1): the same dead-peer bounds as the static pools (`pool-resilience.ts`);
+  // explicit opts still win for the two timeouts this API always exposed.
+  const resilience = resolvePgPoolResilienceOptions();
   const out: ResolvedBaseConfig = {
+    ...resilience,
     host: opts.host ?? process.env.PG_HOST ?? 'localhost',
     port: opts.port ?? Number(process.env.PG_PORT ?? 5432),
     database: opts.database ?? process.env.PG_DATABASE ?? 'hope_main',
     max: rawMax,
-    connectionTimeoutMillis: opts.connectionTimeoutMillis ?? 5_000,
-    idleTimeoutMillis: opts.idleTimeoutMillis ?? 300_000,
+    connectionTimeoutMillis: opts.connectionTimeoutMillis ?? resilience.connectionTimeoutMillis,
+    idleTimeoutMillis: opts.idleTimeoutMillis ?? resilience.idleTimeoutMillis,
   };
   if (opts.ssl !== undefined) {
     out.ssl = opts.ssl;

@@ -1,5 +1,7 @@
 # Sequential Analysis: Encounter Workflow Fit Gap Review (2026-03-10)
 
+> Status: historical fit-gap analysis dated 2026-03-10; the data model has since changed, see `docs/architecture/data-and-domain-model.md`. Status checked 2026-11-30; body is as written at its date.
+
 ## Question
 How well does the current implementation support the core outpatient encounter workflow (registration/appointment -> primary consult -> technician/specialist collaboration -> provisional diagnosis/disposition -> longitudinal history), across:
 - data model + seed data

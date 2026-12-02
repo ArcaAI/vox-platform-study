@@ -29,7 +29,9 @@ interface Rows {
   systemRows: unknown[];
 }
 
-function make(opts: { selfHosted?: boolean; rows?: Rows; suspended?: unknown[]; optOuts?: unknown[]; plan?: string; models?: unknown[] } = {}) {
+function make(
+  opts: { selfHosted?: boolean; rows?: Rows; suspended?: unknown[]; optOuts?: unknown[]; plan?: string; models?: unknown[]; cappedConnectionIds?: string[] } = {},
+) {
   const connections = {
     assertResolvable: vi.fn(),
     cascadeRows: vi.fn(async () => ({ ...(opts.rows ?? { tenantRows: [], systemRows: [] }), vetoed: new Set<string>(), platformDefault: null })),
@@ -44,15 +46,22 @@ function make(opts: { selfHosted?: boolean; rows?: Rows; suspended?: unknown[]; 
   const tenantRepository = { findById: vi.fn(async () => ({ id: TENANT, plan: opts.plan ?? 'ENTERPRISE' })) };
   const optOutRepository = { findAll: vi.fn(async () => opts.optOuts ?? []) };
   const modelRepository = { findAll: vi.fn(async () => opts.models ?? []) };
+  // TASK-1188 — the engine half of the gate is part of a wired gate; no engine rows here.
+  const engineRepository = { findByConnectionIds: vi.fn(async () => []) };
+  // TASK-1188 C-4 — the spend-cap half of the gate is part of a wired gate too.
+  const spendMeter = { reachedFor: vi.fn(async () => ({ cappedConnectionIds: new Set(opts.cappedConnectionIds ?? []), cappedProviderKeys: new Set<string>() })) };
   const resolver = new ProviderCredentialResolver(
     connections as never,
     connectionRepository as never,
     tenantRepository as never,
     optOutRepository as never,
     modelRepository as never,
+    engineRepository as never,
+    undefined,
+    spendMeter as never,
   );
   (resolver as unknown as { logger: unknown }).logger = { warn: vi.fn() };
-  return { resolver, connections, connectionRepository, modelRepository, optOutRepository };
+  return { resolver, connections, connectionRepository, modelRepository, optOutRepository, spendMeter };
 }
 
 function matches(r: Record<string, unknown>, filters: Record<string, unknown>): boolean {
@@ -132,8 +141,44 @@ describe('TASK-1166 ProviderCredentialResolver.availabilityFor', () => {
     expect(modelRepository.findAll).toHaveBeenCalledTimes(1);
   });
 
-  it('unwired (no repositories): no gate, so every positional construction keeps its behaviour', async () => {
-    const resolver = new ProviderCredentialResolver({} as never);
-    await expect(resolver.availabilityFor(TENANT)).resolves.toBeNull();
+  it('TASK-1188 C-4: refuses a candidate on a SYSTEM connection whose platform spend cap is reached, reading the cap state once', async () => {
+    const { resolver, spendMeter } = make({ cappedConnectionIds: ['sys-azure'] });
+    const gate = await resolver.availabilityFor(TENANT);
+    const base = { tenantId: SYSTEM_TENANT_ID, provider: 'azure', limitedToPlans: [], limitedToTenants: [] };
+    expect(await gate.check({ ...base, id: 'm-1', slug: 'gpt-4o', sourceConnectionId: 'sys-azure' }, 'llm')).toEqual({
+      available: false,
+      reason: 'SPEND_CAP_REACHED',
+    });
+    expect(await gate.check({ ...base, id: 'm-2', slug: 'own', tenantId: TENANT, sourceConnectionId: 'conn-1' }, 'llm')).toEqual({ available: true });
+    expect(spendMeter.reachedFor).toHaveBeenCalledTimes(1);
+    expect(spendMeter.reachedFor).toHaveBeenCalledWith(TENANT);
+  });
+
+  // TASK-1188 Phase 2 follow-up — an unwired gate used to answer `null`, which every resolver read as
+  // "admit everything". It now fails closed: no model is admitted that could not be checked.
+  it.each([
+    ['no repositories', () => new ProviderCredentialResolver({} as never)],
+    [
+      'no engine repository (the C-5 engine half)',
+      () => new ProviderCredentialResolver({} as never, { findAll: vi.fn() } as never, { findById: vi.fn() } as never, { findAll: vi.fn() } as never, { findAll: vi.fn() } as never),
+    ],
+    [
+      'no spend meter (the C-4 spend-cap half)',
+      () =>
+        new ProviderCredentialResolver(
+          {} as never,
+          { findAll: vi.fn() } as never,
+          { findById: vi.fn() } as never,
+          { findAll: vi.fn() } as never,
+          { findAll: vi.fn() } as never,
+          { findByConnectionIds: vi.fn() } as never,
+        ),
+    ],
+  ])('unwired (%s): 503 ELIGIBILITY_GATE_UNAVAILABLE, never a permissive gate', async (_label, build) => {
+    const error = await build()
+      .availabilityFor(TENANT)
+      .catch((e: unknown) => e);
+    expect((error as { getStatus(): number }).getStatus()).toBe(503);
+    expect((error as { getResponse(): unknown }).getResponse()).toMatchObject({ code: 'ELIGIBILITY_GATE_UNAVAILABLE' });
   });
 });

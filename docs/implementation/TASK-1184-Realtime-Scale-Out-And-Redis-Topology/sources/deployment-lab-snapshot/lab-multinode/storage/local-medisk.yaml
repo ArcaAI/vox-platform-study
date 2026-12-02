@@ -1,0 +1,103 @@
+# TASK-1184 W7 (OD-W7-12, owner 2026-11-21): the lab's object store (silo, incl. bucket hope-models with the
+# LM Studio / NLP / TTS weights) lives on medisk, off local-lvm (85 %). Each worker has a medisk-backed disk
+# (VM virtio2) mounted at /data-medisk. No provisioner: static node-pinned local PVs.
+# CAPACITY IS NOMINAL: it equals what the claims request (base silo 300Gi, data-tier-ha silo 200Gi) so they
+# bind; the real disks are 60 GB (lab-cpu-2) and 40 GB (others). Watch `df -h /data-medisk` on the workers.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-medisk
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+---
+# Profile S: hope-silo (lab-cpu-2). Reserved for that claim only.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: medisk-silo-s
+  labels: { lab.hope/medisk: "true" }
+spec:
+  capacity: { storage: 300Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-medisk
+  claimRef: { namespace: hope-v2, name: data-hope-silo-0 }
+  local: { path: /data-medisk/silo-s }
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - { key: kubernetes.io/hostname, operator: In, values: [lab-cpu-2] }
+---
+# Profile M: one hope-silo-ha drive per worker (required anti-affinity spreads the 4 pods).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: medisk-silo-ha-lab-cpu-1
+  labels: { lab.hope/medisk: "true" }
+spec:
+  capacity: { storage: 200Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-medisk
+  local: { path: /data-medisk/silo-ha }
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - { key: kubernetes.io/hostname, operator: In, values: [lab-cpu-1] }
+---
+# Profile M: one hope-silo-ha drive per worker (required anti-affinity spreads the 4 pods).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: medisk-silo-ha-lab-cpu-2
+  labels: { lab.hope/medisk: "true" }
+spec:
+  capacity: { storage: 200Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-medisk
+  local: { path: /data-medisk/silo-ha }
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - { key: kubernetes.io/hostname, operator: In, values: [lab-cpu-2] }
+---
+# Profile M: one hope-silo-ha drive per worker (required anti-affinity spreads the 4 pods).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: medisk-silo-ha-lab-cpu-3
+  labels: { lab.hope/medisk: "true" }
+spec:
+  capacity: { storage: 200Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-medisk
+  local: { path: /data-medisk/silo-ha }
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - { key: kubernetes.io/hostname, operator: In, values: [lab-cpu-3] }
+---
+# Profile M: one hope-silo-ha drive per worker (required anti-affinity spreads the 4 pods).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: medisk-silo-ha-lab-cpu-4
+  labels: { lab.hope/medisk: "true" }
+spec:
+  capacity: { storage: 200Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-medisk
+  local: { path: /data-medisk/silo-ha }
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - { key: kubernetes.io/hostname, operator: In, values: [lab-cpu-4] }

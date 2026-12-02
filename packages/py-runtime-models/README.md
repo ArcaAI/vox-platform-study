@@ -3,6 +3,8 @@
 Shared model-lifecycle contract for the HOPE in-process Python services (`stt`, `text`,
 `guardrail`, `nlp`, `harness`, `tts`).
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 Before TASK-529 three structurally identical caches existed with zero code sharing
 (stt/guardrail/nlp) and two services had no lifecycle management at all (harness held an immortal
 module dict, tts loaded eagerly at boot and never unloaded). This package is the single
@@ -22,6 +24,7 @@ callables.
 | `src/hope_runtime_models/vram.py` | `make_vram_probe`, `make_vram_info_probe`, `DeviceMemory`, `reset_nvml_detection`, `nvml_device_name` / `nvml_device_uuid` (TASK-1055) |
 | `src/hope_runtime_models/devices.py` | `Device` (memory + usage probes, load/unload overlap bookkeeping, `LoadReading`), `gpu_device`, `gpu_devices`, `cpu_device`, `default_device`, `visible_gpu_indices` / `nvml_index_for` / `cuda_index_of` |
 | `src/hope_runtime_models/accelerator.py` | `release_accelerator_memory`, `torch_module_bytes`, `torch_reserved_bytes` (torch imported lazily, never required) |
+| `src/hope_runtime_models/egress.py`, `egress_transport.py` | SSRF egress guard for tenant-authored URLs (MCP connectors, model endpoints) and the async HTTP transports that pin the validated address (TASK-1150) |
 | `src/hope_runtime_models/residency.py` | `CacheResidency`, `AdmissionPolicy` — what a cache needs to take part in residency control |
 | `src/hope_runtime_models/residency_agent.py` | `ResidencyAgent` — the residency report and the load / unload / policy verbs |
 | `src/hope_runtime_models/residency_api.py` | `build_residency_router` — the `/internal/residency/*` FastAPI routes (imports FastAPI; not re-exported) |
@@ -186,6 +189,10 @@ then run `uv lock` at the repo ROOT.
   dependencies — see `docs/operations/inference/model-retention.md`.
 - A readiness-probe branch that calls a library function "just to check" instead of a bounded
   filesystem read reintroduces the exact denial-of-service failure mode TASK-890 fixed.
+
+## Used by
+
+`apps/{stt,text,guardrail,nlp,harness,tts}` (`pyproject.toml` dependency `hope-runtime-models`; `vllm` does not use it).
 
 ## Related
 

@@ -28,6 +28,9 @@
     "  target        --target stage, or null for the final stage.",
     "  pythonBase    true => needs hope-python-base built first, and the workflow",
     "                injects --build-arg BASE_IMAGE.",
+    "  torchBase     \"<BUILD_ARG>\" => builds FROM hope-torch-cu128 (TASK-1190), which",
+    "                the workflow builds first and injects as that build arg.",
+    "                hope-torch-cu128 is itself pythonBase: true, promotable: false.",
     "  promotable    true => appears in promote.sh SERVICES and is pinned into the",
     "                deployment overlay. hope-python-base is false: it is a",
     "                build-time base image and is never deployed.",
@@ -216,6 +219,25 @@
       ]
     },
     {
+      "name": "hope-torch-cu128",
+      "tagPrefixes": [
+        "NLP",
+        "STT"
+      ],
+      "dockerfile": "infrastructure/docker/torch-cu128/Dockerfile",
+      "context": ".",
+      "target": null,
+      "pythonBase": true,
+      "promotable": false,
+      "platforms": [
+        "linux/amd64"
+      ],
+      "paths": [
+        "infrastructure/docker/torch-cu128/**",
+        "uv.lock"
+      ]
+    },
+    {
       "name": "lmstudio",
       "tagPrefixes": [],
       "dockerfile": "infrastructure/docker/lmstudio/Dockerfile",
@@ -259,7 +281,8 @@
       "dockerfile": "apps/nlp/Dockerfile",
       "context": ".",
       "target": null,
-      "pythonBase": true,
+      "pythonBase": false,
+      "torchBase": "BASE_IMAGE",
       "promotable": true,
       "platforms": [
         "linux/amd64"
@@ -299,6 +322,7 @@
       "context": ".",
       "target": "ml-runtime",
       "pythonBase": false,
+      "torchBase": "TORCH_BASE_IMAGE",
       "promotable": true,
       "platforms": [
         "linux/amd64"
@@ -320,6 +344,7 @@
       "context": ".",
       "target": "worker",
       "pythonBase": false,
+      "torchBase": "TORCH_BASE_IMAGE",
       "promotable": true,
       "platforms": [
         "linux/amd64"

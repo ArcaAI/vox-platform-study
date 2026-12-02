@@ -75,6 +75,8 @@ describe('a streaming session on an Azure ASR agent resolves a credential', () =
   it('folds the SYSTEM (or tenant) credential onto provider_overrides, keyed by the seeded provider name', async () => {
     const agents = { resolve: vi.fn().mockResolvedValueOnce(agentOnTheSeededProvider()).mockResolvedValueOnce(null) };
     const credentials = {
+      // TASK-1188 — the eligibility gate is not under test here; it is wired explicitly and admits.
+      availabilityFor: vi.fn(async () => ({ prefetch: vi.fn(async () => undefined), check: vi.fn(async () => ({ available: true })) })),
       resolve: vi.fn().mockResolvedValue({ override: { api_key: 'k-azure', funding: 'platform', region: 'eastus' }, fundingTier: 'platform', connectionId: 'c1' }),
     };
     const service = new AsrAgentResolverService(agents as never, credentials as never);

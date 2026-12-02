@@ -197,6 +197,8 @@ enum NotificationCategory {
   AI_PROVIDER
   // TASK-1182 OD-11: a version cascade held a new agent version unactivated, or could not move a lineage.
   VERSION_CASCADE_HELD
+  // TASK-1188 G1 (P1-OD-4): an Alertmanager `page`/`ticket` alert, addressed to every platform admin.
+  PLATFORM_ALERT
 
   @@schema("core")
 }
@@ -726,6 +728,10 @@ enum BillingLineKind {
   PLAN_FEE
   OVERAGE
   ADJUSTMENT
+  // TASK-1188 H5 — platform-side network, disk and CPU a BYO self-hosted call
+  // costs the platform. Kept apart from OVERAGE so BYO provider cost (notional,
+  // never billed) is not double counted.
+  OVERHEAD
 
   @@schema("core")
 }

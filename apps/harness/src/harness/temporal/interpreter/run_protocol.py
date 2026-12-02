@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, TypeGuard
+from typing import Any, Literal, TypeGuard
 
 RUN_PROTOCOL_VERSION = 2
 RUN_PROTOCOL_HEADER = "x-hope-run-protocol"
@@ -877,22 +877,63 @@ RUN_STREAM_CLOSED_ERROR = "RUN_STREAM_CLOSED"
 TERMINAL_RUN_EVENT_TYPES = ("run.completed", "run.failed", "run.cancelled")
 
 
+# TASK-1184 W5b (OD-6) — a run's three keys carry ``{<runId>}`` as a Redis Cluster hash tag, so the
+# sequencer's one script touches one slot. W5B-LEGACY-KEYS: a run that already has the pre-W5b
+# ``wf:run:<runId>:seq`` key keeps that layout until it expires (``resolve_run_stream_layout``,
+# the same rule as the gateway's ``resolveRunStreamLayout``). Delete the legacy layout one release
+# after W5b has been deployed for longer than ``workflowRuns.eventRetentionHours``.
+
+RunStreamLayout = Literal["tagged", "legacy"]
+
+
 def run_seq_key(run_id: str) -> str:
-    return f"{RUN_STREAM_KEY_PREFIX}{run_id}:seq"
+    return f"{RUN_STREAM_KEY_PREFIX}{{{run_id}}}:seq"
 
 
 def run_events_key(run_id: str) -> str:
-    return f"{RUN_STREAM_KEY_PREFIX}{run_id}:events"
+    return f"{RUN_STREAM_KEY_PREFIX}{{{run_id}}}:events"
 
 
 def run_dedupe_key(run_id: str) -> str:
-    return f"{RUN_STREAM_KEY_PREFIX}{run_id}:dedupe"
+    return f"{RUN_STREAM_KEY_PREFIX}{{{run_id}}}:dedupe"
+
+
+@dataclass(frozen=True)
+class RunStreamKeys:
+    seq: str
+    events: str
+    dedupe: str
+
+
+def run_stream_keys(run_id: str, layout: RunStreamLayout = "tagged") -> RunStreamKeys:
+    """The keys of one run in one layout (``legacy`` = W5B-LEGACY-KEYS, ``wf:run:<runId>:…``)."""
+    if layout == "legacy":
+        prefix = f"{RUN_STREAM_KEY_PREFIX}{run_id}"
+        return RunStreamKeys(
+            seq=f"{prefix}:seq", events=f"{prefix}:events", dedupe=f"{prefix}:dedupe"
+        )
+    return RunStreamKeys(
+        seq=run_seq_key(run_id), events=run_events_key(run_id), dedupe=run_dedupe_key(run_id)
+    )
+
+
+async def resolve_run_stream_layout(
+    run_id: str, exists: Callable[[str], Awaitable[Any]]
+) -> tuple[RunStreamLayout, bool]:
+    """``(layout, settled)`` — tagged ``seq`` present → tagged; else legacy ``seq`` present →
+    legacy; else nothing appended yet → tagged but NOT settled (re-resolve: a producer still on the
+    old release may yet start the run under the legacy layout)."""
+    if await exists(run_seq_key(run_id)):
+        return "tagged", True
+    if await exists(run_stream_keys(run_id, "legacy").seq):
+        return "legacy", True
+    return "tagged", False
 
 
 RUN_APPEND_LUA = "\n".join(
     [
         "-- HOPE run protocol v2: the ONE run-event sequencer (TASK-1038).",
-        "-- KEYS: [1] wf:run:<runId>:seq  [2] wf:run:<runId>:events  [3] wf:run:<runId>:dedupe",
+        "-- KEYS: [1] wf:run:{<runId>}:seq  [2] wf:run:{<runId>}:events  [3] wf:run:{<runId>}:dedupe",
         "-- ARGV: [1] maxLen  [2] retention seconds ('0' = not terminal)  [3] dedupe key ('' = none)",
         "--       [4..] field/value pairs after seq: type, ts, [nodeId], vis, body",
         "local dedupe = ARGV[3]",
@@ -938,6 +979,7 @@ def build_run_append(
     retention_seconds: int | None = None,
     max_len: int | None = None,
     allow_missing_retention: bool = False,
+    layout: RunStreamLayout = "tagged",
 ) -> RunAppendCommand:
     """Validate one event and build its ``EVAL`` arguments (mirrors ``buildRunAppend``).
 
@@ -982,7 +1024,7 @@ def build_run_append(
         fields += ["nodeId", node_id]
     fields += ["vis", run_event_audience(candidate), "body", _js(candidate["data"])]
     return RunAppendCommand(
-        keys=[run_seq_key(run_id), run_events_key(run_id), run_dedupe_key(run_id)],
+        keys=[(k := run_stream_keys(run_id, layout)).seq, k.events, k.dedupe],
         args=[str(bound), str(retention_seconds or 0), dedupe_key or "", *fields],
     )
 

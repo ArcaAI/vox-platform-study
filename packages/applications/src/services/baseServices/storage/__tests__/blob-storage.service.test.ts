@@ -63,6 +63,31 @@ describe('BlobStorageService', () => {
     expect(provider.putObject).toHaveBeenCalledWith(params);
   });
 
+  // TASK-1184 F-T2R-2 — a streamed body has no `byteLength`; the quota gate and the usage record
+  // must take the caller's declared `contentLength` instead, and the stream reaches the provider
+  // untouched (never buffered here).
+  it('gates and records a STREAM body by its declared contentLength, and forwards the stream as is', async () => {
+    const gate = { assertCanWrite: vi.fn().mockResolvedValue({ bucket: 'row' }), recordWrite: vi.fn().mockResolvedValue(undefined) };
+    const gated = new BlobStorageService(factory as unknown as BlobStorageProviderFactory, undefined, gate as never);
+    const body = Readable.from([Buffer.from('abc'), Buffer.from('de')]);
+
+    await gated.putObject({ bucket: 'b', key: 'k', body, contentLength: 5, contentType: 'audio/wav' });
+
+    expect(gate.assertCanWrite).toHaveBeenCalledWith('b', 5);
+    expect(gate.recordWrite).toHaveBeenCalledWith({ bucket: 'row' }, 5);
+    expect(provider.putObject).toHaveBeenCalledWith({ bucket: 'b', key: 'k', body, contentLength: 5, contentType: 'audio/wav' });
+  });
+
+  it('still gates a Buffer body by its byteLength', async () => {
+    const gate = { assertCanWrite: vi.fn().mockResolvedValue(null), recordWrite: vi.fn().mockResolvedValue(undefined) };
+    const gated = new BlobStorageService(factory as unknown as BlobStorageProviderFactory, undefined, gate as never);
+
+    await gated.putObject({ bucket: 'b', key: 'k', body: Buffer.from('data') });
+
+    expect(gate.assertCanWrite).toHaveBeenCalledWith('b', 4);
+    expect(gate.recordWrite).toHaveBeenCalledWith(null, 4);
+  });
+
   it('delegates getObject and returns the buffer', async () => {
     const buf = Buffer.from('hello');
     provider.getObject.mockResolvedValue(buf);

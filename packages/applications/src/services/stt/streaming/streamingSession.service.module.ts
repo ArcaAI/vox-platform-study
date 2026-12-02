@@ -8,6 +8,9 @@ import { VoiceProfileServiceModule } from '../../user/voiceProfile/voiceProfile.
 import { TranscriptionJobServiceModule } from '../job/transcriptionJob.service.module';
 import { StreamingSessionService } from './streamingSession.service';
 import { StreamingAudioBridgeService } from './streamingAudioBridge.service';
+import { ISttSessionStateStore, SttSessionStateStore } from './session-state';
+import { SttOwnerRouter } from './stt-owner-router';
+import { SttStoreMemoryAdmission } from './stt-store-memory-admission';
 
 /**
  * Streaming Session Service Module
@@ -50,7 +53,18 @@ import { StreamingAudioBridgeService } from './streamingAudioBridge.service';
     // only trace.
     TranscriptionJobServiceModule,
   ],
-  providers: [StreamingSessionService, StreamingAudioBridgeService],
-  exports: [StreamingSessionService, StreamingAudioBridgeService],
+  // TASK-1184 W3 — the realtime gateway's session state store (resume on any pod, fenced owner).
+  // TASK-1184 W8 — `SttOwnerRouter`: owner routing, P2C placement and the epoch check, read from
+  // what apps/stt publishes in Redis. Internal to this module: callers go through the session service.
+  // TASK-1184 W8 F9 — `SttStoreMemoryAdmission`: samples the store's INFO memory and refuses NEW
+  // sessions near maxmemory. Internal like the router: only `createSession` consults it.
+  providers: [
+    StreamingSessionService,
+    StreamingAudioBridgeService,
+    SttOwnerRouter,
+    SttStoreMemoryAdmission,
+    { provide: ISttSessionStateStore, useClass: SttSessionStateStore },
+  ],
+  exports: [StreamingSessionService, StreamingAudioBridgeService, ISttSessionStateStore],
 })
 export class StreamingSessionServiceModule {}

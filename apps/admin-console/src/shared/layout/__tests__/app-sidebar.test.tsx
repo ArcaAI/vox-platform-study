@@ -69,6 +69,7 @@ describe('AppSidebar — scoped to the active domain', () => {
       'Providers',
       'Model registry',
       'Task defaults',
+      'Inference engines', // TASK-1188 lane 2c (OD-7)
       'Inference activity',
       'Model residency',
       'Guardrail control',

@@ -452,3 +452,49 @@ describe('AddEndpointWizard — a cloud account', () => {
     expect((row.body as Record<string, unknown>).providerType).toBeUndefined();
   });
 });
+
+describe('AddEndpointWizard — a speech cloud vendor (TASK-1185)', () => {
+  it('offers Sarvam, Azure Speech and Azure AI Foundry as cloud vendors', async () => {
+    stubProviderFetch({ session: TENANT_SESSION, rows: { [NILAVU]: nilavuTenantRows([]) } });
+    renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Add provider' });
+    fireEvent.click(screen.getByRole('radio', { name: /Your own cloud account/ }));
+    const vendors = within(screen.getByLabelText('Cloud vendor')).getAllByRole('option').map((option) => (option as HTMLOptionElement).value);
+    expect(vendors).toEqual(expect.arrayContaining(['sarvam', 'azure-speech', 'azure-foundry']));
+  });
+
+  it('Sarvam offers speech-to-text and text-to-speech only, and saves one sarvam row for each', async () => {
+    const calls = stubProviderFetch({
+      session: TENANT_SESSION,
+      rows: { [NILAVU]: nilavuTenantRows([]) },
+      override: (call) =>
+        call.path === '/api/hope/admin/providers/stt/sarvam/test' ? Response.json({ ok: true, message: 'Connected', probe: 'auth', source: 'request', discoveredModels: ['saarika:v2.5'] }) : undefined,
+    });
+    renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Add provider' });
+    fireEvent.click(screen.getByRole('radio', { name: /Your own cloud account/ }));
+    fireEvent.change(screen.getByLabelText('Cloud vendor'), { target: { value: 'sarvam' } });
+
+    const llm = screen.getByRole('checkbox', { name: 'LLM' });
+    const stt = screen.getByRole('checkbox', { name: 'Speech-to-text' });
+    const tts = screen.getByRole('checkbox', { name: 'Text-to-speech' });
+    expect(llm.hasAttribute('disabled')).toBe(true);
+    expect(stt.getAttribute('aria-checked') ?? stt.getAttribute('data-state')).toMatch(/true|checked/);
+    expect(tts.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(tts);
+
+    type('Name', 'BCMCH Sarvam');
+    type('Base URL', 'https://sarvam.bcmch.example');
+    type('API key', 'hope-test-key');
+    await goToStep2();
+    await screen.findByText('Connected');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Use saarika:v2.5' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save endpoint' }));
+
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/ai-providers/sarvam'));
+    for (const service of ['stt', 'tts']) {
+      const row = calls.find((c) => c.method === 'PUT' && c.path === `/api/hope/admin/providers/${service}/sarvam`);
+      expect(row?.body).toMatchObject({ provider: 'sarvam', name: 'BCMCH Sarvam', baseUrl: 'https://sarvam.bcmch.example', apiKey: 'hope-test-key', enabled: true });
+    }
+  });
+});

@@ -1,5 +1,7 @@
 # 01 · Ambient Clinical Documentation / AI Medical Scribes
 
+> Status: current research reference for the Clinical Documentation Harness (dated 2026-06, engineering research, not legal advice). Status checked 2026-11-30; body is as written at its date.
+
 > Landscape, accuracy/safety evidence, clinician UX, and what makes ambient documentation trusted (2024–2026).
 > **Headline:** omissions are the #1 error and clinician proofreading is a *weak* safeguard → the value is in the
 > **harness** (provenance, automated grounding/coverage checks, attestation gates, monitoring), not the model.

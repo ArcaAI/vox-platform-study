@@ -5,6 +5,8 @@ import { CommonServiceModule } from '../baseServices/common.service.module';
 import { PlatformMetricsServiceModule } from '../platform-metrics/platform-metrics.service.module';
 import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
 import { IInferenceEngineService } from './IInferenceEngineService';
+import { IInferenceEngineAdminService, IInferenceEngineRegistry } from './IInferenceEngineRegistry';
+import { InferenceEngineRegistryService } from './inference-engine-registry.service';
 import { LmStudioEngineClient } from './lmstudio-engine.client';
 import { LmStudioServingService } from './lmstudio-serving.service';
 
@@ -20,9 +22,17 @@ import { LmStudioServingService } from './lmstudio-serving.service';
  */
 @Module({
   imports: [CommonServiceModule, CoreDatabaseModule, AiProviderConnectionServiceModule, PlatformMetricsServiceModule, EffectiveSettingsModule],
-  providers: [LmStudioEngineClient, { provide: IInferenceEngineService, useClass: LmStudioServingService }],
+  providers: [
+    LmStudioEngineClient,
+    { provide: IInferenceEngineService, useClass: LmStudioServingService },
+    // TASK-1188 C-1 — the engine registry: ONE instance behind both tokens (read contract + admin surface).
+    // Its `IProviderConnectionService` (the connection create path) comes from AiProviderConnectionServiceModule.
+    InferenceEngineRegistryService,
+    { provide: IInferenceEngineRegistry, useExisting: InferenceEngineRegistryService },
+    { provide: IInferenceEngineAdminService, useExisting: InferenceEngineRegistryService },
+  ],
   // TASK-1005 — `LmStudioEngineClient` is exported so the residency controller shares
   // THIS instance, and with it the adapter's per-engine load lock.
-  exports: [IInferenceEngineService, LmStudioEngineClient],
+  exports: [IInferenceEngineService, LmStudioEngineClient, IInferenceEngineRegistry, IInferenceEngineAdminService],
 })
 export class InferenceEngineServiceModule {}

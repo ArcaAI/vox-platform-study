@@ -20,6 +20,7 @@ vi.mock('bullmq', () => ({
 }));
 
 import { getQueueToken } from '@nestjs/bullmq';
+import { standaloneRedisSpec } from '../connection/redis-connection-spec';
 
 describe('RedisService', () => {
   let service: RedisService;
@@ -30,11 +31,13 @@ describe('RedisService', () => {
   const createMockConfigService = (configured: boolean = true): IConfigService =>
     ({
       isRedisConfigured: vi.fn().mockReturnValue(configured),
-      getRedisConfig: vi.fn().mockReturnValue({
-        host: 'localhost',
-        port: 6379,
-        password: 'testpass',
-      }),
+      getRedisConnectionSpec: vi.fn().mockReturnValue(
+        standaloneRedisSpec({
+          host: 'localhost',
+          port: 6379,
+          password: 'testpass',
+        }),
+      ),
       getConfiguration: vi.fn().mockReturnValue({}),
     }) as unknown as IConfigService;
 
@@ -91,7 +94,7 @@ describe('RedisService', () => {
 
       await service.onModuleInit();
 
-      expect(mockConfigService.getRedisConfig).toHaveBeenCalled();
+      expect(mockConfigService.getRedisConnectionSpec).toHaveBeenCalled();
     });
 
     it('should throw RedisConfigurationException when queue initialization fails', async () => {

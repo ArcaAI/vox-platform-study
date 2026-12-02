@@ -30,6 +30,14 @@ describe('createCrossTenantFixture (Phase E.1)', () => {
     expect(fx.tenantA.id).not.toBe(fx.tenantB.id);
   });
 
+  it('TASK-1188 C-3: returns a deterministic third tenant C, distinct from A and B', () => {
+    const fx = createCrossTenantFixture();
+
+    expect(fx.tenantC.id).toBe('ffffffff-ffff-ffff-ffff-ffffffffffff');
+    expect(fx.tenantC.name.length).toBeGreaterThan(0);
+    expect(new Set([fx.tenantA.id, fx.tenantB.id, fx.tenantC.id]).size).toBe(3);
+  });
+
   it('returns non-elevated user A bound to tenant A', () => {
     const fx = createCrossTenantFixture();
 

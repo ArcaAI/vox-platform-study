@@ -1,5 +1,7 @@
 # Sequential Analysis: Self-Hosted Proxmox Deployment with GPU Passthrough
 
+> Status: historical Proxmox homelab design record; current topology is in `.claude/rules/09-infrastructure-devops.md` and `hope-v2-deployment` `docs/lab-multinode.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-03-12
 **Hardware**: Dell Precision 7920 Tower — 2x Intel Xeon Platinum 8168 (96 logical CPUs), 256 GB DDR4 ECC, 2x NVIDIA RTX 2000 Ada Generation 16GB (AD107GL)
 **Target**: HOPE Healthcare AI Platform — Playground/Self-Hosted

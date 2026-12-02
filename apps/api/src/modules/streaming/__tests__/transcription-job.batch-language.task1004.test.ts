@@ -54,32 +54,32 @@ function build() {
 }
 
 const dispatched = (m: ReturnType<typeof mocks>) => m.realtimeService.dispatchDramatiqJob.mock.calls[0]![0] as Record<string, unknown>;
-const file = wavFixture(30);
+const file = () => wavFixture(30); // fresh per call: the route deletes its spooled upload (TASK-1184)
 
 beforeEach(() => vi.clearAllMocks());
 
 describe('TASK-1004 — batch transcribe language', () => {
   it('only consultationId → inherits the consultation’s mode (source consultation)', async () => {
     const { controller, m } = build();
-    await controller.transcribeFile(file, { consultationId: 'c-1' } as never);
+    await controller.transcribeFile(file(), { consultationId: 'c-1' } as never);
     expect(dispatched(m)).toMatchObject({ languageMode: 'ml-en', languageModeSource: 'consultation' });
   });
 
   it('an explicit languageMode wins (source request)', async () => {
     const { controller, m } = build();
-    await controller.transcribeFile(file, { consultationId: 'c-1', languageMode: 'en' } as never);
+    await controller.transcribeFile(file(), { consultationId: 'c-1', languageMode: 'en' } as never);
     expect(dispatched(m)).toMatchObject({ languageMode: 'en', languageModeSource: 'request' });
   });
 
   it('an explicit agentSlug on a consultation with no declared language asks for the one consultation read', async () => {
     const { controller, m } = build();
-    await controller.transcribeFile(file, { agentSlug: 'platform-transcription', consultationId: 'c-1' } as never);
+    await controller.transcribeFile(file(), { agentSlug: 'platform-transcription', consultationId: 'c-1' } as never);
     expect(m.asrResolver.resolve).toHaveBeenCalledWith(expect.objectContaining({ consultationId: 'c-1', inheritConsultationLanguage: true }));
   });
 
   it('an unknown value is 400 LANGUAGE_MODE_UNKNOWN before storage, the job row or the queue', async () => {
     const { controller, m } = build();
-    await expect(controller.transcribeFile(file, { languageMode: 'tlh' } as never)).rejects.toMatchObject({
+    await expect(controller.transcribeFile(file(), { languageMode: 'tlh' } as never)).rejects.toMatchObject({
       response: { code: 'LANGUAGE_MODE_UNKNOWN' },
     });
     expect(m.jobService.createBatchJob).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe('TASK-1004 — batch transcribe language', () => {
   it('nothing declared → no mode sent (STT applies the agent’s own)', async () => {
     const { controller, m } = build();
     m.asrResolver.resolve.mockResolvedValue({ spec });
-    await controller.transcribeFile(file, {} as never);
+    await controller.transcribeFile(file(), {} as never);
     expect(dispatched(m).languageMode).toBeUndefined();
   });
 });

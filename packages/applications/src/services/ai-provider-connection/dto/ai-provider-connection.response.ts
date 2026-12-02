@@ -133,6 +133,14 @@ export class AiProviderConnectionResponse {
   })
   providerType!: ProviderTypeId | null;
 
+  @ApiPropertyOptional({
+    description:
+      'TASK-1188 C-3 — tenants this SYSTEM connection is published to; empty = every tenant. Present only on a ' +
+      "platform admin's read of the SYSTEM tier: the list names other tenants, so no tenant-facing read carries it.",
+    type: [String],
+  })
+  limitedToTenants?: string[];
+
   @ApiProperty({
     description: 'TASK-1166 — persisted health from the last probe: `HEALTHY`, `DEGRADED`, `UNREACHABLE` or `NOT_TESTED`.',
     example: 'NOT_TESTED',

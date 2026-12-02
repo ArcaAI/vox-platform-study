@@ -15,6 +15,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { describe, expect, it, vi } from 'vitest';
+import { CacheStoreUnavailableError } from '@arcaai/applications';
 import { ConsultationController } from '../consultation.controller';
 
 const ID = '01990000-0000-7000-8000-000000000001';
@@ -190,6 +191,16 @@ describe('POST :id/start { sessionIds } — a capture group', () => {
     const t = buildController({}, { wired: false });
 
     await expect(t.inRequest(() => t.controller.start(ID, { sessionIds: [S_DOC] }))).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(t.lifecycleService.start).not.toHaveBeenCalled();
+  });
+
+  it('TASK-1184 W8 E6 — a binding STORE outage is a retryable 503, never the 404 of a missing session', async () => {
+    const t = buildController({ [S_DOC]: grouped('usb-left') });
+    t.streamSessionBinding.lookupBinding.mockRejectedValueOnce(new CacheStoreUnavailableError('not_connected'));
+
+    const error = await rejectionOf(t.inRequest(() => t.controller.start(ID, { sessionIds: [S_DOC] })));
+
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
     expect(t.lifecycleService.start).not.toHaveBeenCalled();
   });
 });

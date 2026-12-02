@@ -21,7 +21,10 @@ const runEvents = JSON.parse(readFileSync(join(__dirname, '../../../../../../tes
 const TENANT = '50000000-0000-0000-0000-000000000000';
 const RUN_ID = '01a08a8d-65fb-742b-824e-1c94af991050';
 const TS = '2026-10-07T10:00:00.000Z';
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 const ev = (input: Omit<RunAppendInput, 'runId' | 'ts'>): RunAppendInput => ({ runId: RUN_ID, ts: TS, ...input });
 
 /** The contract's outbound block notice (consultation-bound, node `n_note`). */
@@ -89,7 +92,9 @@ describe('completion watcher — run.paused guardrail_hold', () => {
     const { service, hub, runs, holds } = build(server);
     service.watch(TENANT, RUN_ID);
     await until(() => runs.recordRunFinished.mock.calls.length > 0);
-    expect(holds.enterGuardrailHold).toHaveBeenCalledWith(TENANT, CONSULTATION, expect.objectContaining({ noticeId: BLOCK.noticeId }), { runId: RUN_ID });
+    expect(holds.enterGuardrailHold).toHaveBeenCalledWith(TENANT, CONSULTATION, expect.objectContaining({ noticeId: BLOCK.noticeId }), {
+      runId: RUN_ID,
+    });
     await hub.onModuleDestroy();
   });
 

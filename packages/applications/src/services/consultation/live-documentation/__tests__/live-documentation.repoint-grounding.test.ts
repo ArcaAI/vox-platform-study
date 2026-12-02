@@ -21,6 +21,7 @@
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { LiveDocumentationService } from '../live-documentation.service';
+import { permissivePlatformTaskGate } from '../../../ai-model/__tests__/permissive-model-gate';
 
 const CID = 'consultation-477';
 const TENANT = 'tenant-abc';
@@ -47,7 +48,7 @@ const TYPE_OF: Record<string, string> = {
  * silent post without `model_name`.
  */
 const nerRoutingElectionDouble = () => ({
-  resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }),
+  openPlatformTaskGate: permissivePlatformTaskGate(), resolveDefault: vi.fn().mockResolvedValue({ model: { sourceUri: 'blaze999/Medical-NER' } }),
 });
 const nerClsDouble = () => ({ run: vi.fn((callback: () => unknown) => callback()), set: vi.fn(), get: vi.fn() });
 

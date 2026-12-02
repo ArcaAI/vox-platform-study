@@ -6,7 +6,8 @@
  */
 
 export type BillingInvoiceStatus = 'DRAFT' | 'FINALIZED' | 'VOID';
-export type BillingLineKind = 'PLAN_FEE' | 'OVERAGE' | 'ADJUSTMENT';
+/** TASK-1188 H5 / OD-19 — OVERHEAD: the platform CPU and network a tenant-funded (BYO) call used, at a SELL rate. */
+export type BillingLineKind = 'PLAN_FEE' | 'OVERAGE' | 'ADJUSTMENT' | 'OVERHEAD';
 export type PlanFeeBasis = 'PERIOD_END_PLAN' | 'TENANT_PLAN_HISTORY';
 
 export interface BillingInvoiceLine {
@@ -20,6 +21,18 @@ export interface BillingInvoiceLine {
   unitPriceMicros: string | null;
   amountMicros: string;
   description: string;
+}
+
+/**
+ * TASK-1188 OD-19 — BYO platform usage in a unit the SELL card holds no rate for: shown, never billed. Only the
+ * compute-draft response carries it; a persisted invoice re-read reports an empty list.
+ */
+export interface BillingNotionalOverhead {
+  capability: string;
+  /** CPU_SECOND, EGRESS_BYTE or INGRESS_BYTE. */
+  unit: string;
+  /** Whole-period quantity, decimal string. */
+  quantity: string;
 }
 
 export interface BillingAdjustment {
@@ -47,6 +60,8 @@ export interface BillingInvoice {
   planTier: string | null;
   planFeeBasis: PlanFeeBasis;
   byokNotionalCostMicros: string;
+  /** TASK-1188 OD-19 — absent from an older gateway; empty on a re-read. */
+  notionalOverhead?: BillingNotionalOverhead[];
   rateCardVersions: string[];
   lines: BillingInvoiceLine[];
   adjustments: BillingAdjustment[];

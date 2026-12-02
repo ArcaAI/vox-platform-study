@@ -1,0 +1,14 @@
+# Chaos Mesh 2.8.8 for NetworkChaos / IOChaos on k3s (containerd). Release `chaos-mesh`, namespace `chaos-mesh`.
+chaosDaemon:
+  runtime: containerd
+  socketPath: /run/k3s/containerd/containerd.sock
+  privileged: true
+controllerManager:
+  replicaCount: 1
+  leaderElection:
+    enabled: false
+dashboard:
+  create: true
+  securityMode: true     # RBAC token login; the UI is reached by port-forward only
+dnsServer:
+  create: false

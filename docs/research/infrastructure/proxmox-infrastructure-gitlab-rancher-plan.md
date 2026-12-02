@@ -1,5 +1,7 @@
 # Proxmox Infrastructure Overview
 
+> Status: historical plan; current topology is in `.claude/rules/09-infrastructure-devops.md` and `hope-v2-deployment` `docs/lab-multinode.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-03-24 (revised v7)
 **Host**: Dell Precision 7920 Tower — Proxmox VE 9.1
 **Related**: [Network Topology](./proxmox-network-topology-design.md) | [GPU Setup](./proxmox-setup-dell-7920-step-by-step.md) | [Shared Storage](./proxmox-shared-storage-nfs.md) | [Resource Reallocation Plan](./resource-reallocation-plan.md)

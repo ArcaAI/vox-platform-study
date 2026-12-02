@@ -18,10 +18,14 @@ Modes (env MODE):
 Env     MODE, BASE (diff base commit; empty = treat everything as changed),
         TAG, SELECT, IMAGE_PREFIX (registry/namespace; empty = no registry),
         GITHUB_OUTPUT, GITHUB_STEP_SUMMARY
-Writes  build (JSON list of service objects to build, base excluded),
-        base (JSON: {hash, build, needed}), images (JSON {name: hash} for every
-        image, base included), selected (JSON list of names a release tags),
-        count.
+Writes  build (JSON list of service objects to build, bases excluded),
+        base (JSON: {hash, build, needed}), torch (same, for hope-torch-cu128),
+        images (JSON {name: hash} for every image, bases included), selected
+        (JSON list of names a release tags), count.
+
+Two levels of base (TASK-1190): hope-python-base, and hope-torch-cu128, which
+builds FROM it (`pythonBase`). A GPU image with `torchBase: "<BUILD_ARG>"`
+builds FROM hope-torch-cu128 and receives it in that build arg.
 """
 
 from __future__ import annotations
@@ -37,6 +41,8 @@ from functools import lru_cache
 
 MANIFEST = ".github/services.json"
 BASE_IMAGE = "hope-python-base"
+TORCH_IMAGE = "hope-torch-cu128"
+BASES = (BASE_IMAGE, TORCH_IMAGE)
 
 
 def git(*args: str, check: bool = True) -> str:
@@ -91,7 +97,8 @@ def entry_text(service: dict) -> str:
 
 def compute_hashes(services: list[dict], files: list[tuple[str, str]]) -> dict[str, str]:
     hashes: dict[str, str] = {}
-    ordered = sorted(services, key=lambda s: s["name"] != BASE_IMAGE)  # base first
+    rank = {BASE_IMAGE: 0, TORCH_IMAGE: 1}
+    ordered = sorted(services, key=lambda s: rank.get(s["name"], 2))  # bases first, in order
     for service in ordered:
         digest = hashlib.sha256(entry_text(service).encode())
         for path, blob in files:
@@ -99,6 +106,8 @@ def compute_hashes(services: list[dict], files: list[tuple[str, str]]) -> dict[s
                 digest.update(f"{path}\0{blob}\n".encode())
         if service.get("pythonBase"):
             digest.update(f"base\0{hashes[BASE_IMAGE]}\n".encode())
+        if service.get("torchBase"):
+            digest.update(f"torch\0{hashes[TORCH_IMAGE]}\n".encode())
         hashes[service["name"]] = digest.hexdigest()[:16]
     return hashes
 
@@ -121,6 +130,8 @@ def changed_since(base: str, services: list[dict]) -> set[str] | None:
                if old_entries.get(s["name"]) != entry_text(s) or any(matches(s, p) for p in paths)}
     if BASE_IMAGE in changed:
         changed |= {s["name"] for s in services if s.get("pythonBase")}
+    if TORCH_IMAGE in changed:  # after the python base: it can mark the torch base
+        changed |= {s["name"] for s in services if s.get("torchBase")}
     return changed
 
 
@@ -167,15 +178,21 @@ def plan(env: dict[str, str], services: list[dict], hashes: dict[str, str],
         candidates, force = (names, False) if prefix else (changed_names(), True)
 
     build = candidates if (force or not prefix) else missing(candidates)
-    # The base is a build input, not a deliverable on its own.
-    needed = any(by_name[n].get("pythonBase") for n in build) or BASE_IMAGE in build
+    # The bases are build inputs, not deliverables on their own. Without a
+    # registry each image job builds the bases it needs locally.
+    has_torch = TORCH_IMAGE in by_name
+    torch_needed = has_torch and (any(by_name[n].get("torchBase") for n in build) or TORCH_IMAGE in build)
+    torch_build = bool(prefix) and torch_needed and (TORCH_IMAGE in build or bool(missing([TORCH_IMAGE])))
+    needed = (any(by_name[n].get("pythonBase") for n in build if n != TORCH_IMAGE)
+              or BASE_IMAGE in build or torch_build or (torch_needed and not prefix))
     if prefix:
         base_build = needed and (BASE_IMAGE in build or bool(missing([BASE_IMAGE])))
     else:
-        base_build = False  # each Python image builds the base locally in its own job
+        base_build = False
     return {
-        "build": [by_name[n] for n in build if n != BASE_IMAGE],
+        "build": [by_name[n] for n in build if n not in BASES],
         "base": {"hash": hashes[BASE_IMAGE], "build": base_build, "needed": needed},
+        "torch": {"hash": hashes.get(TORCH_IMAGE, ""), "build": torch_build, "needed": torch_needed},
         "images": hashes,
         "selected": selected,
     }
@@ -190,6 +207,7 @@ def main() -> None:
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write(f"build={json.dumps(result['build'], separators=(',', ':'))}\n")
         out.write(f"base={json.dumps(result['base'], separators=(',', ':'))}\n")
+        out.write(f"torch={json.dumps(result['torch'], separators=(',', ':'))}\n")
         out.write(f"images={json.dumps(result['images'], separators=(',', ':'))}\n")
         out.write(f"selected={json.dumps(result['selected'])}\n")
         out.write(f"count={len(names)}\n")
@@ -199,6 +217,8 @@ def main() -> None:
         f"- build: {', '.join(f'`{n}`' for n in names) or 'nothing (no image sources changed)'}",
         f"- python base: {'build' if result['base']['build'] else 'reuse' if result['base']['needed'] else 'not needed'}"
         f" (`src-{result['base']['hash']}`)",
+        f"- torch base: {'build' if result['torch']['build'] else 'reuse' if result['torch']['needed'] else 'not needed'}"
+        f" (`src-{result['torch']['hash']}`)",
     ]
     if result["selected"]:
         summary.append(f"- release selects: {', '.join(f'`{n}`' for n in result['selected'])}")

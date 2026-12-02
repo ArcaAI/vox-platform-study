@@ -1,0 +1,235 @@
+# TASK-1184 E-13, lab only. See kustomization.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hope-valkey-cluster-conf
+  labels: { app: hope-valkey-cluster, app.kubernetes.io/part-of: project-hope }
+data:
+  valkey.conf: |
+    port 6379
+    cluster-enabled yes
+    cluster-config-file /data/nodes.conf
+    cluster-node-timeout 5000
+    # Clients are redirected by name, so a restarted pod with a new IP stays reachable.
+    cluster-preferred-endpoint-type hostname
+    cluster-require-full-coverage yes
+    cluster-allow-replica-migration yes
+    dir /data
+    appendonly yes
+    appendfsync everysec
+    min-replicas-to-write 1
+    min-replicas-max-lag 10
+    maxmemory 768mb
+    maxmemory-policy noeviction
+    protected-mode no
+    # requirepass / masterauth, written at start from the Secret (never on argv)
+    include /run/valkey/auth.conf
+  aof-repair.sh: |
+    #!/bin/sh
+    # TASK-1184 E-13 r9 (OD-W7-65; F-E13-12 / F-E6-7), lab only: runs in the valkey container BEFORE valkey-server.
+    # A hard power-off can leave the newest AOF incr file with a bad tail (zero-filled block, partial command). Valkey then
+    # refuses to start ("Bad file format reading the append only file ...") and the pod crash-loops, leaving its shard without a
+    # replica. Here: if the multi-part AOF does not check clean, keep a copy of what will be cut (on the same volume, under
+    # /data/aof-repair/), let valkey-check-aof --fix truncate the LAST incr file to its last valid command, and log the bytes cut.
+    # Only the last incr file is ever touched: a fault anywhere else stops the pod (exit 1) instead of losing data silently.
+    # usage: aof-repair.sh [dir=/data/appendonlydir]
+    set -eu
+    D=${1:-/data/appendonlydir}
+    M=$(ls "$D"/*.manifest 2>/dev/null | head -n 1 || true)
+    [ -n "$M" ] || { echo "aof-repair: no AOF manifest in $D (fresh volume): nothing to check"; exit 0; }
+    if out=$(valkey-check-aof "$M" 2>&1); then
+      echo "aof-repair: AOF clean ($(echo "$out" | tail -n 1))"; exit 0
+    fi
+    echo "aof-repair: valkey-check-aof reported a problem:"; echo "$out" | tail -n 5
+    last=$(awk '$0 ~ /type i/ { for (i = 1; i < NF; i++) if ($i == "file") f = $(i + 1) } END { print f }' "$M")
+    [ -n "$last" ] && [ -f "$D/$last" ] || { echo "aof-repair: ERROR no incr file in the manifest: not repairing"; exit 1; }
+    case "$out" in *"$last"*) ;; *) echo "aof-repair: ERROR the fault is not in the last incr file $last: not repairing"; exit 1;; esac
+    R=/data/aof-repair; mkdir -p "$R"; ts=$(date -u +%Y%m%dT%H%M%SZ)
+    before=$(wc -c < "$D/$last"); cp "$D/$last" "$R/$ts-$last.orig"
+    fix=$(printf 'y\n' | valkey-check-aof --fix "$M" 2>&1) || true
+    echo "$fix" | tail -n 4
+    after=$(wc -c < "$D/$last")
+    if [ "$after" -lt "$before" ]; then
+      tail -c +"$((after + 1))" "$R/$ts-$last.orig" > "$R/$ts-$last.cut-tail"
+    fi
+    rm -f "$R/$ts-$last.orig"
+    valkey-check-aof "$M" >/dev/null 2>&1 || { echo "aof-repair: ERROR AOF still not clean after --fix"; exit 1; }
+    echo "AOF-REPAIR file=$last bytes_before=$before bytes_after=$after bytes_cut=$((before - after)) kept=$R/$ts-$last.cut-tail"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hope-valkey-cluster-hl
+  labels: { app: hope-valkey-cluster, app.kubernetes.io/part-of: project-hope }
+spec:
+  clusterIP: None
+  # The create Job and the cluster bus need every pod's name before it is Ready.
+  publishNotReadyAddresses: true
+  selector: { app: hope-valkey-cluster }
+  ports:
+    - { name: client, port: 6379, targetPort: 6379 }
+    - { name: bus, port: 16379, targetPort: 16379 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: hope-valkey-cluster
+  labels: { app: hope-valkey-cluster, app.kubernetes.io/part-of: project-hope, hope.arcaai/redis-topology: cluster }
+spec:
+  serviceName: hope-valkey-cluster-hl
+  replicas: 9
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels: { app: hope-valkey-cluster }
+  template:
+    metadata:
+      labels: { app: hope-valkey-cluster, app.kubernetes.io/part-of: project-hope, hope.arcaai/redis-topology: cluster }
+      annotations:
+        prometheus.io/scrape: "false"
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      # r9 (OD-W7-65): 9 pods (3 primaries x 2 replicas) on the 4 lab-cpu workers, at most one pod apart per node (3/2/2/2).
+      # Which pod serves which shard is set after the create (e13-arrange9.py): no node holds two pods of one shard.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions: [ { key: lab.hope/role, operator: In, values: [cpu] } ]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeAffinityPolicy: Honor
+          labelSelector:
+            matchLabels: { app: hope-valkey-cluster }
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: valkey
+          image: docker.io/valkey/valkey:9.1.3@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              umask 077
+              printf 'requirepass "%s"\nmasterauth "%s"\n' "$REDISCLI_AUTH" "$REDISCLI_AUTH" > /run/valkey/auth.conf
+              # r9 (OD-W7-65, F-E13-12): a bad tail in the newest AOF incr file is cut to its last valid command first.
+              sh /conf/aof-repair.sh /data/appendonlydir
+              exec valkey-server /conf/valkey.conf \
+                --cluster-announce-hostname "${POD_NAME}.hope-valkey-cluster-hl.${POD_NAMESPACE}.svc.cluster.local"
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            # valkey-cli reads REDISCLI_AUTH, so probes and the Job never put the password on argv.
+            - name: REDISCLI_AUTH
+              valueFrom: { secretKeyRef: { name: hope-valkey-auth, key: default } }
+          ports:
+            - { name: client, containerPort: 6379 }
+            - { name: bus, containerPort: 16379 }
+          readinessProbe:
+            exec: { command: ["/bin/sh", "-c", "valkey-cli -h 127.0.0.1 ping | grep -q PONG"] }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket: { port: 6379 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: conf, mountPath: /conf }
+            - { name: run, mountPath: /run/valkey }
+      volumes:
+        - name: conf
+          configMap: { name: hope-valkey-cluster-conf }
+        - name: run
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-strict
+        resources:
+          requests: { storage: 2Gi }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: hope-valkey-cluster
+  labels: { app: hope-valkey-cluster, app.kubernetes.io/part-of: project-hope }
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: hope-valkey-cluster }
+---
+# Forms the cluster once: 9 nodes, 2 replicas per primary (r9, OD-W7-65). Idempotent: exits 0 when node 0 already
+# reports cluster_state:ok or knows other nodes. `--cluster create` is given IPs (resolved here);
+# clients are then redirected by the announced hostnames.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hope-valkey-cluster-create
+  labels: { app: hope-valkey-cluster-create, app.kubernetes.io/part-of: project-hope }
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: { app: hope-valkey-cluster-create, app.kubernetes.io/part-of: project-hope }
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: create
+          image: docker.io/valkey/valkey:9.1.3@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              H="hope-valkey-cluster-hl.${POD_NAMESPACE}.svc.cluster.local"
+              first="hope-valkey-cluster-0.$H"
+              addrs=""
+              for i in 0 1 2 3 4 5 6 7 8; do
+                n="hope-valkey-cluster-$i.$H"
+                until valkey-cli -h "$n" ping 2>/dev/null | grep -q PONG; do echo "waiting for $n"; sleep 3; done
+                ip=$(getent hosts "$n" | awk '{print $1; exit}')
+                addrs="$addrs $ip:6379"
+              done
+              info=$(valkey-cli -h "$first" cluster info)
+              known=$(echo "$info" | sed -n 's/^cluster_known_nodes:\([0-9]*\).*/\1/p')
+              if echo "$info" | grep -q '^cluster_state:ok' || [ "${known:-1}" -gt 1 ]; then
+                echo "cluster already formed (known_nodes=$known)"; valkey-cli -h "$first" cluster info | head -n 7; exit 0
+              fi
+              valkey-cli --cluster create $addrs --cluster-replicas 2 --cluster-yes
+              sleep 5; valkey-cli -h "$first" cluster info | head -n 7
+          env:
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: REDISCLI_AUTH
+              valueFrom: { secretKeyRef: { name: hope-valkey-auth, key: default } }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }

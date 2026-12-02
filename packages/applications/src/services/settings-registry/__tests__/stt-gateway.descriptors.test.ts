@@ -110,7 +110,9 @@ describe('TASK-985 ST-5 — the WS transport budgets are governed', () => {
     expect(STT_GATEWAY_DEFAULTS[STT_EGRESS_HIGH_WATERMARK_BYTES_KEY]).toBe(32 * 1024);
   });
 
-  it('the resume grace default is unchanged at 15 s — this is a retiering, not a re-tuning', () => {
-    expect(STT_GATEWAY_DEFAULTS[STT_RESUME_GRACE_MS_KEY]).toBe(15_000);
+  it('the resume grace default is 60 s — it must outlast one Redis restart plus cache reconnect (TASK-1184 W2e, OD-W7-19)', () => {
+    // E-4: with 15 s, sessions expired while the gateway's cache client was still reconnecting after
+    // Redis came back (old SDK resumed 0/50 after one kill; W2d SDK resumed at ~kill+16 s).
+    expect(STT_GATEWAY_DEFAULTS[STT_RESUME_GRACE_MS_KEY]).toBe(60_000);
   });
 });

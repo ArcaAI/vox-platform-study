@@ -3,19 +3,16 @@
 ## Summary
 
 - Any CDN/WAF/proxy in front of HOPE must not weaken the strong `ETag: "<n>"` the gateway emits, or every versioned (If-Match) write breaks.
-- Since this page was first written (2026-08-11) the code has two mitigations: the gateway adds `Cache-Control: no-transform` to every ETag response, and the admin console unwraps a `W/` prefix (see §3a). The edge rule in §4 is now defence in depth for proxies that ignore `no-transform`, and is still the only protection for the `@arcaai/vox` SDK, which does not unwrap.
-- Last verified: 2026-11-19 against monorepo `dev-2.3` source (code references) and the deployment repo 99a847d. The edge behaviour itself (Cloudflare rewriting, the §5 test) was NOT re-run on 2026-11-19 (Not verified: needs a logged-in browser session on the live zone).
-- Applies to every environment with an edge in front. Dev: Cloudflare Tunnel (`cloudflared` in `hope-v2-dev`, see deployment repo `docs/cloudflare-tunnel.md`) in front of `admin-dev.<zone>` and `api-dev.<zone>`. Start at §4 for the rule, §5 to test it.
+- Code-side mitigations exist (§3a): the gateway adds `Cache-Control: no-transform` to every ETag response and the admin console unwraps a `W/` prefix. The edge rule in §4 is defence in depth for proxies that ignore `no-transform`, and the only protection for the `@arcaai/vox` SDK, which does not unwrap.
+- Last verified: 2026-11-30 against hope-v2@dev-2.3 (code references only). The edge behaviour itself (Cloudflare rewriting, the §5 test) was NOT re-run: it needs a logged-in browser session on the live zone.
+- Applies to every environment with an edge in front. Dev: Cloudflare Tunnel (`cloudflared` in `hope-v2-dev`; hostnames in `hope-v2-deployment` → `docs/exposure-and-access.md`). Start at §4 for the rule, §5 to test it.
 
-> **Applies to**: every environment where a CDN, WAF, or reverse proxy sits between a browser (or
-> SDK consumer) and HOPE. Hostnames below use `<console-host>` / `<zone>` placeholders; the dev values at the time of the
-> original investigation were `admin-hope.taphuynh.dev` (since replaced by `admin-dev.taphuynh.dev` on the `hope-v2-dev`
-> Cloudflare Tunnel). Local development and in-cluster traffic are unaffected, which is exactly why this
-> class of failure only ever shows up *after* a deploy.
->
-> **History (2026-08-11)**: the breakage described in [§2](#2-how-it-manifests) was observed live and
-> verified on `admin-hope.taphuynh.dev` before the code-side mitigations in §3a existed. Whether the
-> §4 rule was ever applied to the zone is **unknown**. Treat [§5](#5-verification) as the acceptance test.
+> Local development and in-cluster traffic are unaffected, which is why this class of failure only shows up *after* a deploy.
+> Hostnames below use `<console-host>` / `<zone>` placeholders. Whether the §4 rule is applied on any zone is **unknown**; treat
+> [§5](#5-verification) as the acceptance test.
+
+Contents: [1 Why](#1-the-one-thing-to-understand) · [2 Symptoms](#2-how-it-manifests) · [3 Mechanism](#3-the-mechanism) · [4 Configuration](#4-required-configuration) · [5 Verification](#5-verification) · [6 Respect Strong ETags](#6-why-respect-strong-etags-is-not-the-fix) · [Known gaps](#known-gaps)
+See also: [deployment/README.md](README.md) · [`05-nestjs-api.md`](../../../.claude/rules/05-nestjs-api.md)
 
 ---
 
@@ -44,8 +41,8 @@ these is the fastest path to diagnosis:
 
 | Client | Symptom | Why |
 |---|---|---|
-| **Admin console** | **Silent.** The Save button is permanently disabled. No error, no toast, no network request — nothing to inspect in DevTools. | The console defensively discards weak ETags (2026-08-11 behaviour; now `normalizeEtag()` in `apps/admin-console/src/shared/api/http.ts:153` unwraps `W/` instead, see §3a), leaving `etag = null`; OCC forms gate their submit button on `!etag` (e.g. `apps/admin-console/src/features/playground-dna-style/components/my-style-card.tsx`). |
-| **`@arcaai/vox` browser SDK** | **Loud.** `400 Bad Request` — `Invalid If-Match header: W/"7". Expected a strong validator…` | `AgenticClient.getWithEtag` (`packages/agentic-sdk-v2/src/core/AgenticClient.ts:655`) returns the header verbatim (no `W/` unwrapping as of 2026-11-19) and replays it as `If-Match`; the gateway rejects it. |
+| **Admin console** | **Silent.** The Save button is permanently disabled. No error, no toast, no network request — nothing to inspect in DevTools. | The console defensively discards weak ETags (historical behaviour; `normalizeEtag()` in `apps/admin-console/src/shared/api/http.ts:153` now unwraps `W/` instead, see §3a), leaving `etag = null`; OCC forms gate their submit button on `!etag` (e.g. `apps/admin-console/src/features/playground-dna-style/components/my-style-card.tsx`). |
+| **`@arcaai/vox` browser SDK** | **Loud.** `400 Bad Request` — `Invalid If-Match header: W/"7". Expected a strong validator…` | `AgenticClient.getWithEtag` (`packages/agentic-sdk-v2/src/core/AgenticClient.ts:655`) returns the header verbatim (no `W/` unwrapping) and replays it as `If-Match`; the gateway rejects it. |
 
 Both are indistinguishable from an application bug, and both reproduce **only** through the CDN —
 the same build works locally. If you are chasing a "works locally, fails deployed" report on any
@@ -55,7 +52,7 @@ edit form, check [§5](#5-verification) *before* reading application code.
 
 ## 3. The mechanism
 
-Verified end-to-end on `admin-hope.taphuynh.dev`, 2026-08-11 (before §3a):
+Observed live through a Cloudflare-fronted console on 2026-08-11 (before §3a existed):
 
 1. **The gateway emits a correct strong validator.** `ETagInterceptor` renders `ETag: "<n>"` from
    any response body carrying a positive-integer `version`
@@ -79,7 +76,7 @@ PATCH /api/hope/admin/prompt-templates/<id>   If-Match: W/"5"
 → 400  Invalid If-Match header: W/"5". Expected a strong validator of the form "<positive integer>" (RFC 7232 §3.1).
 ```
 
-### 3a. Code-side mitigations added since (2026-11-19: read from source, not re-tested through an edge)
+### 3a. Code-side mitigations (read from source, not re-tested through an edge)
 
 - **Gateway**: `ETagInterceptor` appends `Cache-Control: no-transform` to every response that carries an ETag
   (`apps/api/src/interceptors/etag.interceptor.ts`, RFC 9110 requires a compliant proxy not to transform, so it
@@ -92,10 +89,8 @@ PATCH /api/hope/admin/prompt-templates/<id>   If-Match: W/"5"
 
 **Blast radius.** Not one screen — every OCC-guarded surface behind the affected host. A
 department detail read returns `W/"1"` just as a prompt template returns `W/"5"`. In the admin
-console alone that is **15 feature modules** performing `patchWithEtag`/`putWithEtag` writes:
-agents, agentic-policy, ai-models, allowed-origins, audio-pipelines, changelog, departments,
-dna-writing-styles, harness-policy, identity-providers, playground-dna-style, settings, tenants,
-tools-mcp, users.
+console alone that is every feature module performing `patchWithEtag`/`putWithEtag` writes
+(`grep -rl "patchWithEtag\|putWithEtag" apps/admin-console/src/features`).
 
 ---
 
@@ -106,7 +101,7 @@ Compression Rules are available on **all Cloudflare plans**, so this needs no pl
 
 ### Dashboard
 
-`<zone>` (dev: `taphuynh.dev`) zone → **Rules** → **Overview** → **Create rule** → **Compression Rule**
+`<zone>` zone → **Rules** → **Overview** → **Create rule** → **Compression Rule**
 
 | Field | Value |
 |---|---|
@@ -142,15 +137,13 @@ the existing entrypoint instead of creating a second one.
 
 ### Scope: which hostnames need this
 
-- **`<console-host>` → `/api/hope/*`** — the admin console's BFF proxy (dev: `admin-dev.taphuynh.dev`; `/api/hope/` is the console's catch-all proxy path, `apps/admin-console/src/app/api/hope/[...path]/route.ts`).
+- **`<console-host>` → `/api/hope/*`** — the admin console's BFF proxy (`/api/hope/` is the console's catch-all proxy path, `apps/admin-console/src/app/api/hope/[...path]/route.ts`).
 - **Any host that publishes the gateway (`/api/v1/*`) directly** — required the moment one exists.
   The `@arcaai/vox` SDK drives the same `getWithEtag` → `patchWithIfMatch` OCC pattern, so a
-  publicly-proxied gateway breaks every SDK optimistic-locking write with a `400`. Dev now
-  publishes the gateway as `api-dev.taphuynh.dev` (deployment repo `docs/cloudflare-tunnel.md`; the 2026-08-11
-  probe that found no such hostname is superseded), so the equivalent rule (path `/api/v1/`) applies there and to
+  publicly-proxied gateway breaks every SDK optimistic-locking write with a `400`. Dev publishes
+  the gateway on its own hostname (`hope-v2-deployment` → `docs/exposure-and-access.md`), so the equivalent rule (path `/api/v1/`) applies there and to
   every environment that exposes the gateway.
-- **Any new environment** (staging/prod, or a customer-facing domain such as the `*.bcmch.org`
-  origins already registered in `TenantAllowedOrigin`) inherits this requirement.
+- **Any new environment** (staging/prod, or a customer-facing domain registered in `TenantAllowedOrigin`) inherits this requirement.
 
 Whether the rule exists on the dev zone today is Not verified (Cloudflare dashboard not read).
 
@@ -215,22 +208,13 @@ Disable compression instead ([§4](#4-required-configuration)).
 | The fix lives entirely in edge configuration, outside this repo and outside GitOps | Nothing in CI, Kustomize, or Argo asserts it. A zone-config change, a new hostname, or a migration to another CDN silently reintroduces the breakage for SDK clients with no failing test. |
 | No automated regression test asserts a strong ETag survives the edge | This was found by manual browser inspection. An e2e assertion on `etag` not starting with `W/` against a deployed environment would catch a recurrence; none exists. |
 | The zone's Cloudflare plan was not confirmed | Immaterial for the prescribed fix (Compression Rules are on all plans), but relevant if someone later reaches for an Enterprise-only setting. |
-| Hostnames were never enumerated authoritatively | The 2026-08-11 sweep was a targeted DNS probe. The current public hostnames are listed in deployment repo `docs/cloudflare-tunnel.md`; confirm against the Cloudflare DNS list when adding environments. |
+| Hostnames were never enumerated authoritatively | The current public hostnames are listed in `hope-v2-deployment` → `docs/exposure-and-access.md`; confirm against the Cloudflare DNS list when adding environments. |
 
 ---
 
 ## Related
 
-- [`README.md`](./README.md) — CI-side promotion mechanics (cluster deploy/rollback runbooks are in the deployment repo)
-- Deployment repo `docs/cloudflare-tunnel.md` — which hostnames the `hope-v2-dev` tunnel publishes
+- [`README.md`](./README.md) — CI-side promotion mechanics (cluster deploy/rollback runbooks are in `hope-v2-deployment`)
+- Deployment repo `docs/exposure-and-access.md` — which hostnames the `hope-v2-dev` tunnel publishes
 - [`.claude/rules/05-nestjs-api.md`](../../../.claude/rules/05-nestjs-api.md) — §Optimistic Concurrency: the `_version` → `ETag` → `If-Match` → `updateWithVersion` chain this document protects
 - Cloudflare docs: [ETag headers](https://developers.cloudflare.com/cache/reference/etag-headers) · [Compression Rules](https://developers.cloudflare.com/rules/compression-rules/) · [Compression Rules settings](https://developers.cloudflare.com/rules/compression-rules/settings/) · [Create via API](https://developers.cloudflare.com/rules/compression-rules/create-api/) · [Rules language functions](https://developers.cloudflare.com/ruleset-engine/rules-language/functions/)
-
----
-
-## Change History
-
-| Date | Change | Author |
-|---|---|---|
-| 2026-11-19 | Re-verified code references; added Summary and §3a (gateway `no-transform`, console `normalizeEtag`); generalised hostnames; replaced stale "no cloudflared tunnel" claim. Edge behaviour not re-tested. | Claude |
-| 2026-08-11 | Initial version. Documents the Cloudflare strong→weak ETag conversion breaking all optimistic-concurrency writes behind `admin-hope.taphuynh.dev`, verified live (`etag: W/"5"`, `content-encoding: zstd`; weak `If-Match` confirmed rejected `400` by a non-mutating probe). Prescribes a Compression Rule disabling compression for `/api/hope/*`. **The fix is not yet applied and [§5](#5-verification) has not been executed.** | Claude |

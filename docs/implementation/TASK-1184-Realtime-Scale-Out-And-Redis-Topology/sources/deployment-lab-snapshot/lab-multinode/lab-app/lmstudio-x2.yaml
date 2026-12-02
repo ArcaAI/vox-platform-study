@@ -1,0 +1,27 @@
+# TASK-1184 W7 OD-W7-23 (LM Studio tier): LM Studio x2, one pod per GPU node, each time-sliced with that node's vLLM
+# instance (vLLM requests no units; LM Studio takes the node's 4 ts-4 units). NOT in kustomization.yaml: applied by hand
+# for the OD-W7-23 run only, over lmstudio-gpu.yaml (`kubectl apply --server-side` of this patch is not used; the run
+# script patches the live Deployment and restores replicas 1 + nodeSelector lab-gpu-1 afterwards).
+# Base is a GPU singleton (HPA 1-1, maxSurge 0, one residency agent per pod behind one Service): this run measures
+# what x2 does to per-pod spread, JIT load, readiness and failover, it does not make x2 the design.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hope-lmstudio
+spec:
+  replicas: 2
+  template:
+    spec:
+      nodeSelector: null
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: kubernetes.io/hostname, operator: In, values: [lab-gpu-1, lab-gpu-2] }
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: null
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: { app: hope-lmstudio }

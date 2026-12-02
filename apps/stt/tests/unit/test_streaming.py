@@ -811,7 +811,7 @@ class TestStreamSession:
         await session.force_persist()
         session._redis.hset.assert_called_once()
         call_args = session._redis.hset.call_args
-        assert call_args.args[0] == "stt:session:sess_test"
+        assert call_args.args[0] == "stt:{sess_test}:session"
 
     async def test_finalize(self):
         from stt.streaming.schemas import SessionStatus
@@ -862,10 +862,10 @@ class TestRedisStreamKeys:
             worker_key,
         )
 
-        assert audio_stream_key("s1") == "stt:audio:s1"
-        assert result_stream_key("s1") == "stt:result:s1"
-        assert control_stream_key("s1") == "stt:control:s1"
-        assert session_meta_key("s1") == "stt:session:s1"
+        assert audio_stream_key("s1") == "stt:{s1}:audio"
+        assert result_stream_key("s1") == "stt:{s1}:result"
+        assert control_stream_key("s1") == "stt:{s1}:control"
+        assert session_meta_key("s1") == "stt:{s1}:session"
         assert worker_key("w1") == "stt:worker:w1"
 
 
@@ -926,7 +926,7 @@ class TestIngestionConsumer:
 
         redis_mock.xgroup_create.assert_awaited()
         call = redis_mock.xgroup_create.await_args
-        assert call.args[0] == "stt:audio:s1"
+        assert call.args[0] == "stt:{s1}:audio"
         assert call.args[1] == AUDIO_CONSUMER_GROUP
         assert call.kwargs.get("mkstream") is True
 
@@ -950,7 +950,7 @@ class TestIngestionConsumer:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
-                return [[b"stt:audio:s1", [(b"1-0", frame_data)]]]
+                return [[b"stt:{s1}:audio", [(b"1-0", frame_data)]]]
             await asyncio.sleep(0.05)  # yield control for subsequent calls
             return []
 
@@ -973,7 +973,7 @@ class TestIngestionConsumer:
         # At-least-once: the processed entry is XACK'd to the group.
         redis_mock.xack.assert_awaited()
         ack_call = redis_mock.xack.await_args
-        assert ack_call.args[0] == "stt:audio:s1"
+        assert ack_call.args[0] == "stt:{s1}:audio"
         assert "1-0" in ack_call.args[2:]
 
     async def test_reclaims_dead_consumer_pending_via_xautoclaim(self):
@@ -1125,7 +1125,7 @@ class TestControlListener:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
-                return [[b"stt:control:s1", [(b"1-0", {b"action": b"finalize"})]]]
+                return [[b"stt:{s1}:control", [(b"1-0", {b"action": b"finalize"})]]]
             await asyncio.sleep(0.05)  # yield control for subsequent calls
             return []
 
@@ -1325,11 +1325,14 @@ class TestSessionManager:
             assert s is not None
             sessions.append(s)
 
-        # 6th should be rejected
-        s6 = await mgr.create_session(
-            "s5", "t1", resolved_spec=resolved_spec(primary="p1", fallback=None)
-        )
-        assert s6 is None
+        # 6th should be rejected — TASK-1184 W4: a typed refusal, not `None`
+        from stt.core.exceptions import StreamingCapacityExceededError
+
+        with pytest.raises(StreamingCapacityExceededError) as refused:
+            await mgr.create_session(
+                "s5", "t1", resolved_spec=resolved_spec(primary="p1", fallback=None)
+            )
+        assert (refused.value.scope, refused.value.limit) == ("worker", 5)
         assert mgr.active_session_count == 5
 
         # Clean up
@@ -1487,8 +1490,10 @@ class TestStreamingSettings:
         # Previously a getattr fallback (phantom knob — no env var could
         # ever change it); now a real setting.
         assert s.streaming_inference_stop_timeout_s == 30.0
-        assert s.streaming_worker_heartbeat_s == 10
-        assert s.streaming_worker_heartbeat_ttl_s == 30
+        # TASK-1184 W8 (decision a) — the lease rides the heartbeat: renew 5 s, TTL 15 s.
+        assert s.streaming_worker_heartbeat_s == 5
+        assert s.streaming_worker_heartbeat_ttl_s == 15
+        assert s.streaming_orphan_sweep_interval_s == 10
         # Audio bound reconciled to the single source of
         # truth (was 2000; now equals the TS bridge's XADD MAXLEN of 10000).
         assert s.streaming_audio_stream_maxlen == 10000

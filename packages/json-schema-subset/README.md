@@ -4,6 +4,8 @@ The constrained JSON Schema (draft 2020-12) subset a tenant may author for a
 `ConsultationContextSchema` kind, plus the evaluator that validates a submitted payload against it.
 Zero runtime dependencies, dual CJS/ESM output.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
 ## Layout
 
 | Path | What it holds |

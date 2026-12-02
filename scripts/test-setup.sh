@@ -138,6 +138,15 @@ if [ -z "$HARNESS_ROLE_ID" ] || [ -z "$HARNESS_SECRET_ID" ]; then
 fi
 set_env HARNESS_VAULT_ROLE_ID "$HARNESS_ROLE_ID"
 set_env HARNESS_VAULT_SECRET_ID "$HARNESS_SECRET_ID"
+# TASK-1184 W5: batch-STT Temporal worker AppRole (hope-stt).
+STT_ROLE_ID="$(vault_exec "vault read -field=role_id auth/approle/role/hope-stt/role-id")"
+STT_SECRET_ID="$(vault_exec "vault write -f -field=secret_id auth/approle/role/hope-stt/secret-id")"
+if [ -z "$STT_ROLE_ID" ] || [ -z "$STT_SECRET_ID" ]; then
+  red "ERROR: failed to read/mint hope-stt AppRole credentials from Vault."
+  exit 1
+fi
+set_env STT_VAULT_ROLE_ID "$STT_ROLE_ID"
+set_env STT_VAULT_SECRET_ID "$STT_SECRET_ID"
 set_env VAULT_KV_MOUNT "${VAULT_KV_MOUNT:-secret}"
 set_env VAULT_KV_PREFIX "${VAULT_KV_PREFIX:-hope}"
 set_env VAULT_TRANSIT_MOUNT "${VAULT_TRANSIT_MOUNT:-transit}"

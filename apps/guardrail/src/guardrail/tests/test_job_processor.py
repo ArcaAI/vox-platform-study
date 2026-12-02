@@ -161,3 +161,48 @@ async def test_cancelled_job_is_not_processed(
     assert status is not None
     assert status["status"] == "cancelled"
     assert processing_members == []
+
+
+# TASK-1184 W5b (OD-6, OD-29) — list_jobs / get_job_stats walk the keyspace with the shared
+# Cluster-aware scan (every primary on a RedisCluster), never KEYS. The first two tests pin the
+# tenant scoping that already existed (characterisation); the third is the W5b change.
+
+
+@pytest.mark.asyncio
+async def test_list_jobs_is_tenant_scoped_before_pagination(processor: JobProcessor) -> None:
+    mine = [
+        await processor.submit_job(f"t{i}", request_id=f"job-a{i}", tenant_id="tenant-a")
+        for i in range(3)
+    ]
+    await processor.submit_job("other", request_id="job-b0", tenant_id="tenant-b")
+
+    page = await processor.list_jobs(limit=2, offset=0, tenant_id="tenant-a")
+
+    assert page["total"] == 3
+    assert len(page["jobs"]) == 2
+    assert {job["job_id"] for job in page["jobs"]} <= set(mine)
+
+
+@pytest.mark.asyncio
+async def test_job_stats_count_only_the_callers_jobs(processor: JobProcessor) -> None:
+    await processor.submit_job("a1", request_id="job-a1", tenant_id="tenant-a")
+    await processor.submit_job("a2", request_id="job-a2", tenant_id="tenant-a")
+    await processor.submit_job("b1", request_id="job-b1", tenant_id="tenant-b")
+
+    stats = await processor.get_job_stats(tenant_id="tenant-a")
+
+    assert stats["total_jobs"] == 2
+    assert stats["pending"] == 2
+
+
+@pytest.mark.asyncio
+async def test_list_and_stats_never_send_keys(processor: JobProcessor, redis_client) -> None:
+    await processor.submit_job("a1", request_id="job-a1", tenant_id="tenant-a")
+
+    async def _refuse(*_args, **_kwargs):
+        raise AssertionError("KEYS is O(N), blocking and single-node on a Cluster")
+
+    redis_client.keys = _refuse
+
+    assert (await processor.list_jobs(tenant_id="tenant-a"))["total"] == 1
+    assert (await processor.get_job_stats(tenant_id="tenant-a"))["total_jobs"] == 1

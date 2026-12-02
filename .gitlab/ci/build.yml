@@ -31,9 +31,9 @@
       when: never
     - if: $PIPELINE_TYPE == "dev" || $PIPELINE_TYPE == "staging" || $PIPELINE_TYPE == "cicd"
 
-# ── Pre-pull base images ─────────────────────────────────────────────────────
+# ── BuildKit builder housekeeping ────────────────────────────────────────────
 
-warm-up-base-images:
+buildx-housekeeping:
   stage: base
   tags: [build]
   image: docker:28
@@ -42,34 +42,13 @@ warm-up-base-images:
   script:
     - |
       set -eu
-      # MUST match the external bases actually referenced by the Dockerfiles.
-      # Derive with:
-      #   grep -rhoE '(ghcr.io/astral-sh/uv|python|node|nginx|nvidia/cuda):[^ ]*' \
-      #     apps/*/Dockerfile apps/stt/docker/Dockerfile packages/database/Dockerfile \
-      #     infrastructure/docker/python-base/Dockerfile \
-      #     infrastructure/docker/lmstudio/Dockerfile | sort -u
-      # Entries that drift out of sync are pure waste: a stale entry burns runner
-      # disk on an image no build consumes, a missing one costs a cold pull.
-      images="
-        nvidia/cuda:12.8.1-cudnn-runtime-ubuntu22.04
-        nvidia/cuda:12.8.1-cudnn-devel-ubuntu22.04
-        nvidia/cuda:12.8.1-runtime-ubuntu24.04
-        ghcr.io/astral-sh/uv:0.11.33
-        python:3.11-slim-trixie
-        node:24-slim
-        node:24-bookworm-slim
-        node:24-alpine
-        nginx:1.30.4-alpine
-      "
-      for img in $images; do
-        if docker image inspect "$img" >/dev/null 2>&1; then
-          echo "CACHED  $img"
-        else
-          echo "PULLING $img ..."
-          docker pull "$img"
-        fi
-      done
-      echo "All base images warm"
+      # This job used to `docker pull` every external base image into the
+      # runner's host daemon (job "warm-up-base-images"). That bought nothing: the
+      # builds run in a docker-container BuildKit builder (templates.yml,
+      # .buildx-registry-login), which has its own content store and never
+      # reads the host's images. It cost ~19 GB of runner disk (three
+      # nvidia/cuda images alone are 18.3 GB). Removed 2026-11-24 (TASK-1190).
+      # Bases are pulled by BuildKit itself and kept in its layer cache.
 
       # ── Reclaim abandoned buildx builders ─────────────────────────────────
       # Bumping BUILDER_REV (templates.yml, .buildx-registry-login) deliberately
@@ -125,9 +104,8 @@ warm-up-base-images:
       fi
   rules:
     - !reference [.build-common-rules, rules]
-    # `ALL-` already covers build-lmstudio, which is the only consumer of the
-    # ubuntu24.04 CUDA base added above; it has no service tag of its own (see
-    # build-lmstudio's own note on the closed <SVC> grammar).
+    # `ALL-` already covers build-lmstudio; it has no service tag of its own
+    # (see build-lmstudio's own note on the closed <SVC> grammar).
     - if: $CI_COMMIT_TAG =~ /^(TEXT|STT|GUARD|TTS|HARNESS|NLP|ALL)-/
 
 # ── Shared Python base image ─────────────────────────────────────────────────
@@ -139,7 +117,7 @@ build-python-base:
   extends: .build-template
   stage: base
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
   variables:
     SERVICE_NAME: hope-python-base
@@ -147,26 +125,52 @@ build-python-base:
     - |
       set -eu
       image_repo="$REGISTRY/$CI_PROJECT_PATH/hope-python-base"
-      cache_repo="$image_repo/cache"
-      echo "Building shared base image -> $image_repo:$CI_COMMIT_SHA"
+      cache_repo="$image_repo/cache${BUILD_CACHE_SUFFIX:-}"  # see .build-template
+      # ONE tag, sha-<sha8> (TASK-1189: retention keeps 5 tags per repo; no
+      # `latest`, no full-SHA tag). Consumers use :sha-$CI_COMMIT_SHORT_SHA,
+      # which is the same first 8 characters.
+      base_tag="sha-$(echo "$CI_COMMIT_SHA" | cut -c1-8)"
+      echo "Building shared base image -> $image_repo:$base_tag"
       docker buildx build \
         --push \
         --cache-from type=registry,ref=$cache_repo \
         --cache-to   type=registry,ref=$cache_repo,mode=max,compression=zstd \
         --label org.opencontainers.image.revision=$CI_COMMIT_SHA \
-        --tag $image_repo:$CI_COMMIT_SHA \
-        --tag $image_repo:latest \
+        --tag $image_repo:$base_tag \
         infrastructure/docker/python-base/
   rules:
     - !reference [.build-common-rules, rules]
     - if: $CI_COMMIT_TAG =~ /^(TEXT|STT|GUARD|TTS|HARNESS|NLP|ALL)-/
+
+# ── Shared torch + CUDA 12.8 base (TASK-1190) ───────────────────────────────
+# torch 2.8.0 and its nvidia-*-cu12 wheels from uv.lock, in ONE layer, for the
+# GPU Python images (stt ml-runtime/worker, nlp-gpu). They build FROM it and add
+# only their own packages, so GPU nodes and the registry hold torch once. Built
+# every pipeline like hope-python-base; the install layer is a cache hit unless
+# the selected requirements change (infrastructure/docker/torch-cu128/Dockerfile).
+build-torch-base:
+  extends: .build-template
+  stage: base
+  timeout: 60m
+  needs:
+    - job: buildx-housekeeping
+      optional: true
+    - job: build-python-base
+  variables:
+    SERVICE_NAME: hope-torch-cu128
+    DOCKER_CONTEXT: "."
+    DOCKERFILE: infrastructure/docker/torch-cu128/Dockerfile
+    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA"
+  rules:
+    - !reference [.build-common-rules, rules]
+    - if: $CI_COMMIT_TAG =~ /^(STT|NLP|ALL)-/
 
 # ── API Gateway ──────────────────────────────────────────────────────────────
 
 build-api:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: test-api
       optional: true
@@ -193,7 +197,7 @@ build-api:
 build-admin-console:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: typecheck
       optional: true
@@ -219,7 +223,7 @@ build-nlp:
   extends: .build-template
   timeout: 90m
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: build-python-base
     - job: test-nlp
@@ -228,7 +232,7 @@ build-nlp:
     SERVICE_NAME: nlp
     DOCKER_CONTEXT: "."
     DOCKERFILE: apps/nlp/Dockerfile
-    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA"
+    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA"
   rules:
     - !reference [.build-common-rules, rules]
     - if: $CI_COMMIT_TAG =~ /^NLP-/ || $CI_COMMIT_TAG =~ /^ALL-/
@@ -242,16 +246,17 @@ build-nlp-gpu:
   extends: .build-template
   timeout: 90m
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
-    - job: build-python-base
+    - job: build-torch-base
     - job: test-nlp
       optional: true
   variables:
     SERVICE_NAME: nlp-gpu
     DOCKER_CONTEXT: "."
     DOCKERFILE: apps/nlp/Dockerfile
-    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA --build-arg NLP_ACCEL=cuda"
+    # TASK-1190: torch + CUDA wheels come from hope-torch-cu128 (shared with stt).
+    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-torch-cu128:sha-$CI_COMMIT_SHORT_SHA --build-arg NLP_ACCEL=cuda"
   rules:
     - !reference [.build-common-rules, rules]
     - if: $CI_COMMIT_TAG =~ /^NLP-/ || $CI_COMMIT_TAG =~ /^ALL-/
@@ -261,7 +266,7 @@ build-nlp-gpu:
 build-guardrail:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: build-python-base
     - job: test-guardrail
@@ -271,7 +276,7 @@ build-guardrail:
     DOCKER_CONTEXT: "."
     DOCKERFILE: apps/guardrail/Dockerfile
     BUILD_TARGET: production
-    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA"
+    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA"
   rules:
     - !reference [.build-common-rules, rules]
     - if: $CI_COMMIT_TAG =~ /^GUARD-/ || $CI_COMMIT_TAG =~ /^ALL-/
@@ -281,7 +286,7 @@ build-guardrail:
 build-text:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: build-python-base
     - job: test-text
@@ -290,7 +295,7 @@ build-text:
     SERVICE_NAME: text
     DOCKER_CONTEXT: "."
     DOCKERFILE: apps/text/Dockerfile
-    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA"
+    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA"
   rules:
     - !reference [.build-common-rules, rules]
     - if: $CI_COMMIT_TAG =~ /^TEXT-/ || $CI_COMMIT_TAG =~ /^ALL-/
@@ -300,7 +305,7 @@ build-text:
 build-harness:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: build-python-base
     # This need is NON-optional so a red or absent harness suite
@@ -316,7 +321,7 @@ build-harness:
     DOCKER_CONTEXT: "."
     DOCKERFILE: apps/harness/Dockerfile
     BUILD_TARGET: production
-    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA"
+    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA"
   # 90m, not the .build-template default of 30m. This is the only Python service
   # whose builder installs an apt toolchain (build-essential + cmake, for the
   # `atomic-fact` extra's llama-cpp-python, which has no wheel and compiles
@@ -334,7 +339,7 @@ build-harness:
 build-harness-worker:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: build-python-base
     # NOT optional, and not merely an ordering preference: this job shares
@@ -363,7 +368,7 @@ build-harness-worker:
     # Same Dockerfile, `worker` stage — the Temporal worker is a separate
     # PROCESS, not a separate codebase (06-python-services.md §Temporal).
     BUILD_TARGET: worker
-    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA"
+    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA"
   # Same 90m as build-harness. Normally this job never needs it — it reads that
   # job's cache and only adds a two-instruction final stage — but a cache miss
   # (a failed export upstream, or a cachemount GC between the two jobs) puts it
@@ -384,7 +389,7 @@ build-harness-worker:
 build-qdrant-init:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
   variables:
     SERVICE_NAME: qdrant-init
@@ -415,7 +420,7 @@ build-qdrant-init:
 build-gpu-process-exporter:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
   variables:
     SERVICE_NAME: gpu-process-exporter
@@ -437,7 +442,7 @@ build-gpu-process-exporter:
 # because the shell installs three local `packages/py-*` libraries.
 #
 # ~10 GB base pull, so the timeout is longer than the 30m .build-template default.
-# Not in warm-up-base-images for the same reason as `.build-vllm` above.
+# Not in buildx-housekeeping for the same reason as `.build-vllm` above.
 #
 # NO SERVICE RELEASE TAG: `<SVC>` in the release grammar is a CLOSED set
 # (packages/utils/src/version-grammar.ts) with no VLLM member, so -- like
@@ -447,7 +452,7 @@ build-gpu-process-exporter:
 build-vllm:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
   variables:
     SERVICE_NAME: vllm
@@ -464,7 +469,7 @@ build-vllm:
 build-tts:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: build-python-base
     - job: test-tts
@@ -474,7 +479,7 @@ build-tts:
     DOCKER_CONTEXT: "."
     DOCKERFILE: apps/tts/Dockerfile
     BUILD_TARGET: production
-    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:$CI_COMMIT_SHA"
+    BUILD_ARGS: "--build-arg BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-python-base:sha-$CI_COMMIT_SHORT_SHA"
   rules:
     - !reference [.build-common-rules, rules]
     - if: $CI_COMMIT_TAG =~ /^TTS-/ || $CI_COMMIT_TAG =~ /^ALL-/
@@ -538,6 +543,8 @@ build-tts:
         - packages/py-obs/**/*
         - packages/py-otel/**/*
         - packages/py-runtime-models/**/*
+        - infrastructure/docker/python-base/**/*
+        - infrastructure/docker/torch-cu128/**/*
         - pyproject.toml
         - uv.lock
         - .gitlab/ci/build.yml
@@ -555,20 +562,24 @@ build-stt:
   # three are needed: `UV_HTTP_TIMEOUT` (apps/stt/docker/Dockerfile) stops uv
   # restarting the transfer from zero, build-stt-worker is serialised behind
   # this job so the two never split the link, and this wall covers a fully cold
-  # cache. Remove all three once `torch` is baked into a base image.
+  # cache. Since TASK-1190 `torch` IS baked into a base image (hope-torch-cu128),
+  # so a warm base makes this job far shorter; the 90m wall stays until the
+  # first cold run on the new layout is measured.
   timeout: 90m
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: test-stt
       optional: true
+    - job: build-torch-base
   variables:
     SERVICE_NAME: stt-ml-runtime
-    # Root context: Dockerfile now references apps/stt/* paths + workspace lock.
-    # GPU stages use the nvidia/cuda base (not hope-python-base), so no BASE_IMAGE.
+    # Root context: Dockerfile references apps/stt/* paths + workspace lock.
+    # GPU stages build FROM hope-torch-cu128 (TASK-1190).
     DOCKER_CONTEXT: "."
     DOCKERFILE: apps/stt/docker/Dockerfile
     BUILD_TARGET: ml-runtime
+    BUILD_ARGS: "--build-arg TORCH_BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-torch-cu128:sha-$CI_COMMIT_SHORT_SHA"
   rules:
     - !reference [.build-stt-rules, rules]
 
@@ -585,19 +596,21 @@ build-stt-worker:
   # `artifacts: false` — this is an ordering edge, not a data one.
   timeout: 90m
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: test-stt
       optional: true
     - job: build-stt
       artifacts: false
+    - job: build-torch-base
   variables:
     SERVICE_NAME: stt-worker
-    # Root context: Dockerfile now references apps/stt/* paths + workspace lock.
-    # GPU stages use the nvidia/cuda base (not hope-python-base), so no BASE_IMAGE.
+    # Root context: Dockerfile references apps/stt/* paths + workspace lock.
+    # GPU stages build FROM hope-torch-cu128 (TASK-1190).
     DOCKER_CONTEXT: "."
     DOCKERFILE: apps/stt/docker/Dockerfile
     BUILD_TARGET: worker
+    BUILD_ARGS: "--build-arg TORCH_BASE_IMAGE=$REGISTRY/$CI_PROJECT_PATH/hope-torch-cu128:sha-$CI_COMMIT_SHORT_SHA"
   rules:
     - !reference [.build-stt-rules, rules]
 
@@ -606,7 +619,7 @@ build-stt-worker:
 build-database:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
     - job: test-packages
       optional: true
@@ -657,7 +670,7 @@ build-database:
 build-lmstudio:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
   variables:
     SERVICE_NAME: lmstudio
@@ -742,7 +755,9 @@ verify-lmstudio-runtime:
         exit 1
       fi
 
-      if ! echo "$engines" | grep -iq 'cuda'; then
+      # No `grep -q` in these pipelines: the runner sets pipefail, and -q exiting at its first match can
+      # SIGPIPE the writer (exit 141), which reads as "missing" (pipeline 1756, TASK-1184 — a flake).
+      if ! echo "$engines" | grep -i 'cuda' >/dev/null; then
         echo "FATAL: no CUDA engine in this image — it is CPU-ONLY." >&2
         echo "It would start, serve and answer requests at a fraction of the" >&2
         echo "throughput, and no HTTP endpoint could reveal it. Do not promote." >&2
@@ -750,7 +765,7 @@ verify-lmstudio-runtime:
       fi
 
       # Owner requirement 2026-08-31: images must be ready for CPU *and* CUDA.
-      if ! echo "$engines" | grep -i '^llama\.cpp' | grep -qvi 'cuda\|vulkan\|rocm\|hip\|metal'; then
+      if ! echo "$engines" | grep -i '^llama\.cpp' | grep -vi 'cuda\|vulkan\|rocm\|hip\|metal' >/dev/null; then
         echo "FATAL: no CPU engine in this image." >&2
         echo "A CPU-runnable image is a requirement, not a fallback." >&2
         exit 1
@@ -770,8 +785,8 @@ verify-lmstudio-runtime:
 # GGUF documented by vLLM as highly experimental) are in
 # infrastructure/docker/vllm/Dockerfile and ticket §13.
 #
-# ── NOT IN warm-up-base-images, DELIBERATELY ────────────────────────────────
-# `vllm/vllm-openai:v0.28.0` is ~10 GB. warm-up-base-images has a 60m timeout
+# ── NOT IN buildx-housekeeping, DELIBERATELY ────────────────────────────────
+# `vllm/vllm-openai:v0.28.0` is ~10 GB. buildx-housekeeping has a 60m timeout
 # and pulls SIX bases sequentially; adding this one risks turning a shared
 # warm-up job into the pipeline's flakiest step for a single consumer. buildx
 # pulls it as part of this job instead, where the timeout below accounts for it.
@@ -806,7 +821,7 @@ verify-lmstudio-runtime:
 .build-vllm:
   extends: .build-template
   needs:
-    - job: warm-up-base-images
+    - job: buildx-housekeeping
       optional: true
   variables:
     # TASK-1021: renamed from `vllm`. The name `vllm` now belongs to the live

@@ -127,6 +127,8 @@ describe('checkpoint registry', () => {
       HarnessPolicy: 'CONFIG_CONTENT RECONCILE softDelete tenantColumn',
       HarnessPolicyChange: 'LOGS CAPTURE_ONLY never tenantColumn',
       Highlight: 'CLINICAL RECONCILE softDelete tenantColumn',
+      // TASK-1188 C-1 — the SYSTEM-only engine registry is platform configuration, never captured.
+      InferenceEngine: 'EXCLUDED EXCLUDED never none',
       KnowledgeChunk: 'CONFIG_CONTENT CAPTURE_ONLY never tenantColumn',
       KnowledgeDocument: 'CONFIG_CONTENT RECONCILE softDelete tenantColumn',
       McpServer: 'CONFIG_CONTENT RECONCILE softDelete tenantColumn',
@@ -135,6 +137,8 @@ describe('checkpoint registry', () => {
       NamedEntity: 'CLINICAL RECONCILE hardDelete tenantColumn',
       Notification: 'CLINICAL RECONCILE softDelete tenantColumn',
       PasswordResetToken: 'EXCLUDED EXCLUDED never none',
+      // TASK-1188 C-4 — platform-governed spend caps, never captured.
+      ProviderSpendCap: 'EXCLUDED EXCLUDED never none',
       PlanEntitlement: 'EXCLUDED EXCLUDED never none',
       Policy: 'EXCLUDED EXCLUDED never none',
       PromptTemplate: 'CONFIG_CONTENT RECONCILE softDelete tenantColumn',

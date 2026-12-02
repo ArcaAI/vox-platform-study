@@ -1,5 +1,7 @@
 # Deploy GitLab Runner — VM 411 (10.10.1.111)
 
+> Status: historical homelab record (point-in-time, VM-level); cluster deploys are documented in `hope-v2-deployment` `docs/deployment-runbook.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Status**: BUILT — GitLab Runner is live on VM 411 per ground-truth VM inventory and provides CI/CD execution for the GitLab instance on VM 410.
 
 **Date**: 2026-03-17

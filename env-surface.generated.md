@@ -13,15 +13,15 @@ disagree with those declarations.
 
 | Metric | Value |
 |---|---:|
-| Declared keys (distinct) | 124 |
-| … of which required (`failMode: closed`) | 28 |
-| … of which secret | 27 |
-| … tier `env` | 92 |
+| Declared keys (distinct) | 147 |
+| … of which required (`failMode: closed`) | 29 |
+| … of which secret | 29 |
+| … tier `env` | 114 |
 | … tier `global-kv` | 9 |
-| … tier `vault-kv` | 23 |
-| Python declared fields | 346 |
-| … distinct Python names (incl. aliases + `os.environ` reads) | 401 |
-| `turbo.json#globalEnv` entries | 535 |
+| … tier `vault-kv` | 24 |
+| Python declared fields | 360 |
+| … distinct Python names (incl. aliases + `os.environ` reads) | 408 |
+| `turbo.json#globalEnv` entries | 563 |
 
 ## Variables — the TypeScript platform surface
 
@@ -58,6 +58,15 @@ disagree with those declarations.
 | `HARNESS_PORT` | `env` | no | `8866` | `apps/harness` | Port apps/harness binds (test: 8966). |
 | `HARNESS_SERVICE_TOKEN` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | Shared secret on the gateway↔harness hop. Fetched on demand (not a warmup key) by `HarnessOpsClient` / `HarnessGatewayService` / `HarnessServiceTokenGuard`. It MUST equal the harness process’s own `HARNESS_SERVICE_TOKEN`, or every `/api/v1/internal/harness/*` call 401s. |
 | `HARNESS_URL` | `env` | no | `http://localhost:8866` | `apps/api` | Clinical Documentation Harness base URL (apps/harness, port 8866). |
+| `HOPE_ACTOR_TIER` | `env` | no | — | `apps/mcp` | Required by the MCP server, which refuses to start without it. How the credential was issued: `platform-admin` (a service account with superAdmin, home tenant SYSTEM) or `tenant-admin`. The token response does not carry the flag, so it is configuration; the gateway still enforces it. |
+| `HOPE_API_KEY_SCOPES` | `env` | no | — | `apps/mcp` | Comma list of the scopes printed when the API key was issued. Required when `HOPE_AUTH_MODE=api-key`. The key is opaque, so the server trusts this list; the gateway checks the real key. |
+| `HOPE_AUTH_MODE` | `env` | no | — | `apps/mcp` | Required by the MCP server, which refuses to start without it. Which credential it presents to the gateway: `service-account` or `api-key`. The two classes are mutually exclusive; the process refuses to start when the other class's secret is also set. |
+| `HOPE_MCP_ALLOW_ACTIONS` | `env` | no | — | `apps/mcp` | Comma list of action ids taken off the default deny list. |
+| `HOPE_MCP_DENY_ACTIONS` | `env` | no | — | `apps/mcp` | Comma list of extra action ids to hide. An explicit deny wins over an allow. |
+| `HOPE_MCP_READONLY` | `env` | no | `false` | `apps/mcp` | `true` or `1` exposes only GET actions and does not register `hope_write`. |
+| `HOPE_MCP_TIMEOUT_MS` | `env` | no | `30000` | `apps/mcp` | Timeout in milliseconds for each gateway fetch, the token exchange included (1 to 600000). |
+| `HOPE_TENANT_ID` | `env` | no | — | `apps/mcp` | Tenant UUID the API key is bound to, for `HOPE_AUTH_MODE=api-key`. Optional. |
+| `HOPE_WORKING_TENANT_ID` | `env` | no | — | `apps/mcp` | Tenant UUID a service-account session works in. If the token exchange returns another tenant, the session refuses every later call. |
 | `INTERNAL_ACCESS_TOKEN` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | THE canonical internal service-to-service credential (owner decision D-D, 2026-08-17): **one** shared access token, identical across every service, set by the DevOps engineer, internal use only. It is presented and accepted as `X-Service-Token` on every internal hop — gateway↔text/nlp/guardrail/harness/tts and every peer-to-peer hop (harness→text/nlp/guardrail, text→guardrail, nlp→text). There is deliberately NO per-service and NO per-pair token in the target state: the `*_SERVICE_TOKEN` family below (`TEXT_`, `NLP_`, `GUARDRAIL_`, `HARNESS_`, `TTS_`, and harness’s outbound `HARNESS_TEXT_`/`HARNESS_NLP_`) is retained ONLY as a zero-cost backward-compatibility fallback — every inbound middleware accepts EITHER this token or its own legacy secret, and every outbound client PREFERS this token and falls back to its legacy per-target secret when unset. Set this one variable and the legacy family can all be dropped. This is the sanctioned env-var exception to D-B (configuration lives in the DB) — it is bootstrap-floor auth material, delivered from Vault in deployed environments. NOT the same thing as `HARNESS_INTERNAL_SERVICE_TOKEN`, which gates the harness knowledge-ingest endpoint only, nor `API_GATEWAY_KEY`, which must be a real ApiKey row (see below). |
 | `JWT_SECRET_KEY` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | HS256 signing secret for gateway-issued access tokens. Warmed at boot; `apps/api/src/main.ts` refuses to start when it is still a placeholder. Rotating it invalidates every outstanding access token immediately (they are short-lived, so the blast radius is one token TTL). |
 | `LM_STUDIO_API_TOKEN` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | Bearer token the GATEWAY presents to the LM Studio server (`Authorization: Bearer`) on its control-plane calls — `GET /api/v1/models`, `POST /api/v1/models/load` and `/unload` (`LmStudioEngineClient`). OPTIONAL: unset (or the `CHANGE_ME` placeholder) sends no header, which is correct while LM Studio API authentication is OFF — as it is on the pod today. Set it only together with enabling auth on the engine (TASK-1005 D-6), and note it covers the gateway ONLY: `apps/text` reaches the OpenAI-compatible `/v1/*` with the key on the SYSTEM `llm:lm-studio` `AiProviderConnection` row, and the harness judge with its own `llm:openai-compat` row, so turning auth on without also keying those rows 401s every generation. Read per request, so a rotation needs no restart. |
@@ -65,6 +74,12 @@ disagree with those declarations.
 | `LOG_FORMAT` | `env` | no | — | `apps/api` | `json` (one contract line per entry, what the collector parses) or `pretty` (for a person at a terminal). Unset ⇒ `pretty` when stdout is a terminal and `json` otherwise, so a container always writes JSON. |
 | `LOG_LEVEL` | `global-kv` | no | `info` | `apps/api` | Platform log level for the gateway AND every Python service (one of trace, debug, info, warn, error, fatal). The gateway applies it live through `PlatformKnobsBinder` → `ILoggingService.setLevel` whenever the settings cache refreshes; the Python services read it from `GET /internal/effective-config` under `observability.logLevel`. Raise one area with `logLevels` rather than this. `LOG_LEVEL` remains the BOOTSTRAP value, read before any DB is reachable. |
 | `LOG_REDACT_FIELDS` | `env` | no | — | `apps/api` | Comma-separated field names redacted from every log entry, on top of the built-in PHI key list. Matching is case-insensitive and ignores _ and -. |
+| `MCP_ALLOWED_HOSTS` | `env` | no | — | `apps/mcp` | Comma list of accepted `Host` header values (DNS-rebinding protection). Empty means loopback names plus `MCP_HOST`, each with the port. Set it when listening on `0.0.0.0` behind a name. |
+| `MCP_ALLOWED_ORIGINS` | `env` | no | — | `apps/mcp` | Comma list of accepted `Origin` header values, checked when a client sends one. Empty means the loopback origins on `MCP_PORT`. |
+| `MCP_HOST` | `env` | no | `127.0.0.1` | `apps/mcp` | Interface the HTTP transport binds. A non-loopback host exposes the server to the network. |
+| `MCP_HTTP_TOKEN` | `env` | no | `CHANGE_ME` | `apps/mcp` | Static bearer every `/mcp` request must send, at least 32 characters. Required only when `MCP_TRANSPORT=http`; compared in constant time. Generate it per deployment, never reuse the gateway credential. No default. |
+| `MCP_PORT` | `env` | no | `8870` | `apps/mcp` | Port the HTTP transport binds (1 to 65535). |
+| `MCP_TRANSPORT` | `env` | no | `stdio` | `apps/mcp` | `stdio` or `http`. `http` serves `/mcp` and requires `MCP_HTTP_TOKEN`. |
 | `METRICS_COLLECT_INTERVAL` | `env` | no | `15000` | `apps/api` | Interval of the simplified monitoring collector. |
 | `METRICS_PREFIX` | `env` | no | — | `apps/api` | Prefix for Prometheus metric names; defaults to the sanitized service name. |
 | `MINIO_ACCESS_KEY` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | MinIO/S3 access key for platform object storage. NOTE: the per-tenant / platform-default STORAGE CONFIG (endpoint, region, path style, prefix) is a separate concern owned by `TenantStorageConfig`; only the credential lives here, referenced by `credentialsRef`. |
@@ -104,14 +119,22 @@ disagree with those declarations.
 | `POD_NAMESPACE` | `env` | no | — | `apps/api` | The Kubernetes namespace the gateway runs in, from the downward API (`fieldRef: metadata.namespace`). Scopes the model-residency CPU panel`s per-pod Prometheus series (`ModelResidencyService`, read through `IConfigService`). Unset (off-cluster): the panel shows the residency agents` own host readings instead (no cores, no limits). |
 | `PORT` | `env` | no | `8868` | `apps/api` | HTTP listen port for the NestJS gateway. |
 | `PRISMA_PG_MAX` | `env` | no | `15` | `apps/api` | Driver-adapter connection-pool size, PER PrismaClient. The Prisma v6 `connection_limit` URL parameter is ignored. A non-positive-integer value is a hard error, not a silent fallback. Budget rule: `pods × 2 × PRISMA_PG_MAX ≤ 0.7 × PG max_connections` — the ×2 is not a typo, because in env mode `getExtendedPrismaClient()` and `getPlatformAdminPrismaClient_Unscoped()` each build their own pg pool of this size. Demand per gateway pod at the MEASURED 10-tenant × 100-user load (229 req/s platform-wide, from a 30/70 active/parked mix at 26.0 and 8.5 req/min): 8 slots reserved for in-flight HTTP (76 req/s/pod × 6 ms DB time × 3 spike = 1.4, reserved high because a document load is 8.0 correlated requests and a handler that cannot get a connection in 5 s fails) plus 18 DB-bound BullMQ worker slots at a 0.35 duty cycle = 6.3, total 14.3. At 15 the cluster footprint is 2 × 15 × 3 api pods = 90 against a 140 budget (max_connections 200), and a single local gateway is 30 against a 70 budget (max_connections 100). |
+| `PRISMA_PG_QUERY_TIMEOUT_MS` | `env` | no | `30000` | `apps/api` | CLIENT-side ceiling on one query on every Prisma pg pool (`pg` `query_timeout`), in ms; integer in [1000, 600000]. Anything else is a hard error at pool construction, not a silent fallback. It exists because a primary whose node is lost never resets its sockets: without it a query on such a socket waits for the kernel (`tcp_retries2`, ~15 min), and the pool stays full of dead connections (lab E-14, F-E14-1). A timed-out connection is destroyed, never reused. A server-side `statement_timeout` cannot do this job (the server is gone) and is not sent at all, because PgBouncer rejects it as a startup parameter. |
 | `PROMETHEUS_URL` | `env` | no | `http://localhost:9090` | `apps/api` | Prometheus query endpoint for the platform-metrics service (`prometheus-query.service.ts`). |
 | `RATE_LIMIT_ENABLED` | `global-kv` | no | `true` | `apps/api` | Whether throttling is enforced. A tenant may only move this towards the STRICT end (`tenant-clamp.ts`: true-is-stricter), so a tenant admin can switch throttling ON for itself but can never switch off a protection the platform has enabled. `RATE_LIMIT_ENABLED` remains the module-bootstrap baseline read by `RateLimitConfigService` (`!== "false"`), which only decides whether the throttler is WIRED at boot. |
 | `RATE_LIMIT_MAX_REQUESTS` | `global-kv` | no | `100` | `apps/api` | Requests per window for the always-on `default` throttler tier, resolved PER TENANT on the hot path by `TieredThrottlerGuard`. A tenant may only LOWER it, and never above its plan entitlement (the entitlement ceiling). `RATE_LIMIT_MAX_REQUESTS` remains the module-bootstrap baseline. |
 | `RATE_LIMIT_TRUSTED_PROXIES` | `env` | no | `` | `apps/api` | Comma-separated CIDR blocks / addresses of the reverse proxies allowed to assert the real client address via `CF-Connecting-IP`. Read by `packages/applications/src/common/client-ip.ts` (re-exported as `apps/api/src/modules/throttle/client-ip.ts`); the rate limiter counts a request against that address ONLY when the socket peer falls inside this list, otherwise against the socket peer itself. EMPTY (the default) means trust nothing, which is the historical per-socket-peer behaviour. In the k3s deployment this is the pod CIDR that Traefik runs in; note the real client address arrives in `CF-Connecting-IP` (stamped by the Cloudflare edge), NOT in `X-Forwarded-For`, whose last hop is cloudflared. Express `trust proxy` stays OFF — it would trust the wrong header, from any caller. |
 | `RATE_LIMIT_WINDOW_MS` | `global-kv` | no | `60000` | `apps/api` | Window length for the always-on `default` throttler tier, resolved per tenant with `rateLimit.maxRequests`. A LONGER window over the same limit is a TIGHTER budget, so this is the one knob where a tenant may only raise the number (`tenant-clamp.ts`: higher-is-stricter) — otherwise a tenant could set a 1 ms window and make its limit meaningless. `RATE_LIMIT_WINDOW_MS` remains the module-bootstrap baseline. |
+| `REDIS_ENDPOINTS` | `env` | no | — | `apps/api` | Comma-separated `host:port` list: the Sentinels (`REDIS_MODE=sentinel`, default port 26379) or the seed nodes (`REDIS_MODE=cluster`, default port 6379). Required in those modes; ignored in standalone. |
 | `REDIS_HOST` | `env` | no | `localhost` | `apps/api` | Redis host, used when `REDIS_URL` is unset. |
+| `REDIS_MODE` | `env` | no | `standalone` | `apps/api` | Redis topology: `standalone` \| `sentinel` \| `cluster`. Unset = `standalone` from `REDIS_HOST`/`REDIS_PORT` (gateway) or each service's Redis URL (Python). Sentinel is what Profile M deploys (TASK-1184 OD-22); cluster runs in the lab only. |
+| `REDIS_NAT_MAP` | `env` | no | — | `apps/api` | Optional `announcedHost:port=reachableHost:port,...` map for sentinel/cluster nodes that announce an address this process cannot reach (lab NAT, a cluster behind NodePorts). |
 | `REDIS_PASS` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | Redis AUTH password. Resolved through SecretsService and layered over the env value by `ConfigService.applySecretOverrides`. |
 | `REDIS_PORT` | `env` | no | `6379` | `apps/api` | Redis port, used when `REDIS_URL` is unset. |
+| `REDIS_SENTINEL_NAME` | `env` | no | — | `apps/api` | The Sentinel master set name. Required when `REDIS_MODE=sentinel` (no default: a wrong name silently reaches nothing). |
+| `REDIS_SENTINEL_PASS` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | AUTH password of the Redis Sentinels (`REDIS_MODE=sentinel` only; unset when the Sentinels have no password). Same secret path as `redis.pass`: SecretsService over the env value in the gateway, host env / Vault Agent file in the Python services (TASK-1184 W1). |
+| `REDIS_SENTINEL_USERNAME` | `env` | no | — | `apps/api` | The ACL user the clients authenticate to the Sentinels as, with the Sentinel password (`REDIS_MODE=sentinel` only). Set it when the Sentinels disable the `default` user (valkey-helm: `sentinel`). Unset = password-only AUTH as `default`. |
+| `REDIS_TLS` | `env` | no | `false` | `apps/api` | TLS to the Redis data nodes AND (sentinel mode) the Sentinels. `true`/`1` enables it; a `rediss://` service URL also enables it on the Python side. |
 | `REDIS_URL` | `env` | no | — | `apps/api` | Full Redis connection URL; when set it wins over the host/port pair. |
 | `REFRESH_TOKEN_TTL_SECONDS` | `global-kv` | no | `604800` | `apps/api` | Refresh-token lifetime, resolved for the ISSUING tenant on every `issue()` — previously read once in the `RefreshTokenService` constructor, so a change needed a restart. A tenant may only SHORTEN it (`tenant-clamp.ts`: lower-is-stricter). A non-finite or non-positive resolved value falls back to the 7-day default. `REFRESH_TOKEN_TTL_SECONDS` remains the bootstrap fallback. |
 | `S3_ACCESS_KEY` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | S3-protocol access key read by `S3Service`. In local dev this aliases the MinIO credential (HOPE speaks S3 to MinIO); in a deployed environment it may name a distinct S3 principal. |
@@ -170,7 +193,9 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `AZURE_STORAGE_ACCOUNT_KEY` | `apps/stt` | no | yes | `CHANGE_ME` | live | — |
 | `AZURE_STORAGE_CONNECTION_STRING` | `apps/stt` | no | yes | `CHANGE_ME` | live | — |
 | `AZURE_STORAGE_ENDPOINT_SUFFIX` | `apps/stt` | no | no | `core.windows.net` | commented | — |
+| `CAPACITY_MAX_STREAMS__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `0` | commented | — |
 | `CORS_ORIGINS` | `apps/stt` | no | no | `[]` | commented | — |
+| `DEPLOYMENT_ENVIRONMENT` | `apps/stt` | no | no | `` | commented | `NODE_ENV` |
 | `DIARIZATION_DEVICE__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `auto` | commented | — |
 | `FASTER_WHISPER_BATCH_ENABLED__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `false` | commented | — |
 | `FASTER_WHISPER_BATCH_MAX_BATCH_SIZE__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `8` | commented | — |
@@ -187,7 +212,6 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `GUARDRAIL_V2_DEBUG` | `apps/guardrail` | no | no | `false` | commented | — |
 | `GUARDRAIL_V2_GATEWAY_URL` | `apps/guardrail` | no | no | `http://localhost:8868/api/v1` | commented | — |
 | `GUARDRAIL_V2_HOST` | `apps/guardrail` | no | no | `0.0.0.0` | commented | — |
-| `GUARDRAIL_V2_LOG_LEVEL` | `apps/guardrail` | no | no | `info` | commented | — |
 | `GUARDRAIL_V2_METRICS_ENABLED` | `apps/guardrail` | no | no | `true` | commented | — |
 | `GUARDRAIL_V2_OTEL_ENABLED` | `apps/guardrail` | no | no | `false` | commented | — |
 | `GUARDRAIL_V2_OTEL_EXPORTER_ENDPOINT` | `apps/guardrail` | no | no | `http://localhost:4317` | commented | — |
@@ -198,7 +222,6 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `HARNESS_API_INTERNAL_PREFIX` | `apps/harness` | no | no | `/api/v1/internal/harness` | commented | — |
 | `HARNESS_API_TIMEOUT_S` | `apps/harness` | no | no | `30` | commented | — |
 | `HARNESS_ATOMIC_FACT_ENTAIL_THRESHOLD` | `apps/harness` | no | no | `0.5` | commented | — |
-| `HARNESS_ATOMIC_FACT_MODEL_CACHE_DIR` | `apps/harness` | no | no | `/models/harness-cache` | commented | — |
 | `HARNESS_ATOMIC_FACT_MODEL_ID` | `apps/harness` | no | no | `nvhf/MiniCheck-Flan-T5-Large-Q6_K-GGUF` | commented | — |
 | `HARNESS_ATOMIC_FACT_MODEL_PATH` | `apps/harness` | no | no | — | commented | — |
 | `HARNESS_ATOMIC_FACT_N_CTX` | `apps/harness` | no | no | `512` | commented | — |
@@ -277,7 +300,6 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `HARNESS_JUDGE_TIMEOUT_S` | `apps/harness` | no | no | `300` | commented | — |
 | `HARNESS_JUDGE_TRANSIENT_RETRIES` | `apps/harness` | no | no | `3` | commented | — |
 | `HARNESS_JUDGE_TRANSIENT_RETRY_BACKOFF_S` | `apps/harness` | no | no | `12` | commented | — |
-| `HARNESS_LOG_LEVEL` | `apps/harness` | no | no | `info` | commented | — |
 | `HARNESS_MAX_CONCURRENT_ACTIVITIES` | `apps/harness` | no | no | `8` | commented | — |
 | `HARNESS_MAX_REGEN` | `apps/harness` | no | no | `2` | commented | — |
 | `HARNESS_MCP_MAX_ATTEMPTS` | `apps/harness` | no | no | `2` | commented | — |
@@ -343,6 +365,12 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `INTERNAL_ACCESS_TOKEN` | `apps/text` | no | yes | `CHANGE_ME` | live | `TOKEN` |
 | `INTERNAL_ACCESS_TOKEN` | `apps/tts` | no | yes | `CHANGE_ME` | live | — |
 | `INTERNAL_ACCESS_TOKEN` | `apps/vllm` | no | yes | `CHANGE_ME` | live | — |
+| `LOG_LEVEL` | `apps/guardrail` | no | no | `info` | commented | — |
+| `LOG_LEVEL` | `apps/harness` | no | no | `info` | commented | — |
+| `LOG_LEVEL` | `apps/nlp` | no | no | `20` | commented | `NLP_LOG_LEVEL` |
+| `LOG_LEVEL` | `apps/stt` | no | no | `INFO` | commented | — |
+| `LOG_LEVEL` | `apps/text` | no | no | `info` | commented | `TEXT_LOG_LEVEL` |
+| `LOG_LEVEL` | `apps/tts` | no | no | `info` | commented | — |
 | `MEDICAL_SUGGESTER_USE_GPU` | `apps/nlp` | no | no | `true` | commented | — |
 | `METRICS_ENABLED` | `apps/stt` | no | no | `true` | commented | — |
 | `MINIO_ACCESS_KEY` | `apps/stt` | no | yes | `CHANGE_ME` | live | — |
@@ -374,7 +402,6 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `NLP_INFERENCE_MAX_INFLIGHT_BATCHES` | `apps/nlp` | no | no | `2` | commented | — |
 | `NLP_INFERENCE_QUEUE_MAX_DEPTH` | `apps/nlp` | no | no | `256` | commented | — |
 | `NLP_INFERENCE_QUEUE_MAX_WAIT_SECONDS` | `apps/nlp` | no | no | `20` | commented | — |
-| `NLP_LOG_LEVEL` | `apps/nlp` | no | no | `20` | commented | — |
 | `NLP_METRICS_ENABLED` | `apps/nlp` | no | no | `true` | commented | `OTEL_METRICS_ENABLED` |
 | `NLP_MODEL_CACHE_MAX_MODELS` | `apps/nlp` | no | no | `3` | commented | — |
 | `NLP_MODEL_CACHE_TTL_SECONDS` | `apps/nlp` | no | no | `600` | commented | — |
@@ -429,9 +456,13 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `STREAMING_MAX_AUDIO_BUFFER_BYTES__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `500000000` | commented | — |
 | `STREAMING_MAX_BATCH_SIZE__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `0` | commented | — |
 | `STREAMING_MAX_CONCURRENT__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `0` | commented | — |
+| `STREAMING_ORPHAN_SWEEP_INTERVAL_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `10` | commented | — |
 | `STREAMING_PAUSE_MAX_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `600` | commented | — |
 | `STREAMING_PUNCTUATION_TIMEOUT_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `0.4` | commented | — |
 | `STREAMING_REAPER_INTERVAL_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `300` | commented | — |
+| `STREAMING_RECOVERY_BACKOFF_CAP_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `300` | commented | — |
+| `STREAMING_RECOVERY_FULL_SCAN_INTERVAL_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `600` | commented | — |
+| `STREAMING_RECOVERY_MAX_ATTEMPTS__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `5` | commented | — |
 | `STREAMING_RESULT_STREAM_EXPIRE_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `3600` | commented | — |
 | `STREAMING_RESULT_STREAM_MAXLEN__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `10000` | commented | — |
 | `STREAMING_SESSION_METADATA_EXPIRE_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `86400` | commented | — |
@@ -441,26 +472,31 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `STREAMING_TRANSCRIPT_OUTBOX_MAX_ATTEMPTS__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `10` | commented | — |
 | `STREAMING_TRANSCRIPT_PERSIST_BACKOFF_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `0.5` | commented | — |
 | `STREAMING_TRANSCRIPT_PERSIST_MAX_ATTEMPTS__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `3` | commented | — |
-| `STREAMING_WORKER_HEARTBEAT_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `10` | commented | — |
-| `STREAMING_WORKER_HEARTBEAT_TTL_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `30` | commented | — |
+| `STREAMING_WORKER_HEARTBEAT_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `5` | commented | — |
+| `STREAMING_WORKER_HEARTBEAT_TTL_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `15` | commented | — |
+| `STT_BATCH_TEMPORAL_PAYLOAD_ENCRYPTION` | `apps/stt` | no | no | `true` | commented | — |
+| `STT_BATCH_TEMPORAL_POOL` | `apps/stt` | no | no | `default` | commented | — |
 | `STT_DEBUG` | `apps/stt` | no | no | `false` | commented | `DEBUG` |
 | `STT_HOST` | `apps/stt` | no | no | `0.0.0.0` | commented | `HOST` |
-| `STT_LOG_LEVEL` | `apps/stt` | no | no | `INFO` | commented | `LOG_LEVEL` |
 | `STT_MODEL_S3_SECURE` | `apps/stt` | no | no | `true` | commented | — |
 | `STT_OTEL_SERVICE_NAME` | `apps/stt` | no | no | `stt` | commented | `OTEL_SERVICE_NAME` |
 | `STT_PORT` | `apps/stt` | no | no | `8861` | commented | `PORT` |
+| `STT_VAULT_ROLE_ID` | `apps/stt` | no | no | `` | commented | — |
+| `STT_VAULT_SECRET_ID` | `apps/stt` | no | yes | `CHANGE_ME` | live | — |
+| `STT_VAULT_WRAPPED_SECRET_ID` | `apps/stt` | no | yes | `CHANGE_ME` | live | — |
 | `STT_WORKER_HEARTBEAT_DIRECTORY` | `apps/stt` | no | no | `/tmp/stt-worker-heartbeat` | commented | — |
 | `STT_WORKER_HEARTBEAT_INTERVAL_S` | `apps/stt` | no | no | `15` | commented | — |
 | `STT_WORKER_HEARTBEAT_STALL_AFTER_S` | `apps/stt` | no | no | `1200` | commented | — |
 | `TEMPORAL_ADDRESS` | `apps/harness` | no | no | `localhost:7233` | commented | — |
+| `TEMPORAL_ADDRESS` | `apps/stt` | no | no | `localhost:7233` | commented | — |
 | `TEMPORAL_CONNECT_TIMEOUT_S` | `apps/harness` | no | no | `5` | commented | — |
 | `TEMPORAL_GRACEFUL_SHUTDOWN_TIMEOUT_S` | `apps/harness` | no | no | `30` | commented | — |
 | `TEMPORAL_NAMESPACE` | `apps/harness` | no | no | `default` | commented | — |
+| `TEMPORAL_NAMESPACE` | `apps/stt` | no | no | `default` | commented | — |
 | `TEMPORAL_TASK_QUEUE` | `apps/harness` | no | no | `harness-task-queue` | commented | — |
 | `TEXT_CLASSIFIER_USE_GPU` | `apps/nlp` | no | no | `true` | commented | — |
 | `TEXT_EXTERNAL_GUARDRAIL_BASE_URL` | `apps/text` | no | no | `http://localhost:8863` | commented | — |
 | `TEXT_GATEWAY_URL` | `apps/text` | no | no | `http://localhost:8868/api/v1` | commented | — |
-| `TEXT_LOG_LEVEL` | `apps/text` | no | no | `info` | commented | — |
 | `TEXT_OTEL_EXPORTER_ENDPOINT` | `apps/text` | no | no | `` | commented | — |
 | `TEXT_PORT` | `apps/text` | no | no | `8862` | commented | — |
 | `TEXT_REDIS_URL` | `apps/text` | no | no | `redis://localhost:6379/0` | commented | — |
@@ -477,7 +513,6 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `TTS_HOST` | `apps/tts` | no | no | `0.0.0.0` | commented | — |
 | `TTS_INDICF5_DEVICE__MOVED_TO_CONTROL_PLANE` | `apps/tts` | no | no | `cpu` | commented | — |
 | `TTS_KOKORO_DEVICE__MOVED_TO_CONTROL_PLANE` | `apps/tts` | no | no | `cpu` | commented | — |
-| `TTS_LOG_LEVEL` | `apps/tts` | no | no | `info` | commented | — |
 | `TTS_MAX_INPUT_CHARS__MOVED_TO_CONTROL_PLANE` | `apps/tts` | no | no | `4096` | commented | — |
 | `TTS_METRICS_ENABLED` | `apps/tts` | no | no | `true` | commented | — |
 | `TTS_MODEL_CACHE_TTL_SECONDS__MOVED_TO_CONTROL_PLANE` | `apps/tts` | no | no | `600` | commented | — |
@@ -496,7 +531,9 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `VAD_MIN_SPEECH_DURATION_MS__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `100` | commented | — |
 | `VAD_THRESHOLD__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `0.5` | commented | — |
 | `VAULT_ADDR` | `apps/harness` | no | no | `` | commented | — |
+| `VAULT_ADDR` | `apps/stt` | no | no | `` | commented | — |
 | `VAULT_CACERT` | `apps/harness` | no | no | `` | commented | — |
+| `VAULT_CACERT` | `apps/stt` | no | no | `` | commented | — |
 | `VLLM_API_GATEWAY_URL` | `apps/vllm` | no | no | `http://localhost:8868/api/v1` | commented | — |
 | `VLLM_POOL` | `apps/vllm` | no | no | `default` | commented | — |
 | `VLLM_POOLS__MOVED_TO_CONTROL_PLANE` | `apps/vllm` | no | no | `{"default": {"acceptedKinds": ["asr"], "pins": [], "vramBudgetGiB": 6, "maxResidentEngines": 1, "inflightFactor": 2}, "asr": {"acceptedKinds": ["asr"], "pins": [], "vramBudgetGiB": 6, "maxResidentEngines": 1, "inflightFactor": 2}}` | commented | — |
@@ -517,8 +554,8 @@ promotion into its service’s `BaseSettings`.
 
 | Variable | Read by |
 |---|---|
+| `CUDA_VISIBLE_DEVICES` | `apps/vllm/src/hope_vllm/core/gpu_inventory.py` |
 | `DATABASE_URL` | `apps/harness/src/harness/eval/judge/selection.py` |
-| `DEPLOYMENT_ENVIRONMENT` | `apps/guardrail/src/guardrail/main.py`, `apps/harness/src/harness/core/config.py`, `apps/stt/src/stt/core/service_auth.py`, `apps/stt/src/stt/main.py`, `apps/stt/src/stt/worker.py`, `apps/tts/src/tts/core/config.py`, `apps/tts/src/tts/core/service_auth.py`, `apps/vllm/src/hope_vllm/core/service_auth.py`, `packages/py-obs/src/hope_obs/config.py` |
 | `EXPORTER_INTERVAL_SECONDS` | `infrastructure/gpu-process-exporter/exporter.py` |
 | `EXPORTER_PORT` | `infrastructure/gpu-process-exporter/exporter.py` |
 | `HARNESS_GOLDEN_SET_PATH` | `apps/harness/eval/promptfoo/tests.py` |
@@ -535,12 +572,13 @@ promotion into its service’s `BaseSettings`.
 | `HF_HUB_CACHE` | `apps/nlp/src/nlp/models/source_resolver.py`, `apps/tts/src/tts/models/source_resolver.py`, `packages/py-runtime-models/src/hope_runtime_models/resolvable.py` |
 | `HF_HUB_DISABLE_IMPLICIT_TOKEN` | `apps/vllm/src/hope_vllm/main.py` |
 | `HF_TOKEN` | `apps/nlp/scripts/injection_eval/build_guardrail_sets.py`, `apps/nlp/scripts/injection_eval/build_public_sets.py` |
-| `HOPE_1049_ALLOW_MODEL_LOAD` | `apps/nlp/scripts/pii_eval/detectors.py` |
+| `HOPE_1049_ALLOW_MODEL_LOAD` | `apps/nlp/scripts/bench_response_flags.py`, `apps/nlp/scripts/pii_eval/detectors.py` |
 | `HOPE_PERF_TENANT_ID` | `apps/nlp/scripts/bench_guard_memory.py`, `scripts/perf/screening-load/screening_load.py`, `scripts/perf/screening-replay/screening_replay.py` |
 | `HOPE_SECRETS_DIR` | `packages/py-env/src/hope_env/settings_sources.py` |
 | `HOPE_STT_APP_DIR` | `apps/stt/scripts/mlen_chunk_sweep.py` |
 | `HOSTNAME` | `packages/py-env/src/hope_env/service_registration.py`, `packages/py-runtime-models/src/hope_runtime_models/residency_agent.py` |
 | `HOST_PROC` | `infrastructure/gpu-process-exporter/exporter.py` |
+| `LOG_FORMAT` | `packages/py-obs/src/hope_obs/config.py` |
 | `NLP_MODEL_LOCAL_ROOTS` | `apps/nlp/src/nlp/core/guard_model_reference.py` |
 | `OMP_NUM_THREADS` | `apps/stt/src/stt/main.py` |
 | `OPENAI_API_KEY` | `apps/harness/eval/promptfoo/provider.py` |

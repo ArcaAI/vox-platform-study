@@ -22,6 +22,7 @@ import { AgentTask, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { AgentResolverService } from '../agent-resolver.service';
 import { TextAgentResolverService } from '../text-agent-resolver.service';
+import { gateOnlyCredentials } from '../../ai-model/__tests__/permissive-model-gate';
 
 const TENANT = '7f3c1a2e-9b45-4c8d-a1e6-2f5b0d7c4a91';
 
@@ -147,7 +148,7 @@ const resolvedAgent = (slug: string, wireModelId: string): ResolvedAgent =>
   }) as ResolvedAgent;
 
 const agents = { resolve: vi.fn() };
-const textResolver = () => new TextAgentResolverService(agents as never, assignments as never);
+const textResolver = () => new TextAgentResolverService(agents as never, assignments as never, gateOnlyCredentials() as never);
 
 describe('TextAgentResolverService — selectorTags forwarding and cache identity', () => {
   beforeEach(() => {

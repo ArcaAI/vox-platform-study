@@ -1,0 +1,20 @@
+# TASK-1184 E-13 (OD-6, OD-22; r9 OD-W7-65): a 3-primary x 2-replica (9-pod) Valkey CLUSTER, LAB ONLY, with an AOF-tail
+# repair before valkey-server (aof-repair.sh, F-E13-12). Profile M ships
+# Sentinel (components/redis-ha); Cluster stays in the lab until valkey-operator reaches 1.0.
+# Used through ../hope-m-valkey-cluster (= hope-m + this component). It ADDS the Cluster and switches
+# every client to it (REDIS_MODE=cluster, nine seeds); the Sentinel StatefulSets keep running, so the
+# rollback is re-applying hope-m (clients back to Sentinel), then deleting the Cluster objects.
+# Same image as components/redis-ha (valkey 9.1.3 by digest), same auth (Secret hope-valkey-auth
+# `default`), same durability shape as M: AOF everysec, min-replicas-to-write 1 per primary.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - valkey-cluster.yaml
+
+configMapGenerator:
+  - name: hope-platform-config
+    behavior: merge
+    literals:
+      - REDIS_MODE=cluster
+      - REDIS_ENDPOINTS=hope-valkey-cluster-0.hope-valkey-cluster-hl:6379,hope-valkey-cluster-1.hope-valkey-cluster-hl:6379,hope-valkey-cluster-2.hope-valkey-cluster-hl:6379,hope-valkey-cluster-3.hope-valkey-cluster-hl:6379,hope-valkey-cluster-4.hope-valkey-cluster-hl:6379,hope-valkey-cluster-5.hope-valkey-cluster-hl:6379,hope-valkey-cluster-6.hope-valkey-cluster-hl:6379,hope-valkey-cluster-7.hope-valkey-cluster-hl:6379,hope-valkey-cluster-8.hope-valkey-cluster-hl:6379

@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
@@ -43,6 +43,7 @@ import {
   type ReferenceSetSyncMode,
   type ReferenceSetSyncOptions,
 } from './ITenantReferenceSetService';
+import { ReferenceSetModelCheck } from './reference-set-model-check';
 
 /**
  * The five collaborators, narrowed to the method(s) this service needs of each.
@@ -174,6 +175,9 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
     // siblings (row + WORM change row) directly. Trailing, after the cls handle every earlier caller passes.
     private readonly documentTemplateAssignmentRepository: DocumentTemplateAssignmentRepository,
     private readonly workflowAssignmentChangeRepository: WorkflowAssignmentChangeRepository,
+    // TASK-1188 J4 — flags a cloned agent bound to a model the tenant may not use, and notifies its admins.
+    // Trailing and optional like the two above: absent, nothing is flagged (the gate still refuses at runtime).
+    @Optional() private readonly modelCheck?: ReferenceSetModelCheck,
   ) {
     super(eventEmitter, clsService, ResourceType.Tenant);
   }
@@ -221,6 +225,7 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
         documentTemplateAssignments: { ...EMPTY },
       },
       warnings: [],
+      modelFlags: [],
     };
 
     // `refresh-locked` is DECLARED and not yet implemented: every kind below reconciles
@@ -364,6 +369,7 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
       return;
     }
     const sources = await this.agentRepository.findSystemReferences(this.databaseService.baseClient);
+    const cloned: typeof sources = [];
     for (const source of sources) {
       if (isPlatformHiddenAgentSlug(source.slug)) {
         outcome.skipped += 1;
@@ -374,13 +380,46 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
       }
       try {
         const result = await agents.cloneFromSystem(source.slug, tenantId);
-        if (result.created) outcome.added += 1;
-        else outcome.skipped += 1;
+        if (result.created) {
+          outcome.added += 1;
+          cloned.push(source);
+        } else outcome.skipped += 1;
         for (const warning of result.warnings) summary.warnings.push(`agents: '${source.slug}': ${warning}`);
       } catch (error) {
         outcome.failed += 1;
         this.warn(summary, `agents: '${source.slug}' was not provisioned`, { tenantId, slug: source.slug }, error);
       }
+    }
+    await this.flagUnusableModels(tenantId, cloned, summary);
+  }
+
+  /**
+   * TASK-1188 J4 — of the agents THIS run cloned (an agent already in the tenant carries the tenant's own
+   * binding, which may differ from the source's), flag every one bound — primary or fallback — to a model
+   * the tenant may not use, and notify that tenant's admins. The copy stands (content is cloned); a
+   * failed check is a warning, never a failed run.
+   */
+  private async flagUnusableModels(
+    tenantId: string,
+    cloned: ReadonlyArray<{ id: string; slug: string; modelId?: string | null }>,
+    summary: ReferenceSetSummary,
+  ): Promise<void> {
+    if (cloned.length === 0) return;
+    if (!this.modelCheck) {
+      this.logger.warn({ message: 'reference-set: model eligibility check not wired; cloned agents not flagged', tenantId });
+      return;
+    }
+    try {
+      const flags = await this.modelCheck.flagsFor(tenantId, cloned);
+      summary.modelFlags.push(...flags);
+      for (const flag of flags) {
+        summary.warnings.push(
+          `agents: '${flag.agentSlug}' was cloned bound to model '${flag.modelSlug}' (${flag.binding}), which this tenant may not use (${flag.reason}); bind another model.`,
+        );
+      }
+      if (flags.length > 0) await this.modelCheck.notify(tenantId, flags);
+    } catch (error) {
+      this.warn(summary, 'agents: the model eligibility of the cloned agents could not be checked', { tenantId }, error);
     }
   }
 

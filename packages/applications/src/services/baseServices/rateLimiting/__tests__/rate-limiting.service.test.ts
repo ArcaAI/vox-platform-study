@@ -30,8 +30,8 @@ const mockPipeline = {
  */
 const mockRedis = {
   pipeline: vi.fn(() => mockPipeline),
-  keys: vi.fn(),
-  del: vi.fn(),
+  scan: vi.fn(),
+  unlink: vi.fn(),
 };
 
 describe('RateLimitingService', () => {
@@ -335,29 +335,32 @@ describe('RateLimitingService', () => {
     });
   });
 
+  // TASK-1184 OD-29 — SCAN + single-key UNLINK replaced KEYS + multi-key DEL.
+  // Behaviour is pinned in rate-limiting.reset.task1184.test.ts.
   describe('resetRateLimit', () => {
     it('should delete all keys matching pattern', async () => {
-      mockRedis.keys.mockResolvedValue(['rate_limit:user:123:1000', 'rate_limit:user:123:999']);
-      mockRedis.del.mockResolvedValue(2);
+      mockRedis.scan.mockResolvedValue(['0', ['rate_limit:user:123:1000', 'rate_limit:user:123:999']]);
+      mockRedis.unlink.mockResolvedValue(1);
 
       const result = await service.resetRateLimit('user:123');
 
       expect(result).toBe(true);
-      expect(mockRedis.keys).toHaveBeenCalledWith('rate_limit:user:123:*');
-      expect(mockRedis.del).toHaveBeenCalledWith('rate_limit:user:123:1000', 'rate_limit:user:123:999');
+      expect(mockRedis.scan).toHaveBeenCalledWith('0', 'MATCH', 'rate_limit:user:123:*', 'COUNT', 200);
+      expect(mockRedis.unlink).toHaveBeenCalledWith('rate_limit:user:123:1000');
+      expect(mockRedis.unlink).toHaveBeenCalledWith('rate_limit:user:123:999');
     });
 
     it('should return true when no keys found', async () => {
-      mockRedis.keys.mockResolvedValue([]);
+      mockRedis.scan.mockResolvedValue(['0', []]);
 
       const result = await service.resetRateLimit('user:123');
 
       expect(result).toBe(true);
-      expect(mockRedis.del).not.toHaveBeenCalled();
+      expect(mockRedis.unlink).not.toHaveBeenCalled();
     });
 
     it('should return false on error', async () => {
-      mockRedis.keys.mockRejectedValue(new Error('Redis error'));
+      mockRedis.scan.mockRejectedValue(new Error('Redis error'));
 
       const result = await service.resetRateLimit('user:123');
 

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CoreDatabaseModule, UsageAnalyticsAggregateRepository } from '@arcaai/domains';
+import { CoreDatabaseModule, InferenceQualityReadRepository, UsageAnalyticsAggregateRepository } from '@arcaai/domains';
 
 import { IUsageAnalyticsService } from './IUsageAnalyticsService';
 import { UsageAnalyticsService } from './usage-analytics.service';
@@ -18,6 +18,8 @@ import { UsageAnalyticsService } from './usage-analytics.service';
   imports: [CoreDatabaseModule],
   providers: [
     UsageAnalyticsAggregateRepository,
+    // TASK-1188 G3 / H6 — the bounded attempt-plane reads (same provisioning as the aggregate above).
+    InferenceQualityReadRepository,
     {
       provide: IUsageAnalyticsService,
       useClass: UsageAnalyticsService,

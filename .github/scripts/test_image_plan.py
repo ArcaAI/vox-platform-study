@@ -34,15 +34,15 @@ def run(*args: str) -> str:
 
 
 class Repo:
-    def __init__(self) -> None:
+    def __init__(self, services: list[dict] = SERVICES, files: list[str] = FILES) -> None:
         self.dir = tempfile.TemporaryDirectory()
         os.chdir(self.dir.name)
         run("git", "init", "-q")
         run("git", "config", "user.email", "t@example.com")
         run("git", "config", "user.name", "t")
         Path(".github").mkdir()
-        Path(ip.MANIFEST).write_text(json.dumps({"services": SERVICES}))
-        for f in FILES:
+        Path(ip.MANIFEST).write_text(json.dumps({"services": services}))
+        for f in files:
             Path(f).parent.mkdir(parents=True, exist_ok=True)
             Path(f).write_text(f"{f} v1\n")
         self.base = self.commit("initial")
@@ -154,6 +154,58 @@ class ImagePlanTest(unittest.TestCase):
         self.assertEqual(self.names(result), ["api"])
         with self.assertRaises(SystemExit):
             self.plan(MODE="manual", SELECT="api,nope")
+
+
+# TASK-1190: hope-torch-cu128 is a second-level base. It builds FROM
+# hope-python-base, and GPU images build FROM it (`torchBase` names the build arg).
+TORCH_SERVICES = SERVICES + [
+    {"name": "hope-torch-cu128", "tagPrefixes": ["NLP"], "dockerfile": "torch/Dockerfile",
+     "paths": ["torch/**"], "pythonBase": True},
+    {"name": "gpu", "tagPrefixes": ["NLP"], "dockerfile": "apps/gpu/Dockerfile",
+     "paths": ["apps/gpu/**"], "pythonBase": False, "torchBase": "TORCH_BASE_IMAGE"},
+]
+TORCH_FILES = FILES + ["torch/Dockerfile", "apps/gpu/Dockerfile"]
+
+
+class TorchBaseTest(unittest.TestCase):
+    plan = ImagePlanTest.plan
+    names = staticmethod(ImagePlanTest.names)
+    tearDown = ImagePlanTest.tearDown
+
+    def setUp(self) -> None:
+        self.cwd = os.getcwd()
+        self.repo = Repo(TORCH_SERVICES, TORCH_FILES)
+
+    def test_torch_base_change_rebuilds_only_its_consumers(self) -> None:
+        self.repo.edit("torch/Dockerfile")
+        result = self.plan(MODE="pr")
+        self.assertEqual(self.names(result), ["gpu"])
+        self.assertTrue(result["torch"]["needed"])
+
+    def test_python_base_change_reaches_torch_consumers(self) -> None:
+        before = self.plan(MODE="pr")["images"]
+        self.repo.edit("base/Dockerfile")
+        result = self.plan(MODE="pr")
+        self.assertEqual(self.names(result), ["nlp", "text", "gpu"])
+        self.assertNotEqual(before["gpu"], result["images"]["gpu"])
+        self.assertNotEqual(before["hope-torch-cu128"], result["images"]["hope-torch-cu128"])
+
+    def test_torch_base_is_never_a_deliverable(self) -> None:
+        self.assertNotIn("hope-torch-cu128", self.names(self.plan(base="", MODE="pr")))
+
+    def test_push_with_registry_builds_a_missing_torch_base_and_reuses_python_base(self) -> None:
+        hashes = self.plan(MODE="pr")["images"]
+        present = {f"r/x/{n}:src-{h}" for n, h in hashes.items() if n not in ("gpu", "hope-torch-cu128")}
+        result = self.plan(MODE="push", IMAGE_PREFIX="r/x", have=lambda ref: ref in present)
+        self.assertEqual(self.names(result), ["gpu"])
+        self.assertTrue(result["torch"]["build"])
+        self.assertTrue(result["base"]["needed"], "the torch base builds FROM the python base")
+        self.assertFalse(result["base"]["build"], "python base already in the registry")
+
+    def test_without_registry_each_job_builds_the_torch_base_locally(self) -> None:
+        result = self.plan(base="", MODE="pr")
+        self.assertTrue(result["torch"]["needed"])
+        self.assertFalse(result["torch"]["build"])
 
 
 if __name__ == "__main__":

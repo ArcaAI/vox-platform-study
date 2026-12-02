@@ -38,6 +38,8 @@ import {
   NOTE_REFINALIZE_FAILED,
   NOTE_REQUEST_NOT_RUN,
   PENDING_NOTE_REQUEST_DUE_KEY,
+  PENDING_NOTE_REQUEST_LAYOUTS,
+  type PendingNoteRequestKeys,
   classifySessionFinal,
   noteBeforeFinalKey,
   noteRefinalizeClaimKey,
@@ -701,7 +703,7 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
   private async runPendingOnFinal(consultationId: string, tenantId: string): Promise<void> {
     if (!this.redis) return;
     try {
-      if (!(await this.redis.get(pendingNoteRequestKey(consultationId)))) return;
+      if (!(await this.hasPendingNoteRequest(consultationId))) return;
       const consultation = await this.consultationRepository.findByIdOrNull(consultationId);
       if (!consultation || consultation.tenantId !== tenantId) return;
       const found = await this.contextItemRepository.findFullTranscript(consultation.id);
@@ -729,12 +731,15 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     this.sweeping = true;
     let ran = 0;
     try {
-      const due = await this.redis.eval(DUE_SCRIPT, 1, PENDING_NOTE_REQUEST_DUE_KEY, now, PENDING_NOTE_REQUEST_SWEEP_BATCH);
-      for (const consultationId of Array.isArray(due) ? due.map(String) : []) {
-        const request = await this.takePendingNoteRequest(consultationId);
-        if (!request) continue;
-        ran += 1;
-        await this.runPendingNoteRequest(request);
+      // W5b layout first, then W5B-LEGACY-KEYS (requests waiting at the deploy).
+      for (const layout of PENDING_NOTE_REQUEST_LAYOUTS) {
+        const due = await this.redis.eval(DUE_SCRIPT, 1, layout.due, now, PENDING_NOTE_REQUEST_SWEEP_BATCH);
+        for (const consultationId of Array.isArray(due) ? due.map(String) : []) {
+          const request = await this.takePendingNoteRequestIn(layout, consultationId);
+          if (!request) continue;
+          ran += 1;
+          await this.runPendingNoteRequest(request);
+        }
       }
     } catch (error) {
       this.logger.warn({
@@ -938,15 +943,25 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
 
   /** BUG-412 — take (read + forget, atomically) the waiting request; `null` when none or unreadable. */
   private async takePendingNoteRequest(consultationId: string): Promise<PendingNoteRequest | null> {
+    for (const layout of PENDING_NOTE_REQUEST_LAYOUTS) {
+      const request = await this.takePendingNoteRequestIn(layout, consultationId);
+      if (request) return request;
+    }
+    return null;
+  }
+
+  /** BUG-412 — is a request waiting (either key layout, W5B-LEGACY-KEYS)? */
+  private async hasPendingNoteRequest(consultationId: string): Promise<boolean> {
+    for (const layout of PENDING_NOTE_REQUEST_LAYOUTS) {
+      if (await this.redis!.get(layout.request(consultationId))) return true;
+    }
+    return false;
+  }
+
+  /** The TAKE in one key layout. Its three keys share one hash tag in the W5b layout (one slot). */
+  private async takePendingNoteRequestIn(layout: PendingNoteRequestKeys, consultationId: string): Promise<PendingNoteRequest | null> {
     if (!this.redis) return null;
-    const raw = await this.redis.eval(
-      TAKE_SCRIPT,
-      3,
-      pendingNoteRequestKey(consultationId),
-      PENDING_NOTE_REQUEST_DUE_KEY,
-      pendingNoteRequestJobsKey(consultationId),
-      consultationId,
-    );
+    const raw = await this.redis.eval(TAKE_SCRIPT, 3, layout.request(consultationId), layout.due, layout.jobs(consultationId), consultationId);
     const [record, joined] = Array.isArray(raw) ? raw : [];
     if (typeof record !== 'string') return null;
     try {

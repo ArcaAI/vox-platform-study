@@ -1,0 +1,23 @@
+# TASK-1184 W7 (OD-W7-9a): NVIDIA GPU Operator v26.7.2 on the lab's two GPU agents (lab-gpu-1/2).
+# The driver (595.91.07, Canonical-signed modules: Secure Boot is on) and the container toolkit (1.20.1) are
+# installed in the guests by bootstrap/guest/gpu-node.sh, and k3s adds the nvidia runtime + RuntimeClass itself,
+# so the operator manages neither. CDI off: HOPE's GPU pods use runtimeClassName nvidia with
+# NVIDIA_VISIBLE_DEVICES from the device plugin (the dev pattern, hub memory gpu-pinning-cdi-all-only).
+# Device-plugin sharing per node by label from components/gpu-sharing (default `whole`, OD-32).
+driver:
+  enabled: false
+toolkit:
+  enabled: false
+cdi:
+  enabled: false
+devicePlugin:
+  enabled: true
+  config:
+    name: hope-device-plugin-configs
+    default: whole
+nfd:
+  enabled: true
+dcgmExporter:
+  enabled: true
+operator:
+  defaultRuntime: containerd

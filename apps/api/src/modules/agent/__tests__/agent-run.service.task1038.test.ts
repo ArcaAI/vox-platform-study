@@ -257,7 +257,8 @@ describe('durable run record (lane B6a) — Postgres, not Redis', () => {
     await flush();
     const keys = [...redis.strings.keys(), ...redis.streams.keys(), ...redis.hashes.keys()];
     expect(keys.length).toBeGreaterThan(0);
-    for (const key of keys) expect(key.startsWith(`wf:run:${state.runId}:`)).toBe(true);
+    // TASK-1184 W5b: a run's keys are `wf:run:{<runId>}:…` (Cluster hash tag).
+    for (const key of keys) expect(key.startsWith(`wf:run:{${state.runId}}:`)).toBe(true);
     expect(keys.some((key) => key.startsWith('agent:run:'))).toBe(false);
   });
 

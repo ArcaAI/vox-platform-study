@@ -93,7 +93,10 @@ function makeRes() {
 
 function makeService(getRunStatus: ReturnType<typeof vi.fn>, redis: FakeStreamRedis | null) {
   const cls = { get: vi.fn(() => 'tenant-1') };
-  const config = { isRedisConfigured: () => redis !== null, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+  const config = {
+    isRedisConfigured: () => redis !== null,
+    getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+  };
   const hub = new RunEventStreamHub(config as never);
   if (redis) hub.connectionFactory = () => redis.server.connection() as never;
   return new WorkflowStreamService({ getRunStatus } as never, cls as never, hub);
@@ -199,7 +202,8 @@ describe('WorkflowStreamService', () => {
     it('reads the run stream under the SAME key the producer writes', async () => {
       // Two spellings of one key is a stream that silently carries nothing, so the literal is
       // pinned here against `run_events.py`'s `run_event_stream_key`.
-      expect(runEventStreamKey('run-1')).toBe('wf:run:run-1:events');
+      // Updated by TASK-1184 W5b: the run id is the Redis Cluster hash tag of the stream key.
+      expect(runEventStreamKey('run-1')).toBe('wf:run:{run-1}:events');
       const redis = new FakeStreamRedis();
       redis.append('workflow.run.completed', { status: 'SUCCEEDED' });
       const xread = xreadSpy();
@@ -207,7 +211,7 @@ describe('WorkflowStreamService', () => {
 
       await service.stream('discharge_summary', 'run-1', makeRes() as never);
 
-      expect(xread.mock.calls[0][5]).toBe('wf:run:run-1:events');
+      expect(xread.mock.calls[0][5]).toBe('wf:run:{run-1}:events');
     });
   });
 

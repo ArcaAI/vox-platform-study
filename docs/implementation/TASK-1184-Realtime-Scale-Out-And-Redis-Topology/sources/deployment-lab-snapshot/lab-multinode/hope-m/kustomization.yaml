@@ -1,0 +1,40 @@
+# TASK-1184 W7: HOPE Profile M on the lab k3s cluster, reached from hope-s by E-11 (OD-W7-4).
+# Lab only. Never via dev's Argo CD. This is the END state: E-11 applies hope-m-a (commit A) first, see hope-m-a/; applying
+# hope-m directly creates an EMPTY CNPG Cluster and points hope-postgres-rw and hope-minio at empty stores.
+# sttStreaming.audioDurabilityLevel = replica (WAITAOF 1 1; SYSTEM global-kv row): bootstrap/guest/lab-settings.sh m,
+# run only after the Valkey replicas are connected (E-11 Valkey step), or every wait fails and acks stop.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: hope-v2
+
+resources:
+  - ../../profile-m
+
+components:
+  - ../lab-app
+
+patches:
+  # OD-W7-5: the stand-in Transit seal Vault on lab-load (10.10.1.80), TLS from the lab-only CA
+  # (ConfigMap arcaai-internal-ca on the lab holds that CA, never the dev estate's).
+  - target: { kind: ConfigMap, name: hope-vault-seal }
+    patch: |
+      - op: replace
+        path: /data/seal.hcl
+        value: |
+          seal "transit" {
+            address         = "https://10.10.1.80:8200"
+            mount_path      = "transit/"
+            key_name        = "hope-vault-autounseal"
+            tls_ca_cert     = "/vault/seal-ca/ca.crt"
+            disable_renewal = "false"
+          }
+  # OD-W7-12: the distributed silo (hope-models included) on the medisk-backed drives, off local-lvm.
+  - target: { kind: StatefulSet, name: hope-silo-ha }
+    patch: |
+      - { op: replace, path: /spec/volumeClaimTemplates/0/spec/storageClassName, value: local-medisk }
+  # Two synthetic STT pods, so E-7 can lose one with live sessions on it.
+  - target: { kind: HorizontalPodAutoscaler, name: hope-stt }
+    patch: |
+      - { op: replace, path: /spec/minReplicas, value: 2 }
+      - { op: replace, path: /spec/maxReplicas, value: 2 }

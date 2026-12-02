@@ -469,6 +469,8 @@ const EXCLUDED: CheckpointModelDescriptor[] = [
   excluded('PlanEntitlement', true),
   excluded('AiPriceBook', true),
   excluded('ModelResidencyPolicy', true),
+  excluded('InferenceEngine', true, { notes: 'TASK-1188 C-1: SYSTEM-only engine registry (platform configuration); never a tenant row.' }),
+  excluded('ProviderSpendCap', true, { notes: 'TASK-1188 C-4: platform-governed money caps, like TenantEntitlement; never restored.' }),
   excluded('ServiceRelease', true),
   excluded('ServiceInstance', false),
   excluded('ChangelogEntry', false),

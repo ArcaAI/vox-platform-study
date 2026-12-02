@@ -169,7 +169,7 @@ export class TtsAgentResolverService {
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
     // TASK-1166 — plan limits, the tenant's switch-offs and suspended connections, for every tier.
     const gate = await openModelGate(this.credentials, tenantId);
-    await gate?.prefetch([primaryModel, ...fallbackTtsModelsOf(agent)]);
+    await gate.prefetch([primaryModel, ...fallbackTtsModelsOf(agent)], 'tts');
     const admitted = await admitSelectedModel(gate, primaryModel, 'tts', governance.autoSwitch, { tenantId, agentSlug: agent.slug }, this.logger);
     const selected = admitted ? await this.source(agent, primaryModel, 'primary', tenantId, overrides, context) : null;
 

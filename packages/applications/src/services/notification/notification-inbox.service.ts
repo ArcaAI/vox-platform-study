@@ -17,7 +17,9 @@ import {
   NotificationEntity,
   NotificationFactory,
   NotificationRepository,
+  ResourceStatusType,
   ResourceType,
+  SYSTEM_TENANT_ID,
   SysEventType,
   UserDepartmentRepository,
   UserRepository,
@@ -45,6 +47,7 @@ import {
   type InboxOwnerRequest,
   type SupersedeNoteFailuresInput,
   type SystemNotificationInput,
+  type UpdateSystemNotificationDataInput,
 } from './INotificationInboxService';
 import { notificationCatalogueEntry } from './notification-catalogue';
 import { NotificationInboxDtoMapper, notificationDataOf } from './notification-inbox.dto.mapper';
@@ -162,13 +165,7 @@ export class NotificationInboxService extends BaseService implements INotificati
       // The sys-event is stamped with the CLS tenant; writing under another one would mis-attribute it.
       throw new ArgumentInvalidException('createSystem must run in a CLS context for the notification tenant.');
     }
-    await assertUserBelongsToTenant(
-      this.userRoleAssignmentRepository,
-      this.userDepartmentRepository,
-      this.userRepository,
-      input.targetUserId,
-      input.tenantId,
-    );
+    await this.assertTarget(input.targetUserId, input.tenantId);
 
     const copy = notificationCatalogueEntry(input.category);
     if (!copy) throw new ArgumentInvalidException(`No catalogue copy for notification category ${input.category}.`);
@@ -217,6 +214,29 @@ export class NotificationInboxService extends BaseService implements INotificati
     return { id: saved.id, created };
   }
 
+  async updateSystemData(input: UpdateSystemNotificationDataInput): Promise<{ id: string; updated: boolean } | null> {
+    if (this.tenantId !== input.tenantId) {
+      throw new ArgumentInvalidException('updateSystemData must run in a CLS context for the notification tenant.');
+    }
+    const entity = await this.notificationRepository.findByDedupeKey(input.tenantId, input.targetUserId, input.dedupeKey);
+    if (!entity) return null;
+
+    const meta = isRecord(entity.metaData) ? entity.metaData : {};
+    const current = isRecord(meta.data) ? meta.data : {};
+    const changed = Object.entries(input.data).some(([key, value]) => JSON.stringify(current[key]) !== JSON.stringify(value));
+    if (!changed) return { id: entity.id, updated: false };
+
+    const previousVersion = entity.version;
+    entity.metaData = { ...meta, data: { ...current, ...input.data } };
+    const saved = await this.notificationRepository.updateWithVersion(entity.id, entity, previousVersion);
+    // Ids and field NAMES only — the values stay in the row.
+    this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+      resourceId: entity.id,
+      data: { category: entity.category, fields: Object.keys(input.data), previousVersion, newVersion: saved?.version ?? previousVersion + 1 },
+    });
+    return { id: entity.id, updated: true };
+  }
+
   async supersedeNoteFailures(input: SupersedeNoteFailuresInput): Promise<number> {
     const page = await this.notificationRepository.findInbox({
       tenantId: input.tenantId,
@@ -250,6 +270,22 @@ export class NotificationInboxService extends BaseService implements INotificati
       });
       return false;
     }
+  }
+
+  /**
+   * The target must be a member of the notification tenant. The SYSTEM tier has no departments by design
+   * (platform users are seeded without one), so there the proof is an ENABLED role assignment in SYSTEM;
+   * every customer tenant keeps the full role + department check.
+   */
+  private async assertTarget(targetUserId: string, tenantId: string): Promise<void> {
+    if (tenantId !== SYSTEM_TENANT_ID) {
+      await assertUserBelongsToTenant(this.userRoleAssignmentRepository, this.userDepartmentRepository, this.userRepository, targetUserId, tenantId);
+      return;
+    }
+    const assignment = await this.userRoleAssignmentRepository.findFirst({
+      where: { userId: targetUserId, tenantId: SYSTEM_TENANT_ID, resourceStatus: ResourceStatusType.ENABLED },
+    });
+    if (!assignment) throw new NotFoundException('Resource not found');
   }
 
   private requireTenant(): string {

@@ -397,6 +397,21 @@ verify-deploy-script:
     - !reference [.skip-on-dev-2-1, rules]
     - !reference [.rules-promote-scripts, rules]
 
+# ── Registry tag rules (TASK-1189) ──────────────────────────────────────────
+# lib/image-tags.sh decides how many tags a build and a promote push; the
+# cleanup policy keeps 5 per repo, so a second tag halves the versions kept.
+# Stubbed docker, no network.
+image-tags-script:
+  stage: validate
+  tags: [fast]
+  needs: []
+  image: alpine:3.21
+  script:
+    - sh .gitlab/ci/tests/image-tags.test.sh
+  rules:
+    - !reference [.skip-on-dev-2-1, rules]
+    - !reference [.rules-promote-scripts, rules]
+
 # ── Release tag grammar gate ─────────────────────────────────────────────────
 # Rejects a `<SVC>-`/`ALL-` release tag that does not match the frozen SemVer
 # grammar in packages/utils/src/version-grammar.ts. Runs only on the `release`

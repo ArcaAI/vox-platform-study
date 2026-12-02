@@ -164,6 +164,30 @@ STREAMING_INFERENCE_QUEUE_DROPPED_TOTAL = Counter(
     "past the bounded enqueue wait",
 )
 
+# TASK-1184 E-9 r3b — a streaming recording artefact the object store refused. Every
+# upload path is "non-fatal" by design (transcription goes on), so before this counter the
+# only trace of a full store (XMinioStorageFull, ~450 chunks in the lab) was a log line, and
+# the lost recordings paged no one. `artifact` is a closed set: chunk (periodic snapshot,
+# retried from the same offset on the next snapshot), final_chunk, raw_wav, processed_wav,
+# transcript, metadata — the finalize-time ones are NOT retried, so they are lost.
+STREAMING_RECORDING_UPLOAD_FAILURES_TOTAL = Counter(
+    "stt_streaming_recording_upload_failures_total",
+    "Streaming recording artefacts whose object-store upload failed",
+    ["artifact"],
+)
+# Every label exported at 0 from start-up: `increase()` ignores a series' first sample, so a
+# series born at 1 on the first failure after a restart would never fire an alert.
+STREAMING_RECORDING_ARTIFACTS = (
+    "chunk",
+    "final_chunk",
+    "raw_wav",
+    "processed_wav",
+    "transcript",
+    "metadata",
+)
+for _artifact in STREAMING_RECORDING_ARTIFACTS:
+    STREAMING_RECORDING_UPLOAD_FAILURES_TOTAL.labels(artifact=_artifact)
+
 # TASK-946 — FINAL transcripts whose script contradicted the session's PINNED
 # language (e.g. a `language=en` session answering in Malayalam). Not a decode
 # error: the engine returns confidently, the text publishes, and the only signal
@@ -450,6 +474,24 @@ STT_VLLM_SLOT_WAIT_SECONDS = Histogram(
     ["pool", "decode"],
     buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
 )
+
+
+#: TASK-1184 W4 — fleet admission calls skipped because Redis could not answer.
+STT_ADMISSION_FLEET_SKIPPED_TOTAL = Counter(
+    "stt_admission_fleet_skipped_total",
+    "Fleet admission calls skipped because Redis could not answer (the local bound "
+    "alone decided). Non-zero means the fleet and per-tenant caps were NOT enforced.",
+    ["operation"],
+)
+
+ADMISSION_OPERATIONS = frozenset({"acquire", "release", "heartbeat", "retire"})
+
+
+def record_admission_fleet_skipped(*, operation: str) -> None:
+    """One fleet admission call that Redis could not answer (fail open to the local bound)."""
+    if operation not in ADMISSION_OPERATIONS:
+        operation = "acquire"  # clamp, never raise
+    STT_ADMISSION_FLEET_SKIPPED_TOTAL.labels(operation=operation).inc()
 
 
 def record_partial_skipped(*, pool: str, reason: str = "no_slot") -> None:
@@ -867,6 +909,11 @@ def streaming_session_finished(status: str) -> None:
 def streaming_inference_queue_dropped() -> None:
     """F-08: one utterance was dropped because the inference queue stayed full."""
     STREAMING_INFERENCE_QUEUE_DROPPED_TOTAL.inc()
+
+
+def streaming_recording_upload_failed(artifact: str) -> None:
+    """TASK-1184: one recording artefact upload failed (see the counter's comment)."""
+    STREAMING_RECORDING_UPLOAD_FAILURES_TOTAL.labels(artifact=artifact).inc()
 
 
 def streaming_script_mismatch() -> None:

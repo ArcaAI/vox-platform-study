@@ -13,7 +13,10 @@ const TENANT = '50000000-0000-0000-0000-000000000000';
 const RUN_ID = '01a08a8d-65fb-742b-824e-1c94af991068';
 const CONSULTATION = '01a08a8d-651c-0000-0000-000000001068';
 const PAUSED_AT = '2026-10-14T10:00:00.000Z';
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 const ev = (input: Omit<RunAppendInput, 'runId' | 'ts'>, ts = PAUSED_AT): RunAppendInput => ({ runId: RUN_ID, ts, ...input });
 
 function build(server: FakeRedisServer) {

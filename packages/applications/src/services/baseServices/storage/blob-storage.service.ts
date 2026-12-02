@@ -19,6 +19,7 @@ import {
   PresignedPutIntent,
   PresignPutIntentParams,
   PutObjectParams,
+  putObjectByteLength,
   StorageDescriptor,
 } from './providers/IBlobStorageProvider';
 
@@ -56,9 +57,11 @@ export class BlobStorageService implements IBlobStorageService {
   }
 
   async putObject(params: PutObjectParams): Promise<void> {
-    const gated = await this.gate?.assertCanWrite(params.bucket, params.body.byteLength);
+    // A streamed body is accounted by its declared `contentLength` (it has no length of its own).
+    const bytes = putObjectByteLength(params);
+    const gated = await this.gate?.assertCanWrite(params.bucket, bytes);
     await (await this.provider(params.bucket)).putObject(params);
-    await this.gate?.recordWrite(gated ?? null, params.body.byteLength);
+    await this.gate?.recordWrite(gated ?? null, bytes);
   }
 
   async getObject(params: GetObjectParams): Promise<Buffer> {

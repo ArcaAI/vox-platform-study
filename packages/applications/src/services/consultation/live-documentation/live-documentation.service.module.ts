@@ -1,3 +1,4 @@
+import { NoteCitationPolicyModule } from '../note-composition/note-citation-policy.module';
 import { Module } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule } from '@nestjs/config';
@@ -64,6 +65,8 @@ import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module'
   imports: [
     // TASK-1101 — the manual-mode live handoff hold.
     SummaryTriggerModule,
+    // TASK-1183 OD-9 — the relayed live note follows the consultation's citation policy.
+    NoteCitationPolicyModule,
     // TASK-1059 C-0 — the runtime medical judge over the flush's narrative context.
     ContextMedicalJudgeServiceModule,
     HttpModule,

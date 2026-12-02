@@ -93,6 +93,9 @@ describe('RealtimeSttSocket capture clock auto-send (opt in)', () => {
     vi.useFakeTimers();
     let t = 1_793_000_000_000;
     const { socket, wire } = await connected({ captureClock: { intervalMs: 10_000 }, now: () => t });
+    // TASK-1184 W8 E2 (OD-W7-37) — a socket that never says `ready` is abandoned at the 5 s connect
+    // deadline, so a connection that lives 10 s must be a ready one.
+    wire.emitMessage(JSON.stringify({ type: 'ready', sessionId: 'sess-1', fromSeq: 1 }));
     t += 10_000;
     vi.advanceTimersByTime(10_000);
     expect(frames(wire)).toEqual([{ type: 'clock', captureMs: 1_793_000_010_000 }]);

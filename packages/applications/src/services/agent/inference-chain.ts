@@ -8,7 +8,13 @@
 import type { Logger } from '@nestjs/common';
 import type { AiModelEntity } from '@arcaai/domains';
 import type { ResolvedAgentModel } from '@arcaai/types';
-import { ModelUnavailableException, type GateModel, type TenantModelGate } from '../ai-model/model-availability';
+import {
+  EligibilityGateUnavailableException,
+  ModelUnavailableException,
+  type GateModel,
+  type ModelGateCheck,
+  type TenantModelGate,
+} from '../ai-model/model-availability';
 import type { ProviderService } from '../ai-provider-connection/constants';
 import { TaskSelectionVetoedError } from '../ai-routing-policy/task-selection-veto';
 import type { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
@@ -27,8 +33,12 @@ export interface TaskDefaultModel {
 export type RoutingReader = Pick<IAiRoutingPolicyService, 'resolveDefault'> & Partial<Pick<IAiRoutingPolicyService, 'resolveOrderedDefaults'>>;
 
 export interface TaskDefaultOptions {
-  /** TASK-1166 — the tenant's model gate; a model it refuses is skipped at both tiers. */
-  gate?: Pick<TenantModelGate, 'check'> | null;
+  /**
+   * TASK-1166 — the tenant's model gate; a model it refuses is skipped at both tiers.
+   * TASK-1188 Phase 2 follow-up — REQUIRED when a routing reader is given: without it the defaults
+   * fail closed (503 `ELIGIBILITY_GATE_UNAVAILABLE`) instead of being admitted unchecked.
+   */
+  gate?: ModelGateCheck | null;
   /** The connection service the plane serves on (`llm`, `stt`, `tts`), for the provider opt-out. */
   service?: ProviderService;
   /**
@@ -77,6 +87,8 @@ export async function resolveTaskDefaults(
   options: TaskDefaultOptions = {},
 ): Promise<TaskDefaultsResolution> {
   if (!routing) return { defaults: [], platformDefaultsDropped: false };
+  const gate = options.gate;
+  if (!gate) throw new EligibilityGateUnavailableException(`task defaults for '${taskKey}': no model gate`);
   const followPlatformDefaults = options.followPlatformDefaults !== false;
   let tiers: Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>;
   try {
@@ -102,6 +114,11 @@ export async function resolveTaskDefaults(
     }
   }
 
+  // TASK-1188 C-5 — one batch of engine reads for every default, before the walk checks them one by one.
+  await gate.prefetch?.(
+    tiers.flatMap(({ models }) => models),
+    options.service ?? null,
+  );
   const out: TaskDefaultModel[] = [];
   const seen = new Set<string>();
   for (const { kind, models } of tiers) {
@@ -109,12 +126,10 @@ export async function resolveTaskDefaults(
       const key = model.id ?? `${model.tenantId}:${model.slug}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      if (options.gate) {
-        const verdict = await options.gate.check(model, options.service ?? null);
-        if (!verdict.available) {
-          logger.warn({ message: 'Task default skipped: not available to this tenant', tenantId, taskKey, kind, modelSlug: model.slug, reason: verdict.reason });
-          continue;
-        }
+      const verdict = await gate.check(model, options.service ?? null);
+      if (!verdict.available) {
+        logger.warn({ message: 'Task default skipped: not available to this tenant', tenantId, taskKey, kind, modelSlug: model.slug, reason: verdict.reason });
+        continue;
       }
       out.push({ kind, model: toResolvedModel(model, 'fallback') });
     }
@@ -144,9 +159,15 @@ export interface ModelGateSource {
   availabilityFor?(tenantId: string): Promise<TenantModelGate | null>;
 }
 
-/** TASK-1166 — the gate for one resolution, or `null` when nothing is wired to open one. */
-export async function openModelGate(source: ModelGateSource | undefined, tenantId: string): Promise<TenantModelGate | null> {
-  return source?.availabilityFor ? source.availabilityFor(tenantId) : null;
+/**
+ * TASK-1166 — the gate for one resolution. TASK-1188 Phase 2 follow-up — FAILS CLOSED: nothing wired
+ * to open one (no source, no `availabilityFor`, or an opener that answers `null`) is a 503
+ * `ELIGIBILITY_GATE_UNAVAILABLE`; it used to answer `null`, which every chain read as "admit all".
+ */
+export async function openModelGate(source: ModelGateSource | undefined, tenantId: string): Promise<TenantModelGate> {
+  const gate = source?.availabilityFor ? await source.availabilityFor(tenantId) : null;
+  if (!gate) throw new EligibilityGateUnavailableException('tenant model gate: no credential resolver can open it');
+  return gate;
 }
 
 /**
@@ -160,14 +181,15 @@ export async function openModelGate(source: ModelGateSource | undefined, tenantI
  * moved to another model.
  */
 export async function admitSelectedModel(
-  gate: Pick<TenantModelGate, 'check'> | null,
+  gate: Pick<TenantModelGate, 'check'>,
   model: GateModel,
   service: ProviderService,
   autoSwitchToggle: boolean,
   context: { tenantId: string; agentSlug: string },
   logger: Pick<Logger, 'warn'>,
 ): Promise<boolean> {
-  if (!gate) return true;
+  // TASK-1188 Phase 2 follow-up — no gate is a wiring fault, never an admission.
+  if (!gate) throw new EligibilityGateUnavailableException(`selected model '${model.slug}': no model gate`);
   const verdict = await gate.check(model, service);
   if (verdict.available) return true;
   if (!autoSwitchToggle) throw new ModelUnavailableException(verdict.reason, model.slug, context.tenantId);
@@ -177,13 +199,14 @@ export async function admitSelectedModel(
 
 /** TASK-1166 — an agent fallback (model or agent) the tenant may not use is skipped. */
 export async function admitFallbackModel(
-  gate: Pick<TenantModelGate, 'check'> | null,
+  gate: Pick<TenantModelGate, 'check'>,
   model: GateModel,
   service: ProviderService,
   context: { tenantId: string; agentSlug: string; kind: string },
   logger: Pick<Logger, 'warn'>,
 ): Promise<boolean> {
-  if (!gate) return true;
+  // TASK-1188 Phase 2 follow-up — no gate is a wiring fault, never an admission.
+  if (!gate) throw new EligibilityGateUnavailableException(`fallback model '${model.slug}': no model gate`);
   const verdict = await gate.check(model, service);
   if (verdict.available) return true;
   logger.warn({ message: 'Fallback skipped: not available to this tenant', ...context, modelSlug: model.slug, reason: verdict.reason });

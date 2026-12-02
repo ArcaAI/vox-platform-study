@@ -480,6 +480,27 @@ def agent_slug_token(value: object) -> str | None:
     return None
 
 
+def is_byo_self_hosted(*, funding_tier: str | None, locality: str | None) -> bool:
+    """True for a call served by a tenant's OWN self-hosted endpoint (TASK-1188 H5).
+
+    A tenant-funded call on a ``local`` endpoint: the tenant runs the model, so its GPU is not ours,
+    but the platform still spent CPU (and network) making the call. A cloud vendor is ``cloud``; a
+    platform engine is ``platform``-funded.
+    """
+    return funding_tier == "tenant" and locality == "local"
+
+
+def platform_cpu_fields(seconds: float | None) -> dict[str, Any]:
+    """The platform-side CPU occupancy of one call, as row fields. Never a GPU figure (H5).
+
+    Occupancy, like every other compute figure here (`enums.prisma` ``CPU_SECOND``): the wall clock
+    this service held the call, so ``apportioned``. An unmeasured reading records nothing.
+    """
+    if seconds is None or not _is_figure(seconds):
+        return {}
+    return {"cpu_seconds": float(seconds), "cpu_source": "apportioned"}
+
+
 def endpoint_host(url: object) -> str | None:
     """The bare host of ``url``: no scheme, credentials, port or path. ``None`` if it has none."""
     if not isinstance(url, str) or not url or " " in url:

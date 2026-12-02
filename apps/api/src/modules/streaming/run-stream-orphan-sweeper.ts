@@ -1,5 +1,6 @@
 import { TenantSettingsService, WORKFLOW_RUNS_DEFAULTS, WORKFLOW_RUNS_RUN_STREAM_MAX_OPEN_HOURS_KEY } from '@arcaai/applications';
-import { RUN_STREAM_KEY_PREFIX } from '@arcaai/async-contract';
+// TASK-1184 W5b — `wf:run:{<runId>}:events` (tagged) and `wf:run:<runId>:events` (W5B-LEGACY-KEYS).
+import { runIdOfEventsKey } from '@arcaai/async-contract';
 import { WorkflowRunRepository } from '@arcaai/domains';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -9,15 +10,6 @@ import { RunEventStreamHub } from '../workflows/run-event-stream-hub';
 export const RUN_STREAM_ORPHAN_SCAN_COUNT = 500;
 /** Pages walked per sweep; a keyspace larger than this finishes on the next sweep. */
 const MAX_PAGES = 200;
-
-const EVENTS_KEY_SUFFIX = ':events';
-
-/** `wf:run:<runId>:events` → `<runId>`, or `null` for any other key. */
-function runIdOfEventsKey(key: string): string | null {
-  if (!key.startsWith(RUN_STREAM_KEY_PREFIX) || !key.endsWith(EVENTS_KEY_SUFFIX)) return null;
-  const runId = key.slice(RUN_STREAM_KEY_PREFIX.length, key.length - EVENTS_KEY_SUFFIX.length);
-  return runId.length > 0 && !runId.includes(':') ? runId : null;
-}
 
 /**
  * `RunStreamOrphanSweeper` — TASK-1038 E2 (fix 14): the backstop for run event streams nothing

@@ -107,6 +107,25 @@ if [ -z "${HARNESS_ROLE_ID}" ] || [ -z "${HARNESS_SECRET_ID}" ]; then
   HARNESS_SECRET_ID=""
 fi
 
+# TASK-1184 W5: the batch-STT Temporal worker authenticates with its OWN AppRole
+# (`hope-stt`: datakey/decrypt on transit/hope-temporal only).
+STT_ROLE_ID=""
+STT_SECRET_ID=""
+if STT_ROLE_ID=$(docker exec "${CONTAINER}" sh -lc \
+  "export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=${ROOT_TOKEN}; vault read -field=role_id auth/approle/role/hope-stt/role-id" 2>/dev/null) \
+  && [ -n "${STT_ROLE_ID}" ]; then
+  green "-> Minting raw hope-stt secret_id (batch-STT Temporal payload encryption)"
+  STT_SECRET_ID=$(docker exec "${CONTAINER}" sh -lc \
+    "export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=${ROOT_TOKEN}; vault write -f -field=secret_id auth/approle/role/hope-stt/secret-id")
+fi
+if [ -z "${STT_ROLE_ID}" ] || [ -z "${STT_SECRET_ID}" ]; then
+  yellow "WARN: AppRole 'hope-stt' not found in Vault (container predates TASK-1184 W5)."
+  yellow "      Recreate the Vault init sidecar (pnpm infra:dev:up) and re-run this script;"
+  yellow "      until then the batch-STT Temporal worker refuses to start with encryption on."
+  STT_ROLE_ID=""
+  STT_SECRET_ID=""
+fi
+
 # --- 3. Patch .env.dev (idempotent, BSD-sed compatible) --------------------
 
 # `sed -i.bak` works on both BSD (macOS) and GNU (Linux). We delete the
@@ -136,6 +155,10 @@ if [ -n "${HARNESS_ROLE_ID}" ]; then
   upsert_env HARNESS_VAULT_ROLE_ID "${HARNESS_ROLE_ID}"
   upsert_env HARNESS_VAULT_SECRET_ID "${HARNESS_SECRET_ID}"
 fi
+if [ -n "${STT_ROLE_ID}" ]; then
+  upsert_env STT_VAULT_ROLE_ID "${STT_ROLE_ID}"
+  upsert_env STT_VAULT_SECRET_ID "${STT_SECRET_ID}"
+fi
 
 # --- 4. Summary ------------------------------------------------------------
 
@@ -147,6 +170,10 @@ echo   "    VAULT_WRAPPED_SECRET_ID  = (blanked; raw path active)"
 if [ -n "${HARNESS_ROLE_ID}" ]; then
   echo "    HARNESS_VAULT_ROLE_ID    = ${HARNESS_ROLE_ID}"
   echo "    HARNESS_VAULT_SECRET_ID  = ${HARNESS_SECRET_ID:0:8}...  (raw, reusable ~30 days)"
+fi
+if [ -n "${STT_ROLE_ID}" ]; then
+  echo "    STT_VAULT_ROLE_ID        = ${STT_ROLE_ID}"
+  echo "    STT_VAULT_SECRET_ID      = ${STT_SECRET_ID:0:8}...  (raw, reusable ~30 days)"
 fi
 echo   ""
 yellow "Next step:  pnpm api:dev"

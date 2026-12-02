@@ -293,7 +293,7 @@ export const API_TAGS: readonly ApiTagDefinition[] = [
     displayName: 'Inference Engines',
     plane: 'admin',
     description:
-      'Platform control over the shared GPU serving engine: what is loaded, on which card, on how much VRAM — and the super-admin load/unload surface. Distinct from AI Services, which stays read-only.',
+      'The SYSTEM inference-engine registry (one row per engine the platform runs, each owning its platform self-hosted connection), and platform control over the shared GPU serving engine: what is loaded, on which card, on how much VRAM — the super-admin load/unload surface. Distinct from AI Services, which stays read-only.',
   },
   { name: 'admin-knowledge', displayName: 'Knowledge Base', plane: 'admin', description: 'Knowledge documents and their retrieval indexes.' },
   { name: 'admin-mcp-servers', displayName: 'Tools & MCP', plane: 'admin', description: 'Registered MCP servers and the tools they expose.' },
@@ -500,6 +500,13 @@ export const API_TAGS: readonly ApiTagDefinition[] = [
     plane: 'platform',
     description:
       'Service-to-service verification of governed prompt pieces for a harness text call. Excluded from the public reference; reachable only with an internal service token.',
+  },
+  {
+    name: 'internal-alerts',
+    displayName: 'Internal — Platform Alerts',
+    plane: 'platform',
+    description:
+      'Alertmanager webhook that turns page/ticket alerts into platform-admin inbox items. Excluded from the public reference; reachable only with the dedicated alertmanager-webhook token.',
   },
   { name: 'health', displayName: 'Health', plane: 'platform', description: 'Liveness, readiness, and dependency health probes.' },
   // Emitted by the VENDORED `@willsoto/nestjs-prometheus` controller, which we

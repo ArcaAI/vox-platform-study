@@ -8,6 +8,10 @@ the endpoint (relative to the global prefix `/api/v1` unless shown in full), the
 model touched, and the test that covers it — followed by the **capability rows it composes**
 (links into the domain files) and the **invariants** the flow must uphold.
 
+Last verified: 2026-11-30 against hope-v2@9454ba28f
+
+Contents: [Cross-cutting invariants (asserted by every flow)](#cross-cutting-invariants-asserted-by-every-flow) · [W1 — Consultation lifecycle (open → record → document → close/chain)](#w1--consultation-lifecycle-open--record--document--closechain) · [W2 — Live transcription & live documentation (streaming → running SOAP note)](#w2--live-transcription--live-documentation-streaming--running-soap-note) · [W3 — Batch transcription (upload → Dramatiq worker → callbacks)](#w3--batch-transcription-upload--dramatiq-worker--callbacks) · [W4 — Summarization (async / SSE) with in-band guardrail interception](#w4--summarization-async--sse-with-in-band-guardrail-interception) · [W5 — Harness documentation gating (guides → generate → sensors → gate → attest)](#w5--harness-documentation-gating-guides--generate--sensors--gate--attest) · [W6 — Tenant provisioning & onboarding (tenant → users → entitlements → SSO → BYO)](#w6--tenant-provisioning--onboarding-tenant--users--entitlements--sso--byo) · [W7 — Model lifecycle (discovery → registry → routing policy → retention)](#w7--model-lifecycle-discovery--registry--routing-policy--retention) · [W8 — BYO provider resolution (tenant override → Text / TTS injection)](#w8--byo-provider-resolution-tenant-override--text--tts-injection) · [W9 — TTS synthesis (gateway proxy → stateless tts)](#w9--tts-synthesis-gateway-proxy--stateless-tts) · [W10 — AuthN / AuthZ session flows (login → authorize → revoke)](#w10--authn--authz-session-flows-login--authorize--revoke) · [W11 — Admin governance flows (prompt approval · policy cascade · kill switch)](#w11--admin-governance-flows-prompt-approval--policy-cascade--kill-switch) · [W12 — Agentic workflow substrate: author → validate → publish → invoke → result](#w12--agentic-workflow-substrate-author--validate--publish--invoke--result) · [Honest notes / gaps (workflow-level)](#honest-notes--gaps-workflow-level)
+
 Nothing here is a new claim: every endpoint, model, and test cited is verified in the linked
 domain file.
 `—` means verified-absent. Test shorthand is defined in [`index.md`](./index.md#test-location-shorthand).
@@ -60,10 +64,10 @@ to a follow-up.
 Real-time capture: browser audio bridges through the gateway WS into a Redis-Streams session
 STT consumes; transcript segments feed a running SOAP note streamed back over SSE.
 
-1. **Open a streaming session + ticket.** `POST /audio/transcription-jobs/stream/session` → `TranscriptionJob` (`db_main/stt.prisma`), keyed to the resolved `SPEECH_TO_TEXT` agent's version (TASK-1006 — `agentSlug` → `ResolvedAsrSpec`, not the retired `AsrPipeline`); refresh via `POST …/:sessionId/refresh-ticket`. unit(app): `stt/streaming/__tests__/streamingSession.service.test.ts`; e2e: `stt-session-cross-tenant.spec.ts`, `stream-ticket-scopes.spec.ts`.
-2. **Stream audio (WS, single-use ticket — never a JWT in the URL).** WS `@WebSocketGateway({ path: '/ws/stt/stream' })` → gateway bridges to STT internal `POST /internal/streaming/sessions` (`APIRouter(prefix="/internal/streaming")`). unit(app): `streamingAudioBridge.service.test.ts`; py(stt): `unit/streaming/*`; e2e: `streaming-{resume-after-drop,backpressure-recovery,ticket-refresh}.spec.ts`.
+1. **Open a streaming session + ticket.** `POST /audio/transcription-jobs/stream/session` → `TranscriptionJob` (`db_main/stt.prisma`), keyed to the resolved `SPEECH_TO_TEXT` agent's version ([TASK-1006](../archive/TASK-1006-Legacy-And-Compat-Removal-Agents-Workflows-Only/README.md) — `agentSlug` → `ResolvedAsrSpec`, not the retired `AsrPipeline`); refresh via `POST …/:sessionId/refresh-ticket`. unit(app): `stt/streaming/__tests__/streamingSession.service.test.ts`; e2e: `stt-session-cross-tenant.spec.ts`, `stream-ticket-scopes.spec.ts`.
+2. **Stream audio (WS, single-use ticket — never a JWT in the URL).** WS `@WebSocketGateway({ path: '/ws/stt/stream' })` → gateway bridges to STT internal `POST /internal/streaming/sessions` (`APIRouter(prefix="/internal/streaming")`). unit(app): `streamingAudioBridge.service.test.ts`; py(stt): `unit/streaming/*`; e2e: `streaming-resume-after-drop.spec.ts`, `streaming-backpressure-recovery.spec.ts`, `streaming-ticket-refresh.spec.ts`.
 3. **Persist transcript segments.** STT posts back on `@Controller('internal/stt')` → `POST /internal/stt/transcripts` → `TranscriptSegment` (`db_main/consultation.prisma`, transcription-owned). contract: `tests/contracts/stt-transcript-segments/`, `stt.contract.test.ts`.
-4. **Stream the running SOAP note.** SSE `GET /consultations/:id/live-summary/stream` (`@Sse()`) → `ContextItem` `PRE_SUMMARY` snapshot tagged `metadata.subType = LIVE_SOAP_SNAPSHOT` (TEXT-generated, NLP-entity-grounded). unit(app): `consultation/live-documentation/__tests__/{live-documentation.service,soap-parser,live-documentation.groundedness}.test.ts`.
+4. **Stream the running SOAP note.** SSE `GET /consultations/:id/live-summary/stream` (`@Sse()`) → `ContextItem` `PRE_SUMMARY` snapshot tagged `metadata.subType = LIVE_SOAP_SNAPSHOT` (TEXT-generated, NLP-entity-grounded). unit(app): `consultation/live-documentation/__tests__/{live-documentation.service,document-shape-parser,live-documentation.groundedness}.test.ts`.
 
 **Composes:** [`transcription.md`](./transcription.md) R1 (live STT); [`consultation.md`](./consultation.md) C7 (live documentation), C2 (context).
 
@@ -114,7 +118,7 @@ attestation write.
 1. **Start the workflow.** Gateway → harness `POST /api/v1/internal/consultations/:id/document:start` (service-token, `HarnessServiceTokenGuard`) → Temporal workflow (`harness-task-queue`, deterministic; side effects in idempotent activities). unit(app): `consultation/harness/__tests__/harness-gateway.service.test.ts`; py(hrn) incl. `test_replay_compat`.
 2. **Assemble + retrieve context (RAG).** Harness `retrieve_context` activity over `KnowledgeDocument`/`KnowledgeChunk` (Qdrant + TEI reranker), ingested via internal `POST /api/v1/internal/knowledge/ingest` (BullMQ, no public REST). unit(app): `knowledge/__tests__/*`; e2e: `harness-institutional-rag.spec.ts`.
 3. **Draft + sensor scoring.** Gateway internal `@Controller('internal/harness')` → `POST /consultations/:id/{assemble,draft,gate-decision}` → `SummaryMeta` (scores/gate), `HarnessPolicy` (effective gate policy). unit(app): `harness-internal.service.test.ts`.
-4. **Stream progress / assurance / trajectory.** SSE on `ConsultationController`: `GET /consultations/:id/harness-progress/stream`, `…/harness-assurance/stream`, `…/trajectory/stream` (agentic loop). unit(api): `consultation.controller.{harness-progress,harness-assurance,trajectory}.test.ts`; e2e: `harness-progress-stream-cross-tenant.spec.ts`.
+4. **Stream progress / assurance / trajectory.** SSE on `ConsultationController`: `GET /consultations/:id/harness-progress/stream`, `…/harness-assurance/stream`, `…/trajectory/stream` (agentic loop). unit(api): `consultation/__tests__/consultation.controller.*.test.ts`; e2e: `harness-progress-stream-cross-tenant.spec.ts`.
 5. **Gate + attest.** Clinician approve/edit → workflow signal `POST /api/v1/internal/workflows/:id/signal/{approve,edit}`; attestation `POST /consultations/:id/summary/:contextItemId/approve` → `ContextItemVersion` (attestation), `HarnessAuditEvent`. e2e: `harness-gate.spec.ts`.
 
 **Composes:** [`harness.md`](./harness.md) H1 (harness workflow), H4 (RAG); [`summarization.md`](./summarization.md) G1 (the draft it gates).
@@ -130,9 +134,9 @@ entitlements, wire SSO, and attach BYO credentials.
 
 1. **Create + lifecycle the tenant.** `@Controller('admin/tenants')` CRUD, `POST /admin/tenants/:id/{suspend,archive,restore}`, `GET /admin/tenants/:id/usage` → `Tenant` (legacy row 4). e2e: `tenants.spec.ts`, `tenant-detail-contract.spec.ts`, `tenant-data-model-contract.spec.ts`.
 2. **Seed users + departments + roles.** `@Controller('admin/users')` (+ `:id/roles`, `:id/departments`, `bulk-actions`), `@Controller('admin/departments')` → `User`, `UserProfile`, `Department`, `UserRoleAssignment` (legacy rows 3, 7). e2e: `users-management-contract.spec.ts`, `users-bulk-role-export.spec.ts`, `role-members-cross-tenant.spec.ts`.
-3. **Grant entitlements + frontend config.** `@Controller('admin/entitlements')` (matrix / override / kill-switch / downgrade), `GET /entitlements/me` → `PlanEntitlement`, `TenantEntitlement`; `@Controller('admin/tenant-frontend-config')` + effective `GET /tenant/me/config` → `TenantFrontendConfig` (legacy rows 5, 6). e2e: `super-admin-backend-backlog.spec.ts` (partial), `admin-features-contract.spec.ts` (partial).
+3. **Grant entitlements + frontend config.** `@Controller('admin/entitlements')` (matrix / override / kill-switch / downgrade), `GET /tenants/me/entitlements` → `PlanEntitlement`, `TenantEntitlement`; `@Controller('admin/tenant-frontend-config')` + effective `GET /tenants/me/config` → `TenantFrontendConfig` (legacy rows 5, 6). e2e: `super-admin-backend-backlog.spec.ts` (partial), `admin-features-contract.spec.ts` (partial).
 4. **Wire SSO (OIDC / SAML).** `@Controller('admin/tenant-idp-config')` → `POST ''` / `PUT :id`, `POST :id/test` (DRAFT→ENABLED), `PUT :id/directory-credentials` (Vault-encrypted BYO directory key), `POST :id/sync` (directory sync, BullMQ) → `TenantIdentityProvider`, `FederatedIdentity`, `TenantIdentityProviderDomain`. unit(app): `tenant-idp-config/__tests__/*`, `directory-sync/__tests__/*`.
-5. **Attach BYO provider credentials, TTS included.** `PUT /admin/providers/:service/:provider` (`AiProviderConnection`, `service='tts'` for speech) — Vault-Transit, write-only. The separate `admin/tts-config/credentials/**` surface and its `TenantTtsProviderCredential` model were folded into it (TASK-862). unit(app): `ai-provider-connection.service.test.ts`; e2e: `ai-provider-connections-cross-tenant.spec.ts`.
+5. **Attach BYO provider credentials, TTS included.** `PUT /admin/providers/:service/:provider` (`AiProviderConnection`, `service='tts'` for speech) — Vault-Transit, write-only. The separate `admin/tts-config/credentials/**` surface and its `TenantTtsProviderCredential` model were folded into it ([TASK-862](../archive/TASK-862-Ai-Provider-Consolidation/README.md)). unit(app): `ai-provider-connection.service.test.ts`; e2e: `ai-provider-connections-cross-tenant.spec.ts`.
 
 **Composes:** [`tenancy-provisioning.md`](./tenancy-provisioning.md) TP1–TP5 (tenancy, entitlements, users, departments); [`auth-identity.md`](./auth-identity.md) A3 (RBAC), I1 (IdP config); [`ai-models-providers.md`](./ai-models-providers.md) M6 (BYO); [`tts.md`](./tts.md) T3 (tenant-TTS BYO).
 
@@ -151,7 +155,7 @@ non-agent tasks, resolve it at inference, and retire trajectory data on a retent
 4. **Resolve the model at inference.** `@Controller('text-analyses')` → `POST /text-analyses/{entities,diagnosis,topic,intent}` and `@Controller('safety-checks')` → `POST /safety-checks` read the `nlp.*` / `guardrail.*` elections. unit(api): `ai-inference/__tests__/ai-inference.controller.test.ts`; e2e: `ai-inference-proxy.spec.ts`.
 5. **Observe + retain.** `@Controller('admin/agent-trajectory')` → `GET /metrics/generation`, `GET /sessions[/:sessionId/steps]` → `AgentTrajectoryStep` (`db_main/agent-trajectory.prisma`); retention sweep in `agent-trajectory-retention` (unit-only). unit(app): `agent-trajectory-retention/__tests__/agent-trajectory-retention.service.test.ts`; e2e: `trajectory-admin.spec.ts` (probes the `/admin/agent-trajectory/*` read plane: RBAC, keyset step pagination, `payloadRef` never surfaced).
 
-**Composes:** [`ai-models-providers.md`](./ai-models-providers.md) M1 (registry), M2 (discovery), M3 (routing policy; M4, runtime profiles, is retired), M5 (inference gateway), M7 (trajectory + retention).
+**Composes:** [`ai-models-providers.md`](./ai-models-providers.md) M1 (registry), M2 (discovery), M3 (routing policy), M5 (inference gateway), M7 (trajectory + retention).
 
 **Invariants:** the registry is a **SUPER_ADMIN plane** (guards pinned to `manage:all`); OCC on `PATCH ai-models/:id`, `PATCH`/elect on routing policies and `PUT /admin/providers/:service/:slug` (`ai-provider-connections.spec.ts`, `settings-registry-write.spec.ts`); every routing-policy write is SUPER_ADMIN-only **imperatively** (`assertSuperAdmin`; `SUPER_ADMIN_ONLY_TASK_PREFIXES` additionally pins `nlp.` / `harness.` / `guardrail.` reads to SYSTEM — a 403, not the 404 posture, rule 05); exact-tenant scoping in the Prisma `tenant-scope` extension.
 
@@ -164,7 +168,7 @@ stateless generation and synthesis services.
 
 1. **Store the BYO connection.** `PUT /admin/ai-providers/:provider` → `AiProviderConnection` (`db_main/ai-provider-connection.prisma`; `apiKey` write-only, Vault-Transit, no reveal route, OCC). unit(app): `ai-provider-connection/__tests__/ai-provider-connection.service.test.ts`.
 2. **Resolve at generation time.** `resolveConnection` / `resolveTenantCloudOverrides` → `TextProxyController.applyTenantProviderOverrides` injects `provider_overrides` onto Text `POST /api/v1/generate`. unit(app): `ai-provider-connection.tenant-lane.test.ts`; unit(api): `streaming/__tests__/text-proxy-tenant-byo.controller.test.ts`; e2e: `ai-provider-connections-cross-tenant.spec.ts`.
-3. **Tenant-TTS lane.** Gateway resolves the tenant's TEXT_TO_SPEECH `Agent` (the `AgentAssignment` cascade) into a `ResolvedTtsSpec` and decrypts the BYO TTS key from `AiProviderConnection(service='tts')` at injection time → pushed into stateless `apps/tts` per request. The `TenantTtsConfig` / `TenantTtsProviderCredential` rows this lane used to read are retired (TASK-862/879/888). unit(app): `agent/__tests__/tts-agent-resolver.service.test.ts`.
+3. **Tenant-TTS lane.** Gateway resolves the tenant's TEXT_TO_SPEECH `Agent` (the `AgentAssignment` cascade) into a `ResolvedTtsSpec` and decrypts the BYO TTS key from `AiProviderConnection(service='tts')` at injection time → pushed into stateless `apps/tts` per request. The `TenantTtsConfig` / `TenantTtsProviderCredential` rows this lane used to read are retired ([TASK-862](../archive/TASK-862-Ai-Provider-Consolidation/README.md)/879/888). unit(app): `agent/__tests__/tts-agent-resolver.service.test.ts`.
 
 **Composes:** [`ai-models-providers.md`](./ai-models-providers.md) M6 (BYO cloud connections); [`tts.md`](./tts.md) T3 (tenant-TTS BYO).
 
@@ -179,7 +183,7 @@ the tenant's effective TTS spec per request.
 
 1. **Request synthesis.** `@Controller('speech')` → `POST /speech/synthesize`, `GET /speech/voices`; WS `@WebSocketGateway({ path: '/ws/tts/stream' })` → WS `/ws/tts/stream`. unit(api): `speech/__tests__/{speech-proxy.controller,tts-ws.gateway}.test.ts`; e2e: `speech-proxy-auth.spec.ts`.
 2. **Resolve the spec + inject.** Gateway resolves the tenant's TEXT_TO_SPEECH agent into a `ResolvedTtsSpec`, decrypts the BYO key from `AiProviderConnection(service='tts')`, and injects `X-Service-Token` + spec into tts. unit(app): `agent/__tests__/tts-agent-resolver.service.test.ts`.
-3. **Synthesize.** `apps/tts` `POST /api/v1/audio/speech` (OpenAI-compatible), `GET /api/v1/voices`, WS `/api/v1/audio/stream` — Azure Speech + local Kokoro / Indic Parler / IndicF5 + Sarvam, en + ml. py(tts): `unit/test_speech_endpoint.py`, `unit/test_stream_ws.py`, provider suites (`test_{azure,kokoro,parler,indic_f5,sarvam}_provider.py`).
+3. **Synthesize.** `apps/tts` `POST /api/v1/audio/speech` (OpenAI-compatible), `GET /api/v1/voices`, WS `/api/v1/audio/stream` — Azure Speech + local Kokoro / Indic Parler / IndicF5 + Sarvam, en + ml. py(tts): `unit/test_speech_endpoint.py`, `unit/test_stream_ws.py`, provider suites (`test_azure_provider.py`, `test_kokoro_provider.py`, `test_parler_provider.py`, `test_indic_f5_provider.py`, `test_sarvam_provider.py` (under `apps/tts/src/tts/tests/unit/`)).
 
 **Composes:** [`tts.md`](./tts.md) T2 (gateway proxy), T1 (synthesis service), T3 (per-tenant config).
 
@@ -193,14 +197,14 @@ Session issuance, per-request authorization, and the revocation + HIPAA auth-eve
 audit path.
 
 1. **Authenticate.** `@Controller('auth')` → `POST /auth/login` (or federated `@Controller('auth/sso')` → OIDC `POST /start` + `GET /callback`, SAML `POST /saml/:tenantKey/{start,acs}`) → `User`, `FederatedIdentity`; refresh-token family + revocation state in Redis. e2e: `auth.spec.ts`, `auth-refresh.spec.ts`; unit(app): `federated-auth/__tests__/*`.
-2. **Authorize every request (deny-by-default).** `UnifiedAuthGuard` (JWT / API key / OIDC) → `JwtStrategy` applies revocation posture; `@Authorize`/`@Can*` → PolicyEngine over `Role`/`Policy`/`RolePolicy`/`UserRoleAssignment`; runtime check `POST /rbac/check[/bulk]`. e2e: `auth-guard-behavior.spec.ts`, `rbac.spec.ts`, `authorization.spec.ts`.
+2. **Authorize every request (deny-by-default).** `UnifiedAuthGuard` (JWT / API key / OIDC) → `JwtStrategy` applies revocation posture; `@Authorize`/`@Can*` → PolicyEngine over `Role`/`Policy`/`RolePolicy`/`UserRoleAssignment`; runtime check `POST /users/me/permission-checks` (by-id: `POST /users/{id}/permission-checks[/bulk]`). e2e: `auth-guard-behavior.spec.ts`, `rbac.spec.ts`, `authorization.spec.ts`.
 3. **Stream ticket (out-of-band).** `POST /auth/stream-ticket` mints a single-use ticket for WS/SSE (never a JWT in the URL). e2e: `stream-ticket-scopes.spec.ts`.
 4. **Impersonate (break-glass).** `POST /auth/impersonate`, `POST /admin/users/:id/impersonate`, `POST /auth/revoke-impersonation` — audited via `ImpersonationAuditInterceptor`. e2e: `user-impersonation.spec.ts`, `policy-break-glass.spec.ts`.
 5. **Revoke + audit.** `POST /auth/logout` (access jti + refresh family) and user deactivate/suspend/soft-delete stamp Redis `jwt-revoked:<jti>` + per-user `auth:user-nbf:<userId>`; failed logins emit envelope-encrypted `UserAuthenticationFailed` rows → `AuditLog` (`db_main/audit.prisma`, no new model). unit(app): `auth/__tests__/{jwt-revocation.service,jwt.strategy}.test.ts`, `user/user/__tests__/user.service.task541.test.ts`; e2e: `auth-revocation-audit.spec.ts` (logout→replay 401; deactivate→live-token 401; failed login writes a queryable `success:false` row that never contains the attempted password).
 
 **Composes:** [`auth-identity.md`](./auth-identity.md) A1 (sessions), A2 (API keys), A3 (RBAC), A5 (revocation + audit), I2 (federated SSO); [`platform-ops.md`](./platform-ops.md) PO1 (audit logging & sys-events).
 
-**Invariants:** deny-by-default (`UnifiedAuthGuard` — every route carries `@Public()` or a permission decorator, enforced by the boot audit); revocation fails **OPEN** for ordinary tokens / **CLOSED** for impersonation on a Redis outage (owner decision A3); per-user not-before TTL 24 h, deny-on-tie `iat <= notBefore`; failed-auth audit rows never contain the attempted password; 404-over-403 on cross-tenant admin-user reads (`tenant-access-control.spec.ts`). A5 is **uncommitted on `fix/2605-review`** (status Review).
+**Invariants:** deny-by-default (`UnifiedAuthGuard` — every route carries `@Public()` or a permission decorator, enforced by the boot audit); revocation fails **OPEN** for ordinary tokens / **CLOSED** for impersonation on a Redis outage (owner decision A3); per-user not-before TTL 24 h, deny-on-tie `iat <= notBefore`; failed-auth audit rows never contain the attempted password; 404-over-403 on cross-tenant admin-user reads (`tenant-access-control.spec.ts`).
 
 ---
 
@@ -210,7 +214,7 @@ The three release-governance write paths, each an authoritative-editor surface w
 imperative privilege gate above the declarative decorator.
 
 1. **Prompt approval (clinical gate).** `POST /admin/prompt-templates/:id/approve` → flips `PromptTemplate.status = APPROVED`, pins a `PromptVersion`, writes a WORM change row (`@RequiresIfMatch()`). **SUPER_ADMIN-only imperatively** (`isSuperAdmin` in the service — the class decorator understates it; `AUTH-NOTE`). This is the gate `prompt-resolution` (W4 step 1) requires. unit(app): `prompt-management/__tests__/prompt-management.service.test.ts`; e2e: `agent-management-contract.spec.ts`, `agents-backend-backlog.spec.ts`.
-2. **Policy cascade — RETIRED (TASK-882).** `PipelinePolicy` and `admin/harness/pipeline-policy` are gone; the realtime toggles are `enabled` flags on the assigned workflow's nodes (see [`harness.md`](./harness.md) H3). The `globalOnly` descriptor lock still governs settings-registry keys.
+2. **Policy cascade — RETIRED ([TASK-882](../archive/TASK-882-Pipeline-Workflow-Harness-Repoints/README.md)).** `PipelinePolicy` and `admin/harness/pipeline-policy` are gone; the realtime toggles are `enabled` flags on the assigned workflow's nodes (see [`harness.md`](./harness.md) H3). The `globalOnly` descriptor lock still governs settings-registry keys.
 3. **Global harness policy default.** `GET/PATCH /admin/harness/policy/global` (SYSTEM-tenant GLOBAL-DEFAULT `HarnessPolicy`; `@RequiresIfMatch()` even on first edit — 428/412) — the single authoritative editor (`/agentic-policy` owns it; `/harness/policy` links). **SUPER_ADMIN-only** via `SUPER_ADMIN_ONLY_POLICY_KEYS`. unit(app): `harness-policy/__tests__/*`; e2e: `agentic-policy.spec.ts`.
 4. **Engine kill switch.** `GET/PATCH /admin/harness/live/config` — `enabled:false` engages the kill-switch (new `start()` calls refused while in-flight sessions drain; NOT versioned). Reading/toggling raises `ForbiddenException` without platform (super-admin) privilege. unit(app): `agentic-instructions/__tests__/agentic-instructions.service.test.ts`; e2e: `agentic-policy.spec.ts`.
 5. **MCP tool registry writes.** `@Controller('admin/mcp-servers')` CRUD → `McpServer` — writes stay **SUPER_ADMIN-only** in the service (`AUTH-NOTE`). e2e: `mcp-admin.spec.ts`.
@@ -221,89 +225,25 @@ imperative privilege gate above the declarative decorator.
 
 ---
 
-## W12 — Agentic workflow substrate: author → validate → publish → invoke → result (Summarization palette)
+## W12 — Agentic workflow substrate: author → validate → publish → invoke → result
 
-The first palette proving the agentic-workflow-platform substrate (wave
-1/2 of [`design.md`](../programs/agentic-workflow-platform/design.md)). **Partial** — see
-the gaps below; a REAL clinical-summarization result is not producible end-to-end yet, but the
-authoring→publish→invoke→status→cancel *mechanism* now is.
+Tenant-authored workflow definitions compile to a deterministic `compiledConfig` that the harness
+interpreter runs on Temporal. The authoring surfaces are traced in
+[`workflow-authoring.md`](./workflow-authoring.md); this flow threads them end to end.
 
-1. **Definition model + domain quartet.** `WorkflowDefinition` (the Prisma model plus the hand-authored
-   `Entity`/`Factory`/`EntityMapper`/`Repository`, incl.
-   `findPublishedBySlug`/`findActivePublishedByTenant`) — rows ARE versions (no head/version
-   split); `graph` (authored canvas, `packages/database/src/prisma/db_main/workflow-definition.prisma`).
-   A `BEFORE UPDATE OR DELETE` trigger + a partial unique index enforce PUBLISHED-row
-   immutability and the "at most one ACTIVE version per slug" invariant at the DB layer
-   (`migrations/20260817000100_task_734_workflow_definition_immutability_guard/`).
-2. **Validate + compile (pure engine).** `packages/workflow-contract` —
-   `validate()` (structural/invariant/schema rule classes over `DRAFT_SUMMARIZATION_RULE_SET`,
-   itself DRAFT/not clinician-reviewed) and `compile()` (deterministic graph →
-   `compiledConfig`, the interpreter's input contract), wired into `WorkflowDefinitionService`:
-   `compile()` is the always-blocking ENGINE gate on create/update/publish;
-   `validate()`'s DRAFT rule findings are recorded but never block a write (decision #3). **The
-   Summarization palette's own mandatory-subgraph rules** (`input.context_binding →
-   generate.text → guardrail.check → output.deliver`, guardrail non-removable) are
-   `WF-SUMM-001..006`, golden fixtures at
-   `packages/workflow-contract/src/__tests__/golden/WF-SUMM-*/`. Node config schemas:
-   `docs/implementation/TASK-720-Palette-Summarization/contracts/nodes/*.schema.json` +
-   `contracts/palette.md` (safety class / `critical` / activity-name table) — no delivered
-   `configSchema` contract exists on the node-registry response yet.
-3. **Node registry.** `@arcaai/workflow-contract`'s `WORKFLOW_NODE_REGISTRY`
-   (`packages/workflow-contract/src/node-registry.ts`) is the code-owned TS mirror of
-   `apps/harness/.../interpreter/registry.py`'s `NODE_REGISTRY`, parity-guarded by a shared
-   fixture (`packages/workflow-contract/src/__tests__/fixtures/node-registry.snapshot.json`). Carries
-   seven entries: the `noop`/`passthrough` seed pair plus the five Summarization palette node
-   types (`interpreter.context_binding` / `interpreter.template_ref` / `interpreter.text_generate`
-   / `interpreter.guardrail_check` / `interpreter.deliver`), populated on both sides + the shared
-   fixture by the palette's second pass (2026-08-16) — see the gaps below for what remains before a
-   real invoke produces a retrievable clinical output.
-4. **Interpreter.** `WorkflowInterpreter` Temporal workflow
-   (`apps/harness/src/harness/temporal/interpreter/`) — stage-walk dispatch off
-   `compiledConfig`, registry-sanctioned activities only (S-4: the wire `activity` string is a
-   consistency check, never a routing decision). A new HTTP dispatcher
-   (`apps/harness/src/harness/api/endpoints/interpreter.py`) exposes `POST
-   /api/v1/workflow-runs:start` (idempotent by workflow-id collision), `GET
-   /api/v1/workflow-runs/{runId}` (Temporal `describe()` + the workflow's `state` query), `POST
-   /api/v1/workflow-runs/{runId}:cancel` (a code allow-list — never a caller-supplied signal
-   name) — `X-Service-Token`-guarded, called only from the gateway (never a browser).
-5. **Exposure plane — invoke/status/stream/cancel/list.** `GET /api/v1/workflows`,
-   `POST /api/v1/workflows/:slug/invoke`, `GET /api/v1/workflows/:slug/runs/:runId[/stream]`,
-   `POST /api/v1/workflows/:slug/runs/:runId/cancel` (`apps/api/src/modules/workflows/`), gated
-   OFF by default (`WORKFLOW_EXPOSURE_ENABLED`, R-1) and scoped by both a CASL authorization
-   decorator and `@RequiredScopes('workflow:{definition:read,run:read,run:write}')` on every
-   route (boot-audited, `api-key-scope-audit.ts`). `invoke()` resolves the tenant's
-   ACTIVE PUBLISHED version (`findPublishedBySlug`, 404-over-403), mints a content-addressed
-   `ClaimCheckRef` for `compiledConfig` into the self-hosted MinIO claim-check bucket (the
-   interpreter never accepts a raw compiled config — the interpreter's own dispatcher contract), and
-   POSTs to the harness dispatcher's `:start` route. The SSE stream is a documented, disclosed
-   BRIDGE, not a byte-proxy: no live event-stream producer exists on the interpreter yet
-   (deferred), so `WorkflowStreamService` polls the JSON status read and
-   translates each snapshot into an async-contract envelope; no synthetic resume token
-   is minted (Temporal polling has no transport-native cursor — async-contract §3.6 forbids
-   inventing one). Decision #6 (cloud-provider selection through a public workflow, R-8) is
-   REVERSED by owner ruling (TASK-720 R-4, 2026-08-20): a publicly-exposed workflow MAY select
-   a cloud AI provider — the tenant carries the risk (BYOK), consistent with the platform's
-   BYO-first posture. The former `WORKFLOW_EXPOSURE_ALLOW_CLOUD_PROVIDERS` gate is removed, not
-   merely defaulted on; see the TASK-720/TASK-722 ticket READMEs.
-6. **Seeded platform default.** One SYSTEM-tenant, `PUBLISHED`, `isActive` `WorkflowDefinition`
-   row (`packages/database/src/prisma/db_main/seed/21-workflow-definition.ts`)
-   — the dispatcher's fallback when a tenant has authored no workflow of its own. `graph` /
-   `compiledConfig` are the literal, provable output of the real `compile()`/`validate()` engine.
-7. **Async envelope + Studio.** The async contract is delivered through Phases A+B; Workflow
-   Studio v1 (`apps/admin-console`) is separate in-flight work.
+1. **Definition model.** `WorkflowDefinition` (`packages/database/src/prisma/db_main/workflow-definition.prisma`) — rows are versions; a `BEFORE UPDATE OR DELETE` trigger and a partial unique index keep PUBLISHED rows immutable and at most one ACTIVE version per slug (`packages/database/src/prisma/db_main/migrations/20260817000100_task_734_workflow_definition_immutability_guard/migration.sql`). Admin routes: `admin/workflow-definitions` (`GET`, `POST`, `import`, `lineages`, `tags`, `templates`, `promote-to-system`, `:id/{activate,clone,deprecate,draft,export,publish,validate,versions,prompt-bindings}`) on `apps/api/src/modules/workflow-definition`.
+2. **Validate + compile.** `packages/workflow-contract` — `compiler.ts` (graph → `compiledConfig`, the always-blocking engine gate on create/update/publish), `platform-rules.ts` and `publish-findings.ts` (rule findings), `template.ts` (the shared prompt-template grammar). unit: `packages/workflow-contract/src/__tests__/*`.
+3. **Node registry.** `WORKFLOW_NODE_REGISTRY` in `packages/workflow-contract/src/node-registry.ts` is the code-owned TS mirror of `NODE_REGISTRY` in `apps/harness/src/harness/temporal/interpreter/registry.py`. The ten node types are `core.trigger`, `core.agent`, `core.classify`, `core.variable`, `core.condition`, `core.loop`, `core.note`, `core.output`, `core.data`, `core.action`. Parity is guarded by `packages/workflow-contract/src/__tests__/fixtures/node-registry.snapshot.json` and `apps/harness/src/harness/tests/unit/temporal/interpreter/test_node_registry_parity.py`. Read by the console through `GET admin/workflow-nodes`.
+4. **Interpreter.** The `WorkflowInterpreter` Temporal workflows (`apps/harness/src/harness/temporal/interpreter/`: `core_loop_workflow.py`, `gate_workflow.py`, `review_workflow.py`) walk `compiledConfig`; the HTTP dispatcher is `apps/harness/src/harness/api/endpoints/interpreter.py` (service-token guarded, called only by the gateway).
+5. **Exposure plane.** `apps/api/src/modules/workflows/workflows.controller.ts`: `GET workflows`, `GET workflows/{slug}/schema`, `POST workflows/{slug}/invoke`, `POST workflows/{slug}/runs`, `GET workflows/{slug}/runs/{runId}[/result|/stream]`, `POST …/{runId}/{cancel,stream-ticket}`, `GET`/`POST …/{runId}/reviews/{nodeId}[/decide]`; `invoke()` resolves the tenant's ACTIVE PUBLISHED version (404-over-403) and posts to the dispatcher (`packages/applications/src/services/workflow-exposure/workflow-exposure.service.ts`). A publicly invoked workflow may select a cloud provider: the tenant carries that risk (BYO-first posture).
+6. **Run record + result.** `WorkflowRun.resultRef` (`workflow-run.prisma`) stores the `output.deliver` node's output verbatim (claim-check pointer or inline outputs); read back through `GET workflows/{slug}/runs/{runId}/result`, and per-run trace through `GET admin/workflow-runs/{runId}/trace` ([`workflow-authoring.md`](./workflow-authoring.md) WA2).
+7. **Reference content.** Workflow definitions are CONTENT: authored in the Global playground tenant, promoted to SYSTEM (`promote-to-system`), and cloned into each tenant by the reference set (`packages/applications/src/services/tenant/reference-set/tenant-reference-set.service.ts`); SYSTEM is never read at runtime for content (`.claude/rules/00-project-context.md`). Seeds: `packages/database/src/prisma/db_main/seed/28-workflow-library.ts`, `29-arcaai-agents-and-workflows.ts`.
 
-**Composes:** [`harness.md`](./harness.md) (Temporal workflow patterns); no domain file yet
-owns this substrate as a first-class capability (candidate for a future `agentic-workflow.md`
-once wave 2+ lands).
+**Composes:** [`harness.md`](./harness.md) (Temporal workflow patterns), [`workflow-authoring.md`](./workflow-authoring.md).
 
-**Invariants (intended, not all enforced yet):** the guardrail node is structurally
-non-removable and nothing routes around it (`WF-SUMM-004`/`006`); `compiledConfig` is
-server-produced only, never accepted from a request DTO; a published row is hard-immutable
-(service guard + DTO whitelist + checksum drift-detection + a DB trigger); a
-publicly-invoked workflow MAY route to a cloud LLM provider — the tenant's own BYOK choice,
-carrying the tenant's own egress risk (TASK-720 R-4 owner ruling, reversing the former
-exposure-plane decision #6); provider/model selection for `generate.text` is `failMode:
-closed` (no env fallback).
+**Tests:** e2e `task-722-workflow-exposure.spec.ts` (gateway-side gates against the live test DB; the harness dispatcher is not part of the e2e server set), `task-723-workflow-runs-cross-tenant.spec.ts`; unit(app) `workflow-exposure/__tests__/*`; unit(api) `workflows/__tests__/*`; py(hrn) `unit/temporal/interpreter/*`.
+
+**Invariants:** `compiledConfig` is server-produced only, never accepted from a request DTO; a published row is hard-immutable (service guard + DTO whitelist + checksum drift-detection + DB trigger); a cross-tenant slug or run id is 404.
 
 ---
 
@@ -312,44 +252,7 @@ closed` (no env fallback).
 - **No e2e proves W4's full guardrail-interception chain end to end.** The fail-closed behavior is covered at py(text) unit level (`test_generate_guardrail_wiring.py`); there is no live-DB Playwright spec asserting a blocked generation from a browser call.
 - **W2's browser-WS live round-trip and W9's live synthesis are env-gated**, not `apps/api/tests/e2e` specs (playground manual passes) — see the transcription and TTS domain gaps.
 - **W6's SAML leg is an open security gate** — real signed-assertion tamper/expiry/replay/XSW coverage does not exist (I2 unit tests use a mocked SAML client). Do not read W6 step 4 as assertion-hardening evidence.
-- **W10 step 5 (revocation/audit) is uncommitted** on `fix/2605-review` (status Review) — landed-but-unmerged.
-- **W12's five Summarization node activities are now implemented** (palette second pass,
-  2026-08-16): `interpreter.context_binding` / `interpreter.template_ref` /
-  `interpreter.text_generate` / `interpreter.guardrail_check` / `interpreter.deliver` all exist,
-  are registered on both `NODE_REGISTRY` (Python) and `WORKFLOW_NODE_REGISTRY` (TS, cross-language
-  parity-tested), and are unit-proven (20 cases, incl. the fail-closed guardrail assertion). The
-  two blockers this bullet previously named were closed, not routed around: `workflow.py` now
-  threads a `bound_inputs` dict (from the compiler's own `NODE.inputs` edges) between nodes, and
-  `generate.text` reuses the harness's own already-shipped `ApiClient.get_policy` +
-  `TextClient.generate` pattern (never the gateway). **W12 STILL cannot produce a real clinical result
-  end-to-end**, for reasons now narrower and specifically named:
-  1. `WorkflowExposureService.invoke()` accepts `InvokeWorkflowRequest.input` but does
-     NOT forward it to `HarnessGatewayService.startWorkflowRun(...)` — so `input.context_binding`
-     always sees an empty `run_payload` on a real invoke today, and (its kind is `required: true`
-     in the seeded definition) DEGRADES → the run's `input.context_binding` node fails. This is the
-     exposure plane's (step 5) gap, not the palette definition's (steps 1–3).
-  2. `output.deliver`'s claim-check write has no consumer: no `WorkflowRun` column or callback
-     records a `resultRef` for a run-status caller to read back, so a run's actual output is
-     unrecoverable by an invoker even when the graph runs cleanly. Real external write, no
-     retrieval path — the runs-observability plane's gap to close.
-  3. `guardrail.check`'s `onFail: 'abort'` is accepted/recorded but cannot promote a run to
-     `FAILED` (that requires the code-owned `critical` registry flag, which this node carries as
-     `False` per its safety classification) — a genuine v1 architectural ceiling, not a bug.
-  A live Temporal/harness round trip (item below) remains separately unverified regardless.
-- **W12's exposure plane was NOT proven against a live Temporal/harness round trip.**
-  `apps/harness` and its Temporal worker are not part of `pnpm test:up:api`'s server set and
-  were not started this session; `apps/api/tests/e2e/task-722-workflow-exposure.spec.ts` proves
-  every gateway-side gate (scoping, tenant isolation, 404-over-403, DTO validation, the
-  stream-ticket mint-time ownership check) live against the test DB, and proves a published,
-  in-scope, own-tenant invoke passes every one of those gates before failing on the one boundary
-  this environment cannot host (the unreachable harness dispatcher) — see that spec's own header
-  comment. A genuine `202 → RUNNING → COMPLETED` round trip is unverified pending a running
-  harness + Temporal worker (R-2 already names Temporal as not production-ready for the same
-  reason).
 - **The "0"-create contract is proven mostly at the unit/decorator layer plus the `ai-provider-connections.spec.ts` / `settings-registry-write.spec.ts` 428/412 legs.** The create-from-absent (`If-Match: "0"` → new row) path is asserted in the service unit suites (`settings-registry-write.occ`, `ai-provider-connection.service`, `harness-policy.service`), not yet in a dedicated e2e create leg.
-- W6 (tenancy/entitlements) and W10 (audit) now resolve to [`tenancy-provisioning.md`](./tenancy-provisioning.md) and [`platform-ops.md`](./platform-ops.md) respectively; their step-level claims were carried over from the retired matrix and have not been re-verified against those files line by line.
-- **[`ai-models-providers.md`](./ai-models-providers.md) M7's `e2e: —` is stale.** `apps/api/tests/e2e/trajectory-admin.spec.ts` exists and probes the M7 `/admin/agent-trajectory/*` read plane (RBAC + keyset step pagination + `payloadRef`-never-surfaced); code wins over the domain file's cell. W7 step 5 cites it; M7's e2e cell should be corrected on that file's next re-stamp.
 
-Last verified: 2026-07-22
 </content>
 </invoke>

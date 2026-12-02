@@ -7,7 +7,8 @@
  */
 import { DataNotFoundException } from '@arcaai/exceptions';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { CacheStoreUnavailableError } from '@arcaai/applications';
 import { PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
 import { RequestMethod } from '@nestjs/common';
 import { AuthController } from '../auth.controller';
@@ -432,6 +433,19 @@ describe('AuthController.issueStreamTicket', () => {
       });
 
       await expect(controller.issueStreamTicket({ scope: 'stt_session:sess-1' })).rejects.toBe(outage);
+      expect(issueTicket).not.toHaveBeenCalled();
+    });
+
+    it('TASK-1184 W8 E6 — a binding STORE outage is a retryable 503 (never a 404, never a mint)', async () => {
+      const issueTicket = vi.fn();
+      const lookupBinding = vi.fn().mockRejectedValue(new CacheStoreUnavailableError('command_failed'));
+      const { controller } = buildController({
+        cls: { get: (key: string) => (key === 'user' ? { id: 'user-1', tenantId: 'tenant-1' } : null) },
+        streamTicketService: { issueTicket, consumeTicket: vi.fn() },
+        streamSessionTenantBinding: { lookupBinding },
+      });
+
+      await expect(controller.issueStreamTicket({ scope: 'stt_session:sess-1' })).rejects.toBeInstanceOf(ServiceUnavailableException);
       expect(issueTicket).not.toHaveBeenCalled();
     });
 

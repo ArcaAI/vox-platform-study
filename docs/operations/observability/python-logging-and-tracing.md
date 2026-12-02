@@ -1,12 +1,12 @@
-# Python Logging & Tracing — the standard
+# Python logging and tracing: the standard
 
-> How every Python service in this repo emits logs and traces, why it is one shared package
-> rather than six implementations, and what a new service or a new emitter has to do.
->
-> Established by TASK-987 (2026-09-18). The log-line shape is now owned by
-> [`log-line-contract.md`](log-line-contract.md) (TASK-1180); where this page and the contract
-> disagree, the contract wins. PHI rules live in
-> [`../telemetry-phi-guardrails.md`](../telemetry-phi-guardrails.md) and are unchanged by this page.
+Purpose: how every Python service emits logs and traces, why it is one shared package rather than six implementations, and what a new service
+or emitter must do (TASK-987, [README](../../archive/TASK-987-Python-Logging-And-Tracing-Standard/README.md)). The log-line shape is owned by
+[log-line-contract.md](log-line-contract.md); where the two disagree, the contract wins.
+Last verified: 2026-11-30 against hope-v2@dev-2.3 (`packages/py-obs`, `tests/contracts/test_observability_parity.py`); collector config read from `hope-v2-deployment`.
+See also: [observability index](README.md) · [telemetry-phi-guardrails.md](../telemetry-phi-guardrails.md)
+
+Contents: [One-line version](#the-one-line-version) · [Layout](#layout) · [Using it](#using-it) · [The rules](#the-rules-and-the-reason-each-one-exists) · [New service](#adding-a-new-python-service) · [Commands](#commands)
 
 ## The one-line version
 
@@ -22,8 +22,8 @@ writes its own request-id middleware is drifting, and
 | `packages/py-obs/src/hope_obs/` | the implementation — config, logging, tracing, middleware, PHI, runtime |
 | `tests/contracts/test_observability_parity.py` | the gate that keeps all six services on it |
 | `packages/py-otel/` | a *different* concern: W3C context across Redis-Stream boundaries |
-| `deployment/k8s/base/observability/otel-collector-config.yaml` (deployment repo) | the collector and its PHI allow-list |
-| `deployment/k8s/base/prometheus/prometheus.yml` (deployment repo) | Prometheus scrape config |
+| `hope-v2-deployment` → `deployment/k8s/base/observability/otel-collector-config.yaml` | the collector, its span/metric allow-list and log scrub |
+| `hope-v2-deployment` → `deployment/k8s/base/prometheus/prometheus.yml` | Prometheus scrape config |
 
 ## Using it
 
@@ -138,11 +138,10 @@ transcription could not be joined to the request that enqueued it.
 
 ### 9. Know what survives the collector
 
-The collector's `redaction/phi` processor is an **allow-list** over traces, metrics and logs.
-Anything not named in it is dropped.
+The collector's `redaction/phi` processor is an **allow-list** over traces and metrics: anything not named in it is dropped.
 
 > **Log lines are different.** Under the TASK-1180 pipeline the node agent forwards stdout to the
-> collector, which maps each line onto OTel fields and scrubs PHI
+> collector, which maps each line onto OTel fields and scrubs PHI with a key deny-list and a value scrub, not an allow-list
 > ([`log-line-contract.md`](log-line-contract.md) §1). Emitter-side discipline (rule 5, the contract's
 > §4 noise budget, and `redact_id`) is still the first control; do not treat the collector as a
 > licence to log content.
@@ -153,7 +152,7 @@ Consequences that surprise people:
   exception's *type* reaches Tempo; its message does not. Put the (PHI-free) detail on the log line.
 - A bespoke attribute name is silently dropped. NLP's metrics carried `model`, `entity_type` and
   `label` and arrived stripped of all three. Use the `hope.*` namespace, and add the key to the
-  allow-list in the deployment repo **in the same change** as the emitter.
+  allow-list in `hope-v2-deployment` **in the same change** as the emitter.
 
 ### 10. `hope_obs` has no metrics path
 
@@ -198,4 +197,4 @@ pnpm <svc>:test           # a service's suite, which the parity gate runs within
 - `packages/py-obs/README.md` — the package's own reference
 - `packages/py-otel/README.md` — W3C context across Redis-Stream boundaries
 - `.claude/rules/06-python-services.md` — the wider Python service conventions
-- `docs/implementation/TASK-987-Python-Logging-And-Tracing-Standard/README.md` — the review this came from, findings F-01…F-23
+- [TASK-987 README](../../archive/TASK-987-Python-Logging-And-Tracing-Standard/README.md) — the review this came from, findings F-01…F-23

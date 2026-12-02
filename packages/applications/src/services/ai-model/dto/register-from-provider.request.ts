@@ -14,6 +14,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { ModelTaskType, TenantPlan } from '@arcaai/domains';
@@ -92,10 +93,25 @@ export class RegisterProviderModelEntry {
 
 /** TASK-1166 AC-B2 — `POST admin/ai-models/register-from-provider`. All rows or none. */
 export class RegisterFromProviderRequest {
-  @ApiProperty({ description: 'The platform (SYSTEM) self-hosted provider connection the models are served by.' })
+  @ApiPropertyOptional({
+    description:
+      'The platform (SYSTEM) self-hosted provider connection the models are served by. Required unless `engineSlug` is sent; ' +
+      'when both are sent they must name the same connection.',
+  })
   // 'loose': seeded platform rows use deterministic ids with no RFC version digit (TASK-1166).
+  // TASK-1188 B1 — optional once `engineSlug` names the engine (whose connection it then is).
+  @ValidateIf((request: RegisterFromProviderRequest) => request.engineSlug === undefined || request.connectionId !== undefined)
   @IsUUID('loose')
-  connectionId!: string;
+  connectionId?: string;
+
+  @ApiPropertyOptional({
+    description: 'TASK-1188 B1 — the registered inference engine serving these models; its own connection is used.',
+    example: 'llama-pool',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z0-9][a-z0-9-]{1,62}$/, { message: 'engineSlug must be a registered engine slug' })
+  engineSlug?: string;
 
   @ApiProperty({ description: `The models to register, 1 to ${REGISTER_FROM_PROVIDER_MAX_MODELS}.`, type: [RegisterProviderModelEntry] })
   @IsArray()

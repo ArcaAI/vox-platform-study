@@ -25,6 +25,7 @@ vi.mock('ioredis', () => {
 });
 
 import Redis from 'ioredis';
+import { standaloneRedisSpec } from '../../../baseServices/redis/connection/redis-connection-spec';
 
 describe('RedisSubscriberService', () => {
   let service: RedisSubscriberService;
@@ -40,11 +41,13 @@ describe('RedisSubscriberService', () => {
   const createMockConfigService = (configured: boolean = true): IConfigService =>
     ({
       isRedisConfigured: vi.fn().mockReturnValue(configured),
-      getRedisConfig: vi.fn().mockReturnValue({
-        host: 'localhost',
-        port: 6379,
-        password: 'testpass',
-      }),
+      getRedisConnectionSpec: vi.fn().mockReturnValue(
+        standaloneRedisSpec({
+          host: 'localhost',
+          port: 6379,
+          password: 'testpass',
+        }),
+      ),
       getConfiguration: vi.fn().mockReturnValue({}),
     }) as unknown as IConfigService;
 

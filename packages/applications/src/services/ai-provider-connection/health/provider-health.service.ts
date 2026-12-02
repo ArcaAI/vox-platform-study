@@ -13,6 +13,8 @@ import type { ProviderService } from '../constants';
 import type { TestProviderConnectionRequest, TestProviderConnectionResponse } from '../dto';
 import { connectionAuthMode, sanitizeProviderExtras } from '../provider-extras';
 import { ProviderConnectionProbe } from '../provider-connection-probe';
+// The file, not the barrel: the inference-engine barrel re-exports modules that import this one.
+import { InferenceEngineHealthRecorder } from '../../inference-engine/inference-engine-health.recorder';
 import {
   HEALTH_ATTEMPT_STATUSES,
   HEALTH_FAILED_ATTEMPT_STATUSES,
@@ -38,6 +40,8 @@ export interface ProviderHealthConfig {
   windowMinutes: number;
   degradedErrorRate: number;
   degradedMinAttempts: number;
+  /** TASK-1188 P2-OD-3 — consecutive probe failures before an engine is DEGRADED. */
+  engineDegradedAfterFailures: number;
 }
 
 export interface ProviderHealthSweepResult {
@@ -94,6 +98,10 @@ export class ProviderHealthService {
     private readonly connectionRepository: AiProviderConnectionRepository,
     private readonly probe: ProviderConnectionProbe,
     @Optional() @Inject(IRedisCacheService) private readonly redis?: Pick<IRedisCacheService, 'eval' | 'del'>,
+    // TASK-1188 P2-OD-3 — engine status rides this sweep (no job of its own). `@Optional()` and
+    // TRAILING so every positional fixture keeps its arity; absent, the sweep is exactly as before.
+    // The explicit `@Inject` is load-bearing: a `Pick<…>` type emits `Object` as its design type.
+    @Optional() @Inject(InferenceEngineHealthRecorder) private readonly engineHealth?: Pick<InferenceEngineHealthRecorder, 'enginesFor' | 'record'>,
   ) {}
 
   getConfig(): ProviderHealthConfig {
@@ -107,6 +115,7 @@ export class ProviderHealthService {
       windowMinutes: read<number>('windowMinutes'),
       degradedErrorRate: read<number>('degradedErrorRate'),
       degradedMinAttempts: read<number>('degradedMinAttempts'),
+      engineDegradedAfterFailures: Math.max(1, Math.floor(read<number>('engineDegradedAfterFailures'))),
     };
   }
 
@@ -129,13 +138,19 @@ export class ProviderHealthService {
     const rows = await this.loadProbeableRows();
     if (rows.length === 0) return result;
 
-    const stats = await this.loadAttemptStats(
-      rows.map((row) => row.id),
-      new Date(now.getTime() - config.windowMinutes * 60_000),
-    );
+    const [stats, engines] = await Promise.all([
+      this.loadAttemptStats(
+        rows.map((row) => row.id),
+        new Date(now.getTime() - config.windowMinutes * 60_000),
+      ),
+      this.loadEngines(rows.map((row) => row.id)),
+    ]);
 
     await this.runBounded(rows, config.concurrency, async (row) => {
       const verdict = await this.probeOne(row, config.probeTimeoutMs);
+      // TASK-1188 P2-OD-3 — the engine that owns this connection takes the probe's reachability verdict.
+      const engine = engines.get(row.id);
+      if (engine && this.engineHealth) await this.engineHealth.record(engine, verdict, now, config.engineDegradedAfterFailures);
       const status = resolveHealthStatus(verdict.status, stats.get(row.id), config);
       result.probed += 1;
       if (status === 'HEALTHY') result.healthy += 1;
@@ -233,6 +248,21 @@ export class ProviderHealthService {
     });
     const mapper = AiProviderConnectionEntityMapper.getInstance();
     return models.map((model) => mapper.toDomainEntity(model as AiProviderConnection)).filter((row) => (row.baseUrl ?? '').trim() !== '');
+  }
+
+  /** TASK-1188 — the engines owning the swept connections, from ONE query; none when no recorder is wired. */
+  private async loadEngines(connectionIds: string[]): Promise<Map<string, Parameters<InferenceEngineHealthRecorder['record']>[0]>> {
+    if (!this.engineHealth) return new Map();
+    try {
+      return await this.engineHealth.enginesFor(connectionIds);
+    } catch (error) {
+      // swallow-ok: engine status is a second reading of the same probe; the connection health sweep still runs.
+      this.logger.error({
+        message: 'Inference engine read for the health sweep failed',
+        errorClass: error instanceof Error ? error.constructor.name : 'unknown',
+      });
+      return new Map();
+    }
   }
 
   /** Attempts per connection over the window, from ONE grouped query. `cancelled` attempts say nothing about the provider. */

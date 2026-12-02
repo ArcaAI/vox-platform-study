@@ -301,6 +301,12 @@ export interface WsResumeRequest {
   sessionId: string;
   /** Highest transcript `seq` the client successfully observed. 0 = fresh start. */
   lastSeq: number;
+  /**
+   * TASK-1184 W2 — the seq the client gives the FIRST audio frame it sends after this handshake:
+   * its oldest unacked frame, or the next new one. Binary frames carry no seq, so this is how the
+   * gateway re-aligns its count with the client's for the replay. Omitted by an older client.
+   */
+  audioFromSeq?: number;
 }
 
 /**
@@ -590,6 +596,15 @@ export interface WsStatusMessage {
 }
 
 /**
+ * TASK-1184 W2 (OD-10) — every audio frame at or below `seq` is durable in the platform; the
+ * client may forget it. Sent every 100–250 ms while something new became durable.
+ */
+export interface WsAudioAckMessage {
+  type: 'audio_ack';
+  seq: number;
+}
+
+/**
  * Error message from server.
  */
 export interface WsErrorMessage {
@@ -646,6 +661,17 @@ export interface WsReadyMessage {
    * consumer (one that never reads the HTTP create response) still sees it.
    */
   languageResolution?: LanguageResolution;
+  /**
+   * TASK-1184 W2 — the highest audio seq the gateway knows is durable for this session (0 for a
+   * new one). Carries the ack a dropped socket never delivered.
+   */
+  audioAckSeq?: number;
+  /**
+   * TASK-1184 W8 F3 — how long, in ms, a finalize may take: wait this long after `stop` for
+   * `status: closed` (the marker that follows the last final). Derived by the gateway from the
+   * platform's governed finalize drain bound; absent from a gateway that predates it.
+   */
+  finalizeTimeoutMs?: number;
 }
 
 /**

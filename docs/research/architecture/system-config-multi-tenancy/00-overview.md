@@ -1,5 +1,7 @@
 # System Configuration & Multi-Tenancy — Research Subfolder
 
+> Status: partly superseded; the implemented config-tier model is `.claude/rules/00-project-context.md` and `docs/architecture/model-and-config-plane.md`; this set is pre-planning research. Status checked 2026-11-30; body is as written at its date.
+
 > **Purpose**: knowledge bases + high-level migration plans that complement the System Configuration & Multi-Tenancy deep assessment. All documents in this subfolder are reference material — they describe *future* work that is **not currently scheduled**.
 >
 > **No source code is changed by reading these documents.**

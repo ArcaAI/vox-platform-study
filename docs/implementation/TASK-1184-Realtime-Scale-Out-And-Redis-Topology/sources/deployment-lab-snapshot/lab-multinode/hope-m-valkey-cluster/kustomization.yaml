@@ -1,0 +1,12 @@
+# TASK-1184 E-13 only: hope-m with every client on a lab Valkey Cluster (../valkey-cluster).
+# Lab only. Apply by hand on lab-srv-1: kubectl apply --server-side -k hope-m-valkey-cluster.
+# Rollback: kubectl apply --server-side -k hope-m (clients back to Sentinel), then delete the
+# hope-valkey-cluster StatefulSet, Service, PDB, ConfigMap, Job and its PVCs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../hope-m
+
+components:
+  - ../valkey-cluster

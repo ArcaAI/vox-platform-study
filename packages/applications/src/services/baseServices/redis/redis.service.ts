@@ -6,6 +6,7 @@ import { ModuleRef } from '@nestjs/core';
 import { IConfigService } from '../_meta/config';
 import { RedisConfigurationException } from './redis-config.exception';
 import { attachJobTrace } from '../observability/job-context';
+import { describeRedisTarget } from './connection/redis-connection-spec';
 
 @Injectable()
 export class RedisService implements IRedisService, OnModuleInit {
@@ -31,11 +32,9 @@ export class RedisService implements IRedisService, OnModuleInit {
       }
 
       // Log Redis configuration (without password)
-      const redisConfig = this.configService.getRedisConfig();
       this.logger.log({
         message: 'Initializing Redis service',
-        host: redisConfig.host,
-        port: redisConfig.port,
+        ...describeRedisTarget(this.configService.getRedisConnectionSpec()),
       });
 
       this.initQueues();
@@ -109,9 +108,9 @@ export class RedisService implements IRedisService, OnModuleInit {
 
       // Check if it's a Redis connection error
       if (error instanceof Error && error.message.includes('ECONNREFUSED')) {
-        const redisConfig = this.configService.getRedisConfig();
+        const target = describeRedisTarget(this.configService.getRedisConnectionSpec());
         throw new RedisConfigurationException(
-          `Failed to connect to Redis server at ${redisConfig.host}:${redisConfig.port}. Please verify Redis is running and configuration is correct.`,
+          `Failed to connect to Redis server at ${target.endpoints} (${target.mode}). Please verify Redis is running and configuration is correct.`,
         );
       }
 

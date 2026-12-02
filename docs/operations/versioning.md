@@ -1,21 +1,22 @@
 # HOPE — Release Versioning & Cutting a Release
 
-> Operator runbook for cutting a release: how to decide the version bump, what to
-> type, what CI does automatically, and what still needs a human. The
-> single source of truth for the tag grammar in code is
+> Operator runbook for service versions: how to decide the bump, what tag to push, what CI does
+> automatically, and what still needs a human. Last verified: 2026-11-30 against hope-v2@dev-2.3
+> (`.gitlab-ci.yml`, `.gitlab/ci/{build,deploy,templates}.yml`, `.gitlab/ci/promote.sh`,
+> `.gitlab/ci/lib/image-tags.sh`). The tag grammar in code is
 > [`packages/utils/src/version-grammar.ts`](../../packages/utils/src/version-grammar.ts).
 >
-> **Deploy mechanics** (Argo CD, GitOps, rollback) are a separate concern documented in
-> [`docs/operations/deployment/README.md`](deployment/README.md). This page is about
-> *versions* — deciding one, cutting the tag that produces it, and what happens to it
-> afterward. Where the two overlap (promotion to prod), this page states the invariant
-> and points at the deployment runbook for the mechanics.
+> **Deploy mechanics** (Argo CD, GitOps, rollback) live in the deployment repo
+> (`hope-v2-deployment`, `docs/deployment-runbook.md`); [deployment/README.md](deployment/README.md)
+> is the pointer map. Where the two overlap (promotion to prod), this page states the invariant.
 
 ---
 
 > **Doing the release?** [release-runbook.md](./release-runbook.md) is the hands-on
 > companion: which command to run in which order, how Changesets versions the npm
 > packages (this document covers tags, which version the SERVICES), and the traps.
+
+Contents: [1 Bump](#1-deciding-the-version-bump) · [2 Tag grammar](#2-the-tag-grammar--what-to-type) · [3 After a tag](#3-what-happens-automatically-after-you-push-a-release-tag) · [4 Production](#4-how-production-is-reached-digest-promotion-only-never-a-build) · [5 Traps](#5-rules-that-will-bite) · [6 Example](#6-worked-example--cutting-all-220)
 
 ## 1. Deciding the version bump
 
@@ -33,12 +34,10 @@ If you are unsure whether something is a "published contract": the gateway's RES
 surface, an SDK's public exports, a Prisma migration, and a documented config key all
 count. An internal refactor with the same external behavior does not — that's PATCH.
 
-CI enforces the MAJOR half of this rule mechanically once the changelog generator (W12)
-ships: a `BREAKING CHANGE:` footer or `feat!:`/`fix!:` marker in the commits since the
-last tag of the same family fails the release pipeline unless the new tag is a MAJOR
-bump. Until then, this is a human judgment call — get it right, because the registry
-badge and the changelog both derive from the tag, not from a description you type
-afterward.
+CI does not enforce the MAJOR rule: it is a human judgment call. `scripts/changelog-from-commits.ts`
+only *marks* a `BREAKING CHANGE:` footer or `feat!:`/`fix!:` commit as **BREAKING** in the generated
+changelog. Get the bump right, because the registry badge and the changelog both derive from the
+tag, not from a description you type afterward.
 
 ---
 
@@ -88,14 +87,14 @@ Each build job in `build.yml` has its own `rules:` on top of the shared
 `/^API-/ || /^ALL-/`, and so on for every service in the scope table below. So:
 
 - `TEXT-2.1.0` builds only the `text` image.
-- `ALL-2.2.0` builds **every** image (`api`, `admin-console`, `text`,
-  `stt-ml-runtime`, `stt-worker`, `nlp`, `guardrail`, `tts`, `harness`, `harness-worker`,
-  `database`, `qdrant-init`, `hope-python-base`) — that is what makes it "the platform
-  release train."
+- `ALL-2.2.0` builds **every** image in `build.yml` (the services, workers, `database`,
+  `qdrant-init`, the inference images and the shared Python/torch base images) — that is what
+  makes it "the platform release train."
 
-The image pushed by a release-tag build is tagged with the **tag itself, verbatim**
-(non-alphanumerics replaced with `-`) plus `sha-<sha8>` — see `.build-template` in
-`.gitlab/ci/templates.yml`. It is never tagged `latest`.
+Tagging follows `.gitlab/ci/lib/image-tags.sh` (TASK-1189): every build pushes **one** tag,
+`sha-<sha8>`; a release-tag build adds the **tag itself, verbatim** (non-alphanumerics replaced
+with `-`). There is no `latest` and no per-environment tag; the registry keeps the 5 newest tags
+per repository, which is why nothing else is pushed per build.
 
 **A release tag (`TEXT-2.1.0`, `ALL-2.2.0`) builds and publishes images. It does not, by
 itself, deploy anywhere.** Deployment to `dev`/`staging` happens automatically from
@@ -134,7 +133,7 @@ different tag family entirely — see §4.
    The credential is a service account (`HOPE_SVC_CLIENT_ID` / `HOPE_SVC_CLIENT_SECRET`,
    `svc:admin:changelog:manage`) — `/admin/*` is `@ForbidApiKey()`, so an API key cannot be used.
    **Nothing here publishes:** the gateway forces `DRAFT`, and it stays invisible to every tenant
-   until a super admin publishes it (step 5 of §4's worked example).
+   until a super admin publishes it (step 5 of §6).
 
 What still needs a human:
 
@@ -144,7 +143,7 @@ What still needs a human:
   admins.
 - **Promoting to staging/prod.** Reaching `staging` still requires a `staging-*` branch
   push (today the only live environment is `hope-v2-dev` — see
-  `docs/operations/deployment/README.md` §2 before assuming otherwise). Reaching `prod`
+  [deployment/README.md](deployment/README.md) before assuming otherwise). Reaching `prod`
   is always a separate, manual step — §4.
 
 ---
@@ -167,10 +166,11 @@ Concretely:
 - `promote-prod` calls `.gitlab/ci/promote.sh`, which resolves the `sha-<sha8>` image a
   prior `dev-*`/`staging-*` pipeline already pushed **for the same `$CI_COMMIT_SHA`**
   (pushing a tag never moves the commit it points at, so the SHA is identical to whatever
-  branch pipeline last built it), copies that manifest to the `prod` environment tag with
+  branch pipeline last built it), adds the `vX.Y.Z` release tag to that manifest with
   `docker buildx imagetools create` (zero rebuild), pins the `deployment/k8s/overlays/prod`
-  Kustomize overlay to the resolved `sha256:` digest, and pushes that commit to the
-  `arca/hope-v2-deployment` repo's `main` — the branch Argo CD's prod Application tracks.
+  Kustomize overlay (in `hope-v2-deployment`) to the resolved `sha256:` digest, and pushes that
+  commit to `hope-v2-deployment` `main` — the branch Argo CD's prod Application tracks.
+  Dev and staging promotion push no tag at all; the overlay pins the `sha-<sha8>` digest.
   If no such `sha-<sha8>` image exists yet, `imagetools inspect` fails closed rather than
   silently rebuilding.
 - **The commit you tag `vX.Y.Z` must already have been built and scanned on a
@@ -189,17 +189,14 @@ record and changelog, then — separately — tag the same commit `vX.Y.Z` and r
 ## 5. Rules that will bite
 
 - **Tags are immutable and never moved.** The same rule already holds for image digests
-  (see `docs/operations/deployment/README.md` §1 on why a live rollback must go through
+  (see [deployment/README.md](deployment/README.md) on why a live rollback must go through
   Git, never a direct mutation). Re-tagging a release would silently repoint a release
   row at different code with no error anywhere.
 - **The git tag is the version — never `package.json`, never `npm_package_version`, never
   a hand-maintained constant.** `apps/api/src/modules/health/health.controller.ts:12`
-  currently reads
-  `const SERVICE_VERSION = process.env.npm_package_version || '0.1.0';` — `npm_package_version`
-  is set by the pnpm/npm script runner, but the API image starts `node dist/main.js`
-  directly, so that env var is never set in any deployed container and the gateway has
-  reported `0.1.0` in every environment it has ever run in. The fix is to read the baked
-  `/app/build-info.json` instead. Do not reintroduce a `package.json` version as a source of truth anywhere in this system.
+  reads the baked `/app/build-info.json` through `BuildInfoService`. `npm_package_version` is
+  unset in every deployed container (the images start `node dist/main.js` directly), so a
+  `package.json` version would report a constant. Do not reintroduce one as a source of truth.
 - **Untagged builds never get a fake SemVer.** A `dev-*`/`staging-*`/`cicd`/feature branch
   push produces `0.0.0-<branch-slug>.<sha8>` (e.g. branch `dev-2.1`, commit `0ab258f9…` →
   `0.0.0-dev-2-1.0ab258f9`), using the exact same `[^a-zA-Z0-9]` → `-` slugging rule the
@@ -233,9 +230,7 @@ record and changelog, then — separately — tag the same commit `vX.Y.Z` and r
    git push origin ALL-2.2.0
    ```
 4. **Watch the pipeline.** `PIPELINE_TYPE=release` runs the full test suite, then builds
-   every image in scope (`api`, `admin-console`, `text`,
-   `stt-ml-runtime`, `stt-worker`, `nlp`, `guardrail`, `tts`, `harness`,
-   `harness-worker`, `database`, `qdrant-init`, `hope-python-base`), each tagged
+   every image in `build.yml`, each tagged
    `ALL-2.2.0` + `sha-<sha8>`. CI collects the commits since the previous `ALL-` tag,
    generates the technical changelog per service, and the `changelog-draft` job renders — and,
    with `HOPE_GATEWAY_URL` set, creates — a **DRAFT** `ChangelogEntry` for the platform version
@@ -254,6 +249,6 @@ record and changelog, then — separately — tag the same commit `vX.Y.Z` and r
    ```
    This does not rebuild anything — it only makes the manual `promote-prod` job
    available. Run it; it re-tags the already-scanned `sha-<sha8>` digest into the `prod`
-   overlay and pushes the promotion commit to `arca/hope-v2-deployment`. Follow
-   `docs/operations/deployment/README.md` §4 to confirm Argo CD picked it up and to run
-   the post-deploy smoke check.
+   overlay and pushes the promotion commit to `hope-v2-deployment`. Follow
+   `hope-v2-deployment` → `docs/deployment-runbook.md` to confirm Argo CD picked it up and to
+   run the post-deploy smoke check.

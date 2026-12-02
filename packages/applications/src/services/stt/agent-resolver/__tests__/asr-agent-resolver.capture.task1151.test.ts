@@ -9,6 +9,7 @@ import { STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING_KEY } from '@arcaai/types';
 import type { ResolvedAgent } from '@arcaai/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AsrAgentResolverService } from '../asr-agent-resolver.service';
+import { gateOnlyCredentials } from '../../../ai-model/__tests__/permissive-model-gate';
 
 interface FixtureCase {
   input: { agent: ResolvedAgent; fallbackAgent: ResolvedAgent | null };
@@ -24,7 +25,7 @@ const frontendConfigs = { findAll: vi.fn() };
 const settings = { resolveEffective: vi.fn() };
 
 const make = () =>
-  new AsrAgentResolverService(agents as never, undefined, undefined, undefined, settings as never, undefined, frontendConfigs as never);
+  new AsrAgentResolverService(agents as never, gateOnlyCredentials() as never, undefined, undefined, settings as never, undefined, frontendConfigs as never);
 
 const platformDefault = (value: unknown) =>
   settings.resolveEffective.mockImplementation(async (key: string) => {
@@ -93,7 +94,7 @@ describe('AsrAgentResolverService — capture', () => {
   });
 
   it('without the config plane wired the spec carries no capture at all', async () => {
-    const spec = (await new AsrAgentResolverService(agents as never).resolve({ tenantId: TENANT, agentSlug: agent.slug })).spec;
+    const spec = (await new AsrAgentResolverService(agents as never, gateOnlyCredentials() as never).resolve({ tenantId: TENANT, agentSlug: agent.slug })).spec;
     expect(spec).not.toHaveProperty('capture');
   });
 });

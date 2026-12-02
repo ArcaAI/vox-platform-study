@@ -13,7 +13,7 @@ const AGENT_REF = { slug: 'casenote-finalization', versionNumber: 2 };
 function service(options: {
   workflowMode?: 'on' | 'off' | 'inherit';
   agentSwitch?: 'on' | 'off' | 'inherit' | Error;
-  noteAgent?: typeof AGENT_REF | null;
+  noteAgents?: Array<typeof AGENT_REF>;
   setting?: boolean;
 }) {
   const consultations = { findById: vi.fn(async () => CONSULTATION) };
@@ -21,7 +21,7 @@ function service(options: {
     factLedgerForConsultation: vi.fn(async () => ({
       opinion: { mode: options.workflowMode ?? 'inherit', extractorAgentSlug: null },
       workflowDefinitionSlug: 'consult-flow',
-      noteAgent: options.noteAgent === undefined ? AGENT_REF : options.noteAgent,
+      noteAgents: options.noteAgents === undefined ? [AGENT_REF] : options.noteAgents,
     })),
   };
   const settings = {
@@ -47,7 +47,7 @@ describe('FactLedgerPolicyService — the note agent (TASK-1183)', () => {
   it('A-1 — agent off, tenant on: disabled, source agent; the agent is read for the consultation tenant with its frozen version', async () => {
     const { policy, noteAgents, settings } = service({ agentSwitch: 'off', setting: true });
     await expect(resolve(policy)).resolves.toMatchObject({ enabled: false, source: 'agent' });
-    expect(noteAgents.read).toHaveBeenCalledWith(TENANT, AGENT_REF);
+    expect(noteAgents.read).toHaveBeenCalledWith(TENANT, [AGENT_REF]);
     expect(settings.resolveEffective).not.toHaveBeenCalled();
   });
 
@@ -68,7 +68,7 @@ describe('FactLedgerPolicyService — the note agent (TASK-1183)', () => {
   });
 
   it('no note agent in the workflow: the cascade decides', async () => {
-    const { policy, noteAgents } = service({ noteAgent: null, setting: false });
+    const { policy, noteAgents } = service({ noteAgents: [], setting: false });
     await expect(resolve(policy)).resolves.toMatchObject({ enabled: false, source: 'tenant' });
     expect(noteAgents.read).not.toHaveBeenCalled();
   });

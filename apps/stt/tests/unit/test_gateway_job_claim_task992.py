@@ -333,3 +333,31 @@ class TestWorkerReactionToARefusal:
 
         assert claimed[0].startswith("stt-worker-7d4c9-")
         assert claimed[0] != f"worker-{os.getpid()}"
+
+
+class TestFailJobRefusal:
+    """TASK-1184 (lab E-17 T0) — ``fail_job`` classifies a state-machine refusal the same way.
+
+    The batch workflow's terminal failure report calls ``/fail`` on a job the job body may
+    already have ended. The gateway refuses that transition; the report must read it as
+    "this job already has its outcome", never as a gateway outage worth retrying.
+    """
+
+    @staticmethod
+    async def _fail_job(monkeypatch: pytest.MonkeyPatch, error: APIGatewayError) -> Any:
+        client = APIGatewayClient(base_url="http://gw", api_key="k")
+
+        async def fake_request(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+            raise error
+
+        monkeypatch.setattr(client, "_request", fake_request)
+        return await client.fail_job(JOB_ID, "boom", "ValidationError", tenant_id="tenant-1")
+
+    async def test_a_terminal_refusal_is_job_terminal(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        with pytest.raises(JobTerminalError):
+            await self._fail_job(monkeypatch, _gateway_error(409, _structured_body("FAILED", terminal=True)))
+
+    async def test_an_outage_is_unchanged(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        with pytest.raises(APIGatewayError) as excinfo:
+            await self._fail_job(monkeypatch, _gateway_error(502, {"message": "bad gateway"}))
+        assert not isinstance(excinfo.value, (JobTerminalError, JobConflictError))

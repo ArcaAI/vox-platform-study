@@ -93,7 +93,7 @@ runs:
       run: |
         set -euo pipefail
         docker run -d --name "$HOPE_TEST_REDIS_CONTAINER" -p 127.0.0.1::6379 redis:8-alpine \
-          redis-server --requirepass "$HOPE_TEST_REDIS_PASS" --appendonly no --save "" >/dev/null
+          redis-server --requirepass "$HOPE_TEST_REDIS_PASS" --appendonly yes --appendfsync everysec --save "" >/dev/null
         port="$(docker port "$HOPE_TEST_REDIS_CONTAINER" 6379/tcp | head -1 | sed 's/.*://')"
         url="redis://:${HOPE_TEST_REDIS_PASS}@127.0.0.1:${port}/8"
         { echo "REDIS_URL=$url"; echo "TEST_REDIS_URL=$url"; echo "REDIS_PASS=$HOPE_TEST_REDIS_PASS";

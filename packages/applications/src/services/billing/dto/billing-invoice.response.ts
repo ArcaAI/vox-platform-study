@@ -22,7 +22,10 @@ export class BillingInvoiceLineResponse {
   @ApiPropertyOptional({ enum: AiUsageUnit, nullable: true })
   unit!: AiUsageUnit | null;
 
-  @ApiPropertyOptional({ description: 'PLAN_FEE: billed days · OVERAGE: whole-period billable usage of the unit.', nullable: true })
+  @ApiPropertyOptional({
+    description: 'PLAN_FEE: billed days · OVERAGE: whole-period billable usage of the unit · OVERHEAD: the BYO platform-side quantity billed.',
+    nullable: true,
+  })
   quantity!: string | null;
 
   @ApiPropertyOptional({ description: 'The POOLED capability allowance the usage was measured against (D11).', nullable: true })
@@ -31,7 +34,7 @@ export class BillingInvoiceLineResponse {
   @ApiPropertyOptional({ description: 'The overage portion this line bills.', nullable: true })
   overageQuantity!: string | null;
 
-  @ApiPropertyOptional({ description: 'PLAN_FEE: full-period fee · OVERAGE: the SELL rate applied. Integer micros.', nullable: true })
+  @ApiPropertyOptional({ description: 'PLAN_FEE: full-period fee · OVERAGE / OVERHEAD: the SELL rate applied. Integer micros.', nullable: true })
   unitPriceMicros!: string | null;
 
   @ApiProperty({ description: 'Line amount, integer micros, HALF-UP at line level. Σ lines == invoice total.' })
@@ -39,6 +42,21 @@ export class BillingInvoiceLineResponse {
 
   @ApiPropertyOptional({ nullable: true })
   description!: string | null;
+}
+
+/**
+ * TASK-1188 H5 / OD-19 — BYO platform-side usage the SELL card holds no rate for: shown, never billed,
+ * until the platform admin sets a rate for the unit.
+ */
+export class BillingNotionalOverheadResponse {
+  @ApiProperty({ enum: AiCapability })
+  capability!: AiCapability;
+
+  @ApiProperty({ enum: AiUsageUnit, description: 'CPU_SECOND, EGRESS_BYTE or INGRESS_BYTE.' })
+  unit!: AiUsageUnit;
+
+  @ApiProperty({ description: 'Whole-period quantity on BYO-funded calls, decimal string.' })
+  quantity!: string;
 }
 
 export class BillingAdjustmentResponse {
@@ -115,6 +133,15 @@ export class BillingInvoiceResponse {
       'BYOK units still count toward allowances/overage; only this notional cost is excluded from billing.',
   })
   byokNotionalCostMicros!: string;
+
+  @ApiProperty({
+    type: [BillingNotionalOverheadResponse],
+    description:
+      'TASK-1188 OD-19 — the platform CPU and network a tenant-funded (BYO) call consumed, for units the SELL card holds no ' +
+      'rate for: shown as notional, never a line. Priced units are OVERHEAD lines instead. Known at computation time only: ' +
+      'a persisted invoice re-read reports an empty list; the compute-draft response is authoritative.',
+  })
+  notionalOverhead!: BillingNotionalOverheadResponse[];
 
   @ApiProperty({
     type: [String],

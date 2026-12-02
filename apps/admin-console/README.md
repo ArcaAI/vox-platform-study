@@ -1,30 +1,39 @@
-# admin-console — HOPE administration console (Next.js BFF)
+# @arcaai/admin-console
 
-`@arcaai/admin-console`, package name `@arcaai/admin-console`. Next.js 16 App Router app
-(Turbopack) that fronts the API gateway as a BFF: it terminates the session, proxies data calls
-through `/api/hope/[...path]`, and renders the super-admin / tenant-admin / playground surfaces.
-Dev server on port 5176; the production server (`next start`) listens on port 3000. Follows
-`.claude/rules/13-nextjs-apps.md`.
+Purpose: the HOPE administration console — a Next.js 16 App Router app (Turbopack) that fronts the
+API gateway as a BFF. It terminates the session, proxies data calls through `/api/hope/[...path]`,
+and renders the platform-admin / tenant-admin / playground surfaces. Rules: `.claude/rules/13-nextjs-apps.md`.
+
+Last verified: 2026-11-30 against hope-v2@9454ba28f.
+
+## Port & entry point
+
+| | |
+|---|---|
+| Dev server | `5176` (`next dev -p ${ADMIN_PORT:-5176}`; the test console uses `5276`) |
+| Production server | `3000` (`next start -p 3000`, `output: 'standalone'`) |
+| Entry | `src/app/layout.tsx`; BFF proxy `src/app/api/hope/[...path]/route.ts`; request proxy `src/proxy.ts` |
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `src/app/(console)/(global)`, `(shared)`, `(tenant)`, `playground` | Route groups mirroring the capability tiers (10-19, 20-29, 30-49, 50-59); each non-playground group has its own tier-guard `layout.tsx` |
+| `src/app/(console)/(global)`, `(shared)`, `(tenant)`, `playground/` | Route groups mirroring the capability tiers (10-19, 20-29, 30-49, 50-59); `(global)` and `(tenant)` have their own tier-guard `layout.tsx`; `playground/` is a sibling directory with no layout of its own |
 | `src/server/` | Server-only BFF modules: `session.ts` (encrypted session cookie), `hope-proxy.ts` (the proxy core), `refresh.ts` (single-flight token rotation), `gateway.ts`, `safe-user.ts`, `api-docs/` |
+| `src/app/api/{health,docs}` | Liveness/readiness and the OpenAPI spec proxy |
 | `src/app/api/auth/*` | Route handlers: `login`, `logout`, `session`, `refresh`, `register`, `forgot-password`, `reset-password`, `sso`, `working-tenant`, `stream-ticket`, `impersonate`, `revoke-impersonation` |
 | `src/app/api/hope/[...path]/route.ts` | The catch-all BFF proxy to `${API_URL}/api/v1/<path>` |
 | `src/proxy.ts` | The Next 16 request proxy (replaces the old `middleware.ts`) — session-cookie presence gate only |
-| `src/shared/navigation/nav-config.ts` | The authoritative route inventory: 57 entries in `NAV_ENTRIES` + 2 in `USER_MENU_ENTRIES` across the four tiers |
+| `src/shared/navigation/nav-config.ts` | The authoritative route inventory: 66 entries in `NAV_ENTRIES` + 2 in `USER_MENU_ENTRIES` across the four tiers |
 | `src/shared/auth/` | `useSession`/`usePermissions` hooks, CASL-mirror `can`/`canAny`/`isElevated`, `<RequirePermission>` |
 | `src/shared/api/` | The typed HTTP client core: `request()` through the BFF proxy, `Paginated`/`CursorPaginated` envelopes, `GatewayError`, ETag/`versionFromEtag()` OCC plumbing |
 | `src/shared/streams/` | `useEventStream` — SSE client that mints a single-use ticket via the BFF then connects directly to the gateway |
 | `src/shared/page/`, `src/shared/data/` | `ScreenTemplate` (the standard page frame) and `AdminDataGrid`/`VirtualizedDataGrid` (the standard data grid) |
-| `src/features/<domain>/` | 56 feature-domain directories (components/api/hooks per capability); features never import each other |
+| `src/features/<domain>/` | 65 feature-domain directories (components/api/hooks per capability); features never import each other |
 | `src/config/` | zod-validated env access |
-| `tests/e2e/` | Playwright specs — 54 `.spec.ts` files, one per screen plus auth/a11y smoke, each running an axe scan |
+| `tests/e2e/` | Playwright specs — 62 `.spec.ts` files, one per screen plus auth/a11y smoke, each running an axe scan |
 
-## Commands
+## Run (dev / test / lint)
 
 | Command | Effect |
 |---|---|
@@ -38,9 +47,7 @@ Dev server on port 5176; the production server (`next start`) listens on port 30
 | `pnpm admin:format` / `admin:format:check` | Prettier over `apps/admin-console/src/**/*.{ts,tsx}` |
 | `pnpm admin:clean` | Remove `.next` and the TS build-info cache |
 
-## How it works
-
-### Environment
+## Configuration and how it works
 
 Development loads the monorepo-root `.env.dev` (host env wins); CI/production use host env only.
 
@@ -49,6 +56,9 @@ Development loads the monorepo-root `.env.dev` (host env wins); CI/production us
 | `API_URL` | Gateway origin the BFF proxies to (default `http://localhost:8868`) |
 | `ADMIN_SESSION_SECRET` | Session-cookie encryption secret |
 | `CONSOLE_GATEWAY_ORIGIN` | Gateway origin the browser connects to directly for SSE and WS streams, read at runtime; unset means the page origin |
+| `ADMIN_PORT` | Dev/test port (5176 / 5276), read by `scripts/dev-stack.sh` and `scripts/start-test-app.sh` only |
+
+Declared in `src/config/env.descriptors.ts`. Everything else is configured on the gateway (DB/Vault tier).
 
 **Auth is BFF-mandatory.** Tokens never reach a client-readable store. `src/server/session.ts`
 seals the gateway JWT + refresh token into an encrypted httpOnly cookie; `src/proxy.ts` (the
@@ -63,8 +73,8 @@ one single-flight refresh + retry.
 *effective* identity (the impersonated target while impersonating) — matching the gateway's
 404-over-403 posture rather than exposing a 403 that would confirm a route exists.
 `(shared)` screens render for both elevated and tenant-scoped sessions. Playground (tier 50-59)
-has no route group of its own: its five screens nest under `(tenant)/playground/*` and are gated
-at the nav layer by an empty `required: []` ability list, not by a group layout.
+has no tier-guard layout: its screens live under `(console)/playground/*` and are gated at the nav
+layer, not by a group layout.
 
 **Streams bypass the BFF.** SSE/WS connections never proxy through `/api/hope/*`: the client
 mints a single-use ticket via `POST /api/auth/stream-ticket` (scope `<namespace>:<resourceId>`)
@@ -95,13 +105,18 @@ ships raw TSX through its `./*` export (see `.claude/rules/13-nextjs-apps.md`).
 - Deployment is NOT `deployment/k3s/` in this repository — that tree was deleted. The
   admin-console's cluster manifests live in the separate `arca/hope-v2-deployment` repository; see
   `.claude/rules/09-infrastructure-devops.md`.
-- The original TASK-415 capabilities-matrix ticket doc this app's screens were designed against
-  now lives in the archived-tickets area, which is off-limits this sprint; the live, maintained
-  route/frame inventory is `docs/architecture/admin-console-capabilities-matrix.md` and
-  `src/shared/navigation/nav-config.ts` itself — the nav config, not any ticket doc, is
-  authoritative for what routes exist today.
+- The route inventory is `src/shared/navigation/nav-config.ts` (authoritative) and
+  `docs/architecture/admin-console-capabilities-matrix.md`.
 
-## Related
+## Dependencies
+
+Gateway `apps/api` (`API_URL`, default `http://localhost:8868`) only; no direct calls to other services. Workspace packages: `@arcaai/ui`, `@arcaai/vox`, `@arcaai/room`, `@arcaai/stt`, `@arcaai/types`, `@arcaai/json-schema-subset`.
+
+## Tests
+
+Vitest unit tests colocated in `__tests__/`; Playwright e2e in `tests/e2e/` (one spec per screen plus auth/a11y smoke, axe scan each).
+
+## Further docs
 
 - `.claude/rules/13-nextjs-apps.md` — Next.js App Router structure, BFF auth, quality gates
 - `.claude/rules/07-react-ui.md`, `.claude/rules/10-skeleton-loading.md`, `.claude/rules/11-ux-ui-principles.md` — component/UX standards this app follows

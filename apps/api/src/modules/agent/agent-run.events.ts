@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { RUN_APPEND_LUA, RUN_DEDUPE_KEY, RUN_EVENTS_KEY, RUN_SEQ_KEY, buildRunAppend, type RunAppendInput } from '@arcaai/async-contract';
+import { RUN_APPEND_LUA, buildRunAppend, type RunAppendInput, type RunStreamKeys } from '@arcaai/async-contract';
+import { RunStreamKeyResolver } from '../workflows/run-stream-keys';
 
 /**
  * TASK-1038 OD-26 — the agent run's EVENT STREAM, and nothing else, in Redis.
@@ -25,6 +26,8 @@ export interface AgentRunRedis {
   get(key: string): Promise<string | null>;
   eval(script: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
   isConnected(): boolean;
+  /** TASK-1184 W5b — probes a run's key layout; absent (a test double) = the tagged layout. */
+  exists?(key: string): Promise<boolean>;
 }
 
 /** The oldest retained entry's field list (`XRANGE … COUNT 1`), for the resume plan's `oldestSeq`. */
@@ -50,7 +53,14 @@ export class AgentRunEventsUnavailableError extends Error {
 }
 
 export class AgentRunEventStream {
+  /** TASK-1184 W5b — each run's key layout (tagged `wf:run:{<id>}:…`, or W5B-LEGACY-KEYS). */
+  private readonly runKeys = new RunStreamKeyResolver(() => (this.redis?.exists ? (key: string) => this.redis!.exists!(key) : null));
+
   constructor(private readonly redis: AgentRunRedis | undefined) {}
+
+  private keys(runId: string): Promise<RunStreamKeys> {
+    return this.runKeys.keysFor(runId);
+  }
 
   available(): boolean {
     return this.redis?.isConnected() ?? false;
@@ -66,20 +76,20 @@ export class AgentRunEventStream {
    * producer of the run stream (protocol-v2 §6.1): the caller swallows a failure.
    */
   async append(input: RunAppendInput): Promise<void> {
-    const command = buildRunAppend(input);
+    const command = buildRunAppend({ ...input, layout: await this.runKeys.layoutFor(input.runId) });
     await this.client().eval(RUN_APPEND_LUA, command.keys.length, ...command.keys, ...command.args);
   }
 
   /** `GET wf:run:<runId>:seq` — the last assigned seq, `null` when the stream has no counter. */
   async lastSeq(runId: string): Promise<number | null> {
-    const raw = await this.client().get(RUN_SEQ_KEY(runId));
+    const raw = await this.client().get((await this.keys(runId)).seq);
     const parsed = raw === null ? NaN : Number(raw);
     return Number.isSafeInteger(parsed) ? parsed : null;
   }
 
   /** The `seq` of the oldest retained entry, `null` when nothing is retained. */
   async oldestSeq(runId: string): Promise<number | null> {
-    const reply = await this.client().eval(OLDEST_LUA, 1, RUN_EVENTS_KEY(runId));
+    const reply = await this.client().eval(OLDEST_LUA, 1, (await this.keys(runId)).events);
     if (!Array.isArray(reply) || !Array.isArray(reply[1])) return null;
     const parsed = Number(fieldValue(reply[1] as string[], 'seq'));
     return Number.isSafeInteger(parsed) ? parsed : null;
@@ -87,7 +97,7 @@ export class AgentRunEventStream {
 
   /** TASK-1038 E2 (fix 8) — the `type` of the newest retained entry, `null` when nothing is retained. */
   async newestType(runId: string): Promise<string | null> {
-    const reply = await this.client().eval(TAIL_PAGE_LUA, 1, RUN_EVENTS_KEY(runId), '+', 1);
+    const reply = await this.client().eval(TAIL_PAGE_LUA, 1, (await this.keys(runId)).events, '+', 1);
     const rows = Array.isArray(reply) ? (reply as [string, string[]][]) : [];
     return rows.length > 0 ? (fieldValue(rows[0][1], 'type') ?? null) : null;
   }
@@ -99,7 +109,8 @@ export class AgentRunEventStream {
    * then refused (`RUN_STREAM_CLOSED`) and the read model serves the terminal state.
    */
   async closeAfterTerminal(runId: string, retentionSeconds: number): Promise<void> {
-    await this.client().eval(CLOSE_LUA, 3, RUN_SEQ_KEY(runId), RUN_EVENTS_KEY(runId), RUN_DEDUPE_KEY(runId), retentionSeconds);
+    const { seq, events, dedupe } = await this.keys(runId);
+    await this.client().eval(CLOSE_LUA, 3, seq, events, dedupe, retentionSeconds);
   }
 
   /**
@@ -108,8 +119,9 @@ export class AgentRunEventStream {
    */
   async entryIdForSeq(runId: string, seq: number): Promise<string | null> {
     let end = '+';
+    const { events } = await this.keys(runId);
     for (;;) {
-      const reply = await this.client().eval(TAIL_PAGE_LUA, 1, RUN_EVENTS_KEY(runId), end, SCAN_PAGE);
+      const reply = await this.client().eval(TAIL_PAGE_LUA, 1, events, end, SCAN_PAGE);
       const rows = Array.isArray(reply) ? (reply as [string, string[]][]) : [];
       if (rows.length === 0) return null;
       for (const [id, fields] of rows) {

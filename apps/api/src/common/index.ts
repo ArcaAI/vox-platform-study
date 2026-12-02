@@ -15,6 +15,8 @@ export {
   STREAM_SESSION_TENANT_KEY_PREFIX,
   STREAM_SESSION_TENANT_DEFAULT_TTL_SECONDS,
   STREAM_SESSION_META_KEY_PREFIX,
+  STREAM_SESSION_STORE_UNAVAILABLE,
+  streamSessionLookupFailure,
   type StreamSessionMeta,
   type StreamSessionBinding,
 } from './stream-session-tenant-binding.service';

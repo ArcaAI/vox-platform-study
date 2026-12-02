@@ -1,5 +1,7 @@
 # Ubuntu Desktop + NetworkManager Conflict Resolution
 
+> Status: historical homelab access runbook; current exposure guidance is `hope-v2-deployment` `docs/cloudflare-tunnel.md` and `docs/exposure-and-access.md`. Status checked 2026-11-30; body is as written at its date.
+
 **Date**: 2026-04-16
 **Last Updated**: 2026-05-20
 **Affected VM**: VM 400 (K3s master node)

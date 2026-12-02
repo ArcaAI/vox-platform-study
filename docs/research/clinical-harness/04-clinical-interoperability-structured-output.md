@@ -1,5 +1,7 @@
 # 04 · Clinical Interoperability & Structured Output
 
+> Status: current research reference for the Clinical Documentation Harness (dated 2026-06, engineering research, not legal advice). Status checked 2026-11-30; body is as written at its date.
+
 > FHIR/HL7 mapping for clinical notes, LLM→FHIR structured-output best practices, CDS Hooks / SMART on FHIR v2.2,
 > and a safe clinical tool set. **Headline for HOPE:** SMR already supports `json_schema` structured output but it's
 > unused — activate it against a FHIR-derived schema; ground every code via a terminology tool + FHIR-validator

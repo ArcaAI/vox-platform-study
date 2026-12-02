@@ -5,6 +5,7 @@ import { RedisCacheModule } from '../../baseServices/redis';
 import { AiProviderConnectionServiceModule } from '../ai-provider-connection.service.module';
 import { ProviderHealthScheduler } from './provider-health.scheduler';
 import { ProviderHealthService } from './provider-health.service';
+import { InferenceEngineHealthRecorder } from '../../inference-engine/inference-engine-health.recorder';
 
 /**
  * TASK-1166 AC-D7 — the scheduled provider health probe, in a module of its own.
@@ -24,7 +25,9 @@ import { ProviderHealthService } from './provider-health.service';
  */
 @Module({
   imports: [CommonServiceModule, CoreDatabaseModule, forwardRef(() => AiProviderConnectionServiceModule), RedisCacheModule.register()],
-  providers: [ProviderHealthService, ProviderHealthScheduler],
+  // TASK-1188 P2-OD-3 — `InferenceEngineHealthRecorder` writes engine status from this sweep; it needs only
+  // `InferenceEngineRepository` (CoreDatabaseModule) and the global EventEmitter2.
+  providers: [ProviderHealthService, ProviderHealthScheduler, InferenceEngineHealthRecorder],
   exports: [ProviderHealthService],
 })
 export class ProviderHealthServiceModule {}

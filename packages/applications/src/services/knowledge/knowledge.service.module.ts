@@ -11,6 +11,7 @@ import { KnowledgeVectorCleanupClient } from './knowledge-vector-cleanup.client'
 import { IngestKnowledgeDocumentProcessor } from './ingest-knowledge-document.processor';
 import { IKnowledgeDocumentService } from './IKnowledgeDocumentService';
 import { TenantLockModule } from '../tenant-checkpoint/lock/tenant-lock.module';
+import { queueRegistration } from '../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * KnowledgeServiceModule — institutional RAG.
@@ -40,7 +41,7 @@ import { TenantLockModule } from '../tenant-checkpoint/lock/tenant-lock.module';
     CoreDatabaseModule,
     UsageLedgerServiceModule,
     EntitlementsServiceModule,
-    BullModule.registerQueue({ name: JobQueue.IngestKnowledgeDocument }),
+    BullModule.registerQueue(queueRegistration(JobQueue.IngestKnowledgeDocument)),
   ],
   providers: [
     KnowledgeDocumentService,

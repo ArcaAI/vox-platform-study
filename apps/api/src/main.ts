@@ -1,9 +1,9 @@
 import { BuildInfoService, ILoggingService, IServiceReleaseService, loadEnv, LoggingService, SecretsService } from '@arcaai/applications';
 import { LogLevel } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { WsAdapter } from '@nestjs/platform-ws';
 import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { BoundedWsAdapter } from './ws-adapter';
 import { applyInternalBodyLimits } from './bootstrap/internal-body-limit';
 import { applyTelemetryBodyLimit } from './modules/telemetry/telemetry-body-limit';
 import { auditAdminRoutePermissions } from './bootstrap/admin-route-permission-audit';
@@ -161,9 +161,10 @@ async function bootstrap() {
   // 256 KiB JSON bodies for the SDK telemetry ingest (OTLP batches) only.
   applyTelemetryBodyLimit(app);
 
-  // Use native WebSocket adapter for WebSocket support
+  // Native WebSocket adapter, with every gateway's inbound frame bounded at 64 KiB (TASK-1184
+  // W2, F-7) instead of the `ws` default of 100 MiB.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  app.useWebSocketAdapter(new WsAdapter(app) as any);
+  app.useWebSocketAdapter(new BoundedWsAdapter(app) as any);
 
   const port = env.PORT as number;
   const globalPrefix = API_GLOBAL_PREFIX;

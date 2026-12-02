@@ -1,8 +1,9 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
-import { SYSTEM_TENANT_ID, type AiModelEntity } from '@arcaai/domains';
+import { SYSTEM_TENANT_ID, type AiDeploymentKind, type AiModelEntity } from '@arcaai/domains';
 import { IActiveUserContext } from '../../../interfaces';
 import { derivedLocalPath } from '../../ai-model/constants';
+import { PlatformTaskModelUnavailableException, platformTaskVerdict } from '../../ai-model/platform-task-gate';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import type { EntityHygieneConfig, LabelRule } from '../live-documentation/realtime/entity-hygiene';
 
@@ -132,6 +133,12 @@ export interface NerModelSelection {
   labelRules: LabelRule[];
   /** TASK-1075 — the row's full entity-hygiene config ({@link readNerEntityHygiene}); `labelRules` is its lexicon part. */
   hygiene: EntityHygieneConfig;
+  /**
+   * TASK-1188 — `AiModel.deploymentKind` of the SAME selected row, for the `ner.extract` usage row's
+   * `deployment` (the `/text-analyses` routes already stamp it, J6). `null` = the row states none;
+   * the usage builder then keeps `SELF_HOSTED`, the platform's in-process weights.
+   */
+  deploymentKind: AiDeploymentKind | null;
 }
 
 /** {@link resolveNerModelInjection} plus {@link readNerLabelRules} of the SAME selected row. Same fail-closed posture. */
@@ -142,7 +149,7 @@ export async function resolveNerModelSelection(
 ): Promise<NerModelSelection> {
   const model = await resolveSystemTaskModel(routingPolicies, cls, logger, NLP_NER_TASK_KEY);
   const hygiene = readNerEntityHygiene(model.metaData);
-  return { injection: nerInjectionOf(model), labelRules: hygiene.labelRules, hygiene };
+  return { injection: nerInjectionOf(model), labelRules: hygiene.labelRules, hygiene, deploymentKind: model.deploymentKind ?? null };
 }
 
 function nerInjectionOf(model: AiModelEntity): NerModelInjection {
@@ -239,8 +246,16 @@ export async function resolveNerModelInjection(
  * Only for SUPER_ADMIN-only keys (`isSuperAdminOnlyTaskKey`): the read is
  * `systemOnly`, so a tenant row is never consulted.
  *
+ * TASK-1188 C-5 — the elected model then passes the PLATFORM-TASK gate
+ * (`routingPolicies.openPlatformTaskGate`): a model on an engine that is not
+ * registered, retired or degraded is refused with the same 503, its body naming
+ * the reason as the code (`ENGINE_NOT_REGISTERED` / `ENGINE_UNHEALTHY`). One
+ * election, no fallback tier: the task fails closed rather than running on a
+ * model the registry says is not serving. A cloud or in-process model is not an
+ * engine and is admitted.
+ *
  * @throws ServiceUnavailableException naming `taskKey` when it cannot be
- * resolved to an ENABLED model with a `sourceUri`.
+ * resolved to an ENABLED model with a `sourceUri`, or its engine is not serving.
  */
 export async function resolveSystemTaskModel(
   routingPolicies: IAiRoutingPolicyService | undefined,
@@ -262,6 +277,17 @@ export async function resolveSystemTaskModel(
     const model = resolved.model;
     if (!model?.sourceUri) {
       throw new ServiceUnavailableException(`SYSTEM routing election for '${taskKey}' is missing or names no ENABLED model. Run db:seed.`);
+    }
+    // TASK-1188 Phase 2 follow-up — a routing service that cannot open the gate fails closed (503
+    // `ELIGIBILITY_GATE_UNAVAILABLE`, a ServiceUnavailableException, rethrown below as is).
+    const verdict = await platformTaskVerdict(routingPolicies, model);
+    if (!verdict.available) {
+      logger.warn({
+        message: `Routing election '${taskKey}' refused by the platform-task gate (fail-closed)`,
+        modelSlug: model.slug,
+        reason: verdict.reason,
+      });
+      throw new PlatformTaskModelUnavailableException(verdict.reason, model.slug, taskKey);
     }
     return model;
   } catch (error) {

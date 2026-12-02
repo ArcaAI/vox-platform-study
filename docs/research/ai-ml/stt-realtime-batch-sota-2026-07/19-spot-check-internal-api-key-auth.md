@@ -1,4 +1,6 @@
 > **Research artifact — STT Realtime + Batch SOTA Assessment (2026-07).** Codebase map / spot check (read-only, repo state of 2026-07-10, branch `fix/2605-review`).
+
+> Status: historical assessment dated 2026-07-10; the SOTA ticket track has moved on (see `docs/architecture/vllm-whisper-serving.md` and the STT tickets in `docs/implementation/`). Status checked 2026-11-30; body is as written at its date.
 > Agent: `Explore` `a71651a67502e48a8` (depth-3 spot check under 16). Final report captured verbatim (process narration removed).
 > Synthesis: [stt-realtime-batch-sota-assessment-2026-07.md](../stt-realtime-batch-sota-assessment-2026-07.md) · Fleet index: [README.md](./README.md)
 

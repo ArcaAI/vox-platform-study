@@ -17,6 +17,7 @@ import { ContextMedicalJudgeServiceModule } from '../../guardrail-context-judge/
 import { FactLedgerQueue } from '../fact-ledger/fact-ledger.processor';
 import { FactLedgerJobProbeToken } from '../fact-ledger/fact-ledger-job-probe';
 import { FactLedgerPolicyModule } from '../fact-ledger/fact-ledger-policy.module';
+import { queueRegistration } from '../../baseServices/redis/connection/bullmq-prefix';
 
 /**
  * The note input composer and its token counter. The composer reads the record model through
@@ -39,7 +40,7 @@ import { FactLedgerPolicyModule } from '../fact-ledger/fact-ledger-policy.module
     GovernedPromptServiceModule,
     // TASK-1059 C-0 — the runtime context medical judge (a leaf module: no cycle).
     ContextMedicalJudgeServiceModule,
-    BullModule.registerQueue({ name: JobQueue.ExtractFactLedger }),
+    BullModule.registerQueue(queueRegistration(JobQueue.ExtractFactLedger)),
     // TASK-1092 lane DT — the consultation's own Document template for a plan that names none.
     ExpectedNoteTemplateModule,
     // TASK-1177 — ledger off ⇒ no wait; a note that does not fit builds its ledgers on demand.

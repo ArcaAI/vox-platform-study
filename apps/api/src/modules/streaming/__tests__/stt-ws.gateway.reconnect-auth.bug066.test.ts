@@ -197,11 +197,13 @@ describe('SttWsGateway — BUG-066 reconnect into a live grace window stays owne
     });
 
     it('the platform (SYSTEM) row governs every tenant', async () => {
-      rebuildWithRows({ system: { [STT_RESUME_GRACE_MS_KEY]: 30_000 } });
+      // A SYSTEM grace LONGER than the code default, so the default expiring proves nothing on its own.
+      const systemGraceMs = 2 * WS_RESUME_GRACE_MS;
+      rebuildWithRows({ system: { [STT_RESUME_GRACE_MS_KEY]: systemGraceMs } });
       await sessionInGraceWindow();
       await vi.advanceTimersByTimeAsync(WS_RESUME_GRACE_MS + 10);
       expect(sessionService.removeSession).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(30_000 - WS_RESUME_GRACE_MS);
+      await vi.advanceTimersByTimeAsync(systemGraceMs - WS_RESUME_GRACE_MS);
       expect(sessionService.removeSession).toHaveBeenCalledWith(SESSION, true, 'tenant-1');
     });
   });

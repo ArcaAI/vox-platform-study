@@ -105,7 +105,7 @@ class TestGuardRoutes:
     def test_a_refused_request_asked_no_model_anything(
         self, client: Any, rows: list[InferenceAttempt]
     ) -> None:
-        assert client.post("/api/v1/guard/pii", json=_pii_body(model_name=None)).status_code == 503
+        assert client.post("/api/v1/guard/pii", json=_pii_body(model_name=None)).status_code == 400
         body = _pii_body()
         del body["tenant_id"]
         assert client.post("/api/v1/guard/pii", json=body).status_code == 428

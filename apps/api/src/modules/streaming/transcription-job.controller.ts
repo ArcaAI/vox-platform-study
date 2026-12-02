@@ -25,6 +25,7 @@ import {
   requestedLanguageMode,
   resolveEffectiveLanguageMode,
   resolveSttReconnectPolicy,
+  resolveSttTenantMaxStreams,
   STT_CAPTURE_GROUP_MAX_MICROPHONES_DEFAULT,
   STT_CAPTURE_GROUP_MAX_MICROPHONES_KEY,
   StreamingSessionService,
@@ -40,10 +41,11 @@ import type {
   ResolvedAsrSpec,
   SpeakerRole,
 } from '@arcaai/applications';
-import { TenantBucketPurpose } from '@arcaai/domains';
+import { TenantBucketPurpose, TranscriptionJobType } from '@arcaai/domains';
 import type { Response } from 'express';
-import { createHash } from 'node:crypto';
-import { probeAudioDurationSeconds } from './audio-duration';
+import { createReadStream } from 'node:fs';
+import { probeAudioFileDurationSeconds } from './audio-duration';
+import { batchUploadMulterOptions, removeSpooledUpload, sha256OfFile } from './batch-upload-spool';
 import { StreamScope } from '../auth/decorators/stream-scope.decorator';
 import { StreamTicketService } from '../auth/stream-ticket.service';
 import type { MessageEvent } from '@nestjs/common';
@@ -75,11 +77,18 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { SkipThrottle } from '@nestjs/throttler';
+import { ThrottlePerParam } from '../throttle/throttle-per-param.decorator';
 import { ApiBearerAuth, ApiConsumes, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ClsService } from 'nestjs-cls';
 import { Observable } from 'rxjs';
 import { uuidv7 } from 'uuidv7';
-import { STREAM_SESSION_TENANT_DEFAULT_TTL_SECONDS, StreamSessionTenantBindingService, TenantOwnedResource } from '../../common';
+import {
+  STREAM_SESSION_TENANT_DEFAULT_TTL_SECONDS,
+  StreamSessionTenantBindingService,
+  TenantOwnedResource,
+  streamSessionLookupFailure,
+} from '../../common';
 import {
   ALLOWED_AUDIO_MIMES,
   AGENT_SLUG_PATTERN,
@@ -317,9 +326,14 @@ export class TranscriptionJobController {
    * TASK-991 W2-1 — `ownerId` is passed in rather than read from CLS, because the owner of a
    * machine-submitted job is the NAMED clinician and CLS holds no user for a machine. The knob is
    * `maxActiveJobsPerUser`, so the count must be that clinician's, not the credential's.
+   *
+   * TASK-1184 W11b (F-E14-3) — BATCH rows only. Realtime sessions are TranscriptionJob rows too
+   * (jobType STREAMING, PROCESSING for the whole consultation); counting them refused every batch
+   * upload from an owner with live or stranded streams (lab E-14: "89 in progress"). A session is
+   * bounded by its own concurrency quota, not by this cap.
    */
   private async assertBatchConcurrency(maxActive: number, ownerId: string): Promise<void> {
-    const counts = await this.jobService.getStatusCountsForOwner(ownerId);
+    const counts = await this.jobService.getStatusCountsForOwner(ownerId, TranscriptionJobType.BATCH);
     const inFlight = (counts?.queued ?? 0) + (counts?.processing ?? 0);
     if (inFlight >= maxActive) {
       throw new HttpException(
@@ -639,7 +653,11 @@ export class TranscriptionJobController {
   // per-tenant setting. The admin-configurable `stt.batch.maxFileSizeMb` is
   // enforced in the handler below; this only stops a multi-GB body from being
   // buffered before that check can run.
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_HARD_CEILING } }))
+  //
+  // TASK-1184 F-T2R-2 — the upload is SPOOLED TO DISK (`batch-upload-spool.ts`), never held in
+  // memory: five concurrent 100 MB uploads OOMKilled a 2 GiB pod when multer buffered them. The
+  // handler reads `file.path` + `file.size` (never `file.buffer`) and removes the file on every exit.
+  @UseInterceptors(FileInterceptor('file', batchUploadMulterOptions(MAX_UPLOAD_HARD_CEILING)))
   // AUTH-NOTE: the class-level `@Authorize()` + `stt:transcription:write` / `svc:stt:transcription:write`
   // say a caller MAY transcribe. They cannot say WHOSE recording this is, and this route has to
   // know: the job's owner is a CLINICIAN, and a machine credential is not one. The rule is
@@ -674,26 +692,34 @@ export class TranscriptionJobController {
     @Headers('Idempotency-Key') idempotencyKey?: string,
   ): Promise<BatchTranscribeResponse> {
     // 1. Validate file
-    if (!file?.buffer) {
+    if (!file?.path) {
       throw new BadRequestException('Audio file is required');
     }
-    if (!ALLOWED_AUDIO_MIMES.has(file.mimetype)) {
-      throw new BadRequestException(`Unsupported audio type: ${file.mimetype}`);
-    }
+    // TASK-1184 F-T2R-2 — the spooled temp file is removed on EVERY exit below: success, each
+    // refusal, an upload/dispatch failure, an idempotent replay and an unexpected throw.
+    try {
+      if (!ALLOWED_AUDIO_MIMES.has(file.mimetype)) {
+        throw new BadRequestException(`Unsupported audio type: ${file.mimetype}`);
+      }
 
-    // TASK-1038 B3a — `Idempotency-Key`: a retried upload (a dropped response, a mobile reconnect)
-    // must not upload, persist and dispatch the recording twice. The fingerprint is the audio's
-    // own hash plus every submitted field, so "the same request" means the same recording.
-    if (idempotencyKey && this.jobIdempotency) {
-      const principalId = this.cls.get('user')?.id ?? (this.cls.get('serviceAccount') as { id?: string } | undefined)?.id ?? 'anonymous';
-      const { value } = await this.jobIdempotency.run(
-        { operation: 'transcribe', tenantId: this.getTenantId(), principalId, key: idempotencyKey },
-        { audioSha256: createHash('sha256').update(file.buffer).digest('hex'), mimetype: file.mimetype, filename: file.originalname, body },
-        () => this.transcribeFileOnce(file, body, req),
-      );
-      return value;
+      // TASK-1038 B3a — `Idempotency-Key`: a retried upload (a dropped response, a mobile reconnect)
+      // must not upload, persist and dispatch the recording twice. The fingerprint is the audio's
+      // own hash plus every submitted field, so "the same request" means the same recording.
+      if (idempotencyKey && this.jobIdempotency) {
+        const principalId = this.cls.get('user')?.id ?? (this.cls.get('serviceAccount') as { id?: string } | undefined)?.id ?? 'anonymous';
+        const tenantId = this.getTenantId();
+        const audioSha256 = await sha256OfFile(file.path);
+        const { value } = await this.jobIdempotency.run(
+          { operation: 'transcribe', tenantId, principalId, key: idempotencyKey },
+          { audioSha256, mimetype: file.mimetype, filename: file.originalname, body },
+          () => this.transcribeFileOnce(file, body, req),
+        );
+        return value;
+      }
+      return await this.transcribeFileOnce(file, body, req);
+    } finally {
+      await removeSpooledUpload(file.path);
     }
-    return this.transcribeFileOnce(file, body, req);
   }
 
   /** The upload → job row → worker dispatch of ONE transcription (see `transcribeFile`). */
@@ -717,8 +743,8 @@ export class TranscriptionJobController {
 
     // DURATION is the requirement ("each recording at most 60 minutes"); size is
     // only a proxy for it. Read from the container header, never from the
-    // client-declared MIME type.
-    const durationSeconds = probeAudioDurationSeconds(file.buffer, file.mimetype);
+    // client-declared MIME type. Bounded reads of the spooled file, never the whole of it.
+    const durationSeconds = await probeAudioFileDurationSeconds(file.path, file.mimetype);
     if (durationSeconds === null) {
       // FAIL-CLOSED (owner decision): a duration that cannot be
       // established is not evidence of a recording within the limit. Typically a
@@ -798,13 +824,20 @@ export class TranscriptionJobController {
     const audioUri = `s3://${uploadBucket}/${pathSegment}`;
 
     try {
-      // 5. Upload audio to the tenant-resolved store (S3/MinIO or Azure)
-      await this.blobStorage.putObject({
-        bucket: uploadBucket,
-        key: pathSegment,
-        body: file.buffer,
-        contentType: file.mimetype,
-      });
+      // 5. Upload audio to the tenant-resolved store (S3/MinIO or Azure), STREAMED from the spool
+      //    file (TASK-1184 F-T2R-2): the recording never sits in this process's memory.
+      const audio = createReadStream(file.path);
+      try {
+        await this.blobStorage.putObject({
+          bucket: uploadBucket,
+          key: pathSegment,
+          body: audio,
+          contentLength: file.size,
+          contentType: file.mimetype,
+        });
+      } finally {
+        audio.destroy(); // a refused/failed upload must not leave the descriptor open
+      }
 
       this.logger.log(`Uploaded audio to ${audioUri} for job ${job.id}`);
 
@@ -984,6 +1017,18 @@ export class TranscriptionJobController {
     description:
       '`WORKFLOW_ASR_AGENT_UNAVAILABLE` — the governing or named workflow has more than one speech-to-text agent, or one that cannot serve',
   })
+  @ApiResponse({
+    status: 429,
+    description:
+      '`STT_CAPACITY_EXCEEDED` — live transcription is at capacity: `scope` is `fleet` (every speech worker), `tenant` (this ' +
+      "tenant's share, `stt.capacity.perTenantMaxStreams`), `worker`, or `store_memory` (the realtime store is at or above " +
+      '`stt.capacity.storeMemoryMaxFraction` of its maxmemory; `used`/`limit` are percent); `retryAfterSeconds` matches the `Retry-After` header. ' +
+      'Also the tenant session / provider stream quotas (`DOMAIN.QUOTA_EXCEEDED`).',
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'With `captureGroupId`: the stream-session store is unavailable, so the capture group could not be read. Retry after `Retry-After`.',
+  })
   async createStreamSession(@Body() body: CreateStreamSessionRequest): Promise<StreamSessionResponse> {
     const sessionId = uuidv7();
     const tenantId = this.getTenantId();
@@ -1111,12 +1156,16 @@ export class TranscriptionJobController {
       // TASK-1100 OD-5 — metering only: the service stamps the group on THIS session's own usage
       // row and never forwards it to apps/stt. `channelCount` stays as sent (a member is one mic).
       ...(capture ? { captureGroupId: capture.captureGroupId, micId: capture.micId } : {}),
+      // TASK-1184 W4 — the tenant's share of the STT fleet (tenant → SYSTEM); apps/stt enforces it
+      // across every worker and answers a typed 429 (`SttCapacityExceededException`) over it.
+      ...(this.tenantSettings ? { tenantMaxStreams: resolveSttTenantMaxStreams(this.tenantSettings, tenantId) } : {}),
     } as Parameters<StreamingSessionService['createSession']>[0];
 
     const result = await this.sessionService.createSession(sessionPayload);
 
-    // `null` = STT refused for capacity. "Streaming module not started" and "draining" do not
-    // come back here: `createSession` throws each as a typed 503 of its own.
+    // `null` = an OLDER STT refused for capacity with a plain 503. A current STT refuses with a
+    // typed 429 that `createSession` throws as `SttCapacityExceededException` (TASK-1184 W4);
+    // "streaming module not started" and "draining" are typed 503s of their own.
     if (!result) {
       throw new ServiceUnavailableException('STT streaming service at capacity');
     }
@@ -1270,7 +1319,10 @@ export class TranscriptionJobController {
         'A capture group belongs to a consultation: send consultationId (a standalone workflow session cannot join a group).',
       );
     }
-    const members = await this.streamSessionTenantBinding.listGroupMembers(tenantId, captureGroupId);
+    // TASK-1184 W8 E6 — a binding store outage is a retryable 503, never a refused or ungrouped create.
+    const members = await this.streamSessionTenantBinding.listGroupMembers(tenantId, captureGroupId).catch((error: unknown) => {
+      throw streamSessionLookupFailure(error);
+    });
     if (members.some((m) => m.consultationId !== body.consultationId || m.userId !== ownerId)) {
       throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_INVALID, 'captureGroupId does not name a capture group this session can join.');
     }
@@ -1409,6 +1461,7 @@ export class TranscriptionJobController {
   @TenantOwnedResource({ modelName: 'StreamSession', paramName: 'sessionId', lookup: 'session', allowFinalized: true })
   @ApiOperation({ summary: 'Close a WebSocket streaming session' })
   @ApiParam({ name: 'sessionId', description: 'Streaming session ID' })
+  @ApiResponse({ status: 503, description: 'The stream-session store is unavailable, so ownership could not be checked. Retry after `Retry-After`.' })
   async closeStreamSession(@Param('sessionId') sessionId: string): Promise<void> {
     // the CLS tenant this route already authorised against is the
     // session's owner — thread it so the internal DELETE is attributable.
@@ -1431,9 +1484,15 @@ export class TranscriptionJobController {
    */
   @Post('stream/session/:sessionId/refresh-ticket')
   @HttpCode(200)
+  // TASK-1184 W2d (E-4 §6.3) — every reconnect mints a ticket here, so a blip makes a tenant with N
+  // live sessions call it ~2N times at once: off the tenant's `default` budget, onto `relaxed`
+  // counted PER SESSION (governed `rate-limit.tier.relaxed.*`), which still bounds one session.
+  @SkipThrottle()
+  @ThrottlePerParam('relaxed', 'sessionId')
   @TenantOwnedResource({ modelName: 'StreamSession', paramName: 'sessionId', lookup: 'session' })
   @ApiOperation({ summary: 'Refresh the stream ticket for a live streaming session' })
   @ApiParam({ name: 'sessionId', description: 'Streaming session ID' })
+  @ApiResponse({ status: 503, description: 'The session or ticket store is unavailable, so no ticket was issued. Retry after `Retry-After`.' })
   async refreshStreamTicket(@Param('sessionId') sessionId: string): Promise<{ ticket: string; ticketExpiresAt: number }> {
     if (!sessionId?.trim()) {
       throw new BadRequestException('sessionId is required');
@@ -1470,6 +1529,7 @@ export class TranscriptionJobController {
   @ApiParam({ name: 'sessionId', description: 'Streaming session ID' })
   @ApiResponse({ status: 200, description: 'Switch requested; the session continues on the fallback engine.' })
   @ApiResponse({ status: 409, description: "The session's ASR agent declares no fallback engine, or the session is already on it." })
+  @ApiResponse({ status: 503, description: 'The stream-session store is unavailable, so ownership could not be checked. Retry after `Retry-After`.' })
   async switchStreamSessionToFallback(@Param('sessionId') sessionId: string): Promise<{ switched: true }> {
     if (!sessionId?.trim()) {
       throw new BadRequestException('sessionId is required');
@@ -1514,6 +1574,7 @@ export class TranscriptionJobController {
   @ApiParam({ name: 'sessionId', description: 'Streaming session ID' })
   @ApiResponse({ status: 200, description: 'Switch requested; the session continues on the primary engine.' })
   @ApiResponse({ status: 409, description: 'The session is already on the primary pipeline, or the primary engine was never loaded.' })
+  @ApiResponse({ status: 503, description: 'The stream-session store is unavailable, so ownership could not be checked. Retry after `Retry-After`.' })
   async switchStreamSessionToPrimary(@Param('sessionId') sessionId: string): Promise<{ switched: true }> {
     if (!sessionId?.trim()) {
       throw new BadRequestException('sessionId is required');

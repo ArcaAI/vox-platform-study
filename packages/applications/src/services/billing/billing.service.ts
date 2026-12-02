@@ -44,6 +44,9 @@ import {
   CurrencyMismatchError,
   InvoiceLineDraft,
   MissingSellRateError,
+  OverheadNotional,
+  OverheadRateResolver,
+  OVERHEAD_UNITS,
   PlanFeeBasis,
   PlanFeeSegment,
   ResolvedSellRate,
@@ -51,6 +54,7 @@ import {
   clampPlanSegments,
   computeCapabilityOverage,
   computeInvoiceTotals,
+  computeOverheadLines,
   computePlanFeeLines,
 } from './invoice-math';
 import { ActionConfirmationService } from '../settings-registry/action-confirmation.service';
@@ -208,6 +212,7 @@ export class BillingService extends BaseService implements IBillingService {
       byokNotionalCostMicros,
       rateCardVersions: computation.rateCardVersions,
       planFeeBasis: computation.planFeeBasis,
+      notionalOverhead: computation.notionalOverhead,
     });
   }
 
@@ -407,7 +412,14 @@ export class BillingService extends BaseService implements IBillingService {
     tenantId: string,
     period: BillingPeriod,
     options: { includeAdjustments: boolean; usageUntil: Date; overageOnly?: boolean },
-  ): Promise<{ lines: InvoiceLineDraft[]; currency: string; planTier: TenantPlan | null; rateCardVersions: string[]; planFeeBasis: PlanFeeBasis }> {
+  ): Promise<{
+    lines: InvoiceLineDraft[];
+    currency: string;
+    planTier: TenantPlan | null;
+    rateCardVersions: string[];
+    planFeeBasis: PlanFeeBasis;
+    notionalOverhead: OverheadNotional[];
+  }> {
     // --- tenant + plan --------------------------------------------------------
     let plan: TenantPlan | null;
     try {
@@ -524,6 +536,38 @@ export class BillingService extends BaseService implements IBillingService {
       lines.push(...result.lines);
     }
 
+    // --- BYO platform overhead (TASK-1188 H5 / OD-19) ---------------------------
+    // The CPU and bytes the platform spent on calls a tenant FUNDED (deployment BYOK) — its own
+    // line, never against an allowance and never provider spend. Read off the SAME rollups, so no
+    // extra query. Left out of the overage-only spend view: the monthly spend limit (D12) measures
+    // overage spend, and C-4 provider caps exclude BYO overhead by contract.
+    let notionalOverhead: OverheadNotional[] = [];
+    if (!options.overageOnly) {
+      const overheadUsage = rollups
+        .filter((rollup) => rollup.deployment === AiDeploymentKind.BYOK && OVERHEAD_UNITS.includes(rollup.unit))
+        .map((rollup) => ({
+          day: rollup.bucketStart,
+          capability: rollup.capability,
+          unit: rollup.unit,
+          deployment: AiDeploymentKind.BYOK,
+          quantity: new Decimal(String(rollup.quantitySum)),
+        }));
+      if (overheadUsage.length > 0) {
+        const resolver = await this.prefetchOverheadRates(tenantId, plan, overheadUsage);
+        let overhead;
+        try {
+          overhead = computeOverheadLines(overheadUsage, resolver);
+        } catch (err) {
+          if (err instanceof CurrencyMismatchError) throw new ConflictException(err.message);
+          throw err;
+        }
+        for (const version of overhead.bookVersions) bookVersions.add(version);
+        lines.push(...overhead.lines);
+        notionalOverhead = overhead.notional;
+        for (const currency of resolver.currenciesUsed) currencies.add(currency);
+      }
+    }
+
     // --- adjustments issued IN this period (credit memos carried forward) -------
     if (options.includeAdjustments) {
       const adjustments = await this.adjustmentRepository.findAll({
@@ -555,7 +599,56 @@ export class BillingService extends BaseService implements IBillingService {
       planTier: plan,
       rateCardVersions: [...bookVersions].sort(),
       planFeeBasis,
+      notionalOverhead,
     };
+  }
+
+  /**
+   * SELL rates for the BYO overhead rows, per (capability, unit, usage-day), memoized for THIS
+   * computation only (the same posture as {@link prefetchSellRates}). Provider-agnostic: a BYO call
+   * bears no platform vendor cost, so no managed premium applies. Only days that actually carry
+   * overhead are resolved, so the lookups are bounded by the period's distinct buckets.
+   */
+  private async prefetchOverheadRates(
+    tenantId: string,
+    planTier: TenantPlan | null,
+    usage: ReadonlyArray<{ day: Date; capability: AiCapability; unit: AiUsageUnit }>,
+  ): Promise<OverheadRateResolver & { currenciesUsed: string[] }> {
+    const keyOf = (capability: AiCapability, unit: AiUsageUnit, day: Date): string => `${capability}::${unit}::${truncateToUtcDay(day).getTime()}`;
+    const wanted = new Map<string, { capability: AiCapability; unit: AiUsageUnit; day: Date }>();
+    for (const bucket of usage) wanted.set(keyOf(bucket.capability, bucket.unit, bucket.day), { ...bucket, day: truncateToUtcDay(bucket.day) });
+
+    const rates = new Map<string, ResolvedSellRate | null>();
+    const currencies = new Set<string>();
+    // Independent lookups: resolved together, not one await per bucket.
+    await Promise.all(
+      [...wanted.entries()].map(async ([key, bucket]) => {
+        const price = await this.priceBook.resolveSellPrice({
+          tenantId,
+          capability: bucket.capability,
+          unit: bucket.unit,
+          occurredAt: bucket.day,
+          provider: null,
+          model: null,
+          contextBand: null,
+          planTier,
+        });
+        rates.set(
+          key,
+          price === null
+            ? null
+            : { priceBookId: price.priceBookId, unitPriceMicros: price.unitPriceMicros, bookVersion: price.bookVersion, currency: price.currency },
+        );
+        if (price) currencies.add(price.currency);
+      }),
+    );
+
+    const resolver = ((capability: AiCapability, unit: AiUsageUnit, day: Date) =>
+      rates.get(keyOf(capability, unit, day)) ?? null) as OverheadRateResolver & {
+      currenciesUsed: string[];
+    };
+    resolver.currenciesUsed = [...currencies];
+    return resolver;
   }
 
   /**

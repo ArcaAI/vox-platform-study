@@ -1,16 +1,15 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
-import { IConfigService, TenantSettingsService, WORKFLOW_RUNS_DEFAULTS, WORKFLOW_RUNS_EVENT_RETENTION_HOURS_KEY } from '@arcaai/applications';
 import {
-  RUN_APPEND_LUA,
-  RUN_DEDUPE_KEY,
-  RUN_EVENTS_KEY,
-  RUN_SEQ_KEY,
-  RUN_STREAM_CLOSED_ERROR,
-  TERMINAL_RUN_EVENT_TYPES,
-  buildRunAppend,
-} from '@arcaai/async-contract';
-import type { RunAppendInput } from '@arcaai/async-contract';
-import Redis from 'ioredis';
+  createRedisClient,
+  IConfigService,
+  TenantSettingsService,
+  WORKFLOW_RUNS_DEFAULTS,
+  WORKFLOW_RUNS_EVENT_RETENTION_HOURS_KEY,
+} from '@arcaai/applications';
+import { keyHashSlot, scanKeys, type ScanCapable } from '@arcaai/applications';
+import { RUN_APPEND_LUA, RUN_STREAM_CLOSED_ERROR, RUN_STREAM_KEY_PREFIX, TERMINAL_RUN_EVENT_TYPES, buildRunAppend } from '@arcaai/async-contract';
+import type { RunAppendInput, RunStreamKeys } from '@arcaai/async-contract';
+import { RunStreamKeyResolver } from './run-stream-keys';
 import { compareStreamIds } from './workflow-run-event';
 
 /** One entry of a run's event stream: Redis' own id and the raw field list. */
@@ -45,6 +44,8 @@ export interface RunStreamConnection {
   scan?(cursor: string, matchWord: 'MATCH', pattern: string, countWord: 'COUNT', count: number): Promise<unknown>;
   /** TASK-1038 E2 (fix 14) — whether a stream already has an expiry. */
   pttl?(key: string): Promise<unknown>;
+  /** TASK-1184 W5b — the run key layout probe (`RunStreamKeyResolver`). */
+  exists?(key: string): Promise<unknown>;
   client(subcommand: string, ...args: (string | number)[]): Promise<unknown>;
   quit(): Promise<unknown>;
 }
@@ -63,6 +64,12 @@ export const RUN_STREAM_HUB_BACKOFF_FLOOR_MS = 100;
 export const RUN_STREAM_HUB_BACKOFF_CAP_MS = 5_000;
 /** Entries scanned per `XREVRANGE` page when a seq cursor is mapped to a stream id. */
 export const RUN_STREAM_HUB_SCAN_PAGE = 200;
+/**
+ * TASK-1184 W5b — cluster mode only: how long the hub waits before the next round of per-slot
+ * non-blocking reads when the last round found nothing. A Cluster refuses one blocking `XREAD` over
+ * keys of several slots, and one connection cannot hold several blocking reads at once.
+ */
+export const RUN_STREAM_HUB_CLUSTER_POLL_MS = 100;
 /** What a gateway-originated append answers: the script's `[seq, streamId, duplicate]`. */
 export interface RunAppendResult {
   seq: number;
@@ -132,6 +139,16 @@ export class RunEventStreamHub implements OnModuleDestroy {
   private wakeScheduled = false;
   private backoffMs = 0;
   private closed = false;
+  /** TASK-1184 W5b — each run's key layout (tagged, or W5B-LEGACY-KEYS). */
+  private readonly runKeys = new RunStreamKeyResolver(() => {
+    const control = this.controlConnection();
+    return control.exists ? async (key: string) => Number(await control.exists!(key)) > 0 : null;
+  });
+  /** TASK-1184 W5b — `true` in cluster mode: one non-blocking `XREAD` per slot group. Resolved once. */
+  private perSlot: boolean | null = null;
+
+  /** The `SCAN` pattern of every run's events key, in both layouts (`wf:run:{<id>}:events`, `wf:run:<id>:events`). */
+  static readonly EVENTS_KEY_PATTERN = `${RUN_STREAM_KEY_PREFIX}*:events`;
 
   constructor(
     @Optional() @Inject(IConfigService) private readonly configService?: IConfigService,
@@ -194,6 +211,16 @@ export class RunEventStreamHub implements OnModuleDestroy {
     });
   }
 
+  /** TASK-1184 W5b — the events key of one run, in the run's own layout. */
+  async eventsKeyFor(runId: string): Promise<string> {
+    return (await this.keysFor(runId)).events;
+  }
+
+  /** TASK-1184 W5b — the three keys of one run, in the run's own layout. */
+  keysFor(runId: string): Promise<RunStreamKeys> {
+    return this.runKeys.keysFor(runId);
+  }
+
   /** A NON-blocking read of what is retained after `cursor` (the control connection). */
   async readNow(key: string, cursor: string): Promise<RunStreamEntry[]> {
     const result = await this.controlConnection().xread('COUNT', RUN_STREAM_HUB_READ_COUNT, 'STREAMS', key, cursor);
@@ -222,7 +249,8 @@ export class RunEventStreamHub implements OnModuleDestroy {
     const seconds = this.eventRetentionHours() * 3600;
     try {
       const control = this.controlConnection();
-      await Promise.all([RUN_SEQ_KEY(runId), RUN_EVENTS_KEY(runId), RUN_DEDUPE_KEY(runId)].map((key) => control.expire(key, seconds, 'NX')));
+      const { seq, events, dedupe } = await this.keysFor(runId);
+      await Promise.all([seq, events, dedupe].map((key) => control.expire(key, seconds, 'NX')));
     } catch (err) {
       this.logger.warn({
         message: 'run event stream TTL could not be set',
@@ -245,11 +273,12 @@ export class RunEventStreamHub implements OnModuleDestroy {
    */
   async append(input: RunAppendInput): Promise<RunAppendResult | null> {
     const terminal = (TERMINAL_RUN_EVENT_TYPES as readonly string[]).includes(input.type);
-    const command = buildRunAppend(
-      terminal && input.retentionSeconds === undefined ? { ...input, retentionSeconds: this.eventRetentionHours() * 3600 } : input,
-    );
+    const withRetention =
+      terminal && input.retentionSeconds === undefined ? { ...input, retentionSeconds: this.eventRetentionHours() * 3600 } : input;
+    buildRunAppend(withRetention); // validate first: a non-conforming event is the caller's bug, transport or not
     if (!this.available()) return null;
     try {
+      const command = buildRunAppend({ ...withRetention, layout: await this.runKeys.layoutFor(input.runId) });
       const reply = (await this.controlConnection().eval(RUN_APPEND_LUA, command.keys.length, ...command.keys, ...command.args)) as [
         number | string,
         string,
@@ -277,8 +306,12 @@ export class RunEventStreamHub implements OnModuleDestroy {
    */
   async scanRunEventKeys(cursor: string, count: number): Promise<{ cursor: string; keys: string[] }> {
     const connection = this.controlConnection();
+    // TASK-1184 W5b — a Cluster SCAN cursor covers one node: walk every master in one call.
+    if (this.perSlotReads() && typeof (connection as unknown as { nodes?: unknown }).nodes === 'function') {
+      return { cursor: '0', keys: await scanKeys(connection as unknown as ScanCapable, RunEventStreamHub.EVENTS_KEY_PATTERN, { count }) };
+    }
     if (!connection.scan) return { cursor: '0', keys: [] };
-    const reply = (await connection.scan(cursor, 'MATCH', RUN_EVENTS_KEY('*'), 'COUNT', count)) as [string, string[]] | null;
+    const reply = (await connection.scan(cursor, 'MATCH', RunEventStreamHub.EVENTS_KEY_PATTERN, 'COUNT', count)) as [string, string[]] | null;
     return { cursor: String(reply?.[0] ?? '0'), keys: Array.isArray(reply?.[1]) ? reply[1].map(String) : [] };
   }
 
@@ -294,7 +327,7 @@ export class RunEventStreamHub implements OnModuleDestroy {
 
   /** `GET wf:run:<runId>:seq` — the last `seq` assigned, or `null` when the run has none (yet, or any more). */
   async lastSeq(runId: string): Promise<number | null> {
-    const raw = await this.controlConnection().get(RUN_SEQ_KEY(runId));
+    const raw = await this.controlConnection().get((await this.keysFor(runId)).seq);
     if (raw === null || raw === undefined) return null;
     const value = Number(raw);
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -388,7 +421,9 @@ export class RunEventStreamHub implements OnModuleDestroy {
         let result: unknown;
         try {
           this.inFlight = cursors;
-          result = await reader.xread('COUNT', RUN_STREAM_HUB_READ_COUNT, 'BLOCK', RUN_STREAM_HUB_BLOCK_MS, 'STREAMS', ...keys, ...ids);
+          result = this.perSlotReads()
+            ? await this.readPerSlot(reader, keys, ids)
+            : await reader.xread('COUNT', RUN_STREAM_HUB_READ_COUNT, 'BLOCK', RUN_STREAM_HUB_BLOCK_MS, 'STREAMS', ...keys, ...ids);
           this.backoffMs = 0;
         } catch (err) {
           this.inFlight = null;
@@ -407,6 +442,41 @@ export class RunEventStreamHub implements OnModuleDestroy {
       this.looping = false;
       this.inFlight = null;
     }
+  }
+
+  /** TASK-1184 W5b — cluster mode is read from the connection spec once. */
+  private perSlotReads(): boolean {
+    if (this.perSlot === null) {
+      try {
+        this.perSlot = this.configService?.getRedisConnectionSpec?.().mode === 'cluster';
+      } catch {
+        this.perSlot = false;
+      }
+    }
+    return this.perSlot;
+  }
+
+  /**
+   * TASK-1184 W5b — cluster mode: one NON-blocking `XREAD` per slot group (a Cluster refuses a
+   * multi-key read over two slots), concurrently; when nothing arrived, wait
+   * {@link RUN_STREAM_HUB_CLUSTER_POLL_MS} before the loop asks again. Answers in `XREAD`'s reply shape.
+   */
+  private async readPerSlot(reader: RunStreamConnection, keys: string[], ids: string[]): Promise<unknown> {
+    const groups = new Map<number, { keys: string[]; ids: string[] }>();
+    keys.forEach((key, i) => {
+      const slot = keyHashSlot(key);
+      const group = groups.get(slot) ?? { keys: [], ids: [] };
+      group.keys.push(key);
+      group.ids.push(ids[i]);
+      groups.set(slot, group);
+    });
+    const replies = await Promise.all(
+      [...groups.values()].map((group) => reader.xread('COUNT', RUN_STREAM_HUB_READ_COUNT, 'STREAMS', ...group.keys, ...group.ids)),
+    );
+    const merged = replies.flatMap((reply) => (Array.isArray(reply) ? reply : []));
+    if (merged.length > 0) return merged;
+    await sleep(RUN_STREAM_HUB_CLUSTER_POLL_MS);
+    return null;
   }
 
   /** The reader could not even be obtained: every waiting read fails, then the hub backs off. */
@@ -466,7 +536,8 @@ export class RunEventStreamHub implements OnModuleDestroy {
 
   private async readerConnection(): Promise<RunStreamConnection> {
     if (!this.reader) this.reader = this.createConnection('reader');
-    if (this.readerClientId === null) this.readerClientId = (await this.reader.client('ID')) as number;
+    // Cluster mode never parks a blocking read, so there is nothing to `CLIENT UNBLOCK` (W5b).
+    if (this.readerClientId === null && !this.perSlotReads()) this.readerClientId = (await this.reader.client('ID')) as number;
     return this.reader;
   }
 
@@ -478,14 +549,11 @@ export class RunEventStreamHub implements OnModuleDestroy {
   private createConnection(role: 'reader' | 'control'): RunStreamConnection {
     if (this.connectionFactory) return this.connectionFactory();
     if (!this.configService?.isRedisConfigured()) throw new Error('run event stream transport is not configured');
-    const config = this.configService.getRedisConfig();
-    const connection = new Redis({
-      host: config.host,
-      port: config.port,
-      password: config.password,
-      maxRetriesPerRequest: null,
-      lazyConnect: false,
+    // TASK-1184 W1 — the reader is the `blocking-reader` role (finite BLOCK + client-side
+    // blockingTimeout); the control connection keeps its unlimited per-request retries.
+    const connection = createRedisClient(this.configService.getRedisConnectionSpec(), role === 'reader' ? 'blocking-reader' : 'command', {
       connectionName: `hope-run-stream-hub-${role}`,
+      overrides: { maxRetriesPerRequest: null, lazyConnect: false },
     });
     if (role === 'reader') {
       // A reconnect gives the reader a new client id; the next read re-learns it.

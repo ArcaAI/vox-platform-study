@@ -19,7 +19,10 @@ import { FakeRedisServer } from './fake-redis-streams';
 const TENANT = '22222222-2222-2222-2222-222222222222';
 const RUN_ID = '01a08a8d-65fb-742b-824e-1c94af99e898';
 const CONSULTATION = '01a08a8d-651c-0000-0000-000000000001';
-const CONFIG = { isRedisConfigured: () => true, getRedisConfig: () => ({ host: 'h', port: 1 }) };
+const CONFIG = {
+  isRedisConfigured: () => true,
+  getRedisConnectionSpec: () => ({ mode: 'standalone', endpoints: [{ host: 'h', port: 1 }], tls: false }),
+};
 const MIN = 60_000;
 
 interface Opts {

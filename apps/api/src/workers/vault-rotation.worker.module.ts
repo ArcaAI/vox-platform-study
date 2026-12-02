@@ -17,7 +17,7 @@
 import { Inject, Injectable, Logger, Module, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import Redis from 'ioredis';
 import { VaultRotationWorker, type RotationPublisher } from '@arcaai/applications';
-import { IConfigService } from '@arcaai/applications';
+import { createRedisClient, IConfigService } from '@arcaai/applications';
 import { existsSync } from 'node:fs';
 
 /**
@@ -189,15 +189,13 @@ export class VaultRotationWorkerService implements OnApplicationBootstrap, OnMod
         if (process.env.SECRETS_PROVIDER !== 'vault') return null;
         if (!process.env.VAULT_AUDIT_LOG_PATH) return null;
         if (!config?.isRedisConfigured?.()) return null;
-        const cfg = config.getRedisConfig();
-        return new Redis({
-          host: cfg.host,
-          port: cfg.port,
-          password: cfg.password,
-          // Lazy connect — the worker is the only thing that uses this
-          // client; if VAULT_AUDIT_LOG_PATH is absent we skip
-          // construction entirely.
-          lazyConnect: true,
+        // TASK-1184 W1 — `command` role from the one connection spec.
+        // Lazy connect — the worker is the only thing that uses this
+        // client; if VAULT_AUDIT_LOG_PATH is absent we skip
+        // construction entirely.
+        return createRedisClient(config.getRedisConnectionSpec(), 'command', {
+          connectionName: 'hope-vault-rotation-publisher',
+          overrides: { lazyConnect: true },
         });
       },
       inject: [{ token: IConfigService, optional: true }],
@@ -208,12 +206,9 @@ export class VaultRotationWorkerService implements OnApplicationBootstrap, OnMod
         if (process.env.SECRETS_PROVIDER !== 'vault') return null;
         if (!process.env.VAULT_AUDIT_LOG_PATH) return null;
         if (!config?.isRedisConfigured?.()) return null;
-        const cfg = config.getRedisConfig();
-        return new Redis({
-          host: cfg.host,
-          port: cfg.port,
-          password: cfg.password,
-          lazyConnect: true,
+        return createRedisClient(config.getRedisConnectionSpec(), 'command', {
+          connectionName: 'hope-vault-rotation-leader',
+          overrides: { lazyConnect: true },
         });
       },
       inject: [{ token: IConfigService, optional: true }],

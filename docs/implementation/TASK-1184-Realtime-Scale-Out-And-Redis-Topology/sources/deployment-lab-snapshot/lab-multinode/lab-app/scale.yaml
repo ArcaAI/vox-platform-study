@@ -1,0 +1,23 @@
+# TASK-1184 W7: replicas for E-18 (inference serving scale-out/failover) and OD-W7-11/12 (owner 2026-11-21).
+# text, nlp and tts run x2 with the same models as dev (weights in the lab's hope-models bucket on medisk).
+# Their base HPAs are pinned to 1, so they are removed in kustomization.yaml and the replica count is static.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hope-text
+spec:
+  replicas: 2
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hope-nlp
+spec:
+  replicas: 2
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hope-tts
+spec:
+  replicas: 2

@@ -139,9 +139,10 @@ export interface ITranscriptionJobService {
   getStatusCounts(): Promise<TranscriptionJobStatusCountResponse>;
 
   /**
-   * Owner-scoped variant of {@link getStatusCounts}.
+   * Owner-scoped variant of {@link getStatusCounts}. `jobType` narrows to one kind of job — the
+   * batch concurrency cap passes `BATCH` so realtime sessions never consume a batch slot.
    */
-  getStatusCountsForOwner(ownerId: string): Promise<TranscriptionJobStatusCountResponse>;
+  getStatusCountsForOwner(ownerId: string, jobType?: TranscriptionJobType): Promise<TranscriptionJobStatusCountResponse>;
 
   /**
    * Update job status (for internal use)
