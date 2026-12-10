@@ -24,9 +24,10 @@ import os
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import lru_cache
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -5996,6 +5997,16 @@ class SessionManager:
         index = self._duplex_utterance_indices.get(session_id, 0)
         span_start = self._duplex_span_starts.get(session_id, 0.0)
         clock = self._duplex_audio_seconds.get(session_id, 0.0)
+        apply_lexicon = getattr(inference_worker, "_apply_lexicon", None)
+        if callable(apply_lexicon):
+            event = replace(
+                event,
+                text=apply_lexicon(
+                    event.text,
+                    session_id,
+                    SimpleNamespace(is_final=event.is_final, utterance_index=index),
+                ),
+            )
         flag_terms = getattr(inference_worker, "_flag_critical_terms", None)
 
         # W8 A2 (F5) — a vendor times from its own socket; a resumed session's socket opened at
